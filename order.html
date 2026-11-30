@@ -441,6 +441,12 @@
                     <span id="receipt-order-type">Dine In</span>
                 </div>
 
+                <!-- Optional Delivery / Postage Address & Phone Line on Receipt -->
+                <div id="receipt-address-row" class="hidden text-left text-[12.5px] text-slate-600 py-2 border-b border-slate-100 space-y-0.5">
+                    <div id="receipt-phone-wrap" class="hidden"><span class="font-semibold text-slate-800">Phone:</span> <span id="receipt-phone-text"></span></div>
+                    <div id="receipt-addr-wrap" class="hidden"><span class="font-semibold text-slate-800">Address:</span> <span id="receipt-address-text"></span></div>
+                </div>
+
                 <!-- Receipt Table Headers -->
                 <div class="grid grid-cols-12 items-center py-3 text-[13.5px] font-semibold text-slate-900">
                     <div class="col-span-2 text-center">QTY</div>
@@ -932,15 +938,36 @@
             selectedCategory: 'All',
             cart: [], // Array of { item, qty }
             cartRemarks: '',
-            targetStall: 'Stall 01 - Village Barok', // Selected or typed Stall / Restaurant / Department
+            targetCategory: 'Stall', // 'Stall', 'Restaurant', 'Beauty Shop', 'Company', 'Carwash', 'Baker', 'Office', 'Product Vendor', 'Food Vendor'
+            targetStall: 'Stall 01 - Village Barok', // Selected or typed Stall / Restaurant / Business Name
             guestModeType: 'TABLE', // 'TABLE' or 'NAME'
             guestIdentifier: 'K15',
-            orderType: 'Dine In', // 'Dine In' or 'Takeaway'
+            guestPhone: '',
+            guestAddress: '',
+            orderType: 'Dine In', // Food: 'Dine In' | 'Takeaway' ; Non-Food: 'Walk In' | 'COD' | 'Delivery by Postage'
             orders: [],
             adminFilter: 'ALL',
             activeReceiptOrderNumber: null,
             printColorMode: 'BW' // 'BW' (1. Black and White) or 'COLOR' (2. Colour)
         };
+
+        const BUSINESS_SECTOR_TYPES = [
+            'Stall',
+            'Restaurant',
+            'Beauty Shop',
+            'Company',
+            'Carwash',
+            'Baker',
+            'Office',
+            'Product Vendor',
+            'Food Vendor'
+        ];
+
+        const FOOD_SECTOR_TYPES = ['Stall', 'Restaurant', 'Food Vendor'];
+
+        function isFoodBusinessType(sectorType) {
+            return FOOD_SECTOR_TYPES.includes(sectorType);
+        }
 
         // Pre-populate sample orders across stalls so Admin dashboards have realistic live data
         function seedSampleOrder() {
@@ -1367,9 +1394,47 @@
             renderCartPanels();
         }
 
+        function handleTargetBusinessSelect(val) {
+            if (BUSINESS_SECTOR_TYPES.includes(val)) {
+                state.targetCategory = val;
+                const foundAdmin = state.admins.find(a => a.businessName.toLowerCase().includes(val.toLowerCase()));
+                state.targetStall = foundAdmin ? foundAdmin.businessName : val;
+            } else {
+                state.targetStall = val;
+                const matchedSector = BUSINESS_SECTOR_TYPES.find(t => val.toLowerCase().includes(t.toLowerCase()));
+                if (matchedSector) state.targetCategory = matchedSector;
+            }
+
+            if (isFoodBusinessType(state.targetCategory)) {
+                if (!['Dine In', 'Takeaway'].includes(state.orderType)) {
+                    state.orderType = 'Dine In';
+                }
+            } else {
+                state.guestModeType = 'NAME';
+                if (!['Walk In', 'COD', 'Delivery by Postage'].includes(state.orderType)) {
+                    state.orderType = 'Walk In';
+                }
+            }
+            renderCartPanels();
+        }
+
         function handleTargetStallTyping(val) {
             state.targetStall = val;
             document.querySelectorAll('.target-stall-input').forEach(el => {
+                if (el.value !== val) el.value = val;
+            });
+        }
+
+        function handleGuestAddressInput(val) {
+            state.guestAddress = val;
+            document.querySelectorAll('.guest-address-input').forEach(el => {
+                if (el.value !== val) el.value = val;
+            });
+        }
+
+        function handleGuestPhoneInput(val) {
+            state.guestPhone = val;
+            document.querySelectorAll('.guest-phone-input').forEach(el => {
                 if (el.value !== val) el.value = val;
             });
         }
@@ -1407,31 +1472,44 @@
             document.getElementById('mobile-bar-count').textContent = totalQty;
             document.getElementById('mobile-bar-total').textContent = `RM ${totalPrice.toFixed(2)}`;
 
-            const isTable = state.guestModeType === 'TABLE';
-            const isDineIn = state.orderType === 'Dine In';
+            const isFoodBiz = isFoodBusinessType(state.targetCategory);
+            if (!isFoodBiz && state.guestModeType === 'TABLE') {
+                state.guestModeType = 'NAME';
+            }
+            const isTable = isFoodBiz && state.guestModeType === 'TABLE';
             const registeredBusinesses = [...new Set(state.admins.map(a => a.businessName))];
+            const needsAddress = !isFoodBiz && (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
 
             const cartHtml = `
-                <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3.5 overflow-y-auto max-h-[55%]">
-                    <!-- Select or Type Restaurant / Food Stall / Department Counter -->
+                <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3.5 overflow-y-auto max-h-[58%]">
+                    <!-- Dropdown: Send Order To (Stall / Restaurant / Beauty Shop / Company / Carwash / Baker / Office / Product Vendor / Food Vendor) -->
                     <div>
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                            Send Order To (Stall / Restaurant / Counter Dept)
+                            Send Order To (Business / Vendor Type)
                         </label>
-                        <div class="flex flex-wrap gap-1.5 mb-2">
-                            ${registeredBusinesses.map(biz => {
-                                const isSelected = state.targetStall.trim().toLowerCase() === biz.trim().toLowerCase();
-                                return `
-                                    <button type="button" onclick="setTargetStall('${escapeHtml(biz).replace(/'/g, "\\'")}')"
-                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all border ${
-                                            isSelected
-                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                                                : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
-                                        }">
-                                        <i class="fa-solid fa-store mr-1"></i>${escapeHtml(biz)}
-                                    </button>
-                                `;
-                            }).join('')}
+                        <div class="relative mb-2">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-emerald-600 text-xs pointer-events-none">
+                                <i class="fa-solid fa-store"></i>
+                            </span>
+                            <select onchange="handleTargetBusinessSelect(this.value)"
+                                class="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-bold text-slate-900">
+                                <optgroup label="Select Business / Vendor Type">
+                                    ${BUSINESS_SECTOR_TYPES.map(sector => `
+                                        <option value="${escapeHtml(sector)}" ${state.targetCategory === sector ? 'selected' : ''}>
+                                            ${escapeHtml(sector)}
+                                        </option>
+                                    `).join('')}
+                                </optgroup>
+                                ${registeredBusinesses.length > 0 ? `
+                                    <optgroup label="Registered Counters / Shops">
+                                        ${registeredBusinesses.map(biz => `
+                                            <option value="${escapeHtml(biz)}" ${state.targetStall === biz && !BUSINESS_SECTOR_TYPES.includes(state.targetStall) ? 'selected' : ''}>
+                                                ${escapeHtml(biz)}
+                                            </option>
+                                        `).join('')}
+                                    </optgroup>
+                                ` : ''}
+                            </select>
                         </div>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 text-xs">
@@ -1440,42 +1518,70 @@
                             <input type="text"
                                 value="${escapeHtml(state.targetStall)}"
                                 oninput="handleTargetStallTyping(this.value)"
-                                placeholder="Or type Stall No / Restaurant / Dept..."
+                                placeholder="Shop / Stall / Company Name..."
                                 class="target-stall-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
                         </div>
                     </div>
 
-                    <!-- Dine In vs Takeaway Toggle -->
-                    <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dining Option</label>
-                        <div class="grid grid-cols-2 gap-2 bg-slate-200/70 p-1 rounded-xl">
-                            <button type="button" onclick="setOrderType('Dine In')"
-                                class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                                    isDineIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                                }">
-                                <i class="fa-solid fa-utensils text-emerald-600"></i> Dine In
-                            </button>
-                            <button type="button" onclick="setOrderType('Takeaway')"
-                                class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                                    !isDineIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                                }">
-                                <i class="fa-solid fa-bag-shopping text-amber-600"></i> Takeaway
-                            </button>
+                    <!-- Conditional Options: Food (Dine In & Takeaway) vs Non-Food (Walk In, COD, Delivery by Postage) -->
+                    ${isFoodBiz ? `
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dining Option</label>
+                            <div class="grid grid-cols-2 gap-2 bg-slate-200/70 p-1 rounded-xl">
+                                <button type="button" onclick="setOrderType('Dine In')"
+                                    class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                        state.orderType === 'Dine In' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }">
+                                    <i class="fa-solid fa-utensils text-emerald-600"></i> Dine In
+                                </button>
+                                <button type="button" onclick="setOrderType('Takeaway')"
+                                    class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                        state.orderType === 'Takeaway' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }">
+                                    <i class="fa-solid fa-bag-shopping text-amber-600"></i> Takeaway
+                                </button>
+                            </div>
                         </div>
-                    </div>
+                    ` : `
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Order / Delivery Option</label>
+                            <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+                                <button type="button" onclick="setOrderType('Walk In')"
+                                    class="py-2 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+                                        state.orderType === 'Walk In' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }">
+                                    <i class="fa-solid fa-person-walking text-emerald-600"></i> Walk In
+                                </button>
+                                <button type="button" onclick="setOrderType('COD')"
+                                    class="py-2 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+                                        state.orderType === 'COD' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }">
+                                    <i class="fa-solid fa-hand-holding-dollar text-amber-600"></i> COD
+                                </button>
+                                <button type="button" onclick="setOrderType('Delivery by Postage')"
+                                    class="py-2 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 leading-tight ${
+                                        state.orderType === 'Delivery by Postage' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }">
+                                    <i class="fa-solid fa-truck-fast text-sky-600"></i> Postage
+                                </button>
+                            </div>
+                        </div>
+                    `}
 
-                    <!-- Table Number vs Customer Name Only -->
+                    <!-- Order Reference: Table No & Your Name (Food) OR Your Name Only (Non-Food) -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
                             <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Order Reference</label>
                             <div class="flex items-center gap-1 text-[11px]">
-                                <button type="button" onclick="setGuestIdentifierType('TABLE')"
-                                    class="px-2 py-0.5 rounded-md font-bold transition-colors ${isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
-                                    Table No
-                                </button>
+                                ${isFoodBiz ? `
+                                    <button type="button" onclick="setGuestIdentifierType('TABLE')"
+                                        class="px-2 py-0.5 rounded-md font-bold transition-colors ${isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                                        Table No
+                                    </button>
+                                ` : ''}
                                 <button type="button" onclick="setGuestIdentifierType('NAME')"
                                     class="px-2 py-0.5 rounded-md font-bold transition-colors ${!isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
-                                    Name Only
+                                    Your Name
                                 </button>
                             </div>
                         </div>
@@ -1489,6 +1595,28 @@
                                 placeholder="${isTable ? 'Enter Table No (e.g. K15)' : 'Enter Your Name (e.g. Ahmad)'}"
                                 class="guest-identifier-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900">
                         </div>
+                        ${needsAddress ? `
+                            <div class="relative mt-2">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs">
+                                    <i class="fa-solid fa-phone"></i>
+                                </span>
+                                <input type="tel"
+                                    value="${escapeHtml(state.guestPhone)}"
+                                    oninput="handleGuestPhoneInput(this.value)"
+                                    placeholder="Enter Phone Number (e.g. 012-3456789)"
+                                    class="guest-phone-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
+                            </div>
+                            <div class="relative mt-2">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs">
+                                    <i class="fa-solid fa-location-dot"></i>
+                                </span>
+                                <input type="text"
+                                    value="${escapeHtml(state.guestAddress)}"
+                                    oninput="handleGuestAddressInput(this.value)"
+                                    placeholder="Enter Full Delivery / Postage Address..."
+                                    class="guest-address-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
+                            </div>
+                        ` : ''}
                     </div>
                 </div>
 
@@ -1593,11 +1721,27 @@
 
             const cleanedIdentifier = state.guestIdentifier.trim();
             if (!cleanedIdentifier) {
-                const msg = state.guestModeType === 'TABLE'
+                const msg = (isFoodBusinessType(state.targetCategory) && state.guestModeType === 'TABLE')
                     ? 'Please enter your Table Number (e.g. K15).'
-                    : 'Please enter your Name.';
+                    : 'Please enter Your Name.';
                 showToast(msg, 'error');
                 return;
+            }
+
+            const requiresDeliveryDetails = !isFoodBusinessType(state.targetCategory) &&
+                (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
+            const cleanedPhone = state.guestPhone.trim();
+            const cleanedAddress = state.guestAddress.trim();
+
+            if (requiresDeliveryDetails) {
+                if (!cleanedPhone) {
+                    showToast(`Please enter your Phone Number for ${state.orderType}.`, 'error');
+                    return;
+                }
+                if (!cleanedAddress) {
+                    showToast(`Please enter your Delivery Address for ${state.orderType}.`, 'error');
+                    return;
+                }
             }
 
             const now = new Date();
@@ -1613,9 +1757,12 @@
             const newOrder = {
                 orderNumber: generateOrderNumber(now),
                 timestampText: formatReceiptDate(now),
+                targetCategory: state.targetCategory,
                 targetStall: stallDestination,
-                identifierType: state.guestModeType,
+                identifierType: isFoodBusinessType(state.targetCategory) ? state.guestModeType : 'NAME',
                 identifierValue: cleanedIdentifier,
+                customerPhone: requiresDeliveryDetails ? cleanedPhone : '',
+                deliveryAddress: requiresDeliveryDetails ? cleanedAddress : '',
                 orderType: state.orderType,
                 remarks: state.cartRemarks.trim(),
                 status: 'PENDING',
@@ -1647,23 +1794,37 @@
             if (typeof order.taxRate !== 'number') order.taxRate = 0;
             if (typeof order.sstRate !== 'number') order.sstRate = 0;
 
-            const isAdminLoggedIn = Boolean(state.currentAdmin);
-
-            document.getElementById('receipt-timestamp').textContent = order.timestampText;
-            document.getElementById('receipt-order-number').textContent = order.orderNumber;
-
-            // Update yellow banner with specific counter/stall/department destination
-            const payBanner = document.getElementById('receipt-pay-banner');
-            payBanner.textContent = order.targetStall
-                ? `Please proceed to Pay at ${order.targetStall} Counter`
-                : 'Please proceed to Pay at Counter';
-
-            // Display either "Table No : K15" or "Name : Ahmad"
+            // Display either "Table No : K15" or "Your Name : Ahmad"
             const leftLabel = order.identifierType === 'TABLE'
                 ? `Table No : ${order.identifierValue}`
-                : `Name : ${order.identifierValue}`;
+                : `Your Name : ${order.identifierValue}`;
             document.getElementById('receipt-table-or-name').textContent = leftLabel;
             document.getElementById('receipt-order-type').textContent = order.orderType;
+
+            const addressRow = document.getElementById('receipt-address-row');
+            const addressText = document.getElementById('receipt-address-text');
+            const phoneWrap = document.getElementById('receipt-phone-wrap');
+            const phoneText = document.getElementById('receipt-phone-text');
+            const addrWrap = document.getElementById('receipt-addr-wrap');
+            if (addressRow && addressText && phoneWrap && phoneText && addrWrap) {
+                if (order.customerPhone || order.deliveryAddress) {
+                    if (order.customerPhone) {
+                        phoneText.textContent = order.customerPhone;
+                        phoneWrap.classList.remove('hidden');
+                    } else {
+                        phoneWrap.classList.add('hidden');
+                    }
+                    if (order.deliveryAddress) {
+                        addressText.textContent = order.deliveryAddress;
+                        addrWrap.classList.remove('hidden');
+                    } else {
+                        addrWrap.classList.add('hidden');
+                    }
+                    addressRow.classList.remove('hidden');
+                } else {
+                    addressRow.classList.add('hidden');
+                }
+            }
 
             // Render stacked multi-line description (editable/cancellable by Admin at counter)
             const itemsContainer = document.getElementById('receipt-items-list');
@@ -1915,7 +2076,7 @@
             if (isThermal) {
                 const shopTitle = (order.targetStall || 'MY BUSINESS POS').toUpperCase();
                 const refValue = `${String(order.identifierValue || '').toUpperCase()} (${String(order.orderType || 'DINE IN').toUpperCase()})`;
-                const refLabel = order.identifierType === 'TABLE' ? 'TABLE' : 'NAME';
+                const refLabel = order.identifierType === 'TABLE' ? 'TABLE' : 'YOUR NAME';
                 const thermalDate = formatThermalDateTime(order.timestampText);
                 const fontSize = dims.isMiniLabel ? '7pt' : (dims.widthMm <= 60 ? '8.5pt' : '10pt');
                 const titleSize = dims.isMiniLabel ? '9pt' : (dims.widthMm <= 60 ? '12pt' : '14pt');
@@ -2040,6 +2201,8 @@
                         <div class="t-order-block">
                             <div>ORDER: ${escapeHtml(order.orderNumber)}</div>
                             <div>${refLabel}: ${escapeHtml(refValue)}</div>
+                            ${order.customerPhone ? `<div>PHONE: ${escapeHtml(order.customerPhone)}</div>` : ''}
+                            ${order.deliveryAddress ? `<div>ADDR: ${escapeHtml(order.deliveryAddress)}</div>` : ''}
                         </div>
 
                         <div class="t-dots"></div>
@@ -2085,7 +2248,7 @@
             // Standard A4 / A3 / Word Document Layout
             const leftRef = order.identifierType === 'TABLE'
                 ? `Table No : ${escapeHtml(order.identifierValue)}`
-                : `Name : ${escapeHtml(order.identifierValue)}`;
+                : `Your Name : ${escapeHtml(order.identifierValue)}`;
             const standardStatusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
             const headingColor = isBW ? '#000000' : '#52b718';
             const bannerStyle = isBW
@@ -2162,6 +2325,12 @@
                         <span>${leftRef}</span>
                         <span>${escapeHtml(order.orderType)}</span>
                     </div>
+                    ${(order.customerPhone || order.deliveryAddress) ? `
+                        <div style="font-size:0.9em; border-bottom:1px solid #ccc; padding:4px 0;">
+                            ${order.customerPhone ? `<div><b>Phone:</b> ${escapeHtml(order.customerPhone)}</div>` : ''}
+                            ${order.deliveryAddress ? `<div><b>Address:</b> ${escapeHtml(order.deliveryAddress)}</div>` : ''}
+                        </div>
+                    ` : ''}
                     <table>
                         <thead>
                             <tr>
@@ -2297,7 +2466,7 @@
             // Table / Order Type Row
             const leftRef = order.identifierType === 'TABLE'
                 ? `Table No : ${order.identifierValue}`
-                : `Name : ${order.identifierValue}`;
+                : `Your Name : ${order.identifierValue}`;
             ctx.textAlign = 'left';
             ctx.fillText(leftRef, 36, 274);
             ctx.textAlign = 'right';
@@ -2408,7 +2577,7 @@
             if (format === 'EXCEL') {
                 const leftRef = order.identifierType === 'TABLE'
                     ? `Table No : ${order.identifierValue}`
-                    : `Name : ${order.identifierValue}`;
+                    : `Your Name : ${order.identifierValue}`;
                 const statusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
                 const exTaxRate = Number(order.taxRate) || 0;
                 const exSstRate = Number(order.sstRate) || 0;
@@ -2433,6 +2602,8 @@
                             <tr><td><b>Order Number</b></td><td colspan="3">${escapeHtml(order.orderNumber)}</td></tr>
                             <tr><td><b>Counter / Stall</b></td><td colspan="3">${escapeHtml(order.targetStall || '')}</td></tr>
                             <tr><td><b>Reference</b></td><td>${escapeHtml(leftRef)}</td><td><b>Type</b></td><td>${escapeHtml(order.orderType)}</td></tr>
+                            ${order.customerPhone ? `<tr><td><b>Phone Number</b></td><td colspan="3">${escapeHtml(order.customerPhone)}</td></tr>` : ''}
+                            ${order.deliveryAddress ? `<tr><td><b>Delivery Address</b></td><td colspan="3">${escapeHtml(order.deliveryAddress)}</td></tr>` : ''}
                             <tr><td><b>Date</b></td><td colspan="3">${escapeHtml(order.timestampText)}</td></tr>
                             <tr><th>QTY</th><th>Description</th><th>Unit Price (RM)</th><th>Amount (RM)</th></tr>
                             ${rowsHtml}
@@ -2776,7 +2947,7 @@
                     : 'bg-emerald-100 text-emerald-800 border-emerald-200';
                 const idDisplay = order.identifierType === 'TABLE'
                     ? `Table No : ${escapeHtml(order.identifierValue)}`
-                    : `Guest : ${escapeHtml(order.identifierValue)}`;
+                    : `Your Name : ${escapeHtml(order.identifierValue)}`;
 
                 return `
                     <div class="bg-white rounded-3xl border ${isPending ? 'border-amber-300 shadow-md' : 'border-slate-200 shadow-sm'} overflow-hidden flex flex-col justify-between">
@@ -2793,14 +2964,22 @@
                             </div>
 
                             <!-- Customer / Table Info -->
-                            <div class="px-5 py-3 bg-white border-b border-slate-100 flex items-center justify-between text-xs font-bold">
-                                <span class="text-slate-900 flex items-center gap-1.5">
-                                    <i class="fa-solid ${order.identifierType === 'TABLE' ? 'fa-chair text-emerald-600' : 'fa-user text-emerald-600'}"></i>
-                                    ${idDisplay}
-                                </span>
-                                <span class="px-2.5 py-0.5 rounded-md ${order.orderType === 'Dine In' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}">
-                                    ${order.orderType}
-                                </span>
+                            <div class="px-5 py-3 bg-white border-b border-slate-100 space-y-1.5 text-xs font-bold">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-slate-900 flex items-center gap-1.5">
+                                        <i class="fa-solid ${order.identifierType === 'TABLE' ? 'fa-chair text-emerald-600' : 'fa-user text-emerald-600'}"></i>
+                                        ${idDisplay}
+                                    </span>
+                                    <span class="px-2.5 py-0.5 rounded-md ${order.orderType === 'Dine In' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}">
+                                        ${order.orderType}
+                                    </span>
+                                </div>
+                                ${(order.customerPhone || order.deliveryAddress) ? `
+                                    <div class="pt-1.5 border-t border-slate-100 text-[11px] font-medium text-slate-600 space-y-0.5">
+                                        ${order.customerPhone ? `<div><i class="fa-solid fa-phone text-emerald-600 mr-1.5"></i>${escapeHtml(order.customerPhone)}</div>` : ''}
+                                        ${order.deliveryAddress ? `<div><i class="fa-solid fa-location-dot text-rose-500 mr-1.5"></i>${escapeHtml(order.deliveryAddress)}</div>` : ''}
+                                    </div>
+                                ` : ''}
                             </div>
 
                             <!-- Ordered Items -->
