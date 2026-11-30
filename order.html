@@ -632,6 +632,9 @@
                     <button onclick="enterGuestMode()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
                         <i class="fa-solid fa-plus"></i> New Guest Order
                     </button>
+                    <button onclick="openAdminCreateReceiptModal()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> Create Customer Receipt
+                    </button>
                     <button onclick="handleAdminLogout()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors">
                         <i class="fa-solid fa-right-from-bracket"></i> Sign Out
                     </button>
@@ -668,7 +671,12 @@
                     <button onclick="setAdminFilter('PENDING')" id="filter-btn-PENDING" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">Pending Payment</button>
                     <button onclick="setAdminFilter('COMPLETED')" id="filter-btn-COMPLETED" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">Paid & Completed</button>
                 </div>
-                <span class="text-xs text-slate-500">Click any order's <b>View Receipt</b> to preview the customer slip</span>
+                <div class="flex items-center gap-3">
+                    <span class="text-xs text-slate-500">Click any order's <b>View Receipt</b> to edit or print the customer slip</span>
+                    <button onclick="openAdminCreateReceiptModal()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors">
+                        <i class="fa-solid fa-receipt text-amber-400"></i> Create Customer Receipt
+                    </button>
+                </div>
             </div>
 
             <!-- Orders Grid -->
@@ -754,6 +762,159 @@
                 </div>
             </section>
         </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6. ADMIN CREATE CUSTOMER RECEIPT MODAL (FOR WALK-IN / NO PHONE)       -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-create-receipt" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <!-- Modal Header -->
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-file-invoice-dollar"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base leading-tight">Create Customer Receipt</h3>
+                        <p class="text-[11px] text-slate-300">Counter POS order builder for customers without a phone</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminCreateReceiptModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+                <!-- Customer Reference & Order Type -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Reference Type</label>
+                        <select id="admin-cr-id-type" onchange="toggleAdminCreateRefPlaceholder()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                            <option value="TABLE">Table No</option>
+                            <option value="NAME">Your Name</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Table No / Customer Name</label>
+                        <input type="text" id="admin-cr-id-val" placeholder="e.g. K15 or Walk-In Customer"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Order / Service Option</label>
+                        <select id="admin-cr-order-type" onchange="toggleAdminCreateDeliveryFields()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                            <option value="Dine In">Dine In</option>
+                            <option value="Takeaway">Takeaway</option>
+                            <option value="Walk In">Walk In</option>
+                            <option value="COD">COD</option>
+                            <option value="Delivery by Postage">Delivery by Postage</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Optional Delivery Fields (Shown for COD / Postage) -->
+                <div id="admin-cr-delivery-fields" class="hidden grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Phone Number</label>
+                        <input type="tel" id="admin-cr-phone" placeholder="e.g. 012-3456789"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">Delivery / Postage Address</label>
+                        <input type="text" id="admin-cr-address" placeholder="Full delivery address..."
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Pick From Menu OR Add Custom Line Item -->
+                <div class="space-y-2.5">
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Add Items to Receipt</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <select id="admin-cr-menu-select"
+                            class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-emerald-500">
+                            <!-- Populated dynamically from MENU_ITEMS -->
+                        </select>
+                        <button type="button" onclick="addMenuSelectionToAdminDraft()"
+                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap transition-colors flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> Add Menu Item
+                        </button>
+                    </div>
+
+                    <!-- Custom Counter Item Quick Row -->
+                    <div class="grid grid-cols-12 gap-2 pt-1">
+                        <input type="text" id="admin-cr-custom-name" placeholder="Or type custom item description..."
+                            class="col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:border-emerald-500">
+                        <input type="number" id="admin-cr-custom-qty" value="1" min="1" placeholder="Qty"
+                            class="col-span-2 px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-center outline-none focus:border-emerald-500">
+                        <input type="number" id="admin-cr-custom-price" step="0.01" min="0" placeholder="RM Price"
+                            class="col-span-2 px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:border-emerald-500">
+                        <button type="button" onclick="addCustomItemToAdminDraft()"
+                            class="col-span-2 px-2 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-colors">
+                            + Add
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Draft Receipt Items Table -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="bg-slate-50 px-4 py-2 border-b border-slate-200 grid grid-cols-12 text-[11px] font-bold uppercase text-slate-500">
+                        <div class="col-span-6">Description (Editable)</div>
+                        <div class="col-span-3 text-center">Qty</div>
+                        <div class="col-span-3 text-right">Amount (RM)</div>
+                    </div>
+                    <div id="admin-cr-items-list" class="divide-y divide-slate-100 max-h-48 overflow-y-auto bg-white">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Optional Tax, SST, Points & Payment Status -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tax % (Opt)</label>
+                        <input type="number" id="admin-cr-tax" value="0" step="0.1" min="0" max="100" oninput="renderAdminDraftItems()"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">SST % (Opt)</label>
+                        <input type="number" id="admin-cr-sst" value="0" step="0.1" min="0" max="100" oninput="renderAdminDraftItems()"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Product Points</label>
+                        <input type="number" id="admin-cr-points" value="0.00" step="0.01" min="0"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Payment Status</label>
+                        <select id="admin-cr-status"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none">
+                            <option value="COMPLETED">Paid</option>
+                            <option value="PENDING">Unpaid</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Footer Total & Generate Button -->
+                <div class="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase text-slate-500">Grand Total</div>
+                        <div id="admin-cr-grand-total" class="text-xl font-extrabold text-slate-900">RM 0.00</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeAdminCreateReceiptModal()"
+                            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">
+                            Cancel
+                        </button>
+                        <button type="button" onclick="saveAndOpenAdminCreatedReceipt()"
+                            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-check-circle"></i> Generate & Open Receipt
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- ===================================================================== -->
@@ -898,7 +1059,10 @@
                 if (!raw) return false;
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed.admins) && parsed.admins.length > 0) {
-                    state.admins = parsed.admins;
+                    const legacyDefaults = ['stall 01 - village barok', 'stall 02 - tomyam & grill', 'drinks & dessert counter'];
+                    state.admins = parsed.admins.filter(
+                        a => !legacyDefaults.includes((a.businessName || '').trim().toLowerCase())
+                    );
                 }
                 if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
                     // Merge all default categories if old 5-category list was cached
@@ -927,19 +1091,16 @@
         // 2. IN-MEMORY APPLICATION STATE
         // ---------------------------------------------------------------------
         const state = {
-            // Multiple Admin accounts for different restaurants, food stalls, or departments
-            admins: [
-                { businessName: 'Stall 01 - Village Barok', email: 'barok@mybusiness.com', username: 'barok', password: '123' },
-                { businessName: 'Stall 02 - Tomyam & Grill', email: 'tomyam@mybusiness.com', username: 'tomyam', password: '123' },
-                { businessName: 'Drinks & Dessert Counter', email: 'drinks@mybusiness.com', username: 'drinks', password: '123' }
-            ],
+            // Admin accounts registered via Sign Up
+            admins: [],
             currentAdmin: null,
             categories: [...DEFAULT_CATEGORIES],
             selectedCategory: 'All',
             cart: [], // Array of { item, qty }
             cartRemarks: '',
-            targetCategory: 'Stall', // 'Stall', 'Restaurant', 'Beauty Shop', 'Company', 'Carwash', 'Baker', 'Office', 'Product Vendor', 'Food Vendor'
-            targetStall: 'Stall 01 - Village Barok', // Selected or typed Stall / Restaurant / Business Name
+            targetCategory: 'Stall', // 'Stall', 'Restaurant', 'Beauty Shop', 'Company', 'Carwash', 'Baker', 'Office', 'Product Vendor', 'Food Vendor', 'Other'
+            otherBusinessMode: 'FOOD', // 'FOOD' (1. Food/Drink) or 'NON_FOOD' (2. Non Food/Drink) when targetCategory === 'Other'
+            targetStall: 'Stall', // Selected or typed Stall / Restaurant / Business Name
             guestModeType: 'TABLE', // 'TABLE' or 'NAME'
             guestIdentifier: 'K15',
             guestPhone: '',
@@ -960,22 +1121,26 @@
             'Baker',
             'Office',
             'Product Vendor',
-            'Food Vendor'
+            'Food Vendor',
+            'Other'
         ];
 
         const FOOD_SECTOR_TYPES = ['Stall', 'Restaurant', 'Food Vendor'];
 
         function isFoodBusinessType(sectorType) {
+            if (sectorType === 'Other') {
+                return state.otherBusinessMode === 'FOOD';
+            }
             return FOOD_SECTOR_TYPES.includes(sectorType);
         }
 
-        // Pre-populate sample orders across stalls so Admin dashboards have realistic live data
+        // Pre-populate sample order so Admin dashboard has clean demo structure
         function seedSampleOrder() {
             const sampleDate = new Date();
             state.orders.push({
                 orderNumber: '#QR_20261129_1795948943',
                 timestampText: 'Your order has been accepted on 06:52 PM (Sun),November 29 2026.',
-                targetStall: 'Stall 01 - Village Barok',
+                targetStall: 'Stall',
                 identifierType: 'TABLE',
                 identifierValue: 'K15',
                 orderType: 'Dine In',
@@ -990,25 +1155,6 @@
                     { sku: '', name: 'Sirap Bandung', variant: 'Hot', qty: 1, price: 3.50 }
                 ],
                 total: 14.00
-            });
-
-            state.orders.push({
-                orderNumber: generateOrderNumber(sampleDate),
-                timestampText: formatReceiptDate(sampleDate),
-                targetStall: 'Stall 02 - Tomyam & Grill',
-                identifierType: 'NAME',
-                identifierValue: 'Farah',
-                orderType: 'Takeaway',
-                remarks: 'Less spicy',
-                status: 'PENDING',
-                productPoints: 0.00,
-                taxRate: 0,
-                sstRate: 0,
-                items: [
-                    { sku: '', name: 'Tomyam Campur', variant: 'Medium', qty: 1, price: 14.00 },
-                    { sku: '', name: 'Teh Tarik', variant: 'Iced', qty: 2, price: 3.20 }
-                ],
-                total: 20.40
             });
         }
 
@@ -1397,14 +1543,24 @@
         function handleTargetBusinessSelect(val) {
             if (BUSINESS_SECTOR_TYPES.includes(val)) {
                 state.targetCategory = val;
-                const foundAdmin = state.admins.find(a => a.businessName.toLowerCase().includes(val.toLowerCase()));
-                state.targetStall = foundAdmin ? foundAdmin.businessName : val;
+                state.targetStall = val === 'Other' ? '' : val;
             } else {
                 state.targetStall = val;
                 const matchedSector = BUSINESS_SECTOR_TYPES.find(t => val.toLowerCase().includes(t.toLowerCase()));
                 if (matchedSector) state.targetCategory = matchedSector;
             }
 
+            syncOrderTypeForBusinessMode();
+            renderCartPanels();
+        }
+
+        function setOtherBusinessMode(mode) {
+            state.otherBusinessMode = mode === 'NON_FOOD' ? 'NON_FOOD' : 'FOOD';
+            syncOrderTypeForBusinessMode();
+            renderCartPanels();
+        }
+
+        function syncOrderTypeForBusinessMode() {
             if (isFoodBusinessType(state.targetCategory)) {
                 if (!['Dine In', 'Takeaway'].includes(state.orderType)) {
                     state.orderType = 'Dine In';
@@ -1415,7 +1571,6 @@
                     state.orderType = 'Walk In';
                 }
             }
-            renderCartPanels();
         }
 
         function handleTargetStallTyping(val) {
@@ -1477,12 +1632,11 @@
                 state.guestModeType = 'NAME';
             }
             const isTable = isFoodBiz && state.guestModeType === 'TABLE';
-            const registeredBusinesses = [...new Set(state.admins.map(a => a.businessName))];
             const needsAddress = !isFoodBiz && (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
 
             const cartHtml = `
                 <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3.5 overflow-y-auto max-h-[58%]">
-                    <!-- Dropdown: Send Order To (Stall / Restaurant / Beauty Shop / Company / Carwash / Baker / Office / Product Vendor / Food Vendor) -->
+                    <!-- Dropdown: Send Order To (Stall / Restaurant / Beauty Shop / Company / Carwash / Baker / Office / Product Vendor / Food Vendor / Other) -->
                     <div>
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                             Send Order To (Business / Vendor Type)
@@ -1493,24 +1647,40 @@
                             </span>
                             <select onchange="handleTargetBusinessSelect(this.value)"
                                 class="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-bold text-slate-900">
-                                <optgroup label="Select Business / Vendor Type">
-                                    ${BUSINESS_SECTOR_TYPES.map(sector => `
-                                        <option value="${escapeHtml(sector)}" ${state.targetCategory === sector ? 'selected' : ''}>
-                                            ${escapeHtml(sector)}
-                                        </option>
-                                    `).join('')}
-                                </optgroup>
-                                ${registeredBusinesses.length > 0 ? `
-                                    <optgroup label="Registered Counters / Shops">
-                                        ${registeredBusinesses.map(biz => `
-                                            <option value="${escapeHtml(biz)}" ${state.targetStall === biz && !BUSINESS_SECTOR_TYPES.includes(state.targetStall) ? 'selected' : ''}>
-                                                ${escapeHtml(biz)}
-                                            </option>
-                                        `).join('')}
-                                    </optgroup>
-                                ` : ''}
+                                ${BUSINESS_SECTOR_TYPES.map(sector => `
+                                    <option value="${escapeHtml(sector)}" ${state.targetCategory === sector ? 'selected' : ''}>
+                                        ${escapeHtml(sector)}
+                                    </option>
+                                `).join('')}
                             </select>
                         </div>
+
+                        ${state.targetCategory === 'Other' ? `
+                            <div class="mb-2 bg-white p-2 rounded-xl border border-slate-200">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                                    Other Business Category
+                                </label>
+                                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg">
+                                    <button type="button" onclick="setOtherBusinessMode('FOOD')"
+                                        class="py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                                            state.otherBusinessMode === 'FOOD'
+                                                ? 'bg-emerald-600 text-white shadow-xs'
+                                                : 'text-slate-600 hover:text-slate-900'
+                                        }">
+                                        1. Food / Drink
+                                    </button>
+                                    <button type="button" onclick="setOtherBusinessMode('NON_FOOD')"
+                                        class="py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                                            state.otherBusinessMode === 'NON_FOOD'
+                                                ? 'bg-slate-900 text-white shadow-xs'
+                                                : 'text-slate-600 hover:text-slate-900'
+                                        }">
+                                        2. Non Food / Drink
+                                    </button>
+                                </div>
+                            </div>
+                        ` : ''}
+
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 text-xs">
                                 <i class="fa-solid fa-shop"></i>
@@ -2694,6 +2864,230 @@
         }
 
         // ---------------------------------------------------------------------
+        // 7A. ADMIN CREATE CUSTOMER RECEIPT (WALK-IN / CUSTOMER WITHOUT PHONE)
+        // ---------------------------------------------------------------------
+        let adminDraftReceiptItems = [];
+
+        function openAdminCreateReceiptModal() {
+            if (!state.currentAdmin) {
+                showToast('Please sign in as Admin first.', 'error');
+                return;
+            }
+            adminDraftReceiptItems = [];
+            document.getElementById('admin-cr-id-type').value = 'NAME';
+            document.getElementById('admin-cr-id-val').value = '';
+            document.getElementById('admin-cr-order-type').value = 'Walk In';
+            document.getElementById('admin-cr-phone').value = '';
+            document.getElementById('admin-cr-address').value = '';
+            document.getElementById('admin-cr-tax').value = '0';
+            document.getElementById('admin-cr-sst').value = '0';
+            document.getElementById('admin-cr-points').value = '0.00';
+            document.getElementById('admin-cr-status').value = 'COMPLETED';
+
+            toggleAdminCreateRefPlaceholder();
+            toggleAdminCreateDeliveryFields();
+            populateAdminCreateMenuSelect();
+            renderAdminDraftItems();
+
+            document.getElementById('modal-admin-create-receipt').classList.remove('hidden');
+        }
+
+        function closeAdminCreateReceiptModal() {
+            document.getElementById('modal-admin-create-receipt').classList.add('hidden');
+        }
+
+        function toggleAdminCreateRefPlaceholder() {
+            const type = document.getElementById('admin-cr-id-type').value;
+            const input = document.getElementById('admin-cr-id-val');
+            input.placeholder = type === 'TABLE'
+                ? 'Enter Table No (e.g. K15)'
+                : 'Enter Customer Name (e.g. Walk-In Customer)';
+        }
+
+        function toggleAdminCreateDeliveryFields() {
+            const orderType = document.getElementById('admin-cr-order-type').value;
+            const box = document.getElementById('admin-cr-delivery-fields');
+            if (orderType === 'COD' || orderType === 'Delivery by Postage') {
+                box.classList.remove('hidden');
+                box.classList.add('grid');
+            } else {
+                box.classList.add('hidden');
+                box.classList.remove('grid');
+            }
+        }
+
+        function populateAdminCreateMenuSelect() {
+            const sel = document.getElementById('admin-cr-menu-select');
+            if (!sel) return;
+            sel.innerHTML = MENU_ITEMS.map(m => {
+                const label = `${m.name}${m.variant ? ` (${m.variant})` : ''}${m.sku ? ` [SKU:${m.sku}]` : ''} — RM ${m.price.toFixed(2)}`;
+                return `<option value="${escapeHtml(m.id)}">${escapeHtml(label)}</option>`;
+            }).join('');
+        }
+
+        function addMenuSelectionToAdminDraft() {
+            const sel = document.getElementById('admin-cr-menu-select');
+            if (!sel || !sel.value) return;
+            const item = MENU_ITEMS.find(m => m.id === sel.value);
+            if (!item) return;
+
+            const existing = adminDraftReceiptItems.find(d => d.sku === (item.sku || '') && d.name === item.name && d.variant === (item.variant || '') && d.price === item.price);
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                adminDraftReceiptItems.push({
+                    sku: item.sku || '',
+                    name: item.name,
+                    variant: item.variant || '',
+                    qty: 1,
+                    price: item.price
+                });
+            }
+            renderAdminDraftItems();
+        }
+
+        function addCustomItemToAdminDraft() {
+            const nameInput = document.getElementById('admin-cr-custom-name');
+            const qtyInput = document.getElementById('admin-cr-custom-qty');
+            const priceInput = document.getElementById('admin-cr-custom-price');
+
+            const name = nameInput.value.trim();
+            const qty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
+            const price = parseFloat(priceInput.value);
+
+            if (!name) {
+                showToast('Enter a custom item description first.', 'error');
+                return;
+            }
+            if (isNaN(price) || price < 0) {
+                showToast('Enter a valid price in RM.', 'error');
+                return;
+            }
+
+            adminDraftReceiptItems.push({
+                sku: '',
+                name,
+                variant: '',
+                qty,
+                price
+            });
+
+            nameInput.value = '';
+            qtyInput.value = '1';
+            priceInput.value = '';
+            renderAdminDraftItems();
+        }
+
+        function updateAdminDraftItemDesc(idx, newDesc) {
+            if (!adminDraftReceiptItems[idx]) return;
+            const trimmed = newDesc.trim();
+            if (trimmed) {
+                adminDraftReceiptItems[idx].name = trimmed;
+                adminDraftReceiptItems[idx].variant = '';
+            }
+        }
+
+        function updateAdminDraftItemQty(idx, delta) {
+            if (!adminDraftReceiptItems[idx]) return;
+            adminDraftReceiptItems[idx].qty += delta;
+            if (adminDraftReceiptItems[idx].qty <= 0) {
+                adminDraftReceiptItems.splice(idx, 1);
+            }
+            renderAdminDraftItems();
+        }
+
+        function renderAdminDraftItems() {
+            const listEl = document.getElementById('admin-cr-items-list');
+            const totalEl = document.getElementById('admin-cr-grand-total');
+            if (!listEl || !totalEl) return;
+
+            if (adminDraftReceiptItems.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-6 px-4 text-center text-xs text-slate-400">
+                        No items added yet. Select a menu item or add a custom item above.
+                    </div>
+                `;
+            } else {
+                listEl.innerHTML = adminDraftReceiptItems.map((item, idx) => {
+                    const fullDesc = `${item.name}${item.variant ? ` (${item.variant})` : ''}`;
+                    return `
+                        <div class="px-4 py-2.5 grid grid-cols-12 items-center gap-2">
+                            <div class="col-span-6">
+                                <input type="text" value="${escapeHtml(fullDesc)}"
+                                    onchange="updateAdminDraftItemDesc(${idx}, this.value)"
+                                    class="w-full px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                            </div>
+                            <div class="col-span-3 flex items-center justify-center gap-1.5">
+                                <button type="button" onclick="updateAdminDraftItemQty(${idx}, -1)"
+                                    class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">-</button>
+                                <span class="w-5 text-center text-xs font-extrabold">${item.qty}</span>
+                                <button type="button" onclick="updateAdminDraftItemQty(${idx}, 1)"
+                                    class="w-6 h-6 rounded-md bg-emerald-600 text-white text-xs font-bold">+</button>
+                            </div>
+                            <div class="col-span-3 text-right text-xs font-bold text-slate-900">
+                                ${(item.price * item.qty).toFixed(2)}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const subTotal = adminDraftReceiptItems.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            const taxRate = Math.max(0, parseFloat(document.getElementById('admin-cr-tax')?.value) || 0);
+            const sstRate = Math.max(0, parseFloat(document.getElementById('admin-cr-sst')?.value) || 0);
+            const grandTotal = subTotal + (subTotal * (taxRate / 100)) + (subTotal * (sstRate / 100));
+            totalEl.textContent = `RM ${grandTotal.toFixed(2)}`;
+        }
+
+        function saveAndOpenAdminCreatedReceipt() {
+            if (!state.currentAdmin) return;
+            if (adminDraftReceiptItems.length === 0) {
+                showToast('Please add at least one item to create a receipt.', 'error');
+                return;
+            }
+
+            const idType = document.getElementById('admin-cr-id-type').value;
+            const rawIdVal = document.getElementById('admin-cr-id-val').value.trim();
+            const identifierValue = rawIdVal || (idType === 'TABLE' ? 'Counter' : 'Walk-In Customer');
+            const orderType = document.getElementById('admin-cr-order-type').value;
+            const phone = document.getElementById('admin-cr-phone').value.trim();
+            const address = document.getElementById('admin-cr-address').value.trim();
+            const taxRate = Math.max(0, parseFloat(document.getElementById('admin-cr-tax').value) || 0);
+            const sstRate = Math.max(0, parseFloat(document.getElementById('admin-cr-sst').value) || 0);
+            const productPoints = Math.max(0, parseFloat(document.getElementById('admin-cr-points').value) || 0);
+            const status = document.getElementById('admin-cr-status').value;
+
+            const now = new Date();
+            const subTotal = adminDraftReceiptItems.reduce((sum, i) => sum + (i.price * i.qty), 0);
+
+            const createdOrder = {
+                orderNumber: generateOrderNumber(now),
+                timestampText: formatReceiptDate(now),
+                targetCategory: 'Counter POS',
+                targetStall: state.currentAdmin.businessName,
+                identifierType: idType,
+                identifierValue: identifierValue,
+                customerPhone: (orderType === 'COD' || orderType === 'Delivery by Postage') ? phone : '',
+                deliveryAddress: (orderType === 'COD' || orderType === 'Delivery by Postage') ? address : '',
+                orderType: orderType,
+                remarks: 'Created by Admin at Counter',
+                status: status,
+                productPoints: productPoints,
+                taxRate: taxRate,
+                sstRate: sstRate,
+                items: adminDraftReceiptItems.map(i => ({ ...i })),
+                total: subTotal
+            };
+
+            state.orders.unshift(createdOrder);
+            savePersistentState();
+            closeAdminCreateReceiptModal();
+            renderAdminDashboard();
+            openReceiptModal(createdOrder);
+            showToast(`Customer receipt ${createdOrder.orderNumber} created!`, 'success');
+        }
+
+        // ---------------------------------------------------------------------
         // 7B. ADMIN LIVE CATEGORY & MENU MANAGEMENT
         // ---------------------------------------------------------------------
         function syncGuestMenuLive() {
@@ -3043,9 +3437,6 @@
             if (!hasSavedData) {
                 seedSampleOrder();
                 savePersistentState();
-            }
-            if (state.admins.length > 0 && !state.admins.some(a => a.businessName === state.targetStall)) {
-                state.targetStall = state.admins[0].businessName;
             }
             showView('view-landing');
         };
