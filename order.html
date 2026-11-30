@@ -46,6 +46,67 @@
         .animate-pop-in {
             animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
+
+        /* Animated Green Gradient Background */
+        .animated-green-bg {
+            background: linear-gradient(-45deg, #29b68a, #22b36f, #5ec957, #8bd143);
+            background-size: 300% 300%;
+            animation: greenGradientShift 12s ease infinite;
+        }
+
+        @keyframes greenGradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Floating Translucent Bubbles */
+        .bg-bubbles {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            overflow: hidden;
+            pointer-events: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .bg-bubbles li {
+            position: absolute;
+            list-style: none;
+            display: block;
+            width: 40px;
+            height: 40px;
+            background-color: rgba(255, 255, 255, 0.15);
+            bottom: -160px;
+            border-radius: 20%;
+            animation: squareFloat 22s infinite linear;
+        }
+
+        .bg-bubbles li:nth-child(1)  { left: 10%; }
+        .bg-bubbles li:nth-child(2)  { left: 20%; width: 80px; height: 80px; animation-delay: 2s; animation-duration: 17s; }
+        .bg-bubbles li:nth-child(3)  { left: 25%; animation-delay: 4s; }
+        .bg-bubbles li:nth-child(4)  { left: 40%; width: 60px; height: 60px; animation-duration: 22s; background-color: rgba(255, 255, 255, 0.25); }
+        .bg-bubbles li:nth-child(5)  { left: 70%; }
+        .bg-bubbles li:nth-child(6)  { left: 80%; width: 120px; height: 120px; animation-delay: 3s; background-color: rgba(255, 255, 255, 0.2); }
+        .bg-bubbles li:nth-child(7)  { left: 32%; width: 160px; height: 160px; animation-delay: 7s; }
+        .bg-bubbles li:nth-child(8)  { left: 55%; width: 20px; height: 20px; animation-delay: 15s; animation-duration: 40s; }
+        .bg-bubbles li:nth-child(9)  { left: 25%; width: 10px; height: 10px; animation-delay: 2s; animation-duration: 40s; background-color: rgba(255, 255, 255, 0.3); }
+        .bg-bubbles li:nth-child(10) { left: 90%; width: 160px; height: 160px; animation-delay: 11s; }
+
+        @keyframes squareFloat {
+            0% {
+                transform: translateY(0) rotate(0deg);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(-1100px) rotate(600deg);
+                opacity: 0;
+            }
+        }
     </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
@@ -56,52 +117,90 @@
     <!-- ===================================================================== -->
     <!-- 1. LANDING / ROLE SELECTION VIEW                                      -->
     <!-- ===================================================================== -->
-    <div id="view-landing" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white">
-        <div class="w-full max-w-md bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
-            <!-- Brand Logo -->
-            <div class="w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-tr from-emerald-500 to-lime-400 flex items-center justify-center shadow-lg shadow-emerald-500/30">
-                <i class="fa-solid fa-utensils text-3xl text-slate-900"></i>
+    <div id="view-landing" class="relative overflow-hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6 animated-green-bg text-white">
+        <!-- Floating Translucent Bubbles -->
+        <ul class="bg-bubbles" aria-hidden="true">
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+        </ul>
+
+        <div class="relative z-10 w-full max-w-md bg-white/15 backdrop-blur-md border border-white/25 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+            <!-- Brand Logo (Replace src with your own logo image path or URL) -->
+            <div class="w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-tr from-emerald-500 to-lime-400 flex items-center justify-center shadow-lg shadow-emerald-500/30 overflow-hidden">
+                <img id="brand-logo-img"
+                     src="https://placehold.co/160x160/10b981/0f172a?text=LOGO"
+                     alt="My Business POS Logo"
+                     onerror="this.onerror=null;this.src='https://placehold.co/160x160/10b981/0f172a?text=LOGO';"
+                     class="w-full h-full object-cover">
             </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">My Business POS</h1>
-            <p class="text-slate-300 text-sm sm:text-base mb-8">Select how you would like to continue</p>
+            <p class="text-white/90 text-sm sm:text-base mb-8">Select how you would like to continue</p>
 
             <div class="space-y-4">
                 <!-- Continue as Guest Button -->
-                <button onclick="enterGuestMode()" class="w-full group relative overflow-hidden rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-4 px-6 transition-all duration-200 shadow-lg shadow-emerald-500/25 flex items-center justify-between">
+                <button onclick="enterGuestMode()" class="w-full group relative overflow-hidden rounded-2xl bg-white hover:bg-emerald-50 text-slate-950 font-bold py-4 px-6 transition-all duration-200 shadow-lg flex items-center justify-between">
                     <div class="flex items-center gap-4">
-                        <div class="w-11 h-11 rounded-xl bg-slate-950/10 flex items-center justify-center text-xl">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center text-xl">
                             <i class="fa-solid fa-bag-shopping"></i>
                         </div>
                         <div class="text-left">
                             <div class="text-base sm:text-lg leading-tight">Continue as Guest</div>
-                            <div class="text-xs font-medium text-slate-900/80">Order food & drinks instantly without login</div>
+                            <div class="text-xs font-medium text-slate-600">Order food & drinks instantly without login</div>
                         </div>
                     </div>
-                    <i class="fa-solid fa-arrow-right text-lg group-hover:translate-x-1 transition-transform"></i>
+                    <i class="fa-solid fa-arrow-right text-lg text-emerald-700 group-hover:translate-x-1 transition-transform"></i>
                 </button>
 
                 <!-- Continue as Admin Button -->
-                <button onclick="showView('view-admin-auth')" class="w-full group rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-semibold py-4 px-6 transition-all duration-200 flex items-center justify-between">
+                <button onclick="showView('view-admin-auth')" class="w-full group rounded-2xl bg-slate-950/25 hover:bg-slate-950/35 border border-white/30 text-white font-semibold py-4 px-6 transition-all duration-200 flex items-center justify-between">
                     <div class="flex items-center gap-4">
-                        <div class="w-11 h-11 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center text-xl">
+                        <div class="w-11 h-11 rounded-xl bg-amber-300/25 text-amber-200 flex items-center justify-center text-xl">
                             <i class="fa-solid fa-user-shield"></i>
                         </div>
                         <div class="text-left">
                             <div class="text-base sm:text-lg leading-tight">Admin Portal</div>
-                            <div class="text-xs font-normal text-slate-300">Sign in or Sign up to receive & manage orders</div>
+                            <div class="text-xs font-normal text-white/85">Sign in or Sign up to receive & manage orders</div>
                         </div>
                     </div>
-                    <i class="fa-solid fa-chevron-right text-slate-400 group-hover:translate-x-1 transition-transform"></i>
+                    <i class="fa-solid fa-chevron-right text-white/80 group-hover:translate-x-1 transition-transform"></i>
                 </button>
             </div>
         </div>
+
+        <!-- Portal Footer -->
+        <footer class="relative z-10 mt-6 text-center text-white/90 text-xs sm:text-sm space-y-1">
+            <p class="font-medium">My Business POS • POS system to help business run their business with ease.</p>
+            <p class="text-white/80 text-xs">&copy; 2026 BrandWorkz Co. All rights reserved.</p>
+        </footer>
     </div>
 
     <!-- ===================================================================== -->
     <!-- 2. ADMIN AUTHENTICATION VIEW (SIGN UP WITH EMAIL / SIGN IN USERNAME)  -->
     <!-- ===================================================================== -->
-    <div id="view-admin-auth" class="hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-100">
-        <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+    <div id="view-admin-auth" class="hidden relative overflow-hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6 animated-green-bg">
+        <!-- Floating Translucent Bubbles -->
+        <ul class="bg-bubbles" aria-hidden="true">
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+            <li></li>
+        </ul>
+
+        <div class="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
             <!-- Top Bar -->
             <div class="bg-slate-900 text-white px-6 py-5 flex items-center justify-between">
                 <button onclick="showView('view-landing')" class="text-slate-300 hover:text-white flex items-center gap-2 text-sm font-medium">
@@ -652,6 +751,15 @@
                     <button onclick="openAdminCreateReceiptModal()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
                         <i class="fa-solid fa-file-invoice-dollar"></i> Create Customer Receipt
                     </button>
+                    <button onclick="openAdminQuotationsModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
+                        [ + Create New Quotation ]
+                    </button>
+                    <button onclick="openAdminExpensesModal()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
+                        [+ Log New Expenses]
+                    </button>
+                    <button onclick="scrollToAnalyticsAndRestock()" class="px-3.5 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
+                        <i class="fa-solid fa-chart-line"></i> Analytics &amp; Restock Desk
+                    </button>
                     <button onclick="handleAdminLogout()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors">
                         <i class="fa-solid fa-right-from-bracket"></i> Sign Out
                     </button>
@@ -695,6 +803,132 @@
             <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 <!-- Order cards injected dynamically -->
             </div>
+
+            <!-- ============================================================= -->
+            <!-- STORE PERFORMANCE ANALYTICS REPORTS                           -->
+            <!-- ============================================================= -->
+            <section id="admin-analytics-section" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Store Performance Analytics Reports</h2>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-800 uppercase">Live Balance Sheet</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Track structural business balance sheets, sales, profit summary</p>
+                    </div>
+                    <button type="button" onclick="renderAdminAnalyticsAndInventory()"
+                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-rotate"></i> Refresh Report
+                    </button>
+                </div>
+
+                <!-- 3-Column Analytics Cards: Sales & Profit Summary | Overhead Balances | Stock Summary Report -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <!-- 1. Sales & Profit Summary -->
+                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-800">Sales &amp; Profit Summary</h3>
+                            <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-sack-dollar"></i>
+                            </span>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 border border-emerald-100">
+                            <div class="text-[11px] font-semibold text-slate-500">Current Sales Total Value</div>
+                            <div id="analytics-sales-total" class="text-xl font-extrabold text-slate-900 mt-0.5">RM 0.00</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 border border-emerald-100">
+                            <div class="text-[11px] font-semibold text-slate-500">Computed Net Profit (Income - Cost &amp; Expenses)</div>
+                            <div id="analytics-net-profit" class="text-xl font-extrabold text-slate-900 mt-0.5">RM -0.00</div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Overhead Balances -->
+                    <div class="rounded-2xl border border-sky-200 bg-sky-50/40 p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-800">Overhead Balances</h3>
+                            <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-scale-balanced"></i>
+                            </span>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 border border-sky-100">
+                            <div class="text-[11px] font-semibold text-slate-500">Total Operational Expense Ledger</div>
+                            <div id="analytics-expense-ledger" class="text-xl font-extrabold text-slate-900 mt-0.5">RM 0.00</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 border border-sky-100">
+                            <div class="text-[11px] font-semibold text-slate-500">Total Wholesale Stock Intakes</div>
+                            <div id="analytics-wholesale-intakes" class="text-xl font-extrabold text-slate-900 mt-0.5">RM 0.00</div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Stock Summary Report -->
+                    <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-800">Stock Summary Report</h3>
+                            <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-boxes-stacked"></i>
+                            </span>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 border border-amber-100">
+                            <div class="text-[11px] font-semibold text-slate-500">Current Catalog Valuation size</div>
+                            <div id="analytics-catalog-valuation" class="text-xl font-extrabold text-slate-900 mt-0.5">RM 0.00</div>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 border border-amber-100">
+                            <div class="text-[11px] font-semibold text-slate-500">Low Stock Alert Count</div>
+                            <div id="analytics-low-stock-count" class="text-xl font-extrabold text-amber-700 mt-0.5">0 SKUs</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================= -->
+            <!-- RESTOCK DESK — ALL STORE PRODUCTS (SKUs)                      -->
+            <!-- ============================================================= -->
+            <section id="admin-restock-desk-section" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-900 text-white uppercase">Restock Desk</span>
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">All Store Products (SKUs)</h2>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Configure catalog prices, cost limits, and physical counts.</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button" onclick="openAddSkuModal()"
+                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors">
+                            <i class="fa-solid fa-plus"></i> Add a Product
+                        </button>
+                        <button type="button" onclick="exportSkuCatalog('PDF')"
+                            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-file-pdf"></i> Export PDF
+                        </button>
+                        <button type="button" onclick="exportSkuCatalog('PNG')"
+                            class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-extrabold flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-file-image"></i> Export PNG
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SKU Catalog Table -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                                    <th class="py-3 px-4">Product Name &amp; Department</th>
+                                    <th class="py-3 px-3 text-right">Cost Price (RM)</th>
+                                    <th class="py-3 px-3 text-right">Retail Price (RM)</th>
+                                    <th class="py-3 px-3 text-center">Stock Qty</th>
+                                    <th class="py-3 px-3 text-center">Status</th>
+                                    <th class="py-3 px-4 text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-sku-catalog-tbody" class="divide-y divide-slate-100 text-xs bg-white">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
 
             <!-- Shop QR Code & Direct Menu Link Generator (Unique per Admin Shop / Company Name) -->
             <section class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
@@ -988,6 +1222,451 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- 7. ADMIN QUOTATIONS MODAL (ALL ISSUED BUSINESS QUOTATIONS & BUILDER)  -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-quotations" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <!-- Modal Header -->
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-file-signature"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base sm:text-lg leading-tight">All Issued Business Quotations</h3>
+                        <p class="text-xs text-slate-300">Generate proposals for commercial clients.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminQuotationsModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-6 max-h-[84vh] overflow-y-auto">
+                <!-- Commercial Quotation Builder Form -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            <i class="fa-solid fa-pen-to-square text-emerald-600 mr-1.5"></i>Create / Issue Commercial Quotation
+                        </span>
+                        <span id="qt-next-ref-badge" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">
+                            Next Ref: QT-1002
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Target Client</label>
+                            <input type="text" id="qt-client-name" placeholder="e.g. Acme Corp Sdn Bhd"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Service Category</label>
+                            <select id="qt-service-category"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <!-- Populated dynamically with all 16 service categories -->
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Validity / Terms (Optional)</label>
+                            <input type="text" id="qt-validity" value="Valid for 14 Days" placeholder="e.g. Valid for 14 Days"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+
+                    <!-- Add Scope / Line Item Row -->
+                    <div class="grid grid-cols-12 gap-2">
+                        <input type="text" id="qt-item-desc" placeholder="Service scope / deliverable description..."
+                            class="col-span-6 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-emerald-500">
+                        <input type="number" id="qt-item-qty" value="1" min="1" placeholder="Qty"
+                            class="col-span-2 px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-center outline-none focus:border-emerald-500">
+                        <input type="number" id="qt-item-price" step="0.01" min="0" placeholder="RM Unit Price"
+                            class="col-span-2 px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold outline-none focus:border-emerald-500">
+                        <button type="button" onclick="addQuotationDraftItem()"
+                            class="col-span-2 px-2 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors">
+                            + Add
+                        </button>
+                    </div>
+
+                    <!-- Draft Quotation Items -->
+                    <div id="qt-draft-items-list" class="divide-y divide-slate-200 bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <div class="flex items-center justify-between flex-wrap gap-3 pt-1">
+                        <div>
+                            <span class="text-[11px] font-bold uppercase text-slate-500 mr-2">Proposed Total:</span>
+                            <span id="qt-draft-total" class="text-base font-extrabold text-slate-900">RM 0.00</span>
+                        </div>
+                        <button type="button" onclick="saveNewBusinessQuotation()"
+                            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-paper-plane"></i> Issue Quotation
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Issued Quotations Table -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                                    <th class="py-3 px-4">Quotation Ref</th>
+                                    <th class="py-3 px-4">Target Client</th>
+                                    <th class="py-3 px-4">Category</th>
+                                    <th class="py-3 px-4 text-right">Proposed Amount (RM)</th>
+                                    <th class="py-3 px-4 text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-quotations-tbody" class="divide-y divide-slate-100 text-xs bg-white">
+                                <!-- Rendered dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 7B. QUOTATION VIEW & EXPORT PREVIEW MODAL                             -->
+    <!-- ===================================================================== -->
+    <div id="modal-quotation-preview" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto relative">
+            <button type="button" onclick="closeQuotationPreviewModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <div class="p-6 sm:p-8 space-y-5">
+                <div class="border-b border-slate-200 pb-4">
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">Commercial Proposal / Quotation</div>
+                    <h3 id="qtp-business-name" class="text-xl font-extrabold text-slate-900 mt-0.5">My Business POS</h3>
+                    <div class="flex items-center justify-between flex-wrap gap-2 mt-3 text-xs">
+                        <div>
+                            <span class="text-slate-500">Quotation Ref:</span>
+                            <strong id="qtp-ref" class="text-slate-900 ml-1">QT-1001</strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-500">Date:</span>
+                            <strong id="qtp-date" class="text-slate-900 ml-1">30/11/2026</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 text-xs space-y-1">
+                    <div><span class="text-slate-500 font-semibold">Target Client:</span> <strong id="qtp-client" class="text-slate-900">Customer/client Name</strong></div>
+                    <div><span class="text-slate-500 font-semibold">Service Category:</span> <span id="qtp-category" class="font-bold text-emerald-700">Design Services</span></div>
+                    <div><span class="text-slate-500 font-semibold">Terms:</span> <span id="qtp-validity" class="text-slate-700">Valid for 14 Days</span></div>
+                </div>
+
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <table class="w-full text-xs">
+                        <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
+                            <tr>
+                                <th class="py-2 px-3 text-left">Description</th>
+                                <th class="py-2 px-2 text-center">Qty</th>
+                                <th class="py-2 px-3 text-right">Amount (RM)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="qtp-items-tbody" class="divide-y divide-slate-100">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+                    <span class="text-xs font-bold uppercase text-slate-500">Proposed Amount (RM)</span>
+                    <span id="qtp-total" class="text-xl font-extrabold text-slate-900">RM 0.00</span>
+                </div>
+
+                <!-- Print & Export Actions -->
+                <div class="grid grid-cols-4 gap-2 pt-2">
+                    <button type="button" onclick="printActiveQuotation()"
+                        class="py-2.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors">
+                        <i class="fa-solid fa-print"></i> Print / PDF
+                    </button>
+                    <button type="button" onclick="exportActiveQuotation('EXCEL')"
+                        class="py-2.5 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1 transition-colors">
+                        <i class="fa-solid fa-file-excel"></i> Excel
+                    </button>
+                    <button type="button" onclick="exportActiveQuotation('WORD')"
+                        class="py-2.5 px-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold flex items-center justify-center gap-1 transition-colors">
+                        <i class="fa-solid fa-file-word"></i> Word
+                    </button>
+                    <button type="button" onclick="closeQuotationPreviewModal()"
+                        class="py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 8. STORE CORPORATE EXPENSES MODAL                                     -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-expenses" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <!-- Modal Header -->
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500 text-slate-950 flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-wallet"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base sm:text-lg leading-tight">Store Corporate Expenses</h3>
+                        <p class="text-xs text-slate-300">Log internal overhead, bills, salaries, and stock purchase operations.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminExpensesModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-6 max-h-[84vh] overflow-y-auto">
+                <!-- Log New Expense Form -->
+                <form onsubmit="handleLogNewExpense(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            <i class="fa-solid fa-receipt text-sky-600 mr-1.5"></i>Record Operational Expense
+                        </span>
+                        <span id="exp-total-badge" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-100 text-sky-800">
+                            Total Logged: RM 0.00
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div class="sm:col-span-5">
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Expense Item Description</label>
+                            <input type="text" id="exp-item-desc" required placeholder="e.g. Monthly Electricity Bill / Raw Ingredients"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Overhead Category</label>
+                            <select id="exp-overhead-category"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
+                                <option value="Stock Purchase Operations">Stock Purchase Operations</option>
+                                <option value="Utility Bills (Electricity / Water / Internet)">Utility Bills (Electricity / Water / Internet)</option>
+                                <option value="Staff Salaries & Wages">Staff Salaries &amp; Wages</option>
+                                <option value="Shop / Stall Rental">Shop / Stall Rental</option>
+                                <option value="Packaging & Disposable Supplies">Packaging &amp; Disposable Supplies</option>
+                                <option value="Equipment & Maintenance">Equipment &amp; Maintenance</option>
+                                <option value="Marketing & Advertising">Marketing &amp; Advertising</option>
+                                <option value="Internal Overhead / Other">Internal Overhead / Other</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Total Amount Spent (RM)</label>
+                            <input type="number" id="exp-amount-spent" required step="0.01" min="0.01" placeholder="0.00"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                        <button type="submit"
+                            class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow-sm transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> [+ Log New Expenses]
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Logged Corporate Expenses Table -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                                    <th class="py-3 px-4">Expense Item Description</th>
+                                    <th class="py-3 px-4">Overhead Category</th>
+                                    <th class="py-3 px-4 text-right">Total Amount Spent (RM)</th>
+                                    <th class="py-3 px-4 text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-expenses-tbody" class="divide-y divide-slate-100 text-xs bg-white">
+                                <!-- Rendered dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 9. RESTOCK DESK: ADD PRODUCT (SKU) & DEPARTMENT HIERARCHY MODAL       -->
+    <!-- ===================================================================== -->
+    <div id="modal-add-sku-product" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-box-open"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base leading-tight">Add a Product (SKU)</h3>
+                        <p class="text-xs text-slate-300">Configure department taxonomy, cost price, retail price, and physical stock count.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAddSkuModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleSaveNewSkuProduct(event)" class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+                <!-- Department -> Category -> Subcategory Hierarchy -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                        <i class="fa-solid fa-sitemap text-emerald-600 mr-1.5"></i>Department &amp; Category Classification
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Department</label>
+                            <select id="sku-dept-select" onchange="handleSkuDepartmentChange(this.value)"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Category</label>
+                            <select id="sku-cat-select" onchange="handleSkuCategoryChange(this.value)"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subcategory</label>
+                            <select id="sku-subcat-select" onchange="handleSkuSubcategoryChange(this.value)"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Shown when Admin selects "Other" Category / Department -->
+                    <div id="sku-other-category-box" class="hidden pt-1">
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-amber-800 mb-1">
+                            Custom Category / Subcategory Description
+                        </label>
+                        <input type="text" id="sku-other-category-desc"
+                            placeholder="Type description of categories (e.g. Custom Packaging / Eco Office Supplies)..."
+                            class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Product Name & SKU Code -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div class="sm:col-span-4">
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">SKU Code (Optional)</label>
+                        <input type="text" id="sku-code-input" placeholder="e.g. SKU-1001"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div class="sm:col-span-8">
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Product Name</label>
+                        <input type="text" id="sku-product-name" required
+                            placeholder="e.g. A4 80gsm White Copy Paper - 500 Sheets"
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Cost Price, Retail Price, Stock Qty, Low Stock Limit -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Cost Price (RM)</label>
+                        <input type="number" id="sku-cost-price" required step="0.01" min="0" placeholder="0.00"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Retail Price (RM)</label>
+                        <input type="number" id="sku-retail-price" required step="0.01" min="0" placeholder="0.00"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Stock Qty</label>
+                        <input type="number" id="sku-stock-qty" required min="0" value="10"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Low Stock Limit</label>
+                        <input type="number" id="sku-low-limit" required min="1" value="5"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                    <button type="button" onclick="closeAddSkuModal()"
+                        class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm transition-colors flex items-center gap-1.5">
+                        <i class="fa-solid fa-check"></i> Save Product SKU
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 9B. ADJUST STOCK / NEW IN MODAL                                       -->
+    <!-- ===================================================================== -->
+    <div id="modal-adjust-sku-stock" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="font-extrabold text-sm">Adjust Stock / New Wholesale Intake</h3>
+                    <p id="adjust-sku-subtitle" class="text-[11px] text-slate-300 mt-0.5">SKU Product</p>
+                </div>
+                <button type="button" onclick="closeAdjustSkuModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleConfirmAdjustSkuStock(event)" class="p-5 space-y-4">
+                <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                    <button type="button" id="adj-mode-newin" onclick="setSkuAdjustMode('NEW_IN')"
+                        class="py-2 rounded-lg text-xs font-extrabold bg-emerald-600 text-white shadow-xs transition-all">
+                        + New Stock In (Intake)
+                    </button>
+                    <button type="button" id="adj-mode-set" onclick="setSkuAdjustMode('ADJUST')"
+                        class="py-2 rounded-lg text-xs font-bold text-slate-700 transition-all">
+                        Adjust Physical Count
+                    </button>
+                </div>
+
+                <div>
+                    <label id="adj-qty-label" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                        Quantity Received (Units)
+                    </label>
+                    <input type="number" id="adj-qty-input" required min="0" value="10"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-extrabold text-slate-900 outline-none focus:border-emerald-500">
+                </div>
+
+                <div id="adj-unit-cost-wrap">
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                        Wholesale Unit Cost (RM)
+                    </label>
+                    <input type="number" id="adj-unit-cost-input" step="0.01" min="0"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 outline-none focus:border-emerald-500">
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeAdjustSkuModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">
+                        Confirm Stock Update
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- APPLICATION LOGIC (JAVASCRIPT)                                        -->
     <!-- ===================================================================== -->
     <script>
@@ -1115,7 +1794,11 @@
                     admins: state.admins,
                     categories: state.categories,
                     menuItems: MENU_ITEMS,
-                    orders: state.orders
+                    orders: state.orders,
+                    quotations: state.quotations,
+                    expenses: state.expenses,
+                    skuProducts: state.skuProducts,
+                    wholesaleIntakesTotal: state.wholesaleIntakesTotal
                 };
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
             } catch (err) {
@@ -1150,6 +1833,18 @@
                 if (Array.isArray(parsed.orders)) {
                     state.orders = parsed.orders;
                 }
+                if (Array.isArray(parsed.quotations) && parsed.quotations.length > 0) {
+                    state.quotations = parsed.quotations;
+                }
+                if (Array.isArray(parsed.expenses)) {
+                    state.expenses = parsed.expenses;
+                }
+                if (Array.isArray(parsed.skuProducts)) {
+                    state.skuProducts = parsed.skuProducts;
+                }
+                if (typeof parsed.wholesaleIntakesTotal === 'number') {
+                    state.wholesaleIntakesTotal = parsed.wholesaleIntakesTotal;
+                }
                 return true;
             } catch (err) {
                 console.warn('Could not load saved state:', err);
@@ -1160,6 +1855,68 @@
         // ---------------------------------------------------------------------
         // 2. IN-MEMORY APPLICATION STATE
         // ---------------------------------------------------------------------
+        const DEPARTMENT_TAXONOMY = {
+            'Stationery': {
+                'Paper Products': ['Copy & Printer Paper', 'Notebooks & Pads', 'Envelopes & Labels', 'Other'],
+                'Writing Instruments': ['Ballpoint & Gel Pens', 'Markers & Highlighters', 'Pencils & Erasers', 'Other'],
+                'Office Filing & Desk': ['Files & Folders', 'Staplers & Clips', 'Other'],
+                'Other': ['Other']
+            },
+            'Food & Beverage': {
+                'Fresh & Dry Ingredients': ['Rice, Noodles & Grains', 'Spices, Sauces & Pastes', 'Fresh Vegetables & Meat', 'Other'],
+                'Beverages & Dairy': ['Coffee, Tea & Cordials', 'Milk, Creamer & Ice', 'Bottled Water & Cans', 'Other'],
+                'Takeaway Packaging': ['Food Boxes & Containers', 'Cups, Straws & Bags', 'Other'],
+                'Other': ['Other']
+            },
+            'Groceries & Pets': {
+                'Pantry & Household': ['Cooking Oil & Sugar', 'Cleaning & Detergents', 'Other'],
+                'Pet Supplies': ['Pet Food & Treats', 'Pet Accessories', 'Other'],
+                'Other': ['Other']
+            },
+            'Health & Beauty': {
+                'Skincare & Cosmetics': ['Facial Cleansers & Creams', 'Makeup & Lip Care', 'Other'],
+                'Personal Care': ['Body Wash & Shampoo', 'Health Supplements', 'Other'],
+                'Other': ['Other']
+            },
+            'Electronics & Gadgets': {
+                'Mobile & Computer Accessories': ['Cables, Chargers & Powerbanks', 'Keyboards, Mice & Storage', 'Other'],
+                'Cameras & Gaming': ['Camera Gear & Drones', 'Consoles & Controllers', 'Other'],
+                'Other': ['Other']
+            },
+            'Fashion & Apparel': {
+                'Clothing & Muslim Fashion': ['Men & Women Wear', 'Muslimah & Kids Fashion', 'Other'],
+                'Shoes, Bags & Watches': ['Footwear', 'Bags, Luggage & Watches', 'Other'],
+                'Other': ['Other']
+            },
+            'Home, Hardware & Automotive': {
+                'Home & Living': ['Kitchenware & Appliances', 'Decor & Storage', 'Other'],
+                'Automotive & Tools': ['Car Care & Accessories', 'Handyman & Plumbing Tools', 'Other'],
+                'Other': ['Other']
+            },
+            'Other': {
+                'Other': ['Other']
+            }
+        };
+
+        const QUOTATION_SERVICE_CATEGORIES = [
+            'Design Services',
+            'Catering Services',
+            'Cleaning Services',
+            'IT Services',
+            'Legal Services',
+            'Courier & Delivery Services',
+            'Transportation Services',
+            'Laundry Services',
+            'Security Services',
+            'Printing Services',
+            'Training Services',
+            'Construction & Building Services',
+            'Photography Services',
+            'Handyman & Maintenance Services',
+            'Plumbing Services',
+            'Freelance Services'
+        ];
+
         const state = {
             // Admin accounts registered via Sign Up
             admins: [],
@@ -1177,6 +1934,39 @@
             guestAddress: '',
             orderType: 'Dine In', // Food: 'Dine In' | 'Takeaway' ; Non-Food: 'Walk In' | 'COD' | 'Delivery by Postage'
             orders: [],
+            quotations: [
+                {
+                    ref: 'QT-1001',
+                    businessName: '',
+                    clientName: '[Customer/client Name]',
+                    category: 'Design Services',
+                    validity: 'Valid for 14 Days',
+                    dateStr: '30/11/2026',
+                    items: [
+                        { desc: 'Commercial Service Proposal', qty: 1, price: 0.00 }
+                    ],
+                    amount: 0.00
+                }
+            ],
+            expenses: [],
+            skuProducts: [
+                {
+                    id: 'sku_demo_1',
+                    skuCode: 'ST-A4-500',
+                    businessName: '',
+                    department: 'Stationery',
+                    category: 'Paper Products',
+                    subcategory: 'Copy & Printer Paper',
+                    customCategoryDesc: '',
+                    name: 'A4 80gsm White Copy Paper - 500 Sheets',
+                    costPrice: 11.50,
+                    retailPrice: 15.90,
+                    stockQty: 24,
+                    lowStockLimit: 5
+                }
+            ],
+            wholesaleIntakesTotal: 0.00,
+            activeQuotationRef: null,
             adminFilter: 'ALL',
             activeReceiptOrderNumber: null,
             printColorMode: 'BW' // 'BW' (1. Black and White) or 'COLOR' (2. Colour)
@@ -3568,14 +4358,464 @@
         }
 
         // ---------------------------------------------------------------------
-        // 7B. ADMIN LIVE CATEGORY & MENU MANAGEMENT
+        // 7A-2. ADMIN BUSINESS QUOTATIONS (CREATE, LIST, VIEW & EXPORT)
         // ---------------------------------------------------------------------
-        function syncGuestMenuLive() {
-            renderCategories();
-            renderMenu();
-            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
-                renderAdminCategories();
+        let quotationDraftItems = [];
+
+        function getNextQuotationRef() {
+            let maxNum = 1000;
+            state.quotations.forEach(q => {
+                const match = String(q.ref || '').match(/QT-(\d+)/i);
+                if (match) {
+                    const num = parseInt(match[1], 10);
+                    if (!isNaN(num) && num > maxNum) maxNum = num;
+                }
+            });
+            return `QT-${maxNum + 1}`;
+        }
+
+        function openAdminQuotationsModal() {
+            if (!state.currentAdmin) {
+                showToast('Please sign in as Admin first.', 'error');
+                return;
             }
+            quotationDraftItems = [];
+            document.getElementById('qt-client-name').value = '';
+            document.getElementById('qt-validity').value = 'Valid for 14 Days';
+            document.getElementById('qt-item-desc').value = '';
+            document.getElementById('qt-item-qty').value = '1';
+            document.getElementById('qt-item-price').value = '';
+
+            const catSelect = document.getElementById('qt-service-category');
+            if (catSelect) {
+                catSelect.innerHTML = QUOTATION_SERVICE_CATEGORIES.map(cat =>
+                    `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
+                ).join('');
+            }
+
+            renderQuotationDraftItems();
+            renderAdminQuotationsTable();
+            document.getElementById('modal-admin-quotations').classList.remove('hidden');
+        }
+
+        function closeAdminQuotationsModal() {
+            document.getElementById('modal-admin-quotations').classList.add('hidden');
+        }
+
+        function addQuotationDraftItem() {
+            const descEl = document.getElementById('qt-item-desc');
+            const qtyEl = document.getElementById('qt-item-qty');
+            const priceEl = document.getElementById('qt-item-price');
+
+            const desc = descEl.value.trim();
+            const qty = Math.max(1, parseInt(qtyEl.value, 10) || 1);
+            const price = parseFloat(priceEl.value);
+
+            if (!desc) {
+                showToast('Please enter a service description.', 'error');
+                return;
+            }
+            if (isNaN(price) || price < 0) {
+                showToast('Please enter a valid proposed price (RM).', 'error');
+                return;
+            }
+
+            quotationDraftItems.push({ desc, qty, price });
+            descEl.value = '';
+            qtyEl.value = '1';
+            priceEl.value = '';
+            renderQuotationDraftItems();
+        }
+
+        function removeQuotationDraftItem(idx) {
+            quotationDraftItems.splice(idx, 1);
+            renderQuotationDraftItems();
+        }
+
+        function renderQuotationDraftItems() {
+            const listEl = document.getElementById('qt-draft-items-list');
+            const totalEl = document.getElementById('qt-draft-total');
+            const badgeEl = document.getElementById('qt-next-ref-badge');
+            if (badgeEl) badgeEl.textContent = `Next Ref: ${getNextQuotationRef()}`;
+
+            if (!listEl || !totalEl) return;
+
+            if (quotationDraftItems.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-4 px-3 text-center text-xs text-slate-400">
+                        No proposal items added yet. Add service scope & price above (or issue at RM 0.00).
+                    </div>
+                `;
+            } else {
+                listEl.innerHTML = quotationDraftItems.map((item, idx) => `
+                    <div class="px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 flex-1">
+                            <span class="font-bold text-slate-900">${item.qty}x</span>
+                            <span class="text-slate-700 ml-1">${escapeHtml(item.desc)}</span>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <span class="font-bold text-slate-900">RM ${(item.price * item.qty).toFixed(2)}</span>
+                            <button type="button" onclick="removeQuotationDraftItem(${idx})" class="text-rose-500 hover:text-rose-700">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            const total = quotationDraftItems.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            totalEl.textContent = `RM ${total.toFixed(2)}`;
+        }
+
+        function saveNewBusinessQuotation() {
+            if (!state.currentAdmin) return;
+            const clientName = document.getElementById('qt-client-name').value.trim() || '[Customer/client Name]';
+            const category = document.getElementById('qt-service-category').value || QUOTATION_SERVICE_CATEGORIES[0];
+            const validity = document.getElementById('qt-validity').value.trim() || 'Valid for 14 Days';
+
+            const items = quotationDraftItems.length > 0
+                ? quotationDraftItems.map(i => ({ ...i }))
+                : [{ desc: `${category} Proposal`, qty: 1, price: 0.00 }];
+
+            const amount = items.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            const now = new Date();
+            const dateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+            const ref = getNextQuotationRef();
+
+            const newQuotation = {
+                ref,
+                businessName: state.currentAdmin.businessName,
+                clientName,
+                category,
+                validity,
+                dateStr,
+                items,
+                amount
+            };
+
+            state.quotations.unshift(newQuotation);
+            quotationDraftItems = [];
+            document.getElementById('qt-client-name').value = '';
+            savePersistentState();
+            renderQuotationDraftItems();
+            renderAdminQuotationsTable();
+            showToast(`Quotation ${ref} issued for ${clientName}!`, 'success');
+        }
+
+        function renderAdminQuotationsTable() {
+            const tbody = document.getElementById('admin-quotations-tbody');
+            if (!tbody) return;
+
+            const myBiz = (state.currentAdmin?.businessName || '').trim().toLowerCase();
+            const visibleQuotations = state.quotations.filter(
+                q => !q.businessName || q.businessName.trim().toLowerCase() === myBiz
+            );
+
+            if (visibleQuotations.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-8 px-4 text-center text-slate-400">No quotations issued yet.</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = visibleQuotations.map(q => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="py-3 px-4 font-extrabold text-slate-900 whitespace-nowrap">- ${escapeHtml(q.ref)}</td>
+                    <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(q.clientName)}</td>
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[11px]">
+                            ${escapeHtml(q.category)}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-right font-extrabold text-slate-900">RM ${Number(q.amount || 0).toFixed(2)}</td>
+                    <td class="py-3 px-4 text-center">
+                        <button type="button" onclick="openQuotationPreview('${escapeHtml(q.ref).replace(/'/g, "\\'")}')"
+                            class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors">
+                            View &amp; Export
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openQuotationPreview(ref) {
+            const qt = state.quotations.find(q => q.ref === ref);
+            if (!qt) return;
+            state.activeQuotationRef = qt.ref;
+
+            document.getElementById('qtp-business-name').textContent = qt.businessName || state.currentAdmin?.businessName || 'My Business POS';
+            document.getElementById('qtp-ref').textContent = qt.ref;
+            document.getElementById('qtp-date').textContent = qt.dateStr || '30/11/2026';
+            document.getElementById('qtp-client').textContent = qt.clientName;
+            document.getElementById('qtp-category').textContent = qt.category;
+            document.getElementById('qtp-validity').textContent = qt.validity || 'Valid for 14 Days';
+            document.getElementById('qtp-total').textContent = `RM ${Number(qt.amount || 0).toFixed(2)}`;
+
+            const tbody = document.getElementById('qtp-items-tbody');
+            tbody.innerHTML = (qt.items || []).map(item => `
+                <tr>
+                    <td class="py-2.5 px-3 text-slate-800 font-medium">${escapeHtml(item.desc)}</td>
+                    <td class="py-2.5 px-2 text-center font-bold text-slate-900">${item.qty}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-slate-900">${(item.price * item.qty).toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('modal-quotation-preview').classList.remove('hidden');
+        }
+
+        function closeQuotationPreviewModal() {
+            document.getElementById('modal-quotation-preview').classList.add('hidden');
+        }
+
+        function getActiveQuotation() {
+            return state.quotations.find(q => q.ref === state.activeQuotationRef) || null;
+        }
+
+        function buildQuotationDocumentHtml(qt) {
+            const bizName = qt.businessName || state.currentAdmin?.businessName || 'My Business POS';
+            const rowsHtml = (qt.items || []).map(item => `
+                <tr>
+                    <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${escapeHtml(item.desc)}</td>
+                    <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:center;">${item.qty}</td>
+                    <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:right;">${Number(item.price).toFixed(2)}</td>
+                    <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:right; font-weight:bold;">${(item.price * item.qty).toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+            return `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Quotation ${escapeHtml(qt.ref)}</title>
+                    <style>
+                        body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; padding: 28px; max-width: 780px; margin: 0 auto; }
+                        .header { display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 14px; margin-bottom: 18px; }
+                        .meta { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin-bottom: 18px; font-size: 13px; line-height: 1.6; }
+                        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+                        th { background: #0f172a; color: #fff; padding: 9px 8px; text-align: left; }
+                        .total-box { margin-top: 18px; text-align: right; font-size: 16px; font-weight: bold; }
+                    </style>
+                </head>
+                <body>
+                    <div class="header">
+                        <div>
+                            <div style="font-size:11px; font-weight:bold; color:#059669; text-transform:uppercase;">Commercial Business Quotation</div>
+                            <h1 style="margin:4px 0 0 0; font-size:22px;">${escapeHtml(bizName)}</h1>
+                        </div>
+                        <div style="text-align:right; font-size:13px;">
+                            <div><b>Quotation Ref:</b> ${escapeHtml(qt.ref)}</div>
+                            <div><b>Date:</b> ${escapeHtml(qt.dateStr || '')}</div>
+                        </div>
+                    </div>
+                    <div class="meta">
+                        <div><b>Target Client:</b> ${escapeHtml(qt.clientName)}</div>
+                        <div><b>Service Category:</b> ${escapeHtml(qt.category)}</div>
+                        <div><b>Terms &amp; Validity:</b> ${escapeHtml(qt.validity || 'Valid for 14 Days')}</div>
+                    </div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Service Scope / Description</th>
+                                <th style="text-align:center;">Qty</th>
+                                <th style="text-align:right;">Unit Price (RM)</th>
+                                <th style="text-align:right;">Amount (RM)</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                    <div class="total-box">Proposed Amount (RM): RM ${Number(qt.amount || 0).toFixed(2)}</div>
+                </body>
+                </html>
+            `;
+        }
+
+        function printActiveQuotation() {
+            const qt = getActiveQuotation();
+            if (!qt) return;
+            const htmlDoc = buildQuotationDocumentHtml(qt);
+            let printFrame = document.getElementById('pos-device-print-frame');
+            if (!printFrame) {
+                printFrame = document.createElement('iframe');
+                printFrame.id = 'pos-device-print-frame';
+                printFrame.style.position = 'fixed';
+                printFrame.style.right = '0';
+                printFrame.style.bottom = '0';
+                printFrame.style.width = '0';
+                printFrame.style.height = '0';
+                printFrame.style.border = '0';
+                document.body.appendChild(printFrame);
+            }
+            const frameDoc = printFrame.contentWindow || printFrame.contentDocument;
+            const doc = frameDoc.document || frameDoc;
+            doc.open();
+            doc.write(htmlDoc);
+            doc.close();
+            setTimeout(() => {
+                printFrame.contentWindow.focus();
+                printFrame.contentWindow.print();
+            }, 250);
+            showToast(`Printing / Saving ${qt.ref} as PDF...`, 'success');
+        }
+
+        function exportActiveQuotation(format) {
+            const qt = getActiveQuotation();
+            if (!qt) return;
+            const safeRef = qt.ref.replace(/[^a-zA-Z0-9_-]/g, '');
+
+            if (format === 'EXCEL') {
+                const rowsHtml = (qt.items || []).map(item => `
+                    <tr>
+                        <td>${escapeHtml(item.desc)}</td>
+                        <td>${item.qty}</td>
+                        <td>${Number(item.price).toFixed(2)}</td>
+                        <td>${(item.price * item.qty).toFixed(2)}</td>
+                    </tr>
+                `).join('');
+                const excelHtml = `
+                    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+                    <head><meta charset="UTF-8"></head>
+                    <body>
+                        <table border="1">
+                            <tr><th colspan="4">All Issued Business Quotations - ${escapeHtml(qt.ref)}</th></tr>
+                            <tr><td><b>Quotation Ref</b></td><td>${escapeHtml(qt.ref)}</td><td><b>Date</b></td><td>${escapeHtml(qt.dateStr || '')}</td></tr>
+                            <tr><td><b>Target Client</b></td><td>${escapeHtml(qt.clientName)}</td><td><b>Category</b></td><td>${escapeHtml(qt.category)}</td></tr>
+                            <tr><th>Description</th><th>Qty</th><th>Unit Price (RM)</th><th>Amount (RM)</th></tr>
+                            ${rowsHtml}
+                            <tr><td colspan="3" align="right"><b>Proposed Amount (RM)</b></td><td><b>${Number(qt.amount || 0).toFixed(2)}</b></td></tr>
+                        </table>
+                    </body>
+                    </html>
+                `;
+                const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+                triggerBlobDownload(blob, `Quotation_${safeRef}.xls`);
+                showToast(`Downloaded ${qt.ref} as Excel (.xls)`, 'success');
+                return;
+            }
+
+            if (format === 'WORD') {
+                const docHtml = `
+                    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+                    <head><meta charset="UTF-8"></head>
+                    <body>${buildQuotationDocumentHtml(qt)}</body>
+                    </html>
+                `;
+                const blob = new Blob([docHtml], { type: 'application/msword;charset=utf-8;' });
+                triggerBlobDownload(blob, `Quotation_${safeRef}.doc`);
+                showToast(`Downloaded ${qt.ref} as Word (.doc)`, 'success');
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 7A-3. STORE CORPORATE EXPENSES (LOG & MANAGE INTERNAL OVERHEAD)
+        // ---------------------------------------------------------------------
+        function openAdminExpensesModal() {
+            if (!state.currentAdmin) {
+                showToast('Please sign in as Admin first.', 'error');
+                return;
+            }
+            document.getElementById('exp-item-desc').value = '';
+            document.getElementById('exp-amount-spent').value = '';
+            renderAdminExpensesTable();
+            document.getElementById('modal-admin-expenses').classList.remove('hidden');
+        }
+
+        function closeAdminExpensesModal() {
+            document.getElementById('modal-admin-expenses').classList.add('hidden');
+        }
+
+        function handleLogNewExpense(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+
+            const desc = document.getElementById('exp-item-desc').value.trim();
+            const category = document.getElementById('exp-overhead-category').value;
+            const amount = parseFloat(document.getElementById('exp-amount-spent').value);
+
+            if (!desc || isNaN(amount) || amount <= 0) {
+                showToast('Please enter a valid expense description and amount (RM).', 'error');
+                return;
+            }
+
+            const now = new Date();
+            const dateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+
+            state.expenses.unshift({
+                id: 'exp_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                description: desc,
+                category,
+                amount,
+                dateStr
+            });
+
+            e.target.reset();
+            savePersistentState();
+            renderAdminExpensesTable();
+            renderAdminAnalyticsAndInventory();
+            showToast(`Logged expense "${desc}" (RM ${amount.toFixed(2)})`, 'success');
+        }
+
+        function deleteCorporateExpense(expenseId) {
+            const idx = state.expenses.findIndex(ex => ex.id === expenseId);
+            if (idx === -1) return;
+            const removed = state.expenses[idx].description;
+            state.expenses.splice(idx, 1);
+            savePersistentState();
+            renderAdminExpensesTable();
+            renderAdminAnalyticsAndInventory();
+            showToast(`Removed expense "${removed}"`, 'info');
+        }
+
+        function renderAdminExpensesTable() {
+            const tbody = document.getElementById('admin-expenses-tbody');
+            const badgeEl = document.getElementById('exp-total-badge');
+            if (!tbody) return;
+
+            const myBiz = (state.currentAdmin?.businessName || '').trim().toLowerCase();
+            const myExpenses = state.expenses.filter(
+                ex => !ex.businessName || ex.businessName.trim().toLowerCase() === myBiz
+            );
+
+            const totalSpent = myExpenses.reduce((sum, ex) => sum + (Number(ex.amount) || 0), 0);
+            if (badgeEl) {
+                badgeEl.textContent = `Total Logged: RM ${totalSpent.toFixed(2)}`;
+            }
+
+            if (myExpenses.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-8 px-4 text-center text-slate-400">
+                            No corporate expenses logged yet. Use the form above to record overhead, bills, salaries, or stock purchases.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = myExpenses.map(ex => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="py-3 px-4">
+                        <div class="font-bold text-slate-900">${escapeHtml(ex.description)}</div>
+                        ${ex.dateStr ? `<div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(ex.dateStr)}</div>` : ''}
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-700 font-bold text-[11px]">
+                            ${escapeHtml(ex.category)}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-right font-extrabold text-slate-900">RM ${Number(ex.amount || 0).toFixed(2)}</td>
+                    <td class="py-3 px-4 text-center">
+                        <button type="button" onclick="deleteCorporateExpense('${escapeHtml(ex.id).replace(/'/g, "\\'")}')"
+                            title="Delete Expense"
+                            class="w-7 h-7 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
         }
 
         function handleAddCategory(e) {
@@ -3783,6 +5023,7 @@
         function renderAdminDashboard() {
             renderAdminShopQrSection();
             renderAdminCategories();
+            renderAdminAnalyticsAndInventory();
             // Only show orders sent to the logged-in Admin's Restaurant / Stall / Department
             const myBusiness = (state.currentAdmin?.businessName || '').trim().toLowerCase();
             const myOrders = state.orders.filter(
@@ -3900,6 +5141,473 @@
                     </div>
                 `;
             }).join('');
+        }
+
+        // ---------------------------------------------------------------------
+        // 7C. STORE PERFORMANCE ANALYTICS REPORTS & RESTOCK DESK (SKUs)
+        // ---------------------------------------------------------------------
+        let activeAdjustSkuId = null;
+        let activeAdjustSkuMode = 'NEW_IN';
+
+        function scrollToAnalyticsAndRestock() {
+            const target = document.getElementById('admin-analytics-section');
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function getMyBusinessSkus() {
+            const myBiz = (state.currentAdmin?.businessName || '').trim().toLowerCase();
+            return state.skuProducts.filter(
+                p => !p.businessName || p.businessName.trim().toLowerCase() === myBiz
+            );
+        }
+
+        function getSkuStockStatus(product) {
+            const qty = Number(product.stockQty) || 0;
+            const limit = Math.max(1, Number(product.lowStockLimit) || 5);
+            if (qty <= 0) {
+                return { label: 'Out of Stock', badgeClass: 'bg-rose-100 text-rose-700 border-rose-200' };
+            }
+            if (qty <= limit) {
+                return { label: 'Low Stock', badgeClass: 'bg-amber-100 text-amber-800 border-amber-200' };
+            }
+            return { label: 'Healthy', badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
+        }
+
+        function renderAdminAnalyticsAndInventory() {
+            const myBiz = (state.currentAdmin?.businessName || '').trim().toLowerCase();
+            const myOrders = state.orders.filter(
+                o => (o.targetStall || '').trim().toLowerCase() === myBiz
+            );
+            const myExpenses = state.expenses.filter(
+                ex => !ex.businessName || ex.businessName.trim().toLowerCase() === myBiz
+            );
+            const mySkus = getMyBusinessSkus();
+
+            // 1. Sales & Profit Summary
+            const salesTotal = myOrders.reduce((sum, o) => {
+                const sub = Number(o.total) || 0;
+                const tax = sub * ((Number(o.taxRate) || 0) / 100);
+                const sst = sub * ((Number(o.sstRate) || 0) / 100);
+                return sum + sub + tax + sst;
+            }, 0);
+
+            // Estimate COGS from matching SKUs + Operational Expenses + Wholesale Stock Intakes
+            const operationalExpensesTotal = myExpenses.reduce((sum, ex) => sum + (Number(ex.amount) || 0), 0);
+            const wholesaleIntakes = Number(state.wholesaleIntakesTotal) || 0;
+
+            let matchedCogs = 0;
+            myOrders.forEach(order => {
+                (order.items || []).forEach(line => {
+                    const matchedSku = mySkus.find(
+                        s => (line.sku && s.skuCode && s.skuCode.toLowerCase() === line.sku.toLowerCase()) ||
+                             s.name.toLowerCase() === String(line.name || '').toLowerCase()
+                    );
+                    if (matchedSku) {
+                        matchedCogs += (Number(matchedSku.costPrice) || 0) * (Number(line.qty) || 0);
+                    }
+                });
+            });
+
+            const netProfit = salesTotal - (matchedCogs + operationalExpensesTotal + wholesaleIntakes);
+
+            const salesEl = document.getElementById('analytics-sales-total');
+            const netProfitEl = document.getElementById('analytics-net-profit');
+            const expLedgerEl = document.getElementById('analytics-expense-ledger');
+            const wholesaleEl = document.getElementById('analytics-wholesale-intakes');
+            const valuationEl = document.getElementById('analytics-catalog-valuation');
+            const lowStockEl = document.getElementById('analytics-low-stock-count');
+
+            if (salesEl) salesEl.textContent = `RM ${salesTotal.toFixed(2)}`;
+            if (netProfitEl) {
+                const formattedNet = netProfit === 0 ? 'RM -0.00' : `RM ${netProfit.toFixed(2)}`;
+                netProfitEl.textContent = formattedNet;
+                netProfitEl.className = `text-xl font-extrabold mt-0.5 ${
+                    netProfit > 0 ? 'text-emerald-700' : (netProfit < 0 ? 'text-rose-600' : 'text-slate-900')
+                }`;
+            }
+
+            // 2. Overhead Balances
+            if (expLedgerEl) expLedgerEl.textContent = `RM ${operationalExpensesTotal.toFixed(2)}`;
+            if (wholesaleEl) wholesaleEl.textContent = `RM ${wholesaleIntakes.toFixed(2)}`;
+
+            // 3. Stock Summary Report
+            const catalogValuation = mySkus.reduce(
+                (sum, p) => sum + ((Number(p.costPrice) || 0) * (Number(p.stockQty) || 0)),
+                0
+            );
+            const lowStockSkus = mySkus.filter(p => (Number(p.stockQty) || 0) <= Math.max(1, Number(p.lowStockLimit) || 5));
+
+            if (valuationEl) valuationEl.textContent = `RM ${catalogValuation.toFixed(2)}`;
+            if (lowStockEl) lowStockEl.textContent = `${lowStockSkus.length} SKUs`;
+
+            renderSkuCatalogTable(mySkus);
+        }
+
+        function renderSkuCatalogTable(mySkus) {
+            const tbody = document.getElementById('admin-sku-catalog-tbody');
+            if (!tbody) return;
+
+            if (!mySkus || mySkus.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-10 px-4 text-center text-slate-400">
+                            No store products (SKUs) configured yet. Click <b>Add a Product</b> to set up your inventory catalog.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = mySkus.map(prod => {
+                const status = getSkuStockStatus(prod);
+                const isOtherCat = prod.department === 'Other' || prod.category === 'Other' || prod.subcategory === 'Other';
+                const taxonomyPath = isOtherCat && prod.customCategoryDesc
+                    ? `Other (${prod.customCategoryDesc})`
+                    : `${prod.department} › ${prod.category} › ${prod.subcategory}`;
+
+                return `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="py-3.5 px-4">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-extrabold text-slate-900">${escapeHtml(prod.name)}</span>
+                                ${prod.skuCode ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">${escapeHtml(prod.skuCode)}</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(taxonomyPath)}</div>
+                        </td>
+                        <td class="py-3.5 px-3 text-right font-semibold text-slate-700">RM ${Number(prod.costPrice || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-3 text-right font-extrabold text-slate-900">RM ${Number(prod.retailPrice || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-3 text-center font-extrabold text-slate-900">${Number(prod.stockQty || 0)}</td>
+                        <td class="py-3.5 px-3 text-center">
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${status.badgeClass}">
+                                ${status.label}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-center">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="openAdjustSkuModal('${escapeHtml(prod.id).replace(/'/g, "\\'")}', 'NEW_IN')"
+                                    class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors">
+                                    + New In
+                                </button>
+                                <button type="button" onclick="openAdjustSkuModal('${escapeHtml(prod.id).replace(/'/g, "\\'")}', 'ADJUST')"
+                                    class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors">
+                                    Adjust Stock
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openAddSkuModal() {
+            if (!state.currentAdmin) {
+                showToast('Please sign in as Admin first.', 'error');
+                return;
+            }
+            const deptSel = document.getElementById('sku-dept-select');
+            if (deptSel) {
+                deptSel.innerHTML = Object.keys(DEPARTMENT_TAXONOMY).map(dept =>
+                    `<option value="${escapeHtml(dept)}">${escapeHtml(dept)}</option>`
+                ).join('');
+                deptSel.value = 'Stationery';
+                handleSkuDepartmentChange('Stationery');
+            }
+            document.getElementById('sku-code-input').value = '';
+            document.getElementById('sku-product-name').value = '';
+            document.getElementById('sku-cost-price').value = '';
+            document.getElementById('sku-retail-price').value = '';
+            document.getElementById('sku-stock-qty').value = '10';
+            document.getElementById('sku-low-limit').value = '5';
+            document.getElementById('sku-other-category-desc').value = '';
+            document.getElementById('modal-add-sku-product').classList.remove('hidden');
+        }
+
+        function closeAddSkuModal() {
+            document.getElementById('modal-add-sku-product').classList.add('hidden');
+        }
+
+        function handleSkuDepartmentChange(dept) {
+            const catSel = document.getElementById('sku-cat-select');
+            if (!catSel) return;
+            const catsObj = DEPARTMENT_TAXONOMY[dept] || { 'Other': ['Other'] };
+            const catNames = Object.keys(catsObj);
+            catSel.innerHTML = catNames.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+            handleSkuCategoryChange(catNames[0]);
+        }
+
+        function handleSkuCategoryChange(cat) {
+            const dept = document.getElementById('sku-dept-select')?.value || 'Stationery';
+            const subSel = document.getElementById('sku-subcat-select');
+            if (!subSel) return;
+            const subs = (DEPARTMENT_TAXONOMY[dept] && DEPARTMENT_TAXONOMY[dept][cat]) || ['Other'];
+            subSel.innerHTML = subs.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+            handleSkuSubcategoryChange(subs[0]);
+        }
+
+        function handleSkuSubcategoryChange(subcat) {
+            const dept = document.getElementById('sku-dept-select')?.value || '';
+            const cat = document.getElementById('sku-cat-select')?.value || '';
+            const otherBox = document.getElementById('sku-other-category-box');
+            if (!otherBox) return;
+
+            if (dept === 'Other' || cat === 'Other' || subcat === 'Other') {
+                otherBox.classList.remove('hidden');
+            } else {
+                otherBox.classList.add('hidden');
+            }
+        }
+
+        function handleSaveNewSkuProduct(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+
+            const department = document.getElementById('sku-dept-select').value;
+            const category = document.getElementById('sku-cat-select').value;
+            const subcategory = document.getElementById('sku-subcat-select').value;
+            const customCategoryDesc = document.getElementById('sku-other-category-desc').value.trim();
+            const isOtherSelected = department === 'Other' || category === 'Other' || subcategory === 'Other';
+
+            if (isOtherSelected && !customCategoryDesc) {
+                showToast('Please type the description of categories for "Other".', 'error');
+                document.getElementById('sku-other-category-desc').focus();
+                return;
+            }
+
+            const skuCode = document.getElementById('sku-code-input').value.trim() || `SKU-${Math.floor(1000 + Math.random() * 9000)}`;
+            const name = document.getElementById('sku-product-name').value.trim();
+            const costPrice = parseFloat(document.getElementById('sku-cost-price').value);
+            const retailPrice = parseFloat(document.getElementById('sku-retail-price').value);
+            const stockQty = Math.max(0, parseInt(document.getElementById('sku-stock-qty').value, 10) || 0);
+            const lowStockLimit = Math.max(1, parseInt(document.getElementById('sku-low-limit').value, 10) || 5);
+
+            if (!name || isNaN(costPrice) || isNaN(retailPrice)) return;
+
+            const newSku = {
+                id: 'sku_' + Date.now(),
+                skuCode,
+                businessName: state.currentAdmin.businessName,
+                department,
+                category,
+                subcategory,
+                customCategoryDesc: isOtherSelected ? customCategoryDesc : '',
+                name,
+                costPrice,
+                retailPrice,
+                stockQty,
+                lowStockLimit
+            };
+
+            state.skuProducts.unshift(newSku);
+            if (stockQty > 0 && costPrice > 0) {
+                state.wholesaleIntakesTotal = (Number(state.wholesaleIntakesTotal) || 0) + (stockQty * costPrice);
+            }
+
+            savePersistentState();
+            closeAddSkuModal();
+            renderAdminAnalyticsAndInventory();
+            showToast(`Added "${name}" (${skuCode}) to Restock Desk!`, 'success');
+        }
+
+        function openAdjustSkuModal(skuId, mode) {
+            const prod = state.skuProducts.find(p => p.id === skuId);
+            if (!prod) return;
+            activeAdjustSkuId = skuId;
+            document.getElementById('adjust-sku-subtitle').textContent = `${prod.name} (Current Stock: ${prod.stockQty})`;
+            document.getElementById('adj-unit-cost-input').value = Number(prod.costPrice || 0).toFixed(2);
+            setSkuAdjustMode(mode || 'NEW_IN');
+            document.getElementById('modal-adjust-sku-stock').classList.remove('hidden');
+        }
+
+        function closeAdjustSkuModal() {
+            document.getElementById('modal-adjust-sku-stock').classList.add('hidden');
+            activeAdjustSkuId = null;
+        }
+
+        function setSkuAdjustMode(mode) {
+            activeAdjustSkuMode = mode === 'ADJUST' ? 'ADJUST' : 'NEW_IN';
+            const newInBtn = document.getElementById('adj-mode-newin');
+            const adjBtn = document.getElementById('adj-mode-set');
+            const qtyLabel = document.getElementById('adj-qty-label');
+            const qtyInput = document.getElementById('adj-qty-input');
+            const costWrap = document.getElementById('adj-unit-cost-wrap');
+            const prod = state.skuProducts.find(p => p.id === activeAdjustSkuId);
+
+            if (activeAdjustSkuMode === 'NEW_IN') {
+                newInBtn.className = 'py-2 rounded-lg text-xs font-extrabold bg-emerald-600 text-white shadow-xs transition-all';
+                adjBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-700 transition-all';
+                qtyLabel.textContent = 'New Stock In Quantity (Units)';
+                qtyInput.value = '10';
+                costWrap.classList.remove('hidden');
+            } else {
+                adjBtn.className = 'py-2 rounded-lg text-xs font-extrabold bg-slate-900 text-white shadow-xs transition-all';
+                newInBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-700 transition-all';
+                qtyLabel.textContent = 'New Physical Stock Count (Units)';
+                qtyInput.value = prod ? String(prod.stockQty) : '0';
+                costWrap.classList.add('hidden');
+            }
+        }
+
+        function handleConfirmAdjustSkuStock(e) {
+            e.preventDefault();
+            const prod = state.skuProducts.find(p => p.id === activeAdjustSkuId);
+            if (!prod) return;
+
+            const qtyVal = Math.max(0, parseInt(document.getElementById('adj-qty-input').value, 10) || 0);
+            const unitCost = Math.max(0, parseFloat(document.getElementById('adj-unit-cost-input').value) || Number(prod.costPrice) || 0);
+
+            if (activeAdjustSkuMode === 'NEW_IN') {
+                prod.stockQty = (Number(prod.stockQty) || 0) + qtyVal;
+                prod.costPrice = unitCost;
+                state.wholesaleIntakesTotal = (Number(state.wholesaleIntakesTotal) || 0) + (qtyVal * unitCost);
+                showToast(`Added +${qtyVal} units to ${prod.name} (Wholesale Intake +RM ${(qtyVal * unitCost).toFixed(2)})`, 'success');
+            } else {
+                prod.stockQty = qtyVal;
+                showToast(`Adjusted ${prod.name} physical stock count to ${qtyVal}`, 'success');
+            }
+
+            savePersistentState();
+            closeAdjustSkuModal();
+            renderAdminAnalyticsAndInventory();
+        }
+
+        function exportSkuCatalog(format) {
+            const mySkus = getMyBusinessSkus();
+            const bizName = state.currentAdmin?.businessName || 'My Business POS';
+
+            if (format === 'PDF') {
+                const rowsHtml = mySkus.map(p => {
+                    const st = getSkuStockStatus(p);
+                    const path = (p.department === 'Other' || p.category === 'Other' || p.subcategory === 'Other') && p.customCategoryDesc
+                        ? `Other (${p.customCategoryDesc})`
+                        : `${p.department} > ${p.category} > ${p.subcategory}`;
+                    return `
+                        <tr>
+                            <td style="padding:8px; border-bottom:1px solid #e2e8f0;"><b>${escapeHtml(p.name)}</b><br><span style="font-size:11px; color:#64748b;">${escapeHtml(path)}</span></td>
+                            <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:right;">RM ${Number(p.costPrice).toFixed(2)}</td>
+                            <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:right;">RM ${Number(p.retailPrice).toFixed(2)}</td>
+                            <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:center;">${p.stockQty}</td>
+                            <td style="padding:8px; border-bottom:1px solid #e2e8f0; text-align:center;"><b>${st.label}</b></td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const docHtml = `
+                    <!DOCTYPE html>
+                    <html>
+                    <head><meta charset="UTF-8"><title>Store Performance &amp; SKU Report</title></head>
+                    <body style="font-family:Arial,sans-serif; padding:24px; color:#0f172a;">
+                        <h2 style="margin:0;">Store Performance Analytics &amp; Restock Desk (SKUs)</h2>
+                        <p style="margin:4px 0 16px 0; color:#475569; font-size:13px;">${escapeHtml(bizName)}</p>
+                        <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                            <thead>
+                                <tr style="background:#0f172a; color:#fff;">
+                                    <th style="padding:8px; text-align:left;">Product Name &amp; Department</th>
+                                    <th style="padding:8px; text-align:right;">Cost Price (RM)</th>
+                                    <th style="padding:8px; text-align:right;">Retail Price (RM)</th>
+                                    <th style="padding:8px; text-align:center;">Stock Qty</th>
+                                    <th style="padding:8px; text-align:center;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+                    </body>
+                    </html>
+                `;
+
+                let printFrame = document.getElementById('pos-device-print-frame');
+                if (!printFrame) {
+                    printFrame = document.createElement('iframe');
+                    printFrame.id = 'pos-device-print-frame';
+                    printFrame.style.position = 'fixed';
+                    printFrame.style.width = '0';
+                    printFrame.style.height = '0';
+                    printFrame.style.border = '0';
+                    document.body.appendChild(printFrame);
+                }
+                const fDoc = (printFrame.contentWindow || printFrame.contentDocument).document || printFrame.contentDocument;
+                fDoc.open();
+                fDoc.write(docHtml);
+                fDoc.close();
+                setTimeout(() => {
+                    printFrame.contentWindow.focus();
+                    printFrame.contentWindow.print();
+                }, 250);
+                showToast('Select "Save as PDF" in the print dialog to export SKU report', 'success');
+                return;
+            }
+
+            if (format === 'PNG') {
+                const width = 820;
+                const rowH = 54;
+                const height = 160 + Math.max(1, mySkus.length) * rowH;
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 20px Inter, Arial, sans-serif';
+                ctx.fillText('Restock Desk — All Store Products (SKUs)', 28, 42);
+
+                ctx.fillStyle = '#64748b';
+                ctx.font = '13px Inter, Arial, sans-serif';
+                ctx.fillText(bizName, 28, 64);
+
+                ctx.fillStyle = '#f1f5f9';
+                ctx.fillRect(28, 84, width - 56, 34);
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 12px Inter, Arial, sans-serif';
+                ctx.fillText('Product Name', 38, 105);
+                ctx.fillText('Cost (RM)', 430, 105);
+                ctx.fillText('Retail (RM)', 530, 105);
+                ctx.fillText('Qty', 640, 105);
+                ctx.fillText('Status', 705, 105);
+
+                let y = 144;
+                mySkus.forEach(p => {
+                    const st = getSkuStockStatus(p);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = 'bold 12px Inter, Arial, sans-serif';
+                    ctx.fillText(p.name.slice(0, 44), 38, y);
+
+                    ctx.fillStyle = '#64748b';
+                    ctx.font = '11px Inter, Arial, sans-serif';
+                    const sub = (p.department === 'Other' || p.category === 'Other' || p.subcategory === 'Other') && p.customCategoryDesc
+                        ? `Other (${p.customCategoryDesc})`
+                        : `${p.department} > ${p.category} > ${p.subcategory}`;
+                    ctx.fillText(sub.slice(0, 52), 38, y + 16);
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = '12px Inter, Arial, sans-serif';
+                    ctx.fillText(Number(p.costPrice).toFixed(2), 430, y + 6);
+                    ctx.fillText(Number(p.retailPrice).toFixed(2), 530, y + 6);
+                    ctx.fillText(String(p.stockQty), 640, y + 6);
+
+                    ctx.fillStyle = st.label === 'Healthy' ? '#059669' : (st.label === 'Low Stock' ? '#b45309' : '#be123c');
+                    ctx.font = 'bold 12px Inter, Arial, sans-serif';
+                    ctx.fillText(st.label, 705, y + 6);
+
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.moveTo(28, y + 28);
+                    ctx.lineTo(width - 28, y + 28);
+                    ctx.stroke();
+
+                    y += rowH;
+                });
+
+                canvas.toBlob(blob => {
+                    if (blob) {
+                        triggerBlobDownload(blob, 'Store_Products_SKU_Report.png');
+                        showToast('Exported All Store Products (SKUs) as PNG', 'success');
+                    }
+                }, 'image/png');
+            }
         }
 
         // Utility to sanitize user input in HTML strings
