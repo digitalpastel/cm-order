@@ -2219,6 +2219,18 @@
             return state.orders.find(o => o.orderNumber === state.activeReceiptOrderNumber) || null;
         }
 
+        function handlePaperSizeChange(val) {
+            const customBox = document.getElementById('custom-thermal-inputs');
+            if (!customBox) return;
+            if (val === 'CUSTOM') {
+                customBox.classList.remove('hidden');
+                customBox.classList.add('grid');
+            } else {
+                customBox.classList.add('hidden');
+                customBox.classList.remove('grid');
+            }
+        }
+
         function getSelectedPaperDimensions() {
             const preset = document.getElementById('receipt-paper-size')?.value || '80mm';
             if (preset === '57x30') return { label: '57x30mm', widthMm: 57, heightMm: 30, isMiniLabel: true, isLarge: false };
@@ -2870,8 +2882,13 @@
         }
 
         function viewOrderReceiptByNumber(orderNumber) {
-            const order = state.orders.find(o => o.orderNumber === orderNumber);
-            if (order) openReceiptModal(order);
+            const target = String(orderNumber || '').trim();
+            const order = state.orders.find(o => String(o.orderNumber || '').trim() === target);
+            if (!order) {
+                showToast('Receipt not found for ' + target, 'error');
+                return;
+            }
+            openReceiptModal(order);
         }
 
         // ---------------------------------------------------------------------
@@ -3422,9 +3439,9 @@
                                 </button>
                             </div>
 
-                            <button onclick="viewOrderReceiptByNumber('${order.orderNumber}')"
-                                class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5">
-                                <i class="fa-solid fa-receipt"></i> View Receipt (${order.orderNumber})
+                            <button type="button" onclick="viewOrderReceiptByNumber('${escapeHtml(order.orderNumber).replace(/'/g, "\\'")}')"
+                                class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-receipt"></i> View Receipt (${escapeHtml(order.orderNumber)})
                             </button>
                         </div>
                     </div>
