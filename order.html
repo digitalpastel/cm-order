@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Business POS & QR Ordering System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Custom scrollbar for clean UI */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .gold-banner {
+            background: linear-gradient(90deg, #e5b822 0%, #f5d042 50%, #e5b822 100%);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.92); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. LANDING / ROLE SELECTION VIEW                                      -->
+    <!-- ===================================================================== -->
+    <div id="view-landing" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white">
+        <div class="w-full max-w-md bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+            <!-- Brand Logo -->
+            <div class="w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-tr from-emerald-500 to-lime-400 flex items-center justify-center shadow-lg shadow-emerald-500/30">
+                <i class="fa-solid fa-utensils text-3xl text-slate-900"></i>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">My Business POS</h1>
+            <p class="text-slate-300 text-sm sm:text-base mb-8">Select how you would like to continue</p>
+
+            <div class="space-y-4">
+                <!-- Continue as Guest Button -->
+                <button onclick="enterGuestMode()" class="w-full group relative overflow-hidden rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-4 px-6 transition-all duration-200 shadow-lg shadow-emerald-500/25 flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-11 h-11 rounded-xl bg-slate-950/10 flex items-center justify-center text-xl">
+                            <i class="fa-solid fa-bag-shopping"></i>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-base sm:text-lg leading-tight">Continue as Guest</div>
+                            <div class="text-xs font-medium text-slate-900/80">Order food & drinks instantly without login</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-arrow-right text-lg group-hover:translate-x-1 transition-transform"></i>
+                </button>
+
+                <!-- Continue as Admin Button -->
+                <button onclick="showView('view-admin-auth')" class="w-full group rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-semibold py-4 px-6 transition-all duration-200 flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-11 h-11 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center text-xl">
+                            <i class="fa-solid fa-user-shield"></i>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-base sm:text-lg leading-tight">Admin Portal</div>
+                            <div class="text-xs font-normal text-slate-300">Sign in or Sign up to receive & manage orders</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-slate-400 group-hover:translate-x-1 transition-transform"></i>
+                </button>
+            </div>
+
+            <p class="mt-8 text-xs text-slate-400">
+                <i class="fa-solid fa-circle-info mr-1"></i> Demo Tip: Place a Guest order first, then open Admin Portal to see it live!
+            </p>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. ADMIN AUTHENTICATION VIEW (SIGN UP WITH EMAIL / SIGN IN USERNAME)  -->
+    <!-- ===================================================================== -->
+    <div id="view-admin-auth" class="hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-100">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+            <!-- Top Bar -->
+            <div class="bg-slate-900 text-white px-6 py-5 flex items-center justify-between">
+                <button onclick="showView('view-landing')" class="text-slate-300 hover:text-white flex items-center gap-2 text-sm font-medium">
+                    <i class="fa-solid fa-arrow-left"></i> Back
+                </button>
+                <span class="font-bold text-base tracking-wide">ADMIN ACCESS</span>
+                <div class="w-12"></div>
+            </div>
+
+            <!-- Tabs: Sign In vs Sign Up -->
+            <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50">
+                <button id="tab-signin" onclick="switchAuthTab('signin')" class="py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors">
+                    Sign In
+                </button>
+                <button id="tab-signup" onclick="switchAuthTab('signup')" class="py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors">
+                    Sign Up (First Time)
+                </button>
+            </div>
+
+            <!-- SIGN IN FORM (Username + Password ONLY) -->
+            <form id="form-signin" onsubmit="handleAdminSignIn(event)" class="p-6 sm:p-8 space-y-5">
+                <div class="text-center mb-2">
+                    <h2 class="text-xl font-bold text-slate-900">Welcome Back, Admin</h2>
+                    <p class="text-xs text-slate-500 mt-1">Sign in using your registered username and password</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-user"></i>
+                        </span>
+                        <input type="text" id="signin-username" required placeholder="Enter your username"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Password</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-lock"></i>
+                        </span>
+                        <input type="password" id="signin-password" required placeholder="Enter your password"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                    <span>Sign In to Dashboard</span>
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                </button>
+
+                <div class="text-center pt-2 border-t border-slate-100 space-y-1">
+                    <p class="text-xs text-slate-500">
+                        Don't have an Admin account yet?
+                        <button type="button" onclick="switchAuthTab('signup')" class="text-emerald-600 font-bold hover:underline">Sign Up first</button>
+                    </p>
+                    <p class="text-[11px] text-slate-400">
+                        Demo Stall Logins: <span class="font-semibold text-slate-600">barok</span> / <span class="font-semibold text-slate-600">123</span> &bull; <span class="font-semibold text-slate-600">tomyam</span> / <span class="font-semibold text-slate-600">123</span>
+                    </p>
+                </div>
+            </form>
+
+            <!-- SIGN UP FORM (Email + Restaurant/Stall/Dept Name + Username + Password) -->
+            <form id="form-signup" onsubmit="handleAdminSignUp(event)" class="hidden p-6 sm:p-8 space-y-4">
+                <div class="text-center mb-2">
+                    <h2 class="text-xl font-bold text-slate-900">Register Business / Stall</h2>
+                    <p class="text-xs text-slate-500 mt-1">Create an Admin account for your restaurant, food stall, or department</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Restaurant / Stall / Dept Name</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-store"></i>
+                        </span>
+                        <input type="text" id="signup-business" required placeholder="e.g. Stall 01 - Village Barok / Drinks Dept"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Email Address</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-envelope"></i>
+                        </span>
+                        <input type="email" id="signup-email" required placeholder="owner@business.com"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username (For Sign In)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-user"></i>
+                        </span>
+                        <input type="text" id="signup-username" required placeholder="Choose a unique username"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Password</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-lock"></i>
+                        </span>
+                        <input type="password" id="signup-password" required minlength="4" placeholder="Create a password"
+                            class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                    <span>Register Business Admin</span>
+                    <i class="fa-solid fa-user-check"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 3. GUEST ORDERING VIEW (MENU + CART + TABLE/NAME + DINE IN/TAKEAWAY)  -->
+    <!-- ===================================================================== -->
+    <div id="view-guest" class="hidden flex-1 flex flex-col bg-slate-50">
+        <!-- Sticky Top Header -->
+        <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+            <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                    <button onclick="showView('view-landing')" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 transition-colors" title="Switch Role">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">My Business POS</h1>
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-100 text-emerald-700">Guest Mode</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Self-Service QR Menu</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- Quick switch to Admin to check incoming orders -->
+                    <button onclick="showView('view-admin-auth')" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                        <i class="fa-solid fa-user-shield text-slate-500"></i> Admin Login
+                    </button>
+
+                    <!-- Cart History Button -->
+                    <button onclick="openCartHistoryView()" class="bg-amber-400 hover:bg-amber-300 text-slate-900 px-3.5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-1.5 shadow-sm transition-all">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                        <span class="hidden sm:inline">Cart History</span>
+                    </button>
+
+                    <!-- Mobile/Desktop Cart Button -->
+                    <button onclick="toggleMobileCart()" class="relative bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-sm transition-all">
+                        <i class="fa-solid fa-basket-shopping"></i>
+                        <span class="hidden sm:inline">Cart</span>
+                        <span id="header-cart-count" class="bg-white text-emerald-700 text-xs font-extrabold px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Category Filter Pills -->
+            <div class="max-w-6xl mx-auto px-4 pb-3 flex items-center gap-2 overflow-x-auto no-scrollbar" id="category-tabs">
+                <!-- Populated dynamically -->
+            </div>
+        </header>
+
+        <!-- Main Content Grid -->
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Menu Items Column -->
+            <div class="lg:col-span-7 xl:col-span-8 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 id="current-category-title" class="text-lg font-bold text-slate-900">All Menu Items</h2>
+                    <span id="menu-count-label" class="text-xs font-medium text-slate-500">12 items</span>
+                </div>
+
+                <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Menu cards rendered via JS -->
+                </div>
+            </div>
+
+            <!-- Desktop Order & Cart Panel -->
+            <div class="hidden lg:block lg:col-span-5 xl:col-span-4">
+                <div class="sticky top-28 bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden flex flex-col max-h-[calc(100vh-8.5rem)]">
+                    <div id="desktop-cart-container" class="flex-1 flex flex-col overflow-hidden">
+                        <!-- Shared Cart Content injected here -->
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Mobile Bottom Floating Cart Bar -->
+        <div id="mobile-bottom-bar" class="lg:hidden sticky bottom-0 z-20 p-3 bg-white/90 backdrop-blur-md border-t border-slate-200">
+            <button onclick="toggleMobileCart()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 px-5 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span id="mobile-bar-count" class="bg-white/20 px-2.5 py-0.5 rounded-lg text-sm font-extrabold">0</span>
+                    <span>View Order & Checkout</span>
+                </div>
+                <span id="mobile-bar-total" class="font-extrabold">RM 0.00</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Mobile Cart Drawer Modal -->
+    <div id="mobile-cart-drawer" class="hidden fixed inset-0 z-50 lg:hidden bg-slate-900/60 backdrop-blur-sm flex items-end justify-center">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl animate-pop-in">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <span class="font-extrabold text-slate-900">Your Order Details</span>
+                <button onclick="toggleMobileCart()" class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="mobile-cart-container" class="flex-1 flex flex-col overflow-hidden">
+                <!-- Shared Cart Content injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 3B. CART HISTORY VIEW (MATCHING REFERENCE SCREENSHOT)                 -->
+    <!-- ===================================================================== -->
+    <div id="view-cart-history" class="hidden fixed inset-0 z-40 bg-white flex flex-col overflow-hidden">
+        <!-- Top Yellow Gradient Header -->
+        <div class="gold-banner px-4 pt-4 pb-5 shadow-sm">
+            <div class="max-w-lg mx-auto">
+                <div class="relative flex items-center justify-center mb-4">
+                    <button onclick="closeCartHistoryView()" class="absolute left-0 w-9 h-9 rounded-full hover:bg-black/10 flex items-center justify-center text-slate-900 transition-colors" aria-label="Back to Menu">
+                        <i class="fa-solid fa-chevron-left text-lg"></i>
+                    </button>
+                    <h1 class="text-xl font-medium text-slate-900 tracking-tight">Cart History</h1>
+                </div>
+
+                <!-- Dine In / Take Away Pill Switcher -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="ch-btn-dinein" onclick="setCartHistoryOrderType('Dine In')"
+                        class="py-2 rounded-full text-sm font-semibold bg-white text-slate-900 shadow-sm transition-all">
+                        Dine In
+                    </button>
+                    <button type="button" id="ch-btn-takeaway" onclick="setCartHistoryOrderType('Takeaway')"
+                        class="py-2 rounded-full text-sm font-medium text-slate-900 hover:bg-white/30 transition-all">
+                        Take Away
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Column Headers (Name | Qty | Amount) -->
+        <div class="border-b border-slate-200 bg-white">
+            <div class="max-w-lg mx-auto px-4 py-3 grid grid-cols-12 items-center text-[13.5px] font-semibold text-slate-900">
+                <div class="col-span-2"></div>
+                <div class="col-span-4 text-left">Name</div>
+                <div class="col-span-3 text-center">Qty</div>
+                <div class="col-span-3 text-right">Amount</div>
+            </div>
+        </div>
+
+        <!-- Scrollable Cart History Item List -->
+        <div class="flex-1 overflow-y-auto bg-white">
+            <div id="cart-history-items-list" class="max-w-lg mx-auto divide-y divide-slate-100">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+
+        <!-- Bottom Remarks Input & Confirm Order Bar -->
+        <div class="border-t border-slate-200 bg-white px-4 py-3.5 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
+            <div class="max-w-lg mx-auto space-y-3">
+                <div class="relative flex items-center border border-slate-300 rounded-xl px-3.5 py-2.5 bg-white focus-within:border-amber-500">
+                    <input type="text" id="cart-history-remarks"
+                        oninput="state.cartRemarks = this.value"
+                        placeholder="Remarks:"
+                        class="w-full pr-8 text-sm text-slate-800 placeholder-slate-400 outline-none bg-transparent">
+                    <i class="fa-solid fa-pen text-slate-500 text-xs"></i>
+                </div>
+
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase">Grand Total</div>
+                        <div id="cart-history-total" class="text-lg font-extrabold text-slate-900">RM 0.00</div>
+                    </div>
+                    <button onclick="proceedFromCartHistory()" class="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-md transition-all flex items-center gap-2">
+                        <span>Confirm & Checkout</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 4. RECEIPT MODAL (MATCHING REFERENCE PHOTO EXACTLY)                   -->
+    <!-- ===================================================================== -->
+    <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-[390px] rounded-[28px] shadow-2xl overflow-hidden animate-pop-in my-auto relative">
+            <!-- Top Right Close Button (X) -->
+            <button onclick="closeReceiptModal()" class="absolute top-5 right-5 w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors" aria-label="Close Receipt">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+
+            <div class="px-6 pt-10 pb-8 text-center">
+                <!-- Green Checkmark Circle -->
+                <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-[#52b718] flex items-center justify-center shadow-md shadow-lime-500/20">
+                    <i class="fa-solid fa-check text-white text-3xl"></i>
+                </div>
+
+                <!-- Order Accepted Title -->
+                <h2 class="text-[24px] font-medium text-[#52b718] tracking-tight mb-2">
+                    Order Accepted!
+                </h2>
+
+                <!-- Timestamp Subtitle -->
+                <p id="receipt-timestamp" class="text-[13.5px] text-slate-700 leading-relaxed max-w-[270px] mx-auto mb-5">
+                    Your order has been accepted on 06:52 PM (Sun),November 29 2026.
+                </p>
+
+                <!-- Your Order Number -->
+                <div class="mb-5">
+                    <div class="text-[17px] font-medium text-slate-900 mb-1">Your Order Number</div>
+                    <div id="receipt-order-number" class="text-[17px] font-bold text-slate-900 tracking-tight">
+                        #QR_20261129_1795948943
+                    </div>
+                </div>
+
+                <!-- Yellow/Gold Pill Banner -->
+                <div id="receipt-pay-banner" class="gold-banner w-full py-2.5 px-4 rounded-full text-slate-900 font-medium text-[14px] shadow-sm mb-6">
+                    Please proceed to Pay at Counter
+                </div>
+
+                <!-- Table No / Customer Name (Left) & Dine In / Takeaway (Right) -->
+                <div class="flex items-center justify-between text-[14px] text-slate-800 font-medium pb-4 border-b border-slate-100">
+                    <span id="receipt-table-or-name">Table No : K15</span>
+                    <span id="receipt-order-type">Dine In</span>
+                </div>
+
+                <!-- Receipt Table Headers -->
+                <div class="grid grid-cols-12 items-center py-3 text-[13.5px] font-semibold text-slate-900">
+                    <div class="col-span-2 text-center">QTY</div>
+                    <div class="col-span-7 text-center">Description</div>
+                    <div class="col-span-3 text-right leading-tight">Amount<br>(RM)</div>
+                </div>
+
+                <!-- Receipt Line Items -->
+                <div id="receipt-items-list" class="divide-y divide-slate-50 text-[14px] text-slate-800 max-h-60 overflow-y-auto">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <!-- Right-Aligned Totals Breakdown (Matching Reference Photo) -->
+                <div class="mt-3 pt-4 border-t border-slate-200 text-right space-y-1.5 text-[14px] text-slate-800">
+                    <div>Sub Total: <span id="receipt-sub-total">RM 0.00</span></div>
+                    <div>Discount: <span id="receipt-discount">RM 0.00</span></div>
+                    <div>Product Points: <span id="receipt-points">0.00</span></div>
+                    <div>Tax (0%): <span id="receipt-tax">RM 0.00</span></div>
+                    <div class="pt-0.5 text-[15px] font-bold text-slate-900">
+                        Grand Total: <span id="receipt-grand-total">RM 0.00</span>
+                    </div>
+                </div>
+
+                <!-- Payment Method & Payment Status Row -->
+                <div class="mt-6 pt-2 text-[14px]">
+                    <div class="flex items-center justify-between text-slate-800 mb-2">
+                        <span>Payment Method</span>
+                        <span>Payment Status</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-900 font-medium">Pay at Counter</span>
+                        <button type="button" id="receipt-payment-status" onclick="toggleReceiptOrderPayment()" title="Admin: Click to toggle Unpaid / Paid"
+                            class="px-5 py-1 rounded-full text-white text-[13px] font-medium bg-[#52b718] transition-all">
+                            Unpaid
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Action Buttons inside Receipt -->
+                <div class="mt-6 grid grid-cols-2 gap-2.5">
+                    <button onclick="closeReceiptModal()" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs transition-colors">
+                        Order More
+                    </button>
+                    <button onclick="switchFromReceiptToAdmin()" class="py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-receipt"></i> View in Admin
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 5. ADMIN DASHBOARD VIEW (RECEIVE & MANAGE INCOMING ORDERS)            -->
+    <!-- ===================================================================== -->
+    <div id="view-admin-dashboard" class="hidden flex-1 flex flex-col bg-slate-100">
+        <!-- Admin Top Navbar -->
+        <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+            <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-cash-register"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 id="admin-business-title" class="font-extrabold text-base sm:text-lg leading-none">Admin Order Receiver</h1>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Logged in as <strong id="admin-display-name" class="text-white">Admin</strong></p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="enterGuestMode()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-plus"></i> New Guest Order
+                    </button>
+                    <button onclick="handleAdminLogout()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dashboard Stats & Order List -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Total Orders</div>
+                    <div id="stat-total-orders" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="text-xs font-semibold text-amber-600 uppercase">Pending / Counter Pay</div>
+                    <div id="stat-pending-orders" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="text-xs font-semibold text-emerald-600 uppercase">Completed / Paid</div>
+                    <div id="stat-completed-orders" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Total Revenue</div>
+                    <div id="stat-total-revenue" class="text-2xl font-extrabold text-slate-900 mt-1">RM 0.00</div>
+                </div>
+            </div>
+
+            <!-- Filter Tabs -->
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <div class="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200">
+                    <button onclick="setAdminFilter('ALL')" id="filter-btn-ALL" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition-colors">All Orders</button>
+                    <button onclick="setAdminFilter('PENDING')" id="filter-btn-PENDING" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">Pending Payment</button>
+                    <button onclick="setAdminFilter('COMPLETED')" id="filter-btn-COMPLETED" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">Paid & Completed</button>
+                </div>
+                <span class="text-xs text-slate-500">Click any order's <b>View Receipt</b> to preview the customer slip</span>
+            </div>
+
+            <!-- Orders Grid -->
+            <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                <!-- Order cards injected dynamically -->
+            </div>
+
+            <!-- Live Category & Menu Management (Updates Guest Menu in Real Time) -->
+            <section class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Manage Categories & Menu</h2>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 uppercase">Live Sync to Guest</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Add new categories, rename existing ones, or add menu items—updates appear immediately on the customer menu.</p>
+                    </div>
+                    <form onsubmit="handleAddCategory(event)" class="flex items-center gap-2 w-full sm:w-auto">
+                        <input type="text" id="new-category-input" required placeholder="New category name (e.g. Desserts)"
+                            class="flex-1 sm:w-64 px-3.5 py-2 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> Add Category
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Editable Categories List -->
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">Active Categories (Rename or Delete)</label>
+                    <div id="admin-categories-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Quick Add Menu Item into any Category -->
+                <div class="pt-4 border-t border-slate-100">
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">Quick Add Menu Item to Category</label>
+                    <form onsubmit="handleAdminAddMenuItem(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                        <input type="text" id="new-item-name" required placeholder="Item Name (e.g. Linut)"
+                            class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold">
+                        <input type="text" id="new-item-variant" placeholder="Size / Variant (e.g. Small)"
+                            class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold">
+                        <select id="new-item-category" required
+                            class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold bg-white">
+                            <!-- Populated dynamically from state.categories -->
+                        </select>
+                        <input type="number" id="new-item-price" required step="0.01" min="0.10" placeholder="Price RM (e.g. 9.50)"
+                            class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold">
+                        <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-utensils"></i> Publish Item Live
+                        </button>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- APPLICATION LOGIC (JAVASCRIPT)                                        -->
+    <!-- ===================================================================== -->
+    <script>
+        // ---------------------------------------------------------------------
+        // 1. MENU DATA (Featuring authentic Malaysian dishes & items from photo)
+        // ---------------------------------------------------------------------
+        const MENU_ITEMS = [
+            {
+                id: 'm1',
+                name: 'Kangkong Belacan',
+                variant: 'Small',
+                category: 'Vegetables',
+                price: 10.00,
+                desc: 'Wok-fried water spinach with spicy shrimp paste',
+                icon: '🥬'
+            },
+            {
+                id: 'm2',
+                name: 'Air Sejuk',
+                variant: '',
+                category: 'Drinks',
+                price: 0.50,
+                desc: 'Chilled plain drinking water',
+                icon: '🥤'
+            },
+            {
+                id: 'm3',
+                name: 'Sirap Bandung',
+                variant: 'Hot',
+                category: 'Drinks',
+                price: 3.50,
+                desc: 'Warm rose syrup with creamy evaporated milk',
+                icon: '☕'
+            },
+            {
+                id: 'm4',
+                name: 'Nasi Goreng Kampung',
+                variant: 'Regular',
+                category: 'Main Course',
+                price: 9.50,
+                desc: 'Traditional village fried rice with anchovies & egg',
+                icon: '🍛'
+            },
+            {
+                id: 'm5',
+                name: 'Ayam Goreng Berempah',
+                variant: '1 Pc',
+                category: 'Main Course',
+                price: 7.50,
+                desc: 'Crispy spiced fried chicken with aromatic herbs',
+                icon: '🍗'
+            },
+            {
+                id: 'm6',
+                name: 'Tomyam Campur',
+                variant: 'Medium',
+                category: 'Soup & Gravy',
+                price: 14.00,
+                desc: 'Hot & sour Thai soup with seafood and chicken',
+                icon: '🍲'
+            },
+            {
+                id: 'm7',
+                name: 'Telur Dadar',
+                variant: 'Crispy',
+                category: 'Side Dishes',
+                price: 3.00,
+                desc: 'Fluffy golden-fried Malaysian omelette',
+                icon: '🍳'
+            },
+            {
+                id: 'm8',
+                name: 'Teh Tarik',
+                variant: 'Iced',
+                category: 'Drinks',
+                price: 3.20,
+                desc: 'Classic frothy pulled milk tea over ice',
+                icon: '🧋'
+            }
+        ];
+
+        // ---------------------------------------------------------------------
+        // 2. IN-MEMORY APPLICATION STATE
+        // ---------------------------------------------------------------------
+        const state = {
+            // Multiple Admin accounts for different restaurants, food stalls, or departments
+            admins: [
+                { businessName: 'Stall 01 - Village Barok', email: 'barok@mybusiness.com', username: 'barok', password: '123' },
+                { businessName: 'Stall 02 - Tomyam & Grill', email: 'tomyam@mybusiness.com', username: 'tomyam', password: '123' },
+                { businessName: 'Drinks & Dessert Counter', email: 'drinks@mybusiness.com', username: 'drinks', password: '123' }
+            ],
+            currentAdmin: null,
+            categories: ['Vegetables', 'Drinks', 'Main Course', 'Soup & Gravy', 'Side Dishes'],
+            selectedCategory: 'All',
+            cart: [], // Array of { item, qty }
+            cartRemarks: '',
+            targetStall: 'Stall 01 - Village Barok', // Selected or typed Stall / Restaurant / Department
+            guestModeType: 'TABLE', // 'TABLE' or 'NAME'
+            guestIdentifier: 'K15',
+            orderType: 'Dine In', // 'Dine In' or 'Takeaway'
+            orders: [],
+            adminFilter: 'ALL',
+            activeReceiptOrderNumber: null
+        };
+
+        // Pre-populate sample orders across stalls so Admin dashboards have realistic live data
+        function seedSampleOrder() {
+            const sampleDate = new Date();
+            state.orders.push({
+                orderNumber: '#QR_20261129_1795948943',
+                timestampText: 'Your order has been accepted on 06:52 PM (Sun),November 29 2026.',
+                targetStall: 'Stall 01 - Village Barok',
+                identifierType: 'TABLE',
+                identifierValue: 'K15',
+                orderType: 'Dine In',
+                remarks: '',
+                status: 'PENDING',
+                items: [
+                    { name: 'Kangkong Belacan', variant: 'Small', qty: 1, price: 10.00 },
+                    { name: 'Air Sejuk', variant: '', qty: 1, price: 0.50 },
+                    { name: 'Sirap Bandung', variant: 'Hot', qty: 1, price: 3.50 }
+                ],
+                total: 14.00
+            });
+
+            state.orders.push({
+                orderNumber: generateOrderNumber(sampleDate),
+                timestampText: formatReceiptDate(sampleDate),
+                targetStall: 'Stall 02 - Tomyam & Grill',
+                identifierType: 'NAME',
+                identifierValue: 'Farah',
+                orderType: 'Takeaway',
+                remarks: 'Less spicy',
+                status: 'PENDING',
+                items: [
+                    { name: 'Tomyam Campur', variant: 'Medium', qty: 1, price: 14.00 },
+                    { name: 'Teh Tarik', variant: 'Iced', qty: 2, price: 3.20 }
+                ],
+                total: 20.40
+            });
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. NAVIGATION & TOAST NOTIFICATIONS
+        // ---------------------------------------------------------------------
+        function showView(viewId) {
+            ['view-landing', 'view-admin-auth', 'view-guest', 'view-admin-dashboard'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById('view-cart-history').classList.add('hidden');
+            document.getElementById(viewId).classList.remove('hidden');
+
+            if (viewId === 'view-guest') {
+                renderCategories();
+                renderMenu();
+                renderCartPanels();
+            } else if (viewId === 'view-admin-dashboard') {
+                renderAdminDashboard();
+            }
+        }
+
+        function enterGuestMode() {
+            showView('view-guest');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-900 text-white'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                info: 'fa-bell'
+            };
+
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2.5 animate-pop-in pointer-events-auto max-w-xs`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3000);
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. ADMIN AUTHENTICATION (SIGN UP WITH EMAIL / SIGN IN USERNAME ONLY)
+        // ---------------------------------------------------------------------
+        function switchAuthTab(tab) {
+            const signinTab = document.getElementById('tab-signin');
+            const signupTab = document.getElementById('tab-signup');
+            const signinForm = document.getElementById('form-signin');
+            const signupForm = document.getElementById('form-signup');
+
+            if (tab === 'signin') {
+                signinTab.className = 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors';
+                signupTab.className = 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
+                signinForm.classList.remove('hidden');
+                signupForm.classList.add('hidden');
+            } else {
+                signupTab.className = 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors';
+                signinTab.className = 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
+                signupForm.classList.remove('hidden');
+                signinForm.classList.add('hidden');
+            }
+        }
+
+        function handleAdminSignUp(e) {
+            e.preventDefault();
+            const businessName = document.getElementById('signup-business').value.trim();
+            const email = document.getElementById('signup-email').value.trim();
+            const username = document.getElementById('signup-username').value.trim();
+            const password = document.getElementById('signup-password').value;
+
+            if (!businessName || !email || !username || !password) return;
+
+            const exists = state.admins.some(a => a.username.toLowerCase() === username.toLowerCase());
+            if (exists) {
+                showToast('Username already taken. Please choose another.', 'error');
+                return;
+            }
+
+            state.admins.push({ businessName, email, username, password });
+            state.targetStall = businessName;
+            showToast(`Registered "${businessName}"! Please sign in with your username.`, 'success');
+            e.target.reset();
+            switchAuthTab('signin');
+            document.getElementById('signin-username').value = username;
+        }
+
+        function handleAdminSignIn(e) {
+            e.preventDefault();
+            const username = document.getElementById('signin-username').value.trim();
+            const password = document.getElementById('signin-password').value;
+
+            const admin = state.admins.find(
+                a => a.username.toLowerCase() === username.toLowerCase() && a.password === password
+            );
+
+            if (!admin) {
+                showToast('Invalid username or password. Sign up first if new.', 'error');
+                return;
+            }
+
+            state.currentAdmin = admin;
+            document.getElementById('admin-display-name').textContent = admin.username;
+            document.getElementById('admin-business-title').textContent = admin.businessName;
+            showToast(`Signed in to ${admin.businessName}`, 'success');
+            e.target.reset();
+            showView('view-admin-dashboard');
+        }
+
+        function handleAdminLogout() {
+            state.currentAdmin = null;
+            showToast('Signed out of Admin Portal', 'info');
+            showView('view-landing');
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. GUEST MENU, CART & CART HISTORY LOGIC
+        // ---------------------------------------------------------------------
+        function renderCategories() {
+            const allCats = ['All', ...state.categories];
+            if (!allCats.includes(state.selectedCategory)) {
+                state.selectedCategory = 'All';
+            }
+            const container = document.getElementById('category-tabs');
+            container.innerHTML = allCats.map(cat => {
+                const active = state.selectedCategory === cat;
+                return `
+                    <button onclick="selectCategory('${escapeHtml(cat).replace(/'/g, "\\'")}')"
+                        class="px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                            active
+                                ? 'bg-slate-900 text-white shadow-sm'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }">
+                        ${escapeHtml(cat)}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCategory(cat) {
+            state.selectedCategory = cat;
+            document.getElementById('current-category-title').textContent = cat === 'All' ? 'All Menu Items' : cat;
+            renderCategories();
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const filtered = state.selectedCategory === 'All'
+                ? MENU_ITEMS
+                : MENU_ITEMS.filter(m => m.category === state.selectedCategory);
+
+            document.getElementById('menu-count-label').textContent = `${filtered.length} items`;
+
+            const grid = document.getElementById('menu-grid');
+            grid.innerHTML = filtered.map(item => {
+                const inCart = state.cart.find(c => c.item.id === item.id);
+                const qty = inCart ? inCart.qty : 0;
+
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3.5 min-w-0">
+                            <div class="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-2xl shrink-0">
+                                ${item.icon}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <h3 class="font-bold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(item.name)}</h3>
+                                    ${item.variant ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(item.variant)}</span>` : ''}
+                                </div>
+                                <p class="text-xs text-slate-500 line-clamp-1 mt-0.5">${escapeHtml(item.desc)}</p>
+                                <div class="font-extrabold text-emerald-700 text-sm mt-1">RM ${item.price.toFixed(2)}</div>
+                            </div>
+                        </div>
+
+                        <div class="shrink-0">
+                            ${qty === 0 ? `
+                                <button onclick="addToCart('${item.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold text-xs border border-emerald-200 hover:border-emerald-600 transition-all flex items-center gap-1">
+                                    <i class="fa-solid fa-plus"></i> Add
+                                </button>
+                            ` : `
+                                <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl p-1 border border-slate-200">
+                                    <button onclick="updateCartQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-white text-slate-700 hover:bg-slate-200 flex items-center justify-center text-xs font-bold shadow-xs">
+                                        <i class="fa-solid fa-minus"></i>
+                                    </button>
+                                    <span class="w-5 text-center text-xs font-extrabold text-slate-900">${qty}</span>
+                                    <button onclick="updateCartQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 flex items-center justify-center text-xs font-bold shadow-xs">
+                                        <i class="fa-solid fa-plus"></i>
+                                    </button>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addToCart(itemId) {
+            const item = MENU_ITEMS.find(m => m.id === itemId);
+            if (!item) return;
+            const existing = state.cart.find(c => c.item.id === itemId);
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                state.cart.push({ item, qty: 1 });
+            }
+            renderMenu();
+            renderCartPanels();
+            showToast(`Added ${item.name} to order`, 'success');
+        }
+
+        function updateCartQty(itemId, delta) {
+            const idx = state.cart.findIndex(c => c.item.id === itemId);
+            if (idx === -1) return;
+            state.cart[idx].qty += delta;
+            if (state.cart[idx].qty <= 0) {
+                state.cart.splice(idx, 1);
+            }
+            renderMenu();
+            renderCartPanels();
+            if (!document.getElementById('view-cart-history').classList.contains('hidden')) {
+                renderCartHistory();
+            }
+        }
+
+        function removeCartItem(itemId) {
+            const idx = state.cart.findIndex(c => c.item.id === itemId);
+            if (idx === -1) return;
+            const removedName = state.cart[idx].item.name;
+            state.cart.splice(idx, 1);
+            renderMenu();
+            renderCartPanels();
+            if (!document.getElementById('view-cart-history').classList.contains('hidden')) {
+                renderCartHistory();
+            }
+            showToast(`Cancelled ${removedName} from cart`, 'info');
+        }
+
+        function openCartHistoryView() {
+            document.getElementById('mobile-cart-drawer').classList.add('hidden');
+            document.getElementById('view-cart-history').classList.remove('hidden');
+            renderCartHistory();
+        }
+
+        function closeCartHistoryView() {
+            document.getElementById('view-cart-history').classList.add('hidden');
+        }
+
+        function setCartHistoryOrderType(type) {
+            state.orderType = type;
+            renderCartPanels();
+            renderCartHistory();
+        }
+
+        function proceedFromCartHistory() {
+            if (state.cart.length === 0) {
+                showToast('Your cart is empty. Add items from the menu first.', 'error');
+                return;
+            }
+            closeCartHistoryView();
+            if (window.innerWidth < 1024) {
+                toggleMobileCart();
+            } else {
+                const tableInput = document.querySelector('.guest-identifier-input');
+                if (tableInput) tableInput.focus();
+            }
+            showToast('Enter Table No / Name and tap Place Order', 'info');
+        }
+
+        function renderCartHistory() {
+            const isDineIn = state.orderType === 'Dine In';
+            const dineInBtn = document.getElementById('ch-btn-dinein');
+            const takeAwayBtn = document.getElementById('ch-btn-takeaway');
+
+            if (isDineIn) {
+                dineInBtn.className = 'py-2 rounded-full text-sm font-semibold bg-white text-slate-900 shadow-sm transition-all';
+                takeAwayBtn.className = 'py-2 rounded-full text-sm font-medium text-slate-900 hover:bg-white/30 transition-all';
+            } else {
+                takeAwayBtn.className = 'py-2 rounded-full text-sm font-semibold bg-white text-slate-900 shadow-sm transition-all';
+                dineInBtn.className = 'py-2 rounded-full text-sm font-medium text-slate-900 hover:bg-white/30 transition-all';
+            }
+
+            const remarksInput = document.getElementById('cart-history-remarks');
+            if (remarksInput && remarksInput.value !== state.cartRemarks) {
+                remarksInput.value = state.cartRemarks;
+            }
+
+            const totalPrice = state.cart.reduce((sum, c) => sum + (c.item.price * c.qty), 0);
+            document.getElementById('cart-history-total').textContent = `RM ${totalPrice.toFixed(2)}`;
+
+            const listContainer = document.getElementById('cart-history-items-list');
+            if (state.cart.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="py-16 px-4 text-center text-slate-400">
+                        <i class="fa-solid fa-basket-shopping text-4xl text-slate-200 mb-3"></i>
+                        <p class="text-sm font-semibold text-slate-600">No items in Cart History</p>
+                        <p class="text-xs mt-1">Tap the back arrow to add food or drinks from the menu.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = state.cart.map(entry => {
+                const words = entry.item.name.split(' ');
+                const lines = [...words];
+                if (entry.item.variant) lines.push(entry.item.variant);
+                const lineTotal = (entry.item.price * entry.qty).toFixed(2);
+
+                return `
+                    <div class="px-4 py-4 grid grid-cols-12 items-center gap-1">
+                        <!-- Red Square Cancel 'X' Button -->
+                        <div class="col-span-2 flex justify-start">
+                            <button type="button" onclick="removeCartItem('${entry.item.id}')" title="Cancel Item"
+                                class="w-7 h-7 rounded-md bg-[#ff5a5f] hover:bg-rose-600 text-white flex items-center justify-center shadow-xs transition-colors">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
+
+                        <!-- Stacked Item Description -->
+                        <div class="col-span-4 text-left text-[13.5px] leading-snug text-slate-800 font-normal">
+                            ${lines.map(line => `<div>${escapeHtml(line)}</div>`).join('')}
+                        </div>
+
+                        <!-- Yellow Circular - / + Quantity Controls -->
+                        <div class="col-span-3 flex items-center justify-center gap-2">
+                            <button type="button" onclick="updateCartQty('${entry.item.id}', -1)"
+                                class="w-7 h-7 rounded-full bg-[#f5c71a] hover:bg-amber-400 text-white font-bold flex items-center justify-center shadow-xs transition-colors">
+                                <i class="fa-solid fa-minus text-[11px]"></i>
+                            </button>
+                            <span class="w-4 text-center text-sm font-medium text-slate-800">${entry.qty}</span>
+                            <button type="button" onclick="updateCartQty('${entry.item.id}', 1)"
+                                class="w-7 h-7 rounded-full bg-[#f5c71a] hover:bg-amber-400 text-white font-bold flex items-center justify-center shadow-xs transition-colors">
+                                <i class="fa-solid fa-plus text-[11px]"></i>
+                            </button>
+                        </div>
+
+                        <!-- RM Amount -->
+                        <div class="col-span-3 text-right text-[13.5px] font-medium text-slate-900">
+                            RM ${lineTotal}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function setTargetStall(stallName) {
+            state.targetStall = stallName;
+            document.querySelectorAll('.target-stall-input').forEach(el => {
+                if (el.value !== stallName) el.value = stallName;
+            });
+            renderCartPanels();
+        }
+
+        function handleTargetStallTyping(val) {
+            state.targetStall = val;
+            document.querySelectorAll('.target-stall-input').forEach(el => {
+                if (el.value !== val) el.value = val;
+            });
+        }
+
+        function setGuestIdentifierType(type) {
+            state.guestModeType = type;
+            renderCartPanels();
+        }
+
+        function setOrderType(type) {
+            state.orderType = type;
+            renderCartPanels();
+        }
+
+        function handleIdentifierInput(val) {
+            state.guestIdentifier = val;
+            document.querySelectorAll('.guest-identifier-input').forEach(el => {
+                if (el.value !== val) el.value = val;
+            });
+        }
+
+        function toggleMobileCart() {
+            const drawer = document.getElementById('mobile-cart-drawer');
+            drawer.classList.toggle('hidden');
+            if (!drawer.classList.contains('hidden')) {
+                renderCartPanels();
+            }
+        }
+
+        function renderCartPanels() {
+            const totalQty = state.cart.reduce((sum, c) => sum + c.qty, 0);
+            const totalPrice = state.cart.reduce((sum, c) => sum + (c.item.price * c.qty), 0);
+
+            document.getElementById('header-cart-count').textContent = totalQty;
+            document.getElementById('mobile-bar-count').textContent = totalQty;
+            document.getElementById('mobile-bar-total').textContent = `RM ${totalPrice.toFixed(2)}`;
+
+            const isTable = state.guestModeType === 'TABLE';
+            const isDineIn = state.orderType === 'Dine In';
+            const registeredBusinesses = [...new Set(state.admins.map(a => a.businessName))];
+
+            const cartHtml = `
+                <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3.5 overflow-y-auto max-h-[55%]">
+                    <!-- Select or Type Restaurant / Food Stall / Department Counter -->
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                            Send Order To (Stall / Restaurant / Counter Dept)
+                        </label>
+                        <div class="flex flex-wrap gap-1.5 mb-2">
+                            ${registeredBusinesses.map(biz => {
+                                const isSelected = state.targetStall.trim().toLowerCase() === biz.trim().toLowerCase();
+                                return `
+                                    <button type="button" onclick="setTargetStall('${escapeHtml(biz).replace(/'/g, "\\'")}')"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all border ${
+                                            isSelected
+                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                                : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                                        }">
+                                        <i class="fa-solid fa-store mr-1"></i>${escapeHtml(biz)}
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 text-xs">
+                                <i class="fa-solid fa-shop"></i>
+                            </span>
+                            <input type="text"
+                                value="${escapeHtml(state.targetStall)}"
+                                oninput="handleTargetStallTyping(this.value)"
+                                placeholder="Or type Stall No / Restaurant / Dept..."
+                                class="target-stall-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
+                        </div>
+                    </div>
+
+                    <!-- Dine In vs Takeaway Toggle -->
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dining Option</label>
+                        <div class="grid grid-cols-2 gap-2 bg-slate-200/70 p-1 rounded-xl">
+                            <button type="button" onclick="setOrderType('Dine In')"
+                                class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                    isDineIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                }">
+                                <i class="fa-solid fa-utensils text-emerald-600"></i> Dine In
+                            </button>
+                            <button type="button" onclick="setOrderType('Takeaway')"
+                                class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                                    !isDineIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                }">
+                                <i class="fa-solid fa-bag-shopping text-amber-600"></i> Takeaway
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Table Number vs Customer Name Only -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Order Reference</label>
+                            <div class="flex items-center gap-1 text-[11px]">
+                                <button type="button" onclick="setGuestIdentifierType('TABLE')"
+                                    class="px-2 py-0.5 rounded-md font-bold transition-colors ${isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                                    Table No
+                                </button>
+                                <button type="button" onclick="setGuestIdentifierType('NAME')"
+                                    class="px-2 py-0.5 rounded-md font-bold transition-colors ${!isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                                    Name Only
+                                </button>
+                            </div>
+                        </div>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-sm">
+                                <i class="fa-solid ${isTable ? 'fa-chair' : 'fa-user'}"></i>
+                            </span>
+                            <input type="text"
+                                value="${escapeHtml(state.guestIdentifier)}"
+                                oninput="handleIdentifierInput(this.value)"
+                                placeholder="${isTable ? 'Enter Table No (e.g. K15)' : 'Enter Your Name (e.g. Ahmad)'}"
+                                class="guest-identifier-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cart Items List -->
+                <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+                    ${state.cart.length === 0 ? `
+                        <div class="text-center py-8 text-slate-400">
+                            <i class="fa-solid fa-plate-wheat text-3xl mb-2 text-slate-300"></i>
+                            <p class="text-sm font-medium text-slate-500">Your cart is empty</p>
+                            <p class="text-xs mt-0.5">Tap "+ Add" on menu items to start ordering</p>
+                        </div>
+                    ` : state.cart.map(entry => `
+                        <div class="flex items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                            <div class="min-w-0 flex-1">
+                                <div class="font-bold text-sm text-slate-900 truncate">
+                                    ${entry.item.name} ${entry.item.variant ? `<span class="text-slate-500 font-medium">(${entry.item.variant})</span>` : ''}
+                                </div>
+                                <div class="text-xs font-semibold text-emerald-700 mt-0.5">
+                                    RM ${(entry.item.price * entry.qty).toFixed(2)}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-white rounded-xl p-1 border border-slate-200">
+                                <button onclick="updateCartQty('${entry.item.id}', -1)" class="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-700 flex items-center justify-center text-xs">
+                                    <i class="fa-solid fa-minus"></i>
+                                </button>
+                                <span class="w-5 text-center text-xs font-extrabold">${entry.qty}</span>
+                                <button onclick="updateCartQty('${entry.item.id}', 1)" class="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+
+                <!-- Checkout Footer -->
+                <div class="p-4 sm:p-5 border-t border-slate-200 bg-white space-y-2.5">
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="font-semibold text-slate-500">Total Amount</span>
+                        <span class="text-xl font-extrabold text-slate-900">RM ${totalPrice.toFixed(2)}</span>
+                    </div>
+                    <button type="button" onclick="openCartHistoryView()"
+                        class="w-full py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs transition-colors flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                        <span>Review / Edit Cart History (${totalQty})</span>
+                    </button>
+                    <button onclick="submitGuestOrder()"
+                        class="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white font-extrabold py-3.5 rounded-2xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 text-sm">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Place Order & Get Receipt</span>
+                    </button>
+                </div>
+            `;
+
+            document.getElementById('desktop-cart-container').innerHTML = cartHtml;
+            document.getElementById('mobile-cart-container').innerHTML = cartHtml;
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. ORDER SUBMISSION & RECEIPT GENERATION (EXACT PHOTO LAYOUT)
+        // ---------------------------------------------------------------------
+        function formatReceiptDate(dateObj) {
+            let hours = dateObj.getHours();
+            const minutes = String(dateObj.getMinutes()).padStart(2, '0');
+            const ampm = hours >= 12 ? 'PM' : 'AM';
+            hours = hours % 12;
+            hours = hours ? hours : 12;
+            const hourStr = String(hours).padStart(2, '0');
+
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const months = [
+                'January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December'
+            ];
+
+            const dayName = days[dateObj.getDay()];
+            const monthName = months[dateObj.getMonth()];
+            const dayNum = dateObj.getDate();
+            const year = dateObj.getFullYear();
+
+            return `Your order has been accepted on ${hourStr}:${minutes} ${ampm} (${dayName}),${monthName} ${dayNum} ${year}.`;
+        }
+
+        function generateOrderNumber(dateObj) {
+            const yyyy = dateObj.getFullYear();
+            const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const dd = String(dateObj.getDate()).padStart(2, '0');
+            const random10Digits = Math.floor(1000000000 + Math.random() * 9000000000);
+            return `#QR_${yyyy}${mm}${dd}_${random10Digits}`;
+        }
+
+        function submitGuestOrder() {
+            if (state.cart.length === 0) {
+                showToast('Please add at least one item to your cart.', 'error');
+                return;
+            }
+
+            const stallDestination = state.targetStall.trim();
+            if (!stallDestination) {
+                showToast('Please choose or type a Stall / Restaurant / Counter name.', 'error');
+                return;
+            }
+
+            const cleanedIdentifier = state.guestIdentifier.trim();
+            if (!cleanedIdentifier) {
+                const msg = state.guestModeType === 'TABLE'
+                    ? 'Please enter your Table Number (e.g. K15).'
+                    : 'Please enter your Name.';
+                showToast(msg, 'error');
+                return;
+            }
+
+            const now = new Date();
+            const orderItems = state.cart.map(c => ({
+                name: c.item.name,
+                variant: c.item.variant,
+                qty: c.qty,
+                price: c.item.price
+            }));
+            const total = orderItems.reduce((sum, item) => sum + (item.price * item.qty), 0);
+
+            const newOrder = {
+                orderNumber: generateOrderNumber(now),
+                timestampText: formatReceiptDate(now),
+                targetStall: stallDestination,
+                identifierType: state.guestModeType,
+                identifierValue: cleanedIdentifier,
+                orderType: state.orderType,
+                remarks: state.cartRemarks.trim(),
+                status: 'PENDING',
+                items: orderItems,
+                total: total
+            };
+
+            // Send order to Admin queue
+            state.orders.unshift(newOrder);
+
+            // Close mobile cart if open & clear cart
+            document.getElementById('mobile-cart-drawer').classList.add('hidden');
+            state.cart = [];
+            state.cartRemarks = '';
+            renderMenu();
+            renderCartPanels();
+
+            // Display Receipt Modal matching reference image
+            openReceiptModal(newOrder);
+        }
+
+        function openReceiptModal(order) {
+            state.activeReceiptOrderNumber = order.orderNumber;
+            document.getElementById('receipt-timestamp').textContent = order.timestampText;
+            document.getElementById('receipt-order-number').textContent = order.orderNumber;
+
+            // Update yellow banner with specific counter/stall/department destination
+            const payBanner = document.getElementById('receipt-pay-banner');
+            payBanner.textContent = order.targetStall
+                ? `Please proceed to Pay at ${order.targetStall} Counter`
+                : 'Please proceed to Pay at Counter';
+
+            // Display either "Table No : K15" or "Name : Ahmad"
+            const leftLabel = order.identifierType === 'TABLE'
+                ? `Table No : ${order.identifierValue}`
+                : `Name : ${order.identifierValue}`;
+            document.getElementById('receipt-table-or-name').textContent = leftLabel;
+            document.getElementById('receipt-order-type').textContent = order.orderType;
+
+            // Render stacked multi-line description exactly like the reference photo
+            const itemsContainer = document.getElementById('receipt-items-list');
+            itemsContainer.innerHTML = order.items.map(item => {
+                // Split multi-word dish names onto separate lines just like "Kangkong / Belacan / Small"
+                const words = item.name.split(' ');
+                const lines = [...words];
+                if (item.variant) lines.push(item.variant);
+
+                return `
+                    <div class="grid grid-cols-12 items-center py-3.5">
+                        <div class="col-span-2 text-center font-medium text-slate-900">${item.qty}</div>
+                        <div class="col-span-7 text-center leading-snug text-slate-800">
+                            ${lines.map(line => `<div>${escapeHtml(line)}</div>`).join('')}
+                        </div>
+                        <div class="col-span-3 text-right font-medium text-slate-900">
+                            ${(item.price * item.qty).toFixed(2)}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const subTotal = order.total;
+            const discount = 0.00;
+            const productPoints = 0.00;
+            const tax = 0.00;
+            const grandTotal = subTotal - discount + tax;
+
+            document.getElementById('receipt-sub-total').textContent = `RM ${subTotal.toFixed(2)}`;
+            document.getElementById('receipt-discount').textContent = `RM ${discount.toFixed(2)}`;
+            document.getElementById('receipt-points').textContent = productPoints.toFixed(2);
+            document.getElementById('receipt-tax').textContent = `RM ${tax.toFixed(2)}`;
+            document.getElementById('receipt-grand-total').textContent = `RM ${grandTotal.toFixed(2)}`;
+
+            const statusBadge = document.getElementById('receipt-payment-status');
+            const isAdminLoggedIn = Boolean(state.currentAdmin);
+            const interactiveClasses = isAdminLoggedIn ? 'cursor-pointer hover:opacity-90 active:scale-95 ring-2 ring-offset-1 ring-slate-300' : 'cursor-default';
+
+            if (order.status === 'COMPLETED') {
+                statusBadge.textContent = 'Paid';
+                statusBadge.className = `px-5 py-1 rounded-full text-white text-[13px] font-medium bg-emerald-600 transition-all ${interactiveClasses}`;
+            } else {
+                statusBadge.textContent = 'Unpaid';
+                statusBadge.className = `px-5 py-1 rounded-full text-white text-[13px] font-medium bg-[#52b718] transition-all ${interactiveClasses}`;
+            }
+
+            document.getElementById('modal-receipt').classList.remove('hidden');
+        }
+
+        function toggleReceiptOrderPayment() {
+            if (!state.currentAdmin || !state.activeReceiptOrderNumber) return;
+            toggleOrderPaymentStatus(state.activeReceiptOrderNumber, true);
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('modal-receipt').classList.add('hidden');
+        }
+
+        function switchFromReceiptToAdmin() {
+            closeReceiptModal();
+            if (state.currentAdmin) {
+                showView('view-admin-dashboard');
+            } else {
+                showView('view-admin-auth');
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. ADMIN DASHBOARD (RECEIVE & MANAGE ORDERS)
+        // ---------------------------------------------------------------------
+        function setAdminFilter(filter) {
+            state.adminFilter = filter;
+            ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
+                const btn = document.getElementById(`filter-btn-${f}`);
+                if (f === filter) {
+                    btn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition-colors';
+                } else {
+                    btn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors';
+                }
+            });
+            renderAdminDashboard();
+        }
+
+        function toggleOrderPaymentStatus(orderNumber, refreshReceipt = false) {
+            const order = state.orders.find(o => o.orderNumber === orderNumber);
+            if (!order) return;
+            order.status = order.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
+            const statusLabel = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
+            showToast(`Order ${orderNumber} set to ${statusLabel}`, order.status === 'COMPLETED' ? 'success' : 'info');
+
+            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                renderAdminDashboard();
+            }
+            if (refreshReceipt) {
+                openReceiptModal(order);
+            }
+        }
+
+        function viewOrderReceiptByNumber(orderNumber) {
+            const order = state.orders.find(o => o.orderNumber === orderNumber);
+            if (order) openReceiptModal(order);
+        }
+
+        // ---------------------------------------------------------------------
+        // 7B. ADMIN LIVE CATEGORY & MENU MANAGEMENT
+        // ---------------------------------------------------------------------
+        function syncGuestMenuLive() {
+            renderCategories();
+            renderMenu();
+            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                renderAdminCategories();
+            }
+        }
+
+        function handleAddCategory(e) {
+            e.preventDefault();
+            const input = document.getElementById('new-category-input');
+            const name = input.value.trim();
+            if (!name) return;
+
+            const exists = state.categories.some(c => c.toLowerCase() === name.toLowerCase());
+            if (exists) {
+                showToast(`Category "${name}" already exists.`, 'error');
+                return;
+            }
+
+            state.categories.push(name);
+            input.value = '';
+            syncGuestMenuLive();
+            showToast(`Category "${name}" added & live for customers!`, 'success');
+        }
+
+        function handleRenameCategory(index, newNameRaw) {
+            const oldName = state.categories[index];
+            const newName = newNameRaw.trim();
+            if (!newName || oldName === newName) {
+                renderAdminCategories();
+                return;
+            }
+
+            const duplicate = state.categories.some((c, i) => i !== index && c.toLowerCase() === newName.toLowerCase());
+            if (duplicate) {
+                showToast(`Category "${newName}" already exists.`, 'error');
+                renderAdminCategories();
+                return;
+            }
+
+            state.categories[index] = newName;
+            MENU_ITEMS.forEach(item => {
+                if (item.category === oldName) {
+                    item.category = newName;
+                }
+            });
+
+            if (state.selectedCategory === oldName) {
+                state.selectedCategory = newName;
+                document.getElementById('current-category-title').textContent = newName;
+            }
+
+            syncGuestMenuLive();
+            showToast(`Renamed "${oldName}" to "${newName}" live!`, 'success');
+        }
+
+        function handleDeleteCategory(index) {
+            const removed = state.categories[index];
+            if (state.categories.length <= 1) {
+                showToast('At least one category is required.', 'error');
+                return;
+            }
+            state.categories.splice(index, 1);
+            const fallback = state.categories[0];
+            MENU_ITEMS.forEach(item => {
+                if (item.category === removed) {
+                    item.category = fallback;
+                }
+            });
+            syncGuestMenuLive();
+            showToast(`Removed category "${removed}". Items moved to ${fallback}.`, 'info');
+        }
+
+        function handleAdminAddMenuItem(e) {
+            e.preventDefault();
+            const name = document.getElementById('new-item-name').value.trim();
+            const variant = document.getElementById('new-item-variant').value.trim();
+            const category = document.getElementById('new-item-category').value;
+            const price = parseFloat(document.getElementById('new-item-price').value);
+
+            if (!name || !category || isNaN(price) || price <= 0) return;
+
+            MENU_ITEMS.push({
+                id: 'm_' + Date.now(),
+                name,
+                variant,
+                category,
+                price,
+                desc: `Freshly prepared ${name}`,
+                icon: '🍽️'
+            });
+
+            e.target.reset();
+            syncGuestMenuLive();
+            showToast(`"${name}" added under ${category} & live on Guest menu!`, 'success');
+        }
+
+        function renderAdminCategories() {
+            const listEl = document.getElementById('admin-categories-list');
+            const selectEl = document.getElementById('new-item-category');
+            if (!listEl || !selectEl) return;
+
+            listEl.innerHTML = state.categories.map((cat, idx) => {
+                const count = MENU_ITEMS.filter(m => m.category === cat).length;
+                return `
+                    <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+                        <span class="w-7 h-7 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-extrabold shrink-0">
+                            ${count}
+                        </span>
+                        <input type="text"
+                            value="${escapeHtml(cat)}"
+                            onchange="handleRenameCategory(${idx}, this.value)"
+                            onkeydown="if(event.key==='Enter'){ event.preventDefault(); this.blur(); }"
+                            title="Edit name and press Enter to update live"
+                            class="flex-1 min-w-0 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-emerald-500 outline-none text-xs font-bold text-slate-900">
+                        <button type="button" onclick="handleDeleteCategory(${idx})" title="Delete Category"
+                            class="w-7 h-7 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors shrink-0">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            const previousSelection = selectEl.value;
+            selectEl.innerHTML = state.categories.map(cat =>
+                `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
+            ).join('');
+            if (state.categories.includes(previousSelection)) {
+                selectEl.value = previousSelection;
+            }
+        }
+
+        function renderAdminDashboard() {
+            renderAdminCategories();
+            // Only show orders sent to the logged-in Admin's Restaurant / Stall / Department
+            const myBusiness = (state.currentAdmin?.businessName || '').trim().toLowerCase();
+            const myOrders = state.orders.filter(
+                o => (o.targetStall || '').trim().toLowerCase() === myBusiness
+            );
+
+            const totalOrders = myOrders.length;
+            const pendingCount = myOrders.filter(o => o.status === 'PENDING').length;
+            const completedCount = myOrders.filter(o => o.status === 'COMPLETED').length;
+            const revenue = myOrders.reduce((sum, o) => sum + o.total, 0);
+
+            document.getElementById('stat-total-orders').textContent = totalOrders;
+            document.getElementById('stat-pending-orders').textContent = pendingCount;
+            document.getElementById('stat-completed-orders').textContent = completedCount;
+            document.getElementById('stat-total-revenue').textContent = `RM ${revenue.toFixed(2)}`;
+
+            const filteredOrders = state.adminFilter === 'ALL'
+                ? myOrders
+                : myOrders.filter(o => o.status === state.adminFilter);
+
+            const grid = document.getElementById('admin-orders-grid');
+            if (filteredOrders.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-3xl p-12 text-center border border-slate-200">
+                        <i class="fa-solid fa-inbox text-4xl text-slate-300 mb-3"></i>
+                        <h3 class="font-bold text-slate-800">No orders for ${escapeHtml(state.currentAdmin?.businessName || 'your counter')} yet</h3>
+                        <p class="text-xs text-slate-500 mt-1">When guests select or type "${escapeHtml(state.currentAdmin?.businessName || '')}" at checkout, their orders will appear here.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filteredOrders.map(order => {
+                const isPending = order.status === 'PENDING';
+                const badgeClass = isPending
+                    ? 'bg-amber-100 text-amber-800 border-amber-200'
+                    : 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                const idDisplay = order.identifierType === 'TABLE'
+                    ? `Table No : ${escapeHtml(order.identifierValue)}`
+                    : `Guest : ${escapeHtml(order.identifierValue)}`;
+
+                return `
+                    <div class="bg-white rounded-3xl border ${isPending ? 'border-amber-300 shadow-md' : 'border-slate-200 shadow-sm'} overflow-hidden flex flex-col justify-between">
+                        <div>
+                            <!-- Card Header -->
+                            <div class="px-5 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                                <div>
+                                    <div class="text-xs font-extrabold text-slate-900">${order.orderNumber}</div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">${order.timestampText.replace('Your order has been accepted on ', '')}</div>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeClass}">
+                                    ${isPending ? 'Unpaid' : 'Paid'}
+                                </span>
+                            </div>
+
+                            <!-- Customer / Table Info -->
+                            <div class="px-5 py-3 bg-white border-b border-slate-100 flex items-center justify-between text-xs font-bold">
+                                <span class="text-slate-900 flex items-center gap-1.5">
+                                    <i class="fa-solid ${order.identifierType === 'TABLE' ? 'fa-chair text-emerald-600' : 'fa-user text-emerald-600'}"></i>
+                                    ${idDisplay}
+                                </span>
+                                <span class="px-2.5 py-0.5 rounded-md ${order.orderType === 'Dine In' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}">
+                                    ${order.orderType}
+                                </span>
+                            </div>
+
+                            <!-- Ordered Items -->
+                            <div class="p-5 space-y-2">
+                                ${order.items.map(item => `
+                                    <div class="flex items-center justify-between text-xs">
+                                        <span class="text-slate-700 font-medium">
+                                            <strong class="text-slate-900">${item.qty}x</strong> ${escapeHtml(item.name)} ${item.variant ? `(${escapeHtml(item.variant)})` : ''}
+                                        </span>
+                                        <span class="font-semibold text-slate-800">RM ${(item.price * item.qty).toFixed(2)}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <!-- Footer Total & Actions -->
+                        <div class="px-5 py-4 bg-slate-50 border-t border-slate-100 space-y-3">
+                            <div class="flex items-center justify-between text-sm font-extrabold text-slate-900">
+                                <span>Total</span>
+                                <span>RM ${order.total.toFixed(2)}</span>
+                            </div>
+
+                            <!-- Admin Unpaid / Paid Toggle Control -->
+                            <div class="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-200">
+                                <span class="text-xs font-bold text-slate-600">Payment Status</span>
+                                <button type="button" onclick="toggleOrderPaymentStatus('${order.orderNumber}')"
+                                    role="switch" aria-checked="${!isPending}"
+                                    class="inline-flex items-center gap-2.5 focus:outline-none group">
+                                    <span class="text-xs font-extrabold ${isPending ? 'text-amber-600' : 'text-emerald-600'}">
+                                        ${isPending ? 'Unpaid' : 'Paid'}
+                                    </span>
+                                    <span class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${isPending ? 'bg-slate-300' : 'bg-[#52b718]'}">
+                                        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isPending ? 'translate-x-0' : 'translate-x-5'}"></span>
+                                    </span>
+                                </button>
+                            </div>
+
+                            <button onclick="viewOrderReceiptByNumber('${order.orderNumber}')"
+                                class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-receipt"></i> View Receipt (${order.orderNumber})
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Utility to sanitize user input in HTML strings
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Initialize App on Window Load
+        window.onload = function () {
+            seedSampleOrder();
+            showView('view-landing');
+        };
+    </script>
+</body>
+</html>
