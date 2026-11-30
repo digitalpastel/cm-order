@@ -457,8 +457,31 @@
                 <div class="mt-3 pt-4 border-t border-slate-200 text-right space-y-1.5 text-[14px] text-slate-800">
                     <div>Sub Total: <span id="receipt-sub-total">RM 0.00</span></div>
                     <div>Discount: <span id="receipt-discount">RM 0.00</span></div>
-                    <div>Product Points: <span id="receipt-points">0.00</span></div>
-                    <div>Tax (0%): <span id="receipt-tax">RM 0.00</span></div>
+                    <div class="flex items-center justify-end gap-1.5">
+                        <span>Product Points:</span>
+                        <span id="receipt-points">0.00</span>
+                        <input type="number" id="receipt-points-input" step="0.01" min="0"
+                            oninput="updateActiveReceiptAdjustments()"
+                            class="hidden w-20 px-2 py-0.5 text-right rounded-md border border-slate-300 text-xs font-bold bg-slate-50 focus:border-emerald-500 outline-none">
+                    </div>
+                    <div class="flex items-center justify-end gap-1.5">
+                        <span>Tax (<span id="receipt-tax-rate-label">0</span>%):</span>
+                        <span id="receipt-tax">RM 0.00</span>
+                        <input type="number" id="receipt-tax-input" step="0.1" min="0" max="100"
+                            oninput="updateActiveReceiptAdjustments()"
+                            title="Optional Tax Rate (%)"
+                            placeholder="0"
+                            class="hidden w-16 px-2 py-0.5 text-right rounded-md border border-slate-300 text-xs font-bold bg-slate-50 focus:border-emerald-500 outline-none">
+                    </div>
+                    <div class="flex items-center justify-end gap-1.5">
+                        <span>SST (<span id="receipt-sst-rate-label">0</span>%):</span>
+                        <span id="receipt-sst">RM 0.00</span>
+                        <input type="number" id="receipt-sst-input" step="0.1" min="0" max="100"
+                            oninput="updateActiveReceiptAdjustments()"
+                            title="Optional SST Rate (%)"
+                            placeholder="0"
+                            class="hidden w-16 px-2 py-0.5 text-right rounded-md border border-slate-300 text-xs font-bold bg-slate-50 focus:border-emerald-500 outline-none">
+                    </div>
                     <div class="pt-0.5 text-[15px] font-bold text-slate-900">
                         Grand Total: <span id="receipt-grand-total">RM 0.00</span>
                     </div>
@@ -486,6 +509,21 @@
                             <i class="fa-solid fa-print mr-1 text-slate-700"></i> Print & Export Receipt
                         </span>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Admin Tools</span>
+                    </div>
+
+                    <!-- Print Color Mode Toggle: 1. Black and White vs 2. Colour -->
+                    <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                        <span class="text-[11px] font-bold text-slate-600">Print Mode</span>
+                        <div class="inline-flex rounded-lg bg-slate-200 p-0.5 text-[11px] font-bold">
+                            <button type="button" id="print-mode-bw" onclick="setReceiptPrintColorMode('BW')"
+                                class="px-2.5 py-1 rounded-md bg-slate-900 text-white shadow-xs transition-all">
+                                1. Black &amp; White
+                            </button>
+                            <button type="button" id="print-mode-color" onclick="setReceiptPrintColorMode('COLOR')"
+                                class="px-2.5 py-1 rounded-md text-slate-700 hover:text-slate-900 transition-all">
+                                2. Colour
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Printer Size Selector -->
@@ -663,10 +701,12 @@
                 <div class="pt-4 border-t border-slate-100">
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">Quick Add Menu Item to Category (With Photo Upload or Link)</label>
                     <form onsubmit="handleAdminAddMenuItem(event)" class="space-y-3">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                            <input type="text" id="new-item-name" required placeholder="Item Name (e.g. Linut)"
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                            <input type="text" id="new-item-sku" placeholder="SKU (Optional)"
                                 class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold">
-                            <input type="text" id="new-item-variant" placeholder="Size / Variant (e.g. Small)"
+                            <input type="text" id="new-item-name" placeholder="Item Name (Optional)"
+                                class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold">
+                            <input type="text" id="new-item-variant" placeholder="Size / Variant (Optional)"
                                 class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold">
                             <select id="new-item-category" required
                                 class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-xs font-semibold bg-white">
@@ -700,7 +740,7 @@
                                     <i class="fa-solid fa-camera text-sm"></i>
                                 </div>
                                 <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5">
-                                    <i class="fa-solid fa-utensils"></i> Publish Live
+                                    <i class="fa-solid fa-utensils"></i> Commit Changes to Live
                                 </button>
                             </div>
                         </div>
@@ -717,12 +757,39 @@
         // ---------------------------------------------------------------------
         // 1. MENU DATA (Featuring authentic Malaysian dishes & items from photo)
         // ---------------------------------------------------------------------
+        const DEFAULT_CATEGORIES = [
+            'Groceries & Pets',
+            'Food & Drinks',
+            'Health & Beauty',
+            'Home & Living',
+            'Home Appliances',
+            'Mobile & Gadgets',
+            'Computer & Accessories',
+            'Cameras & Drones',
+            'Gaming & Consoles',
+            'Women Clothes',
+            'Men Clothes',
+            'Muslim Fashion',
+            'Baby & Kids Fashion',
+            'Mom & Baby',
+            'Shoes (Men & Women)',
+            'Bags & Luggage',
+            'Fashion Accessories',
+            'Watches',
+            'Sports & Outdoor',
+            'Automotive',
+            'Toys, Kids & Babies',
+            'Books & Stationery',
+            'Tickets, Vouchers & Services',
+            'Other'
+        ];
+
         const DEFAULT_MENU_ITEMS = [
             {
                 id: 'm1',
                 name: 'Kangkong Belacan',
                 variant: 'Small',
-                category: 'Vegetables',
+                category: 'Food & Drinks',
                 price: 10.00,
                 desc: 'Wok-fried water spinach with spicy shrimp paste',
                 icon: '🥬',
@@ -732,7 +799,7 @@
                 id: 'm2',
                 name: 'Air Sejuk',
                 variant: '',
-                category: 'Drinks',
+                category: 'Food & Drinks',
                 price: 0.50,
                 desc: 'Chilled plain drinking water',
                 icon: '🥤',
@@ -742,7 +809,7 @@
                 id: 'm3',
                 name: 'Sirap Bandung',
                 variant: 'Hot',
-                category: 'Drinks',
+                category: 'Food & Drinks',
                 price: 3.50,
                 desc: 'Warm rose syrup with creamy evaporated milk',
                 icon: '☕',
@@ -752,7 +819,7 @@
                 id: 'm4',
                 name: 'Nasi Goreng Kampung',
                 variant: 'Regular',
-                category: 'Main Course',
+                category: 'Food & Drinks',
                 price: 9.50,
                 desc: 'Traditional village fried rice with anchovies & egg',
                 icon: '🍛',
@@ -762,7 +829,7 @@
                 id: 'm5',
                 name: 'Ayam Goreng Berempah',
                 variant: '1 Pc',
-                category: 'Main Course',
+                category: 'Food & Drinks',
                 price: 7.50,
                 desc: 'Crispy spiced fried chicken with aromatic herbs',
                 icon: '🍗',
@@ -772,7 +839,7 @@
                 id: 'm6',
                 name: 'Tomyam Campur',
                 variant: 'Medium',
-                category: 'Soup & Gravy',
+                category: 'Food & Drinks',
                 price: 14.00,
                 desc: 'Hot & sour Thai soup with seafood and chicken',
                 icon: '🍲',
@@ -782,7 +849,7 @@
                 id: 'm7',
                 name: 'Telur Dadar',
                 variant: 'Crispy',
-                category: 'Side Dishes',
+                category: 'Food & Drinks',
                 price: 3.00,
                 desc: 'Fluffy golden-fried Malaysian omelette',
                 icon: '🍳',
@@ -792,7 +859,7 @@
                 id: 'm8',
                 name: 'Teh Tarik',
                 variant: 'Iced',
-                category: 'Drinks',
+                category: 'Food & Drinks',
                 price: 3.20,
                 desc: 'Classic frothy pulled milk tea over ice',
                 icon: '🧋',
@@ -828,7 +895,14 @@
                     state.admins = parsed.admins;
                 }
                 if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-                    state.categories = parsed.categories;
+                    // Merge all default categories if old 5-category list was cached
+                    const merged = [...parsed.categories];
+                    DEFAULT_CATEGORIES.forEach(cat => {
+                        if (!merged.some(c => c.toLowerCase() === cat.toLowerCase())) {
+                            merged.push(cat);
+                        }
+                    });
+                    state.categories = merged;
                 }
                 if (Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0) {
                     MENU_ITEMS = parsed.menuItems;
@@ -854,7 +928,7 @@
                 { businessName: 'Drinks & Dessert Counter', email: 'drinks@mybusiness.com', username: 'drinks', password: '123' }
             ],
             currentAdmin: null,
-            categories: ['Vegetables', 'Drinks', 'Main Course', 'Soup & Gravy', 'Side Dishes'],
+            categories: [...DEFAULT_CATEGORIES],
             selectedCategory: 'All',
             cart: [], // Array of { item, qty }
             cartRemarks: '',
@@ -864,7 +938,8 @@
             orderType: 'Dine In', // 'Dine In' or 'Takeaway'
             orders: [],
             adminFilter: 'ALL',
-            activeReceiptOrderNumber: null
+            activeReceiptOrderNumber: null,
+            printColorMode: 'BW' // 'BW' (1. Black and White) or 'COLOR' (2. Colour)
         };
 
         // Pre-populate sample orders across stalls so Admin dashboards have realistic live data
@@ -879,10 +954,13 @@
                 orderType: 'Dine In',
                 remarks: '',
                 status: 'PENDING',
+                productPoints: 0.00,
+                taxRate: 0,
+                sstRate: 0,
                 items: [
-                    { name: 'Kangkong Belacan', variant: 'Small', qty: 1, price: 10.00 },
-                    { name: 'Air Sejuk', variant: '', qty: 1, price: 0.50 },
-                    { name: 'Sirap Bandung', variant: 'Hot', qty: 1, price: 3.50 }
+                    { sku: '', name: 'Kangkong Belacan', variant: 'Small', qty: 1, price: 10.00 },
+                    { sku: '', name: 'Air Sejuk', variant: '', qty: 1, price: 0.50 },
+                    { sku: '', name: 'Sirap Bandung', variant: 'Hot', qty: 1, price: 3.50 }
                 ],
                 total: 14.00
             });
@@ -896,9 +974,12 @@
                 orderType: 'Takeaway',
                 remarks: 'Less spicy',
                 status: 'PENDING',
+                productPoints: 0.00,
+                taxRate: 0,
+                sstRate: 0,
                 items: [
-                    { name: 'Tomyam Campur', variant: 'Medium', qty: 1, price: 14.00 },
-                    { name: 'Teh Tarik', variant: 'Iced', qty: 2, price: 3.20 }
+                    { sku: '', name: 'Tomyam Campur', variant: 'Medium', qty: 1, price: 14.00 },
+                    { sku: '', name: 'Teh Tarik', variant: 'Iced', qty: 2, price: 3.20 }
                 ],
                 total: 20.40
             });
@@ -1101,6 +1182,7 @@
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <h3 class="font-bold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(item.name)}</h3>
                                     ${item.variant ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(item.variant)}</span>` : ''}
+                                    ${item.sku ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70">SKU: ${escapeHtml(item.sku)}</span>` : ''}
                                 </div>
                                 <p class="text-xs text-slate-500 line-clamp-1 mt-0.5">${escapeHtml(item.desc)}</p>
                                 <div class="font-extrabold text-emerald-700 text-sm mt-1">RM ${item.price.toFixed(2)}</div>
@@ -1520,6 +1602,7 @@
 
             const now = new Date();
             const orderItems = state.cart.map(c => ({
+                sku: c.item.sku || '',
                 name: c.item.name,
                 variant: c.item.variant,
                 qty: c.qty,
@@ -1536,6 +1619,9 @@
                 orderType: state.orderType,
                 remarks: state.cartRemarks.trim(),
                 status: 'PENDING',
+                productPoints: 0.00,
+                taxRate: 0,
+                sstRate: 0,
                 items: orderItems,
                 total: total
             };
@@ -1557,6 +1643,12 @@
 
         function openReceiptModal(order) {
             state.activeReceiptOrderNumber = order.orderNumber;
+            if (typeof order.productPoints !== 'number') order.productPoints = 0.00;
+            if (typeof order.taxRate !== 'number') order.taxRate = 0;
+            if (typeof order.sstRate !== 'number') order.sstRate = 0;
+
+            const isAdminLoggedIn = Boolean(state.currentAdmin);
+
             document.getElementById('receipt-timestamp').textContent = order.timestampText;
             document.getElementById('receipt-order-number').textContent = order.orderNumber;
 
@@ -1573,13 +1665,45 @@
             document.getElementById('receipt-table-or-name').textContent = leftLabel;
             document.getElementById('receipt-order-type').textContent = order.orderType;
 
-            // Render stacked multi-line description exactly like the reference photo
+            // Render stacked multi-line description (editable/cancellable by Admin at counter)
             const itemsContainer = document.getElementById('receipt-items-list');
-            itemsContainer.innerHTML = order.items.map(item => {
+            itemsContainer.innerHTML = order.items.map((item, idx) => {
                 // Split multi-word dish names onto separate lines just like "Kangkong / Belacan / Small"
                 const words = item.name.split(' ');
                 const lines = [...words];
                 if (item.variant) lines.push(item.variant);
+                if (item.sku) lines.push(`SKU: ${item.sku}`);
+                const fullDesc = `${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU: ${item.sku}]` : ''}`;
+
+                if (isAdminLoggedIn) {
+                    return `
+                        <div class="grid grid-cols-12 items-center py-2.5 gap-1">
+                            <div class="col-span-2 flex flex-col items-center gap-0.5">
+                                <span class="font-bold text-slate-900 text-xs">${item.qty}</span>
+                                <div class="flex items-center gap-0.5">
+                                    <button type="button" onclick="adjustReceiptItemQty(${idx}, -1)" title="Decrease Qty"
+                                        class="w-4 h-4 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">-</button>
+                                    <button type="button" onclick="adjustReceiptItemQty(${idx}, 1)" title="Increase Qty"
+                                        class="w-4 h-4 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">+</button>
+                                </div>
+                            </div>
+                            <div class="col-span-7 text-center leading-snug text-slate-800">
+                                <input type="text"
+                                    value="${escapeHtml(fullDesc)}"
+                                    onchange="editReceiptItemDescription(${idx}, this.value)"
+                                    title="Edit product description"
+                                    class="w-full text-center text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 focus:bg-white px-1.5 py-1 rounded-md border border-slate-200 focus:border-emerald-500 outline-none">
+                            </div>
+                            <div class="col-span-3 flex items-center justify-end gap-1.5 font-medium text-slate-900">
+                                <span class="text-xs">${(item.price * item.qty).toFixed(2)}</span>
+                                <button type="button" onclick="removeReceiptItemAtCounter(${idx})" title="Cancel item at counter"
+                                    class="w-5 h-5 rounded-md bg-rose-100 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition-colors shrink-0">
+                                    <i class="fa-solid fa-xmark text-[10px]"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
 
                 return `
                     <div class="grid grid-cols-12 items-center py-3.5">
@@ -1594,20 +1718,44 @@
                 `;
             }).join('');
 
-            const subTotal = order.total;
+            const subTotal = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            order.total = subTotal;
             const discount = 0.00;
-            const productPoints = 0.00;
-            const tax = 0.00;
-            const grandTotal = subTotal - discount + tax;
+            const productPoints = Number(order.productPoints) || 0.00;
+            const taxRate = Number(order.taxRate) || 0;
+            const sstRate = Number(order.sstRate) || 0;
+            const taxAmount = (subTotal - discount) * (taxRate / 100);
+            const sstAmount = (subTotal - discount) * (sstRate / 100);
+            const grandTotal = Math.max(0, subTotal - discount + taxAmount + sstAmount);
 
             document.getElementById('receipt-sub-total').textContent = `RM ${subTotal.toFixed(2)}`;
             document.getElementById('receipt-discount').textContent = `RM ${discount.toFixed(2)}`;
             document.getElementById('receipt-points').textContent = productPoints.toFixed(2);
-            document.getElementById('receipt-tax').textContent = `RM ${tax.toFixed(2)}`;
+            document.getElementById('receipt-tax-rate-label').textContent = taxRate;
+            document.getElementById('receipt-tax').textContent = `RM ${taxAmount.toFixed(2)}`;
+            document.getElementById('receipt-sst-rate-label').textContent = sstRate;
+            document.getElementById('receipt-sst').textContent = `RM ${sstAmount.toFixed(2)}`;
             document.getElementById('receipt-grand-total').textContent = `RM ${grandTotal.toFixed(2)}`;
 
+            const pointsInput = document.getElementById('receipt-points-input');
+            const taxInput = document.getElementById('receipt-tax-input');
+            const sstInput = document.getElementById('receipt-sst-input');
+            if (pointsInput && taxInput && sstInput) {
+                if (isAdminLoggedIn) {
+                    pointsInput.classList.remove('hidden');
+                    taxInput.classList.remove('hidden');
+                    sstInput.classList.remove('hidden');
+                    if (document.activeElement !== pointsInput) pointsInput.value = productPoints.toFixed(2);
+                    if (document.activeElement !== taxInput) taxInput.value = taxRate;
+                    if (document.activeElement !== sstInput) sstInput.value = sstRate;
+                } else {
+                    pointsInput.classList.add('hidden');
+                    taxInput.classList.add('hidden');
+                    sstInput.classList.add('hidden');
+                }
+            }
+
             const statusBadge = document.getElementById('receipt-payment-status');
-            const isAdminLoggedIn = Boolean(state.currentAdmin);
             const interactiveClasses = isAdminLoggedIn ? 'cursor-pointer hover:opacity-90 active:scale-95 ring-2 ring-offset-1 ring-slate-300' : 'cursor-default';
 
             if (order.status === 'COMPLETED') {
@@ -1623,6 +1771,7 @@
             if (adminToolsEl) {
                 if (isAdminLoggedIn) {
                     adminToolsEl.classList.remove('hidden');
+                    setReceiptPrintColorMode(state.printColorMode);
                 } else {
                     adminToolsEl.classList.add('hidden');
                 }
@@ -1631,15 +1780,95 @@
             document.getElementById('modal-receipt').classList.remove('hidden');
         }
 
-        function handlePaperSizeChange(val) {
-            const customBox = document.getElementById('custom-thermal-inputs');
-            if (!customBox) return;
-            if (val === 'CUSTOM') {
-                customBox.classList.remove('hidden');
-                customBox.classList.add('grid');
+        function setReceiptPrintColorMode(mode) {
+            state.printColorMode = mode === 'COLOR' ? 'COLOR' : 'BW';
+            const bwBtn = document.getElementById('print-mode-bw');
+            const colorBtn = document.getElementById('print-mode-color');
+            if (!bwBtn || !colorBtn) return;
+
+            if (state.printColorMode === 'BW') {
+                bwBtn.className = 'px-2.5 py-1 rounded-md bg-slate-900 text-white shadow-xs transition-all';
+                colorBtn.className = 'px-2.5 py-1 rounded-md text-slate-700 hover:text-slate-900 transition-all';
             } else {
-                customBox.classList.add('hidden');
-                customBox.classList.remove('grid');
+                colorBtn.className = 'px-2.5 py-1 rounded-md bg-emerald-600 text-white shadow-xs transition-all';
+                bwBtn.className = 'px-2.5 py-1 rounded-md text-slate-700 hover:text-slate-900 transition-all';
+            }
+        }
+
+        function editReceiptItemDescription(itemIdx, newDescRaw) {
+            const order = getActiveReceiptOrder();
+            if (!order || !order.items[itemIdx]) return;
+            const trimmed = newDescRaw.trim();
+            if (!trimmed) {
+                openReceiptModal(order);
+                return;
+            }
+            order.items[itemIdx].name = trimmed;
+            order.items[itemIdx].variant = '';
+            savePersistentState();
+            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                renderAdminDashboard();
+            }
+            showToast('Updated product description', 'success');
+        }
+
+        function adjustReceiptItemQty(itemIdx, delta) {
+            const order = getActiveReceiptOrder();
+            if (!order || !order.items[itemIdx]) return;
+            order.items[itemIdx].qty += delta;
+            if (order.items[itemIdx].qty <= 0) {
+                removeReceiptItemAtCounter(itemIdx);
+                return;
+            }
+            order.total = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            savePersistentState();
+            openReceiptModal(order);
+            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                renderAdminDashboard();
+            }
+        }
+
+        function removeReceiptItemAtCounter(itemIdx) {
+            const order = getActiveReceiptOrder();
+            if (!order || !order.items[itemIdx]) return;
+            const removed = order.items[itemIdx].name;
+            order.items.splice(itemIdx, 1);
+            order.total = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            savePersistentState();
+            openReceiptModal(order);
+            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                renderAdminDashboard();
+            }
+            showToast(`Cancelled "${removed}" from order`, 'info');
+        }
+
+        function updateActiveReceiptAdjustments() {
+            const order = getActiveReceiptOrder();
+            if (!order) return;
+            const pointsVal = parseFloat(document.getElementById('receipt-points-input')?.value);
+            const taxVal = parseFloat(document.getElementById('receipt-tax-input')?.value);
+            const sstVal = parseFloat(document.getElementById('receipt-sst-input')?.value);
+
+            order.productPoints = !isNaN(pointsVal) && pointsVal >= 0 ? pointsVal : 0;
+            order.taxRate = !isNaN(taxVal) && taxVal >= 0 ? taxVal : 0;
+            order.sstRate = !isNaN(sstVal) && sstVal >= 0 ? sstVal : 0;
+
+            const subTotal = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            order.total = subTotal;
+            const taxAmount = subTotal * (order.taxRate / 100);
+            const sstAmount = subTotal * (order.sstRate / 100);
+            const grandTotal = subTotal + taxAmount + sstAmount;
+
+            document.getElementById('receipt-points').textContent = order.productPoints.toFixed(2);
+            document.getElementById('receipt-tax-rate-label').textContent = order.taxRate;
+            document.getElementById('receipt-tax').textContent = `RM ${taxAmount.toFixed(2)}`;
+            document.getElementById('receipt-sst-rate-label').textContent = order.sstRate;
+            document.getElementById('receipt-sst').textContent = `RM ${sstAmount.toFixed(2)}`;
+            document.getElementById('receipt-grand-total').textContent = `RM ${grandTotal.toFixed(2)}`;
+
+            savePersistentState();
+            if (!document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                renderAdminDashboard();
             }
         }
 
@@ -1667,19 +1896,207 @@
         }
 
         function buildPrintableReceiptHtml(order, dims) {
-            const leftRef = order.identifierType === 'TABLE'
-                ? `Table No : ${escapeHtml(order.identifierValue)}`
-                : `Name : ${escapeHtml(order.identifierValue)}`;
-            const statusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
-            const fontSize = dims.isMiniLabel ? '7.5pt' : (dims.isLarge ? '12pt' : '9.5pt');
-            const headingSize = dims.isMiniLabel ? '9pt' : (dims.isLarge ? '20pt' : '13pt');
-            const padMm = dims.isMiniLabel ? '1.5mm' : (dims.isLarge ? '14mm' : '3.5mm');
+            const isBW = state.printColorMode === 'BW';
+            const isThermal = !dims.isLarge;
+            const productPoints = Number(order.productPoints) || 0;
+            const taxRate = Number(order.taxRate) || 0;
+            const sstRate = Number(order.sstRate) || 0;
+            const subTotal = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            const taxAmount = subTotal * (taxRate / 100);
+            const sstAmount = subTotal * (sstRate / 100);
+            const grandTotal = subTotal + taxAmount + sstAmount;
+            const statusText = order.status === 'COMPLETED' ? 'PAID' : 'UNPAID';
+
             const pageSizeRule = dims.heightMm > 0
                 ? `@page { size: ${dims.widthMm}mm ${dims.heightMm}mm; margin: 0; }`
                 : `@page { size: ${dims.widthMm}mm auto; margin: 0; }`;
 
+            // Classic Monospace Thermal Printer Slip Layout (57x30mm, 58mm, 80mm, Custom Thermal)
+            if (isThermal) {
+                const shopTitle = (order.targetStall || 'MY BUSINESS POS').toUpperCase();
+                const refValue = `${String(order.identifierValue || '').toUpperCase()} (${String(order.orderType || 'DINE IN').toUpperCase()})`;
+                const refLabel = order.identifierType === 'TABLE' ? 'TABLE' : 'NAME';
+                const thermalDate = formatThermalDateTime(order.timestampText);
+                const fontSize = dims.isMiniLabel ? '7pt' : (dims.widthMm <= 60 ? '8.5pt' : '10pt');
+                const titleSize = dims.isMiniLabel ? '9pt' : (dims.widthMm <= 60 ? '12pt' : '14pt');
+                const padMm = dims.isMiniLabel ? '1.5mm 2mm' : '4mm 3.5mm';
+                const accentColor = isBW ? '#000000' : '#0f172a';
+
+                const thermalItemsHtml = order.items.map(item => {
+                    const desc = `${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU:${item.sku}]` : ''}`;
+                    const amountStr = (item.price * item.qty).toFixed(2).padStart(6, ' ');
+                    return `
+                        <div class="t-item-row">
+                            <span class="t-qty">${item.qty}</span>
+                            <span class="t-desc">${escapeHtml(desc)}</span>
+                            <span class="t-amt">RM${amountStr}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <meta charset="UTF-8">
+                        <title>Thermal Receipt ${escapeHtml(order.orderNumber)}</title>
+                        <style>
+                            ${pageSizeRule}
+                            * {
+                                box-sizing: border-box;
+                                font-family: 'Courier New', Courier, 'Lucida Console', monospace;
+                            }
+                            body {
+                                margin: 0 auto;
+                                padding: ${padMm};
+                                width: ${dims.widthMm}mm;
+                                font-size: ${fontSize};
+                                line-height: 1.45;
+                                color: ${accentColor};
+                                background: #ffffff;
+                                ${isBW ? 'filter: grayscale(100%);' : ''}
+                            }
+                            .t-dots {
+                                border-bottom: 2px dotted ${accentColor};
+                                margin: ${dims.isMiniLabel ? '3px 0' : '7px 0'};
+                                width: 100%;
+                            }
+                            .t-shop {
+                                text-align: center;
+                                font-weight: 900;
+                                font-size: ${titleSize};
+                                letter-spacing: 0.5px;
+                                margin: ${dims.isMiniLabel ? '2px 0' : '4px 0'};
+                            }
+                            .t-meta {
+                                display: flex;
+                                justify-content: space-between;
+                                align-items: center;
+                                font-weight: 700;
+                                font-size: 0.9em;
+                            }
+                            .t-order-block {
+                                font-weight: 700;
+                                margin: ${dims.isMiniLabel ? '2px 0' : '5px 0'};
+                            }
+                            .t-item-row {
+                                display: flex;
+                                justify-content: space-between;
+                                align-items: flex-start;
+                                gap: 6px;
+                                margin: ${dims.isMiniLabel ? '2px 0' : '4px 0'};
+                                font-weight: 700;
+                            }
+                            .t-qty {
+                                min-width: 18px;
+                                text-align: left;
+                            }
+                            .t-desc {
+                                flex: 1;
+                                text-align: left;
+                                word-break: break-word;
+                            }
+                            .t-amt {
+                                text-align: right;
+                                white-space: pre;
+                            }
+                            .t-total-row {
+                                display: flex;
+                                justify-content: space-between;
+                                align-items: center;
+                                font-weight: 700;
+                                margin: 2px 0;
+                            }
+                            .t-total-row span:last-child {
+                                white-space: pre;
+                            }
+                            .t-grand {
+                                font-size: 1.15em;
+                                font-weight: 900;
+                                margin-top: 4px;
+                            }
+                            .t-pay {
+                                font-weight: 700;
+                                font-size: 0.92em;
+                                margin-top: 5px;
+                            }
+                            .t-thanks {
+                                text-align: center;
+                                font-weight: 700;
+                                letter-spacing: 0.4px;
+                                margin: ${dims.isMiniLabel ? '2px 0' : '5px 0'};
+                            }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="t-dots"></div>
+                        <div class="t-shop">*** ${escapeHtml(shopTitle)} ***</div>
+                        <div class="t-meta">
+                            <span>COUNTER #1</span>
+                            <span>${escapeHtml(thermalDate)}</span>
+                        </div>
+                        <div class="t-dots"></div>
+
+                        <div class="t-order-block">
+                            <div>ORDER: ${escapeHtml(order.orderNumber)}</div>
+                            <div>${refLabel}: ${escapeHtml(refValue)}</div>
+                        </div>
+
+                        <div class="t-dots"></div>
+                        ${thermalItemsHtml}
+                        <div class="t-dots"></div>
+
+                        <div class="t-total-row">
+                            <span>SUB TOTAL</span>
+                            <span>RM${subTotal.toFixed(2).padStart(7, ' ')}</span>
+                        </div>
+                        <div class="t-total-row">
+                            <span>DISCOUNT</span>
+                            <span>RM${(0).toFixed(2).padStart(7, ' ')}</span>
+                        </div>
+                        ${productPoints > 0 ? `
+                        <div class="t-total-row">
+                            <span>PRODUCT POINTS</span>
+                            <span>${productPoints.toFixed(2).padStart(9, ' ')}</span>
+                        </div>` : ''}
+                        <div class="t-total-row">
+                            <span>TAX (${taxRate}%)</span>
+                            <span>RM${taxAmount.toFixed(2).padStart(7, ' ')}</span>
+                        </div>
+                        <div class="t-total-row">
+                            <span>SST (${sstRate}%)</span>
+                            <span>RM${sstAmount.toFixed(2).padStart(7, ' ')}</span>
+                        </div>
+                        <div class="t-total-row t-grand">
+                            <span>GRAND TOTAL</span>
+                            <span>RM${grandTotal.toFixed(2).padStart(7, ' ')}</span>
+                        </div>
+
+                        <div class="t-pay">PAYMENT METHOD: PAY AT COUNTER (${statusText})</div>
+
+                        <div class="t-dots"></div>
+                        <div class="t-thanks">THANK YOU FOR VISITING!</div>
+                        <div class="t-dots"></div>
+                    </body>
+                    </html>
+                `;
+            }
+
+            // Standard A4 / A3 / Word Document Layout
+            const leftRef = order.identifierType === 'TABLE'
+                ? `Table No : ${escapeHtml(order.identifierValue)}`
+                : `Name : ${escapeHtml(order.identifierValue)}`;
+            const standardStatusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
+            const headingColor = isBW ? '#000000' : '#52b718';
+            const bannerStyle = isBW
+                ? 'background:#ffffff; border:1.5px solid #000000; color:#000000;'
+                : 'background:#f5d042; color:#000000;';
+            const badgeStyle = isBW
+                ? 'background:#ffffff; border:1.5px solid #000000; color:#000000;'
+                : `background:${order.status === 'COMPLETED' ? '#059669' : '#52b718'}; color:#ffffff;`;
+
             const itemsRows = order.items.map(item => {
-                const fullDesc = item.variant ? `${item.name} (${item.variant})` : item.name;
+                const fullDesc = `${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU: ${item.sku}]` : ''}`;
                 return `
                     <tr>
                         <td style="text-align:center; padding: 3px 2px; vertical-align:top;">${item.qty}</td>
@@ -1700,20 +2117,21 @@
                         * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
                         body {
                             margin: 0 auto;
-                            padding: ${padMm};
+                            padding: 14mm;
                             width: ${dims.widthMm}mm;
-                            font-size: ${fontSize};
-                            color: #111;
+                            font-size: 12pt;
+                            color: #000;
                             background: #fff;
+                            ${isBW ? 'filter: grayscale(100%); -webkit-print-color-adjust: exact;' : '-webkit-print-color-adjust: exact; print-color-adjust: exact;'}
                         }
                         .center { text-align: center; }
                         .bold { font-weight: bold; }
                         .banner {
-                            background: #f5d042;
-                            padding: ${dims.isMiniLabel ? '2px 4px' : '6px 10px'};
+                            ${bannerStyle}
+                            padding: 6px 10px;
                             border-radius: 999px;
                             font-weight: bold;
-                            margin: ${dims.isMiniLabel ? '3px 0' : '8px 0'};
+                            margin: 8px 0;
                             text-align: center;
                         }
                         .row-between {
@@ -1723,25 +2141,24 @@
                             margin: 4px 0;
                         }
                         table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-                        th { border-top: 1px dashed #999; border-bottom: 1px dashed #999; padding: 4px 2px; }
-                        .totals { border-top: 1px dashed #999; margin-top: 6px; padding-top: 6px; text-align: right; line-height: 1.45; }
+                        th { border-top: 1px dashed #666; border-bottom: 1px dashed #666; padding: 4px 2px; }
+                        .totals { border-top: 1px dashed #666; margin-top: 6px; padding-top: 6px; text-align: right; line-height: 1.45; }
                         .badge {
                             display: inline-block;
                             padding: 2px 10px;
                             border-radius: 999px;
-                            background: ${order.status === 'COMPLETED' ? '#059669' : '#52b718'};
-                            color: #fff;
+                            ${badgeStyle}
                             font-weight: bold;
                         }
                     </style>
                 </head>
                 <body>
-                    <div class="center bold" style="font-size:${headingSize}; color:#52b718;">Order Accepted!</div>
+                    <div class="center bold" style="font-size:20pt; color:${headingColor};">Order Accepted!</div>
                     <div class="center" style="margin:2px 0;">${escapeHtml(order.targetStall || 'My Business POS')}</div>
-                    <div class="center" style="font-size:0.88em; color:#333;">${escapeHtml(order.timestampText)}</div>
+                    <div class="center" style="font-size:0.88em; color:${isBW ? '#000' : '#333'};">${escapeHtml(order.timestampText)}</div>
                     <div class="center bold" style="margin-top:4px;">${escapeHtml(order.orderNumber)}</div>
                     <div class="banner">Please proceed to Pay at ${escapeHtml(order.targetStall || '')} Counter</div>
-                    <div class="row-between bold" style="border-bottom:1px solid #ddd; padding-bottom:4px;">
+                    <div class="row-between bold" style="border-bottom:1px solid #999; padding-bottom:4px;">
                         <span>${leftRef}</span>
                         <span>${escapeHtml(order.orderType)}</span>
                     </div>
@@ -1756,11 +2173,12 @@
                         <tbody>${itemsRows}</tbody>
                     </table>
                     <div class="totals">
-                        <div>Sub Total: RM ${order.total.toFixed(2)}</div>
+                        <div>Sub Total: RM ${subTotal.toFixed(2)}</div>
                         <div>Discount: RM 0.00</div>
-                        <div>Product Points: 0.00</div>
-                        <div>Tax (0%): RM 0.00</div>
-                        <div class="bold" style="font-size:1.1em; margin-top:2px;">Grand Total: RM ${order.total.toFixed(2)}</div>
+                        <div>Product Points: ${productPoints.toFixed(2)}</div>
+                        <div>Tax (${taxRate}%): RM ${taxAmount.toFixed(2)}</div>
+                        <div>SST (${sstRate}%): RM ${sstAmount.toFixed(2)}</div>
+                        <div class="bold" style="font-size:1.1em; margin-top:2px;">Grand Total: RM ${grandTotal.toFixed(2)}</div>
                     </div>
                     <div class="row-between" style="margin-top:8px;">
                         <span>Payment Method</span>
@@ -1768,11 +2186,36 @@
                     </div>
                     <div class="row-between bold">
                         <span>Pay at Counter</span>
-                        <span class="badge">${statusText}</span>
+                        <span class="badge">${standardStatusText}</span>
                     </div>
                 </body>
                 </html>
             `;
+        }
+
+        function formatThermalDateTime(timestampText) {
+            const match = String(timestampText || '').match(/(\d{2}:\d{2}\s*[AP]M)\s*\([^)]+\)\s*,\s*([A-Za-z]+)\s+(\d{1,2})\s+(\d{4})/i);
+            const monthMap = {
+                january: '01', february: '02', march: '03', april: '04',
+                may: '05', june: '06', july: '07', august: '08',
+                september: '09', october: '10', november: '11', december: '12'
+            };
+            if (match) {
+                const timePart = match[1].toUpperCase();
+                const mm = monthMap[match[2].toLowerCase()] || '01';
+                const dd = String(match[3]).padStart(2, '0');
+                const yyyy = match[4];
+                return `${dd}/${mm}/${yyyy} - ${timePart}`;
+            }
+            const now = new Date();
+            const dd = String(now.getDate()).padStart(2, '0');
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const yyyy = now.getFullYear();
+            let hrs = now.getHours();
+            const mins = String(now.getMinutes()).padStart(2, '0');
+            const ampm = hrs >= 12 ? 'PM' : 'AM';
+            hrs = hrs % 12 || 12;
+            return `${dd}/${mm}/${yyyy} - ${String(hrs).padStart(2, '0')}:${mins} ${ampm}`;
         }
 
         function printCurrentReceipt(asPdfMode = false) {
@@ -1792,10 +2235,11 @@
             setTimeout(() => {
                 printWin.print();
             }, 300);
+            const labelMode = state.printColorMode === 'BW' ? 'Black & White' : 'Colour';
             showToast(
                 asPdfMode
-                    ? `Select "Save as PDF" (${dims.label}) in print dialog`
-                    : `Printing receipt (${dims.label})...`,
+                    ? `Select "Save as PDF" (${dims.label} • ${labelMode}) in print dialog`
+                    : `Printing receipt (${dims.label} • ${labelMode})...`,
                 'success'
             );
         }
@@ -1880,7 +2324,7 @@
             let y = 354;
             ctx.font = '15px Inter, Arial, sans-serif';
             order.items.forEach(item => {
-                const desc = item.variant ? `${item.name} (${item.variant})` : item.name;
+                const desc = `${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU: ${item.sku}]` : ''}`;
                 ctx.textAlign = 'left';
                 ctx.fillText(String(item.qty), 50, y);
                 ctx.textAlign = 'center';
@@ -1897,24 +2341,32 @@
             ctx.stroke();
 
             // Totals
+            const cTaxRate = Number(order.taxRate) || 0;
+            const cSstRate = Number(order.sstRate) || 0;
+            const cPoints = Number(order.productPoints) || 0;
+            const cTaxAmt = order.total * (cTaxRate / 100);
+            const cSstAmt = order.total * (cSstRate / 100);
+            const cGrand = order.total + cTaxAmt + cSstAmt;
+
             ctx.textAlign = 'right';
             ctx.font = '15px Inter, Arial, sans-serif';
             ctx.fillText(`Sub Total: RM ${order.total.toFixed(2)}`, width - 42, y + 10);
             ctx.fillText('Discount: RM 0.00', width - 42, y + 34);
-            ctx.fillText('Product Points: 0.00', width - 42, y + 58);
-            ctx.fillText('Tax (0%): RM 0.00', width - 42, y + 82);
+            ctx.fillText(`Product Points: ${cPoints.toFixed(2)}`, width - 42, y + 58);
+            ctx.fillText(`Tax (${cTaxRate}%): RM ${cTaxAmt.toFixed(2)}`, width - 42, y + 82);
+            ctx.fillText(`SST (${cSstRate}%): RM ${cSstAmt.toFixed(2)}`, width - 42, y + 106);
             ctx.font = 'bold 17px Inter, Arial, sans-serif';
-            ctx.fillText(`Grand Total: RM ${order.total.toFixed(2)}`, width - 42, y + 110);
+            ctx.fillText(`Grand Total: RM ${cGrand.toFixed(2)}`, width - 42, y + 134);
 
             // Payment Status
             const statusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
             ctx.textAlign = 'left';
             ctx.font = '15px Inter, Arial, sans-serif';
-            ctx.fillText('Payment Method: Pay at Counter', 42, y + 150);
+            ctx.fillText('Payment Method: Pay at Counter', 42, y + 170);
             ctx.textAlign = 'right';
             ctx.fillStyle = order.status === 'COMPLETED' ? '#059669' : '#52b718';
             ctx.font = 'bold 16px Inter, Arial, sans-serif';
-            ctx.fillText(`Status: ${statusText}`, width - 42, y + 150);
+            ctx.fillText(`Status: ${statusText}`, width - 42, y + 170);
 
             return canvas;
         }
@@ -1958,10 +2410,15 @@
                     ? `Table No : ${order.identifierValue}`
                     : `Name : ${order.identifierValue}`;
                 const statusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
+                const exTaxRate = Number(order.taxRate) || 0;
+                const exSstRate = Number(order.sstRate) || 0;
+                const exTaxAmt = order.total * (exTaxRate / 100);
+                const exSstAmt = order.total * (exSstRate / 100);
+                const exGrand = order.total + exTaxAmt + exSstAmt;
                 const rowsHtml = order.items.map(item => `
                     <tr>
                         <td>${item.qty}</td>
-                        <td>${escapeHtml(item.variant ? `${item.name} (${item.variant})` : item.name)}</td>
+                        <td>${escapeHtml(`${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU: ${item.sku}]` : ''}`)}</td>
                         <td>${item.price.toFixed(2)}</td>
                         <td>${(item.price * item.qty).toFixed(2)}</td>
                     </tr>
@@ -1981,8 +2438,9 @@
                             ${rowsHtml}
                             <tr><td colspan="3" align="right"><b>Sub Total (RM)</b></td><td>${order.total.toFixed(2)}</td></tr>
                             <tr><td colspan="3" align="right"><b>Discount (RM)</b></td><td>0.00</td></tr>
-                            <tr><td colspan="3" align="right"><b>Tax 0% (RM)</b></td><td>0.00</td></tr>
-                            <tr><td colspan="3" align="right"><b>Grand Total (RM)</b></td><td><b>${order.total.toFixed(2)}</b></td></tr>
+                            <tr><td colspan="3" align="right"><b>Tax ${exTaxRate}% (RM)</b></td><td>${exTaxAmt.toFixed(2)}</td></tr>
+                            <tr><td colspan="3" align="right"><b>SST ${exSstRate}% (RM)</b></td><td>${exSstAmt.toFixed(2)}</td></tr>
+                            <tr><td colspan="3" align="right"><b>Grand Total (RM)</b></td><td><b>${exGrand.toFixed(2)}</b></td></tr>
                             <tr><td><b>Payment Method</b></td><td>Pay at Counter</td><td><b>Payment Status</b></td><td><b>${statusText}</b></td></tr>
                         </table>
                     </body>
@@ -2208,17 +2666,21 @@
 
         function handleAdminAddMenuItem(e) {
             e.preventDefault();
-            const name = document.getElementById('new-item-name').value.trim();
+            const sku = document.getElementById('new-item-sku').value.trim();
+            const rawName = document.getElementById('new-item-name').value.trim();
             const variant = document.getElementById('new-item-variant').value.trim();
             const category = document.getElementById('new-item-category').value;
             const price = parseFloat(document.getElementById('new-item-price').value);
             const photoUrlInput = document.getElementById('new-item-photo-url').value.trim();
             const finalPhoto = pendingUploadedImageData || photoUrlInput || '';
 
-            if (!name || !category || isNaN(price) || price <= 0) return;
+            if (!category || isNaN(price) || price <= 0) return;
+
+            const name = rawName || `${category} Item`;
 
             MENU_ITEMS.push({
                 id: 'm_' + Date.now(),
+                sku,
                 name,
                 variant,
                 category,
@@ -2235,7 +2697,7 @@
             updatePhotoPreviewBox('');
             savePersistentState();
             syncGuestMenuLive();
-            showToast(`"${name}" added under ${category} & live on Guest menu!`, 'success');
+            showToast(`"${name}" committed under ${category} & live on Guest menu!`, 'success');
         }
 
         function renderAdminCategories() {
@@ -2358,7 +2820,7 @@
                         <div class="px-5 py-4 bg-slate-50 border-t border-slate-100 space-y-3">
                             <div class="flex items-center justify-between text-sm font-extrabold text-slate-900">
                                 <span>Total</span>
-                                <span>RM ${order.total.toFixed(2)}</span>
+                                <span>RM ${(order.total + (order.total * ((Number(order.taxRate) || 0) / 100)) + (order.total * ((Number(order.sstRate) || 0) / 100))).toFixed(2)}</span>
                             </div>
 
                             <!-- Admin Unpaid / Paid Toggle Control -->
