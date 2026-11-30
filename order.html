@@ -1833,14 +1833,16 @@
                 if (Array.isArray(parsed.orders)) {
                     state.orders = parsed.orders;
                 }
-                if (Array.isArray(parsed.quotations) && parsed.quotations.length > 0) {
-                    state.quotations = parsed.quotations;
+                if (Array.isArray(parsed.quotations)) {
+                    state.quotations = parsed.quotations.filter(
+                        q => !(q.ref === 'QT-1001' && q.clientName === '[Customer/client Name]')
+                    );
                 }
                 if (Array.isArray(parsed.expenses)) {
                     state.expenses = parsed.expenses;
                 }
                 if (Array.isArray(parsed.skuProducts)) {
-                    state.skuProducts = parsed.skuProducts;
+                    state.skuProducts = parsed.skuProducts.filter(p => p.id !== 'sku_demo_1');
                 }
                 if (typeof parsed.wholesaleIntakesTotal === 'number') {
                     state.wholesaleIntakesTotal = parsed.wholesaleIntakesTotal;
@@ -2061,37 +2063,9 @@
             guestAddress: '',
             orderType: 'Dine In', // Food: 'Dine In' | 'Takeaway' ; Non-Food: 'Walk In' | 'COD' | 'Delivery by Postage'
             orders: [],
-            quotations: [
-                {
-                    ref: 'QT-1001',
-                    businessName: '',
-                    clientName: '[Customer/client Name]',
-                    category: 'Design Services',
-                    validity: 'Valid for 14 Days',
-                    dateStr: '30/11/2026',
-                    items: [
-                        { desc: 'Commercial Service Proposal', qty: 1, price: 0.00 }
-                    ],
-                    amount: 0.00
-                }
-            ],
+            quotations: [],
             expenses: [],
-            skuProducts: [
-                {
-                    id: 'sku_demo_1',
-                    skuCode: 'ST-A4-500',
-                    businessName: '',
-                    department: 'Stationery',
-                    category: 'Paper Products (Expanded)',
-                    subcategory: 'Copy & Printer Paper: A4 paper, A3 paper, Letter/Legal size, colored copy paper, thermal receipt rolls',
-                    customCategoryDesc: '',
-                    name: 'A4 80gsm White Copy Paper - 500 Sheets',
-                    costPrice: 11.50,
-                    retailPrice: 15.90,
-                    stockQty: 24,
-                    lowStockLimit: 5
-                }
-            ],
+            skuProducts: [],
             wholesaleIntakesTotal: 0.00,
             activeQuotationRef: null,
             adminFilter: 'ALL',
