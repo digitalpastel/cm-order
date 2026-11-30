@@ -9,6 +9,8 @@
     <title>My Business POS & QR Ordering System</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QRCode.js for Instant Shop Menu QR Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- Font Awesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts: Inter -->
@@ -241,10 +243,10 @@
                     </button>
                     <div>
                         <div class="flex items-center gap-2">
-                            <h1 class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">My Business POS</h1>
+                            <h1 id="guest-shop-title" class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">My Business POS</h1>
                             <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-100 text-emerald-700">Guest Mode</span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">Self-Service QR Menu</p>
+                        <p id="guest-shop-subtitle" class="text-xs text-slate-500 mt-0.5">Self-Service QR Menu</p>
                     </div>
                 </div>
 
@@ -629,9 +631,6 @@
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <button onclick="enterGuestMode()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
-                        <i class="fa-solid fa-plus"></i> New Guest Order
-                    </button>
                     <button onclick="openAdminCreateReceiptModal()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
                         <i class="fa-solid fa-file-invoice-dollar"></i> Create Customer Receipt
                     </button>
@@ -671,18 +670,71 @@
                     <button onclick="setAdminFilter('PENDING')" id="filter-btn-PENDING" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">Pending Payment</button>
                     <button onclick="setAdminFilter('COMPLETED')" id="filter-btn-COMPLETED" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">Paid & Completed</button>
                 </div>
-                <div class="flex items-center gap-3">
-                    <span class="text-xs text-slate-500">Click any order's <b>View Receipt</b> to edit or print the customer slip</span>
-                    <button onclick="openAdminCreateReceiptModal()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors">
-                        <i class="fa-solid fa-receipt text-amber-400"></i> Create Customer Receipt
-                    </button>
-                </div>
+                <span class="text-xs text-slate-500">Click any order's <b>View Receipt</b> to edit or print the customer slip</span>
             </div>
 
             <!-- Orders Grid -->
             <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 <!-- Order cards injected dynamically -->
             </div>
+
+            <!-- Shop QR Code & Direct Menu Link Generator (Unique per Admin Shop / Company Name) -->
+            <section class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-col md:flex-row items-center justify-between gap-5">
+                    <div class="space-y-2.5 flex-1 w-full">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Customer QR Menu & Shop Link</h2>
+                            <span id="admin-shop-slug-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                ?shop
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500">
+                            Customers can scan this QR code or open your direct link to view <strong id="admin-qr-shop-name" class="text-slate-800">your shop</strong> menu and place orders directly to your counter.
+                        </p>
+
+                        <!-- Editable Base GitHub / Hosting URL + Auto-Appended Shop Query -->
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+                            <div class="sm:col-span-8 relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 text-xs pointer-events-none">
+                                    <i class="fa-solid fa-link"></i>
+                                </span>
+                                <input type="text" id="admin-shop-menu-url"
+                                    oninput="handleAdminCustomUrlEdit(this.value)"
+                                    class="w-full pl-8 pr-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none text-xs font-bold text-slate-800">
+                            </div>
+                            <div class="sm:col-span-4 flex items-center gap-1.5">
+                                <button type="button" onclick="copyAdminShopMenuLink()"
+                                    class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+                                    <i class="fa-regular fa-copy"></i> Copy Link
+                                </button>
+                                <a id="admin-open-shop-link" href="#" target="_blank" rel="noopener noreferrer"
+                                    onclick="openShopMenuPreviewFromAdmin(event)"
+                                    class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors"
+                                    title="Open Customer Menu Link">
+                                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Open
+                                </a>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <button type="button" onclick="downloadAdminShopQrPng()"
+                                class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors">
+                                <i class="fa-solid fa-qrcode"></i> Download QR Code (PNG)
+                            </button>
+                            <button type="button" onclick="resetAdminShopLinkDefault()"
+                                class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+                                Reset Default Link
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Live Scannable QR Code Box -->
+                    <div class="shrink-0 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center">
+                        <div id="admin-shop-qrcode" class="bg-white p-2 rounded-xl shadow-xs flex items-center justify-center min-w-[136px] min-h-[136px]"></div>
+                        <span id="admin-qr-caption" class="mt-2 text-[11px] font-extrabold text-slate-800 max-w-[150px] truncate">Scan for Menu</span>
+                    </div>
+                </div>
+            </section>
 
             <!-- Live Category & Menu Management (Updates Guest Menu in Real Time) -->
             <section class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
@@ -1178,11 +1230,224 @@
         }
 
         function enterGuestMode() {
+            updateGuestHeaderBrand();
             showView('view-guest');
+        }
+
+        function slugifyShopName(name) {
+            const cleaned = String(name || '')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, '');
+            return cleaned || 'shop';
+        }
+
+        function updateGuestHeaderBrand() {
+            const titleEl = document.getElementById('guest-shop-title');
+            const subEl = document.getElementById('guest-shop-subtitle');
+            const activeShop = (state.targetStall || '').trim();
+            const isGenericSector = BUSINESS_SECTOR_TYPES.some(
+                s => s.toLowerCase() === activeShop.toLowerCase()
+            );
+
+            if (titleEl) {
+                titleEl.textContent = activeShop && !isGenericSector ? activeShop : 'My Business POS';
+            }
+            if (subEl) {
+                subEl.textContent = activeShop && !isGenericSector
+                    ? `Self-Service QR Menu • ${activeShop}`
+                    : 'Self-Service QR Menu';
+            }
+        }
+
+        function buildDefaultShopMenuUrl(businessName) {
+            const slug = slugifyShopName(businessName);
+            const currentHref = window.location.href.split('?')[0].split('#')[0];
+            // If running on an http(s) host (such as GitHub Pages https://username.github.io/repo/order.html), append ?shopslug
+            if (currentHref.startsWith('http://') || currentHref.startsWith('https://')) {
+                return `${currentHref}?${slug}`;
+            }
+            return `https://digitalpastel.github.io/cm-order/order.html?${slug}`;
+        }
+
+        function renderAdminShopQrSection() {
+            if (!state.currentAdmin) return;
+            const bizName = state.currentAdmin.businessName || 'My Shop';
+            const slug = slugifyShopName(bizName);
+
+            const nameEl = document.getElementById('admin-qr-shop-name');
+            const badgeEl = document.getElementById('admin-shop-slug-badge');
+            const captionEl = document.getElementById('admin-qr-caption');
+            const urlInput = document.getElementById('admin-shop-menu-url');
+            const openLink = document.getElementById('admin-open-shop-link');
+
+            if (nameEl) nameEl.textContent = bizName;
+            if (badgeEl) badgeEl.textContent = `?${slug}`;
+            if (captionEl) captionEl.textContent = bizName;
+
+            const savedCustomUrl = state.currentAdmin.customMenuUrl;
+            const finalUrl = savedCustomUrl && savedCustomUrl.trim()
+                ? savedCustomUrl.trim()
+                : buildDefaultShopMenuUrl(bizName);
+
+            if (urlInput && document.activeElement !== urlInput) {
+                urlInput.value = finalUrl;
+            }
+            if (openLink) {
+                openLink.href = finalUrl;
+            }
+
+            renderQrCodeCanvas(finalUrl);
+        }
+
+        function renderQrCodeCanvas(urlText) {
+            const qrContainer = document.getElementById('admin-shop-qrcode');
+            if (!qrContainer) return;
+            qrContainer.innerHTML = '';
+
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(qrContainer, {
+                    text: urlText,
+                    width: 128,
+                    height: 128,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } else {
+                qrContainer.innerHTML = `<div class="text-[10px] font-bold text-slate-500 p-2">QR Ready:<br>${escapeHtml(urlText)}</div>`;
+            }
+        }
+
+        function handleAdminCustomUrlEdit(newUrl) {
+            if (!state.currentAdmin) return;
+            state.currentAdmin.customMenuUrl = newUrl.trim();
+            savePersistentState();
+            const openLink = document.getElementById('admin-open-shop-link');
+            if (openLink) openLink.href = newUrl.trim() || '#';
+            renderQrCodeCanvas(newUrl.trim() || buildDefaultShopMenuUrl(state.currentAdmin.businessName));
+        }
+
+        function resetAdminShopLinkDefault() {
+            if (!state.currentAdmin) return;
+            delete state.currentAdmin.customMenuUrl;
+            savePersistentState();
+            renderAdminShopQrSection();
+            showToast('Reset to default shop menu link', 'info');
+        }
+
+        function copyAdminShopMenuLink() {
+            const urlInput = document.getElementById('admin-shop-menu-url');
+            if (!urlInput) return;
+            urlInput.select();
+            urlInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('Shop menu link copied! Ready to share with customers.', 'success');
+            } catch (err) {
+                showToast('Please copy the link from the box.', 'info');
+            }
+        }
+
+        function openShopMenuPreviewFromAdmin(event) {
+            if (!state.currentAdmin) return;
+            const currentHref = window.location.href.split('?')[0].split('#')[0];
+            // If previewing inside a local/sandboxed file without an external GitHub host, open the shop's guest menu directly in-app
+            if (!currentHref.startsWith('http://') && !currentHref.startsWith('https://')) {
+                event.preventDefault();
+                applyShopFromUrlSlug(slugifyShopName(state.currentAdmin.businessName));
+                enterGuestMode();
+                showToast(`Opened ${state.currentAdmin.businessName} customer menu`, 'success');
+            }
+        }
+
+        function downloadAdminShopQrPng() {
+            const qrContainer = document.getElementById('admin-shop-qrcode');
+            if (!qrContainer || !state.currentAdmin) return;
+            const slug = slugifyShopName(state.currentAdmin.businessName);
+            const canvas = qrContainer.querySelector('canvas');
+            const img = qrContainer.querySelector('img');
+
+            if (canvas) {
+                canvas.toBlob(blob => {
+                    if (blob) {
+                        triggerBlobDownload(blob, `QR_Menu_${slug}.png`);
+                        showToast(`Downloaded QR Code for ${state.currentAdmin.businessName}`, 'success');
+                    }
+                }, 'image/png');
+            } else if (img && img.src) {
+                const a = document.createElement('a');
+                a.href = img.src;
+                a.download = `QR_Menu_${slug}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast(`Downloaded QR Code for ${state.currentAdmin.businessName}`, 'success');
+            }
+        }
+
+        function applyShopFromUrlSlug(rawQueryOrSlug) {
+            const cleaned = decodeURIComponent(String(rawQueryOrSlug || ''))
+                .replace(/^\?/, '')
+                .replace(/^shop=/i, '')
+                .trim();
+            if (!cleaned) return false;
+
+            const normalizedSlug = slugifyShopName(cleaned);
+            const matchedAdmin = state.admins.find(
+                a => slugifyShopName(a.businessName) === normalizedSlug ||
+                     (a.businessName || '').trim().toLowerCase() === cleaned.toLowerCase()
+            );
+
+            const resolvedShopName = matchedAdmin
+                ? matchedAdmin.businessName
+                : cleaned.replace(/[-_]+/g, ' ');
+
+            state.targetStall = resolvedShopName;
+            updateGuestHeaderBrand();
+            return true;
+        }
+
+        let pairedBluetoothPrinterDevice = null;
+
+        function buildEscPosThermalBytes(order) {
+            const subTotal = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            const taxRate = Number(order.taxRate) || 0;
+            const sstRate = Number(order.sstRate) || 0;
+            const grandTotal = subTotal + (subTotal * (taxRate / 100)) + (subTotal * (sstRate / 100));
+            const statusText = order.status === 'COMPLETED' ? 'PAID' : 'UNPAID';
+            const shopTitle = (order.targetStall || 'MY BUSINESS POS').toUpperCase();
+            const thermalDate = formatThermalDateTime(order.timestampText);
+            const refLabel = order.identifierType === 'TABLE' ? 'TABLE' : 'NAME';
+            const refVal = `${String(order.identifierValue || '').toUpperCase()} (${String(order.orderType || 'DINE IN').toUpperCase()})`;
+
+            const lines = [
+                '--------------------------------',
+                `*** ${shopTitle} ***`,
+                `COUNTER #1   ${thermalDate}`,
+                '--------------------------------',
+                `ORDER: ${order.orderNumber}`,
+                `${refLabel}: ${refVal}`,
+                '--------------------------------',
+                ...order.items.map(i => `${i.qty} ${i.name}${i.variant ? ` (${i.variant})` : ''}  RM ${(i.price * i.qty).toFixed(2)}`),
+                '--------------------------------',
+                `SUB TOTAL:      RM ${subTotal.toFixed(2)}`,
+                `DISCOUNT:       RM 0.00`,
+                `TAX (${taxRate}%):       RM ${(subTotal * (taxRate / 100)).toFixed(2)}`,
+                `SST (${sstRate}%):       RM ${(subTotal * (sstRate / 100)).toFixed(2)}`,
+                `GRAND TOTAL:    RM ${grandTotal.toFixed(2)}`,
+                `PAYMENT: PAY AT COUNTER (${statusText})`,
+                '--------------------------------',
+                'THANK YOU FOR VISITING!',
+                '--------------------------------',
+                '\n\n\n'
+            ];
+            return new TextEncoder().encode(lines.join('\n'));
         }
 
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
+            if (!container) return;
             const toast = document.createElement('div');
             const colors = {
                 success: 'bg-emerald-600 text-white',
@@ -1355,7 +1620,7 @@
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <h3 class="font-bold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(item.name)}</h3>
                                     ${item.variant ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(item.variant)}</span>` : ''}
-                                    ${item.sku ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70">SKU: ${escapeHtml(item.sku)}</span>` : ''}
+                                    ${item.sku ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">SKU: ${escapeHtml(item.sku)}</span>` : ''}
                                 </div>
                                 <p class="text-xs text-slate-500 line-clamp-1 mt-0.5">${escapeHtml(item.desc)}</p>
                                 <div class="font-extrabold text-emerald-700 text-sm mt-1">RM ${item.price.toFixed(2)}</div>
@@ -1497,20 +1762,15 @@
 
                 return `
                     <div class="px-4 py-4 grid grid-cols-12 items-center gap-1">
-                        <!-- Red Square Cancel 'X' Button -->
                         <div class="col-span-2 flex justify-start">
                             <button type="button" onclick="removeCartItem('${entry.item.id}')" title="Cancel Item"
                                 class="w-7 h-7 rounded-md bg-[#ff5a5f] hover:bg-rose-600 text-white flex items-center justify-center shadow-xs transition-colors">
                                 <i class="fa-solid fa-xmark text-xs"></i>
                             </button>
                         </div>
-
-                        <!-- Stacked Item Description -->
                         <div class="col-span-4 text-left text-[13.5px] leading-snug text-slate-800 font-normal">
                             ${lines.map(line => `<div>${escapeHtml(line)}</div>`).join('')}
                         </div>
-
-                        <!-- Yellow Circular - / + Quantity Controls -->
                         <div class="col-span-3 flex items-center justify-center gap-2">
                             <button type="button" onclick="updateCartQty('${entry.item.id}', -1)"
                                 class="w-7 h-7 rounded-full bg-[#f5c71a] hover:bg-amber-400 text-white font-bold flex items-center justify-center shadow-xs transition-colors">
@@ -1522,8 +1782,6 @@
                                 <i class="fa-solid fa-plus text-[11px]"></i>
                             </button>
                         </div>
-
-                        <!-- RM Amount -->
                         <div class="col-span-3 text-right text-[13.5px] font-medium text-slate-900">
                             RM ${lineTotal}
                         </div>
@@ -1532,36 +1790,11 @@
             }).join('');
         }
 
-        function setTargetStall(stallName) {
-            state.targetStall = stallName;
-            document.querySelectorAll('.target-stall-input').forEach(el => {
-                if (el.value !== stallName) el.value = stallName;
-            });
-            renderCartPanels();
-        }
+        function handleTargetCategoryChange(selectedVal) {
+            state.targetCategory = selectedVal;
+            const isFood = isFoodBusinessType(selectedVal);
 
-        function handleTargetBusinessSelect(val) {
-            if (BUSINESS_SECTOR_TYPES.includes(val)) {
-                state.targetCategory = val;
-                state.targetStall = val === 'Other' ? '' : val;
-            } else {
-                state.targetStall = val;
-                const matchedSector = BUSINESS_SECTOR_TYPES.find(t => val.toLowerCase().includes(t.toLowerCase()));
-                if (matchedSector) state.targetCategory = matchedSector;
-            }
-
-            syncOrderTypeForBusinessMode();
-            renderCartPanels();
-        }
-
-        function setOtherBusinessMode(mode) {
-            state.otherBusinessMode = mode === 'NON_FOOD' ? 'NON_FOOD' : 'FOOD';
-            syncOrderTypeForBusinessMode();
-            renderCartPanels();
-        }
-
-        function syncOrderTypeForBusinessMode() {
-            if (isFoodBusinessType(state.targetCategory)) {
+            if (isFood) {
                 if (!['Dine In', 'Takeaway'].includes(state.orderType)) {
                     state.orderType = 'Dine In';
                 }
@@ -1571,25 +1804,33 @@
                     state.orderType = 'Walk In';
                 }
             }
+
+            if (selectedVal !== 'Other' && BUSINESS_SECTOR_TYPES.includes(selectedVal)) {
+                state.targetStall = selectedVal;
+            }
+            updateGuestHeaderBrand();
+            renderCartPanels();
+        }
+
+        function setOtherBusinessMode(mode) {
+            state.otherBusinessMode = mode === 'NON_FOOD' ? 'NON_FOOD' : 'FOOD';
+            if (state.otherBusinessMode === 'FOOD') {
+                if (!['Dine In', 'Takeaway'].includes(state.orderType)) {
+                    state.orderType = 'Dine In';
+                }
+            } else {
+                state.guestModeType = 'NAME';
+                if (!['Walk In', 'COD', 'Delivery by Postage'].includes(state.orderType)) {
+                    state.orderType = 'Walk In';
+                }
+            }
+            renderCartPanels();
         }
 
         function handleTargetStallTyping(val) {
             state.targetStall = val;
+            updateGuestHeaderBrand();
             document.querySelectorAll('.target-stall-input').forEach(el => {
-                if (el.value !== val) el.value = val;
-            });
-        }
-
-        function handleGuestAddressInput(val) {
-            state.guestAddress = val;
-            document.querySelectorAll('.guest-address-input').forEach(el => {
-                if (el.value !== val) el.value = val;
-            });
-        }
-
-        function handleGuestPhoneInput(val) {
-            state.guestPhone = val;
-            document.querySelectorAll('.guest-phone-input').forEach(el => {
                 if (el.value !== val) el.value = val;
             });
         }
@@ -1611,6 +1852,20 @@
             });
         }
 
+        function handleGuestPhoneInput(val) {
+            state.guestPhone = val;
+            document.querySelectorAll('.guest-phone-input').forEach(el => {
+                if (el.value !== val) el.value = val;
+            });
+        }
+
+        function handleGuestAddressInput(val) {
+            state.guestAddress = val;
+            document.querySelectorAll('.guest-address-input').forEach(el => {
+                if (el.value !== val) el.value = val;
+            });
+        }
+
         function toggleMobileCart() {
             const drawer = document.getElementById('mobile-cart-drawer');
             drawer.classList.toggle('hidden');
@@ -1627,53 +1882,56 @@
             document.getElementById('mobile-bar-count').textContent = totalQty;
             document.getElementById('mobile-bar-total').textContent = `RM ${totalPrice.toFixed(2)}`;
 
-            const isFoodBiz = isFoodBusinessType(state.targetCategory);
-            if (!isFoodBiz && state.guestModeType === 'TABLE') {
-                state.guestModeType = 'NAME';
-            }
-            const isTable = isFoodBiz && state.guestModeType === 'TABLE';
-            const needsAddress = !isFoodBiz && (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
+            const isFood = isFoodBusinessType(state.targetCategory);
+            const isOtherSector = state.targetCategory === 'Other';
+            const isTable = isFood && state.guestModeType === 'TABLE';
+            const isDineIn = state.orderType === 'Dine In';
+            const needsDeliveryInfo = !isFood && (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
 
             const cartHtml = `
-                <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3.5 overflow-y-auto max-h-[58%]">
-                    <!-- Dropdown: Send Order To (Stall / Restaurant / Beauty Shop / Company / Carwash / Baker / Office / Product Vendor / Food Vendor / Other) -->
+                <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3.5 overflow-y-auto max-h-[60%]">
+                    <!-- Send Order To Dropdown (Stall / Restaurant / Beauty Shop / Company / Carwash / Baker / Office / Product Vendor / Food Vendor / Other) -->
                     <div>
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                            Send Order To (Business / Vendor Type)
+                            Send Order To
                         </label>
-                        <div class="relative mb-2">
-                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-emerald-600 text-xs pointer-events-none">
-                                <i class="fa-solid fa-store"></i>
-                            </span>
-                            <select onchange="handleTargetBusinessSelect(this.value)"
-                                class="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-bold text-slate-900">
-                                ${BUSINESS_SECTOR_TYPES.map(sector => `
-                                    <option value="${escapeHtml(sector)}" ${state.targetCategory === sector ? 'selected' : ''}>
-                                        ${escapeHtml(sector)}
-                                    </option>
-                                `).join('')}
-                            </select>
-                        </div>
+                        <select onchange="handleTargetCategoryChange(this.value)"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-bold text-slate-900 mb-2">
+                            <optgroup label="Food & Beverage">
+                                <option value="Stall" ${state.targetCategory === 'Stall' ? 'selected' : ''}>Stall</option>
+                                <option value="Restaurant" ${state.targetCategory === 'Restaurant' ? 'selected' : ''}>Restaurant</option>
+                                <option value="Food Vendor" ${state.targetCategory === 'Food Vendor' ? 'selected' : ''}>Food Vendor</option>
+                            </optgroup>
+                            <optgroup label="Retail & Services">
+                                <option value="Beauty Shop" ${state.targetCategory === 'Beauty Shop' ? 'selected' : ''}>Beauty Shop</option>
+                                <option value="Company" ${state.targetCategory === 'Company' ? 'selected' : ''}>Company</option>
+                                <option value="Carwash" ${state.targetCategory === 'Carwash' ? 'selected' : ''}>Carwash</option>
+                                <option value="Baker" ${state.targetCategory === 'Baker' ? 'selected' : ''}>Baker</option>
+                                <option value="Office" ${state.targetCategory === 'Office' ? 'selected' : ''}>Office</option>
+                                <option value="Product Vendor" ${state.targetCategory === 'Product Vendor' ? 'selected' : ''}>Product Vendor</option>
+                            </optgroup>
+                            <optgroup label="Custom / Other">
+                                <option value="Other" ${state.targetCategory === 'Other' ? 'selected' : ''}>Other</option>
+                            </optgroup>
+                        </select>
 
-                        ${state.targetCategory === 'Other' ? `
-                            <div class="mb-2 bg-white p-2 rounded-xl border border-slate-200">
-                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                                    Other Business Category
-                                </label>
-                                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg">
+                        ${isOtherSector ? `
+                            <div class="mb-2 bg-amber-50/80 border border-amber-200 rounded-xl p-2">
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800 mb-1">Business Type</div>
+                                <div class="grid grid-cols-2 gap-1.5">
                                     <button type="button" onclick="setOtherBusinessMode('FOOD')"
-                                        class="py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                                        class="py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all ${
                                             state.otherBusinessMode === 'FOOD'
                                                 ? 'bg-emerald-600 text-white shadow-xs'
-                                                : 'text-slate-600 hover:text-slate-900'
+                                                : 'bg-white text-slate-700 border border-slate-200'
                                         }">
                                         1. Food / Drink
                                     </button>
                                     <button type="button" onclick="setOtherBusinessMode('NON_FOOD')"
-                                        class="py-1.5 px-2 rounded-md text-[11px] font-bold transition-all ${
+                                        class="py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all ${
                                             state.otherBusinessMode === 'NON_FOOD'
                                                 ? 'bg-slate-900 text-white shadow-xs'
-                                                : 'text-slate-600 hover:text-slate-900'
+                                                : 'bg-white text-slate-700 border border-slate-200'
                                         }">
                                         2. Non Food / Drink
                                     </button>
@@ -1688,33 +1946,61 @@
                             <input type="text"
                                 value="${escapeHtml(state.targetStall)}"
                                 oninput="handleTargetStallTyping(this.value)"
-                                placeholder="Shop / Stall / Company Name..."
+                                placeholder="Enter specific ${escapeHtml(state.targetCategory)} name..."
                                 class="target-stall-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
                         </div>
                     </div>
 
-                    <!-- Conditional Options: Food (Dine In & Takeaway) vs Non-Food (Walk In, COD, Delivery by Postage) -->
-                    ${isFoodBiz ? `
+                    ${isFood ? `
+                        <!-- Food & Drink Businesses: Dining Option (Dine In vs Takeaway) -->
                         <div>
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dining Option</label>
                             <div class="grid grid-cols-2 gap-2 bg-slate-200/70 p-1 rounded-xl">
                                 <button type="button" onclick="setOrderType('Dine In')"
                                     class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                                        state.orderType === 'Dine In' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                        isDineIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                                     }">
                                     <i class="fa-solid fa-utensils text-emerald-600"></i> Dine In
                                 </button>
                                 <button type="button" onclick="setOrderType('Takeaway')"
                                     class="py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                                        state.orderType === 'Takeaway' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                        !isDineIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                                     }">
                                     <i class="fa-solid fa-bag-shopping text-amber-600"></i> Takeaway
                                 </button>
                             </div>
                         </div>
-                    ` : `
+
+                        <!-- Table Number vs Your Name -->
                         <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Order / Delivery Option</label>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Order Reference</label>
+                                <div class="flex items-center gap-1 text-[11px]">
+                                    <button type="button" onclick="setGuestIdentifierType('TABLE')"
+                                        class="px-2 py-0.5 rounded-md font-bold transition-colors ${isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                                        Table No
+                                    </button>
+                                    <button type="button" onclick="setGuestIdentifierType('NAME')"
+                                        class="px-2 py-0.5 rounded-md font-bold transition-colors ${!isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                                        Your Name
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-sm">
+                                    <i class="fa-solid ${isTable ? 'fa-chair' : 'fa-user'}"></i>
+                                </span>
+                                <input type="text"
+                                    value="${escapeHtml(state.guestIdentifier)}"
+                                    oninput="handleIdentifierInput(this.value)"
+                                    placeholder="${isTable ? 'Enter Table No (e.g. K15)' : 'Enter Your Name (e.g. Ahmad)'}"
+                                    class="guest-identifier-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900">
+                            </div>
+                        </div>
+                    ` : `
+                        <!-- Non-Food Businesses: Walk In, COD, Delivery by Postage -->
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Service / Delivery Option</label>
                             <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
                                 <button type="button" onclick="setOrderType('Walk In')"
                                     class="py-2 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
@@ -1729,65 +2015,53 @@
                                     <i class="fa-solid fa-hand-holding-dollar text-amber-600"></i> COD
                                 </button>
                                 <button type="button" onclick="setOrderType('Delivery by Postage')"
-                                    class="py-2 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 leading-tight ${
+                                    class="py-2 px-1 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
                                         state.orderType === 'Delivery by Postage' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                                     }">
                                     <i class="fa-solid fa-truck-fast text-sky-600"></i> Postage
                                 </button>
                             </div>
                         </div>
-                    `}
 
-                    <!-- Order Reference: Table No & Your Name (Food) OR Your Name Only (Non-Food) -->
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Order Reference</label>
-                            <div class="flex items-center gap-1 text-[11px]">
-                                ${isFoodBiz ? `
-                                    <button type="button" onclick="setGuestIdentifierType('TABLE')"
-                                        class="px-2 py-0.5 rounded-md font-bold transition-colors ${isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
-                                        Table No
-                                    </button>
-                                ` : ''}
-                                <button type="button" onclick="setGuestIdentifierType('NAME')"
-                                    class="px-2 py-0.5 rounded-md font-bold transition-colors ${!isTable ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
-                                    Your Name
-                                </button>
-                            </div>
-                        </div>
-                        <div class="relative">
-                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-sm">
-                                <i class="fa-solid ${isTable ? 'fa-chair' : 'fa-user'}"></i>
-                            </span>
-                            <input type="text"
-                                value="${escapeHtml(state.guestIdentifier)}"
-                                oninput="handleIdentifierInput(this.value)"
-                                placeholder="${isTable ? 'Enter Table No (e.g. K15)' : 'Enter Your Name (e.g. Ahmad)'}"
-                                class="guest-identifier-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900">
-                        </div>
-                        ${needsAddress ? `
-                            <div class="relative mt-2">
-                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs">
-                                    <i class="fa-solid fa-phone"></i>
-                                </span>
-                                <input type="tel"
-                                    value="${escapeHtml(state.guestPhone)}"
-                                    oninput="handleGuestPhoneInput(this.value)"
-                                    placeholder="Enter Phone Number (e.g. 012-3456789)"
-                                    class="guest-phone-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
-                            </div>
-                            <div class="relative mt-2">
-                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs">
-                                    <i class="fa-solid fa-location-dot"></i>
+                        <!-- Your Name (+ Phone Number & Address when COD or Delivery by Postage) -->
+                        <div class="space-y-2">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                ${needsDeliveryInfo ? 'Customer Details (Required for ' + escapeHtml(state.orderType) + ')' : 'Your Name'}
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-sm">
+                                    <i class="fa-solid fa-user"></i>
                                 </span>
                                 <input type="text"
-                                    value="${escapeHtml(state.guestAddress)}"
-                                    oninput="handleGuestAddressInput(this.value)"
-                                    placeholder="Enter Full Delivery / Postage Address..."
-                                    class="guest-address-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
+                                    value="${escapeHtml(state.guestIdentifier)}"
+                                    oninput="handleIdentifierInput(this.value)"
+                                    placeholder="Enter Your Name (e.g. Ahmad)"
+                                    class="guest-identifier-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900">
                             </div>
-                        ` : ''}
-                    </div>
+
+                            ${needsDeliveryInfo ? `
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-sm">
+                                        <i class="fa-solid fa-phone"></i>
+                                    </span>
+                                    <input type="tel"
+                                        value="${escapeHtml(state.guestPhone)}"
+                                        oninput="handleGuestPhoneInput(this.value)"
+                                        placeholder="Enter Phone Number (e.g. 012-3456789)"
+                                        class="guest-phone-input w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900">
+                                </div>
+                                <div class="relative">
+                                    <span class="absolute top-2.5 left-0 pl-3.5 flex items-center text-slate-400 text-sm">
+                                        <i class="fa-solid fa-location-dot"></i>
+                                    </span>
+                                    <textarea rows="2"
+                                        oninput="handleGuestAddressInput(this.value)"
+                                        placeholder="Enter Full Address for ${escapeHtml(state.orderType)}..."
+                                        class="guest-address-input w-full pl-10 pr-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-xs font-semibold text-slate-900 resize-none">${escapeHtml(state.guestAddress)}</textarea>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `}
                 </div>
 
                 <!-- Cart Items List -->
@@ -1802,7 +2076,7 @@
                         <div class="flex items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
                             <div class="min-w-0 flex-1">
                                 <div class="font-bold text-sm text-slate-900 truncate">
-                                    ${entry.item.name} ${entry.item.variant ? `<span class="text-slate-500 font-medium">(${entry.item.variant})</span>` : ''}
+                                    ${escapeHtml(entry.item.name)} ${entry.item.variant ? `<span class="text-slate-500 font-medium">(${escapeHtml(entry.item.variant)})</span>` : ''}
                                 </div>
                                 <div class="text-xs font-semibold text-emerald-700 mt-0.5">
                                     RM ${(entry.item.price * entry.qty).toFixed(2)}
@@ -1883,33 +2157,34 @@
                 return;
             }
 
-            const stallDestination = state.targetStall.trim();
+            const stallDestination = state.targetStall.trim() || state.targetCategory;
             if (!stallDestination) {
-                showToast('Please choose or type a Stall / Restaurant / Counter name.', 'error');
+                showToast('Please select or type where to send your order.', 'error');
                 return;
             }
 
+            const isFood = isFoodBusinessType(state.targetCategory);
+            const effectiveIdType = isFood ? state.guestModeType : 'NAME';
             const cleanedIdentifier = state.guestIdentifier.trim();
             if (!cleanedIdentifier) {
-                const msg = (isFoodBusinessType(state.targetCategory) && state.guestModeType === 'TABLE')
+                const msg = effectiveIdType === 'TABLE'
                     ? 'Please enter your Table Number (e.g. K15).'
                     : 'Please enter Your Name.';
                 showToast(msg, 'error');
                 return;
             }
 
-            const requiresDeliveryDetails = !isFoodBusinessType(state.targetCategory) &&
-                (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
+            const requiresDeliveryContact = !isFood && (state.orderType === 'COD' || state.orderType === 'Delivery by Postage');
             const cleanedPhone = state.guestPhone.trim();
             const cleanedAddress = state.guestAddress.trim();
 
-            if (requiresDeliveryDetails) {
+            if (requiresDeliveryContact) {
                 if (!cleanedPhone) {
                     showToast(`Please enter your Phone Number for ${state.orderType}.`, 'error');
                     return;
                 }
                 if (!cleanedAddress) {
-                    showToast(`Please enter your Delivery Address for ${state.orderType}.`, 'error');
+                    showToast(`Please enter your Address for ${state.orderType}.`, 'error');
                     return;
                 }
             }
@@ -1929,10 +2204,10 @@
                 timestampText: formatReceiptDate(now),
                 targetCategory: state.targetCategory,
                 targetStall: stallDestination,
-                identifierType: isFoodBusinessType(state.targetCategory) ? state.guestModeType : 'NAME',
+                identifierType: effectiveIdType,
                 identifierValue: cleanedIdentifier,
-                customerPhone: requiresDeliveryDetails ? cleanedPhone : '',
-                deliveryAddress: requiresDeliveryDetails ? cleanedAddress : '',
+                customerPhone: requiresDeliveryContact ? cleanedPhone : '',
+                deliveryAddress: requiresDeliveryContact ? cleanedAddress : '',
                 orderType: state.orderType,
                 remarks: state.cartRemarks.trim(),
                 status: 'PENDING',
@@ -1943,105 +2218,88 @@
                 total: total
             };
 
-            // Send order to Admin queue
             state.orders.unshift(newOrder);
             savePersistentState();
 
-            // Close mobile cart if open & clear cart
             document.getElementById('mobile-cart-drawer').classList.add('hidden');
             state.cart = [];
             state.cartRemarks = '';
             renderMenu();
             renderCartPanels();
 
-            // Display Receipt Modal matching reference image
             openReceiptModal(newOrder);
         }
 
         function openReceiptModal(order) {
             state.activeReceiptOrderNumber = order.orderNumber;
             const isAdminLoggedIn = Boolean(state.currentAdmin);
-            if (typeof order.productPoints !== 'number') order.productPoints = 0.00;
-            if (typeof order.taxRate !== 'number') order.taxRate = 0;
-            if (typeof order.sstRate !== 'number') order.sstRate = 0;
 
             document.getElementById('receipt-timestamp').textContent = order.timestampText;
             document.getElementById('receipt-order-number').textContent = order.orderNumber;
 
             const payBanner = document.getElementById('receipt-pay-banner');
-            if (payBanner) {
-                payBanner.textContent = order.targetStall
-                    ? `Please proceed to Pay at ${order.targetStall} Counter`
-                    : 'Please proceed to Pay at Counter';
-            }
+            payBanner.textContent = order.targetStall
+                ? `Please proceed to Pay at ${order.targetStall} Counter`
+                : 'Please proceed to Pay at Counter';
 
-            // Display either "Table No : K15" or "Your Name : Ahmad"
             const leftLabel = order.identifierType === 'TABLE'
                 ? `Table No : ${order.identifierValue}`
                 : `Your Name : ${order.identifierValue}`;
             document.getElementById('receipt-table-or-name').textContent = leftLabel;
             document.getElementById('receipt-order-type').textContent = order.orderType;
 
-            const addressRow = document.getElementById('receipt-address-row');
-            const addressText = document.getElementById('receipt-address-text');
+            const addrRow = document.getElementById('receipt-address-row');
             const phoneWrap = document.getElementById('receipt-phone-wrap');
-            const phoneText = document.getElementById('receipt-phone-text');
             const addrWrap = document.getElementById('receipt-addr-wrap');
-            if (addressRow && addressText && phoneWrap && phoneText && addrWrap) {
-                if (order.customerPhone || order.deliveryAddress) {
-                    if (order.customerPhone) {
-                        phoneText.textContent = order.customerPhone;
-                        phoneWrap.classList.remove('hidden');
-                    } else {
-                        phoneWrap.classList.add('hidden');
-                    }
-                    if (order.deliveryAddress) {
-                        addressText.textContent = order.deliveryAddress;
-                        addrWrap.classList.remove('hidden');
-                    } else {
-                        addrWrap.classList.add('hidden');
-                    }
-                    addressRow.classList.remove('hidden');
+            if (order.customerPhone || order.deliveryAddress) {
+                addrRow.classList.remove('hidden');
+                if (order.customerPhone) {
+                    phoneWrap.classList.remove('hidden');
+                    document.getElementById('receipt-phone-text').textContent = order.customerPhone;
                 } else {
-                    addressRow.classList.add('hidden');
+                    phoneWrap.classList.add('hidden');
                 }
+                if (order.deliveryAddress) {
+                    addrWrap.classList.remove('hidden');
+                    document.getElementById('receipt-address-text').textContent = order.deliveryAddress;
+                } else {
+                    addrWrap.classList.add('hidden');
+                }
+            } else {
+                addrRow.classList.add('hidden');
             }
 
-            // Render stacked multi-line description (editable/cancellable by Admin at counter)
             const itemsContainer = document.getElementById('receipt-items-list');
             itemsContainer.innerHTML = order.items.map((item, idx) => {
-                // Split multi-word dish names onto separate lines just like "Kangkong / Belacan / Small"
+                const fullNameWithVariant = `${item.name}${item.variant ? ` (${item.variant})` : ''}`;
                 const words = item.name.split(' ');
                 const lines = [...words];
                 if (item.variant) lines.push(item.variant);
-                if (item.sku) lines.push(`SKU: ${item.sku}`);
-                const fullDesc = `${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU: ${item.sku}]` : ''}`;
 
                 if (isAdminLoggedIn) {
                     return `
                         <div class="grid grid-cols-12 items-center py-2.5 gap-1">
-                            <div class="col-span-2 flex flex-col items-center gap-0.5">
-                                <span class="font-bold text-slate-900 text-xs">${item.qty}</span>
-                                <div class="flex items-center gap-0.5">
-                                    <button type="button" onclick="adjustReceiptItemQty(${idx}, -1)" title="Decrease Qty"
-                                        class="w-4 h-4 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">-</button>
-                                    <button type="button" onclick="adjustReceiptItemQty(${idx}, 1)" title="Increase Qty"
-                                        class="w-4 h-4 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">+</button>
-                                </div>
+                            <div class="col-span-3 flex items-center justify-center gap-1">
+                                <button type="button" onclick="removeReceiptItemAtCounter(${idx})" title="Cancel item at counter"
+                                    class="w-5 h-5 rounded bg-rose-500 hover:bg-rose-600 text-white text-[10px] flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                                <button type="button" onclick="adjustReceiptItemQty(${idx}, -1)"
+                                    class="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold">-</button>
+                                <span class="text-xs font-bold text-slate-900 min-w-[14px] text-center">${item.qty}</span>
+                                <button type="button" onclick="adjustReceiptItemQty(${idx}, 1)"
+                                    class="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold">+</button>
                             </div>
-                            <div class="col-span-7 text-center leading-snug text-slate-800">
+                            <div class="col-span-6 text-center">
                                 <input type="text"
-                                    value="${escapeHtml(fullDesc)}"
+                                    value="${escapeHtml(fullNameWithVariant)}"
                                     onchange="editReceiptItemDescription(${idx}, this.value)"
                                     title="Edit product description"
-                                    class="w-full text-center text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 focus:bg-white px-1.5 py-1 rounded-md border border-slate-200 focus:border-emerald-500 outline-none">
+                                    class="w-full text-center text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-emerald-500 rounded-lg px-1.5 py-1 outline-none">
+                                ${item.sku ? `<div class="text-[10px] text-slate-400 mt-0.5">SKU: ${escapeHtml(item.sku)}</div>` : ''}
                             </div>
-                            <div class="col-span-3 flex items-center justify-end gap-1.5 font-medium text-slate-900">
-                                <span class="text-xs">${(item.price * item.qty).toFixed(2)}</span>
-                                <button type="button" onclick="removeReceiptItemAtCounter(${idx})" title="Cancel item at counter"
-                                    class="w-5 h-5 rounded-md bg-rose-100 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition-colors shrink-0">
-                                    <i class="fa-solid fa-xmark text-[10px]"></i>
-                                </button>
+                            <div class="col-span-3 text-right font-medium text-slate-900 text-xs">
+                                ${(item.price * item.qty).toFixed(2)}
                             </div>
                         </div>
                     `;
@@ -2052,6 +2310,7 @@
                         <div class="col-span-2 text-center font-medium text-slate-900">${item.qty}</div>
                         <div class="col-span-7 text-center leading-snug text-slate-800">
                             ${lines.map(line => `<div>${escapeHtml(line)}</div>`).join('')}
+                            ${item.sku ? `<div class="text-[10px] text-slate-400 mt-0.5">SKU: ${escapeHtml(item.sku)}</div>` : ''}
                         </div>
                         <div class="col-span-3 text-right font-medium text-slate-900">
                             ${(item.price * item.qty).toFixed(2)}
@@ -2066,17 +2325,17 @@
             const productPoints = Number(order.productPoints) || 0.00;
             const taxRate = Number(order.taxRate) || 0;
             const sstRate = Number(order.sstRate) || 0;
-            const taxAmount = (subTotal - discount) * (taxRate / 100);
-            const sstAmount = (subTotal - discount) * (sstRate / 100);
-            const grandTotal = Math.max(0, subTotal - discount + taxAmount + sstAmount);
+            const tax = subTotal * (taxRate / 100);
+            const sst = subTotal * (sstRate / 100);
+            const grandTotal = subTotal - discount + tax + sst;
 
             document.getElementById('receipt-sub-total').textContent = `RM ${subTotal.toFixed(2)}`;
             document.getElementById('receipt-discount').textContent = `RM ${discount.toFixed(2)}`;
             document.getElementById('receipt-points').textContent = productPoints.toFixed(2);
             document.getElementById('receipt-tax-rate-label').textContent = taxRate;
-            document.getElementById('receipt-tax').textContent = `RM ${taxAmount.toFixed(2)}`;
+            document.getElementById('receipt-tax').textContent = `RM ${tax.toFixed(2)}`;
             document.getElementById('receipt-sst-rate-label').textContent = sstRate;
-            document.getElementById('receipt-sst').textContent = `RM ${sstAmount.toFixed(2)}`;
+            document.getElementById('receipt-sst').textContent = `RM ${sst.toFixed(2)}`;
             document.getElementById('receipt-grand-total').textContent = `RM ${grandTotal.toFixed(2)}`;
 
             const pointsInput = document.getElementById('receipt-points-input');
@@ -2087,9 +2346,9 @@
                     pointsInput.classList.remove('hidden');
                     taxInput.classList.remove('hidden');
                     sstInput.classList.remove('hidden');
-                    if (document.activeElement !== pointsInput) pointsInput.value = productPoints.toFixed(2);
-                    if (document.activeElement !== taxInput) taxInput.value = taxRate;
-                    if (document.activeElement !== sstInput) sstInput.value = sstRate;
+                    pointsInput.value = productPoints.toFixed(2);
+                    taxInput.value = taxRate;
+                    sstInput.value = sstRate;
                 } else {
                     pointsInput.classList.add('hidden');
                     taxInput.classList.add('hidden');
@@ -2108,7 +2367,6 @@
                 statusBadge.className = `px-5 py-1 rounded-full text-white text-[13px] font-medium bg-[#52b718] transition-all ${interactiveClasses}`;
             }
 
-            // Show Admin Print & Export Toolbar when Admin is signed in
             const adminToolsEl = document.getElementById('admin-receipt-print-export');
             if (adminToolsEl) {
                 if (isAdminLoggedIn) {
@@ -2127,72 +2385,62 @@
             document.getElementById('modal-receipt').classList.remove('hidden');
         }
 
-        function formatWhatsAppPhoneNumber(rawPhone) {
+        function formatPhoneForWhatsApp(rawPhone) {
             let digits = String(rawPhone || '').replace(/\D/g, '');
             if (!digits) return '';
-            // Auto-normalize Malaysian local numbers (e.g., 0123456789 -> 60123456789)
             if (digits.startsWith('0')) {
-                digits = '6' + digits;
+                digits = '60' + digits.slice(1);
             }
             return digits;
         }
 
-        function buildWhatsAppReceiptMessage(order) {
+        function buildWhatsAppReceiptText(order) {
             const subTotal = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
             const taxRate = Number(order.taxRate) || 0;
             const sstRate = Number(order.sstRate) || 0;
-            const productPoints = Number(order.productPoints) || 0;
-            const taxAmount = subTotal * (taxRate / 100);
-            const sstAmount = subTotal * (sstRate / 100);
-            const grandTotal = subTotal + taxAmount + sstAmount;
+            const taxAmt = subTotal * (taxRate / 100);
+            const sstAmt = subTotal * (sstRate / 100);
+            const grandTotal = subTotal + taxAmt + sstAmt;
             const statusText = order.status === 'COMPLETED' ? 'Paid' : 'Unpaid';
-            const refLine = order.identifierType === 'TABLE'
+            const refText = order.identifierType === 'TABLE'
                 ? `Table No: ${order.identifierValue}`
                 : `Name: ${order.identifierValue}`;
 
-            const itemLines = order.items.map(item => {
-                const desc = `${item.name}${item.variant ? ` (${item.variant})` : ''}${item.sku ? ` [SKU:${item.sku}]` : ''}`;
-                return `• ${item.qty}x ${desc} — RM ${(item.price * item.qty).toFixed(2)}`;
-            }).join('\n');
+            const itemLines = order.items.map(i =>
+                `• ${i.qty}x ${i.name}${i.variant ? ` (${i.variant})` : ''} - RM ${(i.price * i.qty).toFixed(2)}`
+            ).join('\n');
 
-            const lines = [
-                `*${order.targetStall || 'My Business POS'}*`,
-                `Order Receipt: *${order.orderNumber}*`,
-                `${order.timestampText}`,
-                `${refLine} (${order.orderType})`,
-                order.deliveryAddress ? `Address: ${order.deliveryAddress}` : '',
-                `------------------------`,
+            return [
+                `*${order.targetStall || 'My Business POS'} - Order Receipt*`,
+                `Order No: *${order.orderNumber}*`,
+                `${refText} (${order.orderType})`,
+                `Date: ${order.timestampText.replace('Your order has been accepted on ', '')}`,
+                ``,
+                `*Items:*`,
                 itemLines,
-                `------------------------`,
+                ``,
                 `Sub Total: RM ${subTotal.toFixed(2)}`,
-                productPoints > 0 ? `Product Points: ${productPoints.toFixed(2)}` : '',
-                taxRate > 0 ? `Tax (${taxRate}%): RM ${taxAmount.toFixed(2)}` : '',
-                sstRate > 0 ? `SST (${sstRate}%): RM ${sstAmount.toFixed(2)}` : '',
+                taxRate > 0 ? `Tax (${taxRate}%): RM ${taxAmt.toFixed(2)}` : null,
+                sstRate > 0 ? `SST (${sstRate}%): RM ${sstAmt.toFixed(2)}` : null,
                 `*Grand Total: RM ${grandTotal.toFixed(2)}*`,
-                `Payment Method: Pay at Counter (${statusText})`,
+                `Payment Status: *${statusText}* (Pay at Counter)`,
+                ``,
                 `Thank you for your order!`
-            ].filter(Boolean);
-
-            return lines.join('\n');
+            ].filter(line => line !== null).join('\n');
         }
 
         function updateWhatsAppReceiptLink() {
-            const order = getActiveReceiptOrder();
             const linkEl = document.getElementById('btn-share-whatsapp-receipt');
-            const phoneInput = document.getElementById('receipt-whatsapp-phone');
-            if (!order || !linkEl) return;
+            const order = getActiveReceiptOrder();
+            if (!linkEl || !order) return;
 
-            const rawPhone = phoneInput ? phoneInput.value.trim() : (order.customerPhone || '');
-            if (phoneInput && order.customerPhone !== rawPhone) {
-                order.customerPhone = rawPhone;
-                savePersistentState();
-            }
+            const rawPhone = document.getElementById('receipt-whatsapp-phone')?.value || '';
+            const waDigits = formatPhoneForWhatsApp(rawPhone);
+            const encodedMsg = encodeURIComponent(buildWhatsAppReceiptText(order));
 
-            const formattedPhone = formatWhatsAppPhoneNumber(rawPhone);
-            const text = encodeURIComponent(buildWhatsAppReceiptMessage(order));
-            linkEl.href = formattedPhone
-                ? `https://wa.me/${formattedPhone}?text=${text}`
-                : `https://wa.me/?text=${text}`;
+            linkEl.href = waDigits
+                ? `https://wa.me/${waDigits}?text=${encodedMsg}`
+                : `https://wa.me/?text=${encodedMsg}`;
         }
 
         function handleWhatsAppReceiptClick(event) {
@@ -2201,8 +2449,12 @@
                 event.preventDefault();
                 return false;
             }
+            const rawPhone = document.getElementById('receipt-whatsapp-phone')?.value.trim() || '';
+            if (rawPhone) {
+                order.customerPhone = rawPhone;
+                savePersistentState();
+            }
             updateWhatsAppReceiptLink();
-            const rawPhone = document.getElementById('receipt-whatsapp-phone')?.value.trim();
             showToast(
                 rawPhone
                     ? `Opening WhatsApp to send receipt to ${rawPhone}...`
@@ -2210,43 +2462,6 @@
                 'success'
             );
             return true;
-        }
-
-        let pairedBluetoothPrinterDevice = null;
-
-        function buildEscPosThermalBytes(order) {
-            const subTotal = order.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
-            const taxRate = Number(order.taxRate) || 0;
-            const sstRate = Number(order.sstRate) || 0;
-            const grandTotal = subTotal + (subTotal * (taxRate / 100)) + (subTotal * (sstRate / 100));
-            const statusText = order.status === 'COMPLETED' ? 'PAID' : 'UNPAID';
-            const shopTitle = (order.targetStall || 'MY BUSINESS POS').toUpperCase();
-            const thermalDate = formatThermalDateTime(order.timestampText);
-            const refLabel = order.identifierType === 'TABLE' ? 'TABLE' : 'NAME';
-            const refVal = `${String(order.identifierValue || '').toUpperCase()} (${String(order.orderType || 'DINE IN').toUpperCase()})`;
-
-            const lines = [
-                '--------------------------------',
-                `*** ${shopTitle} ***`,
-                `COUNTER #1   ${thermalDate}`,
-                '--------------------------------',
-                `ORDER: ${order.orderNumber}`,
-                `${refLabel}: ${refVal}`,
-                '--------------------------------',
-                ...order.items.map(i => `${i.qty} ${i.name}${i.variant ? ` (${i.variant})` : ''}  RM ${(i.price * i.qty).toFixed(2)}`),
-                '--------------------------------',
-                `SUB TOTAL:      RM ${subTotal.toFixed(2)}`,
-                `DISCOUNT:       RM 0.00`,
-                `TAX (${taxRate}%):       RM ${(subTotal * (taxRate / 100)).toFixed(2)}`,
-                `SST (${sstRate}%):       RM ${(subTotal * (sstRate / 100)).toFixed(2)}`,
-                `GRAND TOTAL:    RM ${grandTotal.toFixed(2)}`,
-                `PAYMENT: PAY AT COUNTER (${statusText})`,
-                '--------------------------------',
-                'THANK YOU FOR VISITING!',
-                '--------------------------------',
-                '\n\n\n'
-            ];
-            return new TextEncoder().encode(lines.join('\n'));
         }
 
         async function sendRawBytesToBluetoothDevice(device, dataBytes) {
@@ -3546,6 +3761,7 @@
         }
 
         function renderAdminDashboard() {
+            renderAdminShopQrSection();
             renderAdminCategories();
             // Only show orders sent to the logged-in Admin's Restaurant / Stall / Department
             const myBusiness = (state.currentAdmin?.businessName || '').trim().toLowerCase();
@@ -3683,6 +3899,17 @@
                 seedSampleOrder();
                 savePersistentState();
             }
+
+            // Check if customer scanned a Shop QR Code URL (e.g., ?sweetopiashop or ?shop=Sweetopiashop)
+            const urlSearch = window.location.search;
+            if (urlSearch && urlSearch.length > 1) {
+                const loadedShop = applyShopFromUrlSlug(urlSearch);
+                if (loadedShop) {
+                    enterGuestMode();
+                    return;
+                }
+            }
+
             showView('view-landing');
         };
     </script>
