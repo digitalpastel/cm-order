@@ -1960,9 +1960,20 @@
 
         function openReceiptModal(order) {
             state.activeReceiptOrderNumber = order.orderNumber;
+            const isAdminLoggedIn = Boolean(state.currentAdmin);
             if (typeof order.productPoints !== 'number') order.productPoints = 0.00;
             if (typeof order.taxRate !== 'number') order.taxRate = 0;
             if (typeof order.sstRate !== 'number') order.sstRate = 0;
+
+            document.getElementById('receipt-timestamp').textContent = order.timestampText;
+            document.getElementById('receipt-order-number').textContent = order.orderNumber;
+
+            const payBanner = document.getElementById('receipt-pay-banner');
+            if (payBanner) {
+                payBanner.textContent = order.targetStall
+                    ? `Please proceed to Pay at ${order.targetStall} Counter`
+                    : 'Please proceed to Pay at Counter';
+            }
 
             // Display either "Table No : K15" or "Your Name : Ahmad"
             const leftLabel = order.identifierType === 'TABLE'
