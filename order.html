@@ -752,10 +752,10 @@
                         <i class="fa-solid fa-file-invoice-dollar"></i> Create Customer Receipt
                     </button>
                     <button onclick="openAdminQuotationsModal()" class="order-4 sm:order-2 flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
-                        [ + Create New Quotation ]
+                        <i class="fa-solid fa-plus"></i> Create New Quotation
                     </button>
                     <button onclick="openAdminExpensesModal()" class="order-5 sm:order-3 flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
-                        [+ Log New Expenses]
+                        <i class="fa-solid fa-plus"></i> Log New Expenses
                     </button>
                     <button onclick="scrollToAnalyticsAndRestock()" class="order-2 sm:order-4 px-3.5 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
                         <i class="fa-solid fa-chart-line"></i> Analytics &amp; Restock Desk
@@ -786,6 +786,40 @@
                 <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                     <div class="text-xs font-semibold text-slate-500 uppercase">Total Revenue</div>
                     <div id="stat-total-revenue" class="text-2xl font-extrabold text-slate-900 mt-1">RM 0.00</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="text-xs font-semibold text-indigo-600 uppercase">Total Product</div>
+                        <div id="stat-total-product" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+                    </div>
+                    <button type="button" onclick="goToRestockAndAddProduct()"
+                        class="mt-2.5 inline-flex items-center gap-1 self-start px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold transition-colors">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Add Product
+                    </button>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="text-xs font-semibold text-teal-600 uppercase">Total Customers</div>
+                    <div id="stat-total-customers" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="text-xs font-semibold text-violet-600 uppercase">Total Profit</div>
+                        <div id="stat-total-profit" class="text-2xl font-extrabold text-slate-900 mt-1">RM -0.00</div>
+                    </div>
+                    <button type="button" onclick="scrollToAnalyticsAndRestock()"
+                        class="mt-2.5 inline-flex items-center gap-1 self-start px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-[11px] font-extrabold transition-colors">
+                        <i class="fa-solid fa-chart-line text-[10px]"></i> View Report
+                    </button>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="text-xs font-semibold text-sky-600 uppercase">Total Expense</div>
+                        <div id="stat-total-expense" class="text-2xl font-extrabold text-slate-900 mt-1">RM 0.00</div>
+                    </div>
+                    <button type="button" onclick="openAdminExpensesModal()"
+                        class="mt-2.5 inline-flex items-center gap-1 self-start px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-extrabold transition-colors">
+                        <i class="fa-solid fa-wallet text-[10px]"></i> View Expense
+                    </button>
                 </div>
             </div>
 
@@ -1465,7 +1499,7 @@
                     <div class="flex items-center justify-end gap-2 pt-1">
                         <button type="submit"
                             class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow-sm transition-colors flex items-center gap-1.5">
-                            <i class="fa-solid fa-plus"></i> [+ Log New Expenses]
+                            <i class="fa-solid fa-plus"></i> Log New Expenses
                         </button>
                     </div>
                 </form>
@@ -5136,21 +5170,33 @@
             const completedCount = myOrders.filter(o => o.status === 'COMPLETED').length;
             const revenue = myOrders.reduce((sum, o) => sum + o.total, 0);
 
+            // Count customers who typed their name when ordering products
+            const namedCustomerSet = new Set();
+            myOrders.forEach(o => {
+                const refVal = String(o.identifierValue || '').trim();
+                if (o.identifierType === 'NAME' && refVal && refVal.toLowerCase() !== 'walk-in customer') {
+                    namedCustomerSet.add(refVal.toLowerCase());
+                }
+            });
+
             document.getElementById('stat-total-orders').textContent = totalOrders;
             document.getElementById('stat-pending-orders').textContent = pendingCount;
             document.getElementById('stat-completed-orders').textContent = completedCount;
             document.getElementById('stat-total-revenue').textContent = `RM ${revenue.toFixed(2)}`;
+            const custEl = document.getElementById('stat-total-customers');
+            if (custEl) custEl.textContent = namedCustomerSet.size;
 
-            const filteredOrders = state.adminFilter === 'ALL'
-                ? myOrders
-                : myOrders.filter(o => o.status === state.adminFilter);
+            const filteredOrders = myOrders.filter(o => {
+                if (state.adminFilter === 'ALL') return true;
+                return o.status === state.adminFilter;
+            });
 
             const grid = document.getElementById('admin-orders-grid');
             if (filteredOrders.length === 0) {
                 grid.innerHTML = `
                     <div class="col-span-full bg-white rounded-3xl p-12 text-center border border-slate-200">
                         <i class="fa-solid fa-inbox text-4xl text-slate-300 mb-3"></i>
-                        <h3 class="font-bold text-slate-800">No orders for ${escapeHtml(state.currentAdmin?.businessName || 'your counter')} yet</h3>
+                        <h3 class="font-bold text-slate-800">No orders for ${escapeHtml(state.currentAdmin?.businessName || 'your business')} yet</h3>
                         <p class="text-xs text-slate-500 mt-1">When guests select or type "${escapeHtml(state.currentAdmin?.businessName || '')}" at checkout, their orders will appear here.</p>
                     </div>
                 `;
@@ -5257,6 +5303,14 @@
             }
         }
 
+        function goToRestockAndAddProduct() {
+            const target = document.getElementById('admin-restock-desk-section');
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            openAddSkuModal();
+        }
+
         function getMyBusinessSkus() {
             const myBiz = (state.currentAdmin?.businessName || '').trim().toLowerCase();
             return state.skuProducts.filter(
@@ -5320,17 +5374,29 @@
             const valuationEl = document.getElementById('analytics-catalog-valuation');
             const lowStockEl = document.getElementById('analytics-low-stock-count');
 
+            // Top summary cards sync (Total Product, Total Profit, Total Expense)
+            const statTotalProductEl = document.getElementById('stat-total-product');
+            const statTotalProfitEl = document.getElementById('stat-total-profit');
+            const statTotalExpenseEl = document.getElementById('stat-total-expense');
+
+            if (statTotalProductEl) statTotalProductEl.textContent = mySkus.length;
+
             if (salesEl) salesEl.textContent = `RM ${salesTotal.toFixed(2)}`;
+            const formattedNet = netProfit === 0 ? 'RM -0.00' : `RM ${netProfit.toFixed(2)}`;
+            const netColorClass = netProfit > 0 ? 'text-emerald-700' : (netProfit < 0 ? 'text-rose-600' : 'text-slate-900');
+
             if (netProfitEl) {
-                const formattedNet = netProfit === 0 ? 'RM -0.00' : `RM ${netProfit.toFixed(2)}`;
                 netProfitEl.textContent = formattedNet;
-                netProfitEl.className = `text-xl font-extrabold mt-0.5 ${
-                    netProfit > 0 ? 'text-emerald-700' : (netProfit < 0 ? 'text-rose-600' : 'text-slate-900')
-                }`;
+                netProfitEl.className = `text-xl font-extrabold mt-0.5 ${netColorClass}`;
+            }
+            if (statTotalProfitEl) {
+                statTotalProfitEl.textContent = formattedNet;
+                statTotalProfitEl.className = `text-2xl font-extrabold mt-1 ${netColorClass}`;
             }
 
-            // 2. Overhead Balances
+            // 2. Overhead Balances & Total Expense card
             if (expLedgerEl) expLedgerEl.textContent = `RM ${operationalExpensesTotal.toFixed(2)}`;
+            if (statTotalExpenseEl) statTotalExpenseEl.textContent = `RM ${operationalExpensesTotal.toFixed(2)}`;
             if (wholesaleEl) wholesaleEl.textContent = `RM ${wholesaleIntakes.toFixed(2)}`;
 
             // 3. Stock Summary Report
