@@ -930,6 +930,9 @@
                     <button id="nav-btn-add-staff" onclick="openAdminAddStaffModal()" class="order-2 px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
                         <i class="fa-solid fa-user-plus"></i> <span id="nav-lbl-add-staff">+ Add New Staff</span>
                     </button>
+                    <button id="nav-btn-pay-salary" onclick="openAdminPaySalaryModal()" class="order-2 px-3.5 py-2 rounded-xl bg-lime-400 hover:bg-lime-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
+                        <i class="fa-solid fa-money-check-dollar"></i> <span id="nav-lbl-pay-salary">Pay Salary to Staff</span>
+                    </button>
                     <button id="nav-btn-quotations" onclick="openAdminQuotationsModal()" class="order-4 sm:order-2 flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
                         <i class="fa-solid fa-plus"></i> <span id="nav-lbl-quotations">Create New Quotation</span>
                     </button>
@@ -987,6 +990,25 @@
                         class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition-colors">
                         <i class="fa-solid fa-right-from-bracket"></i> <span id="staff-btn-checkout">Check Out</span>
                     </button>
+                </div>
+            </section>
+
+            <!-- Staff Side: Receive Salary Receipts Section (Visible when logged in as Staff) -->
+            <section id="staff-salary-receipts-section" class="hidden bg-white rounded-3xl border border-lime-200 shadow-sm p-5 space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-lime-100 text-lime-800 flex items-center justify-center text-base">
+                            <i class="fa-solid fa-file-invoice-dollar"></i>
+                        </div>
+                        <div>
+                            <h2 id="staff-sal-title" class="text-sm sm:text-base font-extrabold text-slate-900">My Salary Receipts</h2>
+                            <p id="staff-sal-subtitle" class="text-xs text-slate-500">Official salary slips processed by your Admin / Boss</p>
+                        </div>
+                    </div>
+                    <span id="staff-sal-count-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-lime-100 text-lime-900">0 Receipts</span>
+                </div>
+                <div id="staff-salary-receipts-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Populated dynamically for the logged-in Staff -->
                 </div>
             </section>
 
@@ -2537,6 +2559,229 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- 11. ADMIN PAY SALARY TO STAFF MODAL                                   -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-pay-salary" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-lime-400 text-slate-950 flex items-center justify-center font-bold text-lg">
+                        <i class="fa-solid fa-money-check-dollar"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base sm:text-lg leading-tight">Pay Salary to Staff</h3>
+                        <p class="text-xs text-slate-300">Calculate salary by month, by day, or custom date range and send salary receipt to staff.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminPaySalaryModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-6 max-h-[84vh] overflow-y-auto">
+                <form onsubmit="handleIssueStaffSalary(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <!-- Staff Selection & Base Rate -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div class="sm:col-span-6">
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Select Staff Member</label>
+                            <select id="sal-staff-select" required onchange="recalculateStaffSalaryPreview()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-900 outline-none focus:border-lime-500">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+                        <div class="sm:col-span-6">
+                            <label id="sal-rate-label" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Salary Rate (RM / Month)</label>
+                            <input type="number" id="sal-rate-input" required step="0.01" min="0" value="1800.00" oninput="recalculateStaffSalaryPreview()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-900 outline-none focus:border-lime-500">
+                        </div>
+                    </div>
+
+                    <!-- Optional Attendance Rule Checkbox -->
+                    <div class="bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
+                        <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                            <input type="checkbox" id="sal-present-only-checkbox" onchange="recalculateStaffSalaryPreview()"
+                                class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                            <span class="text-xs font-bold text-slate-800">
+                                (Optional) Count staff salary by staff attendance only (<span class="text-emerald-700">'Present'</span> attendance)
+                            </span>
+                        </label>
+                        <span id="sal-present-days-badge" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            Present Days: 0
+                        </span>
+                    </div>
+
+                    <!-- Three Calculation Modes: By Month | By Day | Select Date Range -->
+                    <div class="space-y-3">
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Salary Calculation Method</label>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <button type="button" id="sal-mode-btn-MONTH" onclick="setSalaryCalcMode('MONTH')"
+                                class="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white border border-slate-900 transition-all">
+                                By Month
+                            </button>
+                            <button type="button" id="sal-mode-btn-DAY" onclick="setSalaryCalcMode('DAY')"
+                                class="py-2.5 px-3 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition-all">
+                                By Day
+                            </button>
+                            <button type="button" id="sal-mode-btn-RANGE" onclick="setSalaryCalcMode('RANGE')"
+                                class="py-2.5 px-3 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition-all">
+                                Select Date Range
+                            </button>
+                        </div>
+
+                        <!-- Mode 1: By Month Input -->
+                        <div id="sal-input-wrap-MONTH" class="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-900">By Month</div>
+                                <div class="text-[11px] text-slate-500">Calculates / pays salary for a full month</div>
+                            </div>
+                            <input type="month" id="sal-month-val" onchange="recalculateStaffSalaryPreview()"
+                                class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 outline-none focus:border-lime-500">
+                        </div>
+
+                        <!-- Mode 2: By Day Input -->
+                        <div id="sal-input-wrap-DAY" class="hidden bg-white p-3.5 rounded-xl border border-slate-200 flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-900">By Day</div>
+                                <div class="text-[11px] text-slate-500">Calculates / pays salary for a single day</div>
+                            </div>
+                            <input type="date" id="sal-day-val" onchange="recalculateStaffSalaryPreview()"
+                                class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 outline-none focus:border-lime-500">
+                        </div>
+
+                        <!-- Mode 3: Select Date Range (From dd/mm/yy to dd/mm/yy) -->
+                        <div id="sal-input-wrap-RANGE" class="hidden bg-white p-3.5 rounded-xl border border-slate-200 flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-900">Select Date Range</div>
+                                <div class="text-[11px] text-slate-500">From [dd/mm/yy] to [dd/mm/yy]</div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase">From (dd/mm/yy)</label>
+                                    <input type="date" id="sal-range-from" onchange="recalculateStaffSalaryPreview()"
+                                        class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase">To (dd/mm/yy)</label>
+                                    <input type="date" id="sal-range-to" onchange="recalculateStaffSalaryPreview()"
+                                        class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 outline-none">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Total Salary Figure & Payment Action -> Payment Status Checkboxes Flow -->
+                    <div class="bg-white border-2 border-lime-300 rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Total Salary</div>
+                                <div id="sal-total-figure" class="text-2xl font-extrabold text-emerald-700">RM 1800.00</div>
+                                <div id="sal-calc-breakdown-note" class="text-[11px] text-slate-500 mt-0.5">Full month rate</div>
+                            </div>
+                            <button type="submit"
+                                class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md transition-colors flex items-center gap-1.5">
+                                <i class="fa-solid fa-paper-plane"></i> Process &amp; Send Salary Receipt
+                            </button>
+                        </div>
+
+                        <!-- Flow Line Looping From Payment Action Toward Status Area -->
+                        <div class="relative pt-2 border-t border-dashed border-lime-300 flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-2 text-[11px] font-bold text-slate-600">
+                                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-lime-100 text-lime-800">
+                                    <i class="fa-solid fa-arrow-turn-down"></i>
+                                </span>
+                                <span>Payment Status Checkboxes:</span>
+                            </div>
+                            <div class="flex items-center gap-2.5">
+                                <button type="button" id="sal-status-chk-UNPAID" onclick="setSalaryDraftPaymentStatus('UNPAID')"
+                                    class="px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-1.5">
+                                    <i id="sal-status-icon-UNPAID" class="fa-regular fa-square"></i>
+                                    <span>Unpaid</span>
+                                </button>
+                                <button type="button" id="sal-status-chk-PAID" onclick="setSalaryDraftPaymentStatus('PAID')"
+                                    class="px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-1.5">
+                                    <i id="sal-status-icon-PAID" class="fa-solid fa-square-check"></i>
+                                    <span>Paid</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Issued Staff Salary Records Table -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="px-4 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Issued Staff Salary Records</span>
+                        <span id="sal-records-count" class="text-[11px] font-bold text-slate-500">0 records</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                    <th class="py-2.5 px-4">Receipt No &amp; Staff</th>
+                                    <th class="py-2.5 px-3">Method &amp; Period</th>
+                                    <th class="py-2.5 px-3 text-right">Total Salary (RM)</th>
+                                    <th class="py-2.5 px-3 text-center">Payment Status</th>
+                                    <th class="py-2.5 px-4 text-center">Receipt</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-salary-records-tbody" class="divide-y divide-slate-100 text-xs bg-white">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 12. STAFF SALARY RECEIPT VIEWER MODAL                                 -->
+    <!-- ===================================================================== -->
+    <div id="modal-salary-receipt-viewer" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto relative">
+            <button type="button" onclick="closeSalaryReceiptViewer()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="p-6 sm:p-7 space-y-4">
+                <div class="text-center border-b border-slate-200 pb-4">
+                    <div class="w-12 h-12 mx-auto mb-2 rounded-2xl bg-lime-100 text-lime-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-money-check-dollar"></i>
+                    </div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">Official Staff Salary Receipt</div>
+                    <h3 id="sr-view-shop-name" class="text-lg font-extrabold text-slate-900 mt-0.5">Business Name</h3>
+                    <div id="sr-view-receipt-no" class="text-xs font-bold text-slate-500 mt-0.5">#SAL_0000</div>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2 text-xs">
+                    <div class="flex justify-between"><span class="text-slate-500">Staff Name:</span><strong id="sr-view-staff-name" class="text-slate-900">-</strong></div>
+                    <div class="flex justify-between"><span class="text-slate-500">Role / Position:</span><strong id="sr-view-staff-role" class="text-slate-900">-</strong></div>
+                    <div class="flex justify-between"><span class="text-slate-500">Calculation Method:</span><strong id="sr-view-method" class="text-slate-900">-</strong></div>
+                    <div class="flex justify-between"><span class="text-slate-500">Salary Period:</span><strong id="sr-view-period" class="text-slate-900">-</strong></div>
+                    <div class="flex justify-between"><span class="text-slate-500">Attendance Rule:</span><strong id="sr-view-att-rule" class="text-slate-900">-</strong></div>
+                    <div class="flex justify-between"><span class="text-slate-500">Issued Date:</span><strong id="sr-view-issued-date" class="text-slate-900">-</strong></div>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+                    <div>
+                        <div class="text-[10px] font-extrabold uppercase text-slate-500">Total Salary</div>
+                        <div id="sr-view-total" class="text-2xl font-extrabold text-emerald-700">RM 0.00</div>
+                    </div>
+                    <span id="sr-view-status-badge" class="px-4 py-1.5 rounded-full text-xs font-extrabold">Paid</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                    <button type="button" onclick="window.print()" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> Print / Save PDF
+                    </button>
+                    <button type="button" onclick="closeSalaryReceiptViewer()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- APPLICATION LOGIC (JAVASCRIPT)                                        -->
     <!-- ===================================================================== -->
     <script>
@@ -3214,6 +3459,9 @@
             expenses: [],
             skuProducts: [],
             staffAttendance: [], // { username, businessName, dateStr, checkInTime, checkOutTime, status: 'Present'|'Absent', coords }
+            salaryRecords: [], // { id, receiptNo, businessName, staffUsername, staffRole, calcMode: 'MONTH'|'DAY'|'RANGE', periodLabel, presentOnly, presentDaysCount, rate, totalSalary, status: 'PAID'|'UNPAID', issuedDate }
+            salCalcMode: 'MONTH',
+            salDraftStatus: 'PAID',
             wholesaleIntakesTotal: 0.00,
             activeQuotationRef: null,
             adminFilter: 'ALL',
@@ -3244,6 +3492,7 @@
                     expenses: state.expenses,
                     skuProducts: state.skuProducts,
                     staffAttendance: state.staffAttendance,
+                    salaryRecords: state.salaryRecords,
                     wholesaleIntakesTotal: state.wholesaleIntakesTotal
                 };
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -3271,6 +3520,7 @@
                 if (Array.isArray(parsed.expenses)) state.expenses = parsed.expenses;
                 if (Array.isArray(parsed.skuProducts)) state.skuProducts = parsed.skuProducts;
                 if (Array.isArray(parsed.staffAttendance)) state.staffAttendance = parsed.staffAttendance;
+                if (Array.isArray(parsed.salaryRecords)) state.salaryRecords = parsed.salaryRecords;
                 if (typeof parsed.wholesaleIntakesTotal === 'number') state.wholesaleIntakesTotal = parsed.wholesaleIntakesTotal;
                 return true;
             } catch (err) {
@@ -4956,6 +5206,7 @@
             // Toggle Admin-only vs Staff-only sections (Staff receives orders & optional attendance only—no Reports/Quotations/Expenses)
             const adminOnlyIds = [
                 'nav-btn-add-staff',
+                'nav-btn-pay-salary',
                 'nav-btn-quotations',
                 'nav-btn-expenses',
                 'nav-btn-report-desk',
@@ -4976,6 +5227,12 @@
             if (staffAttSection) {
                 staffAttSection.classList.toggle('hidden', !isStaff);
                 if (isStaff) renderStaffAttendanceBar();
+            }
+
+            const staffSalSection = document.getElementById('staff-salary-receipts-section');
+            if (staffSalSection) {
+                staffSalSection.classList.toggle('hidden', !isStaff);
+                if (isStaff) renderStaffReceivedSalaryReceipts();
             }
 
             if (!isStaff) {
@@ -6253,6 +6510,387 @@
         function exportSkuCatalog(format) {
             if (format === 'PDF') { window.print(); return; }
             showToast(`Exported SKU Catalog (${format})`, 'success');
+        }
+
+        // ---------------------------------------------------------------------
+        // 12. ADMIN PAY SALARY TO STAFF & STAFF SALARY RECEIPTS LOGIC
+        // ---------------------------------------------------------------------
+        function openAdminPaySalaryModal() {
+            if (!state.currentAdmin || state.currentAdmin.roleType === 'STAFF') {
+                showToast('Only (The Boss) Admin can process staff salaries.', 'error');
+                return;
+            }
+            const myBiz = state.currentAdmin.businessName.trim().toLowerCase();
+            const staffMembers = state.admins.filter(
+                a => (a.businessName || '').trim().toLowerCase() === myBiz && a.roleType === 'STAFF'
+            );
+
+            const sel = document.getElementById('sal-staff-select');
+            if (sel) {
+                if (staffMembers.length === 0) {
+                    sel.innerHTML = `<option value="">-- No staff registered yet (Click + Add New Staff first) --</option>`;
+                } else {
+                    sel.innerHTML = staffMembers.map(s =>
+                        `<option value="${escapeHtml(s.username)}">${escapeHtml(s.username)} (${escapeHtml(s.jobRole || 'Staff')})</option>`
+                    ).join('');
+                }
+            }
+
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+
+            const monthEl = document.getElementById('sal-month-val');
+            const dayEl = document.getElementById('sal-day-val');
+            const fromEl = document.getElementById('sal-range-from');
+            const toEl = document.getElementById('sal-range-to');
+
+            if (monthEl && !monthEl.value) monthEl.value = `${yyyy}-${mm}`;
+            if (dayEl && !dayEl.value) dayEl.value = `${yyyy}-${mm}-${dd}`;
+            if (fromEl && !fromEl.value) fromEl.value = `${yyyy}-${mm}-01`;
+            if (toEl && !toEl.value) toEl.value = `${yyyy}-${mm}-${dd}`;
+
+            setSalaryCalcMode(state.salCalcMode || 'MONTH');
+            setSalaryDraftPaymentStatus(state.salDraftStatus || 'PAID');
+            renderAdminSalaryRecordsTable();
+            document.getElementById('modal-admin-pay-salary').classList.remove('hidden');
+        }
+
+        function closeAdminPaySalaryModal() {
+            document.getElementById('modal-admin-pay-salary').classList.add('hidden');
+        }
+
+        function setSalaryCalcMode(mode) {
+            state.salCalcMode = ['MONTH', 'DAY', 'RANGE'].includes(mode) ? mode : 'MONTH';
+            ['MONTH', 'DAY', 'RANGE'].forEach(m => {
+                const btn = document.getElementById(`sal-mode-btn-${m}`);
+                const wrap = document.getElementById(`sal-input-wrap-${m}`);
+                const active = m === state.salCalcMode;
+                if (btn) {
+                    btn.className = active
+                        ? 'py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white border border-slate-900 transition-all'
+                        : 'py-2.5 px-3 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition-all';
+                }
+                if (wrap) {
+                    wrap.classList.toggle('hidden', !active);
+                    wrap.classList.toggle('flex', active);
+                }
+            });
+
+            const rateLbl = document.getElementById('sal-rate-label');
+            const rateInp = document.getElementById('sal-rate-input');
+            if (rateLbl && rateInp) {
+                if (state.salCalcMode === 'MONTH') {
+                    rateLbl.textContent = 'Monthly Salary Rate (RM / Month)';
+                    if (Number(rateInp.value) < 300) rateInp.value = '1800.00';
+                } else {
+                    rateLbl.textContent = 'Daily Salary Rate (RM / Day)';
+                    if (Number(rateInp.value) >= 300) rateInp.value = '80.00';
+                }
+            }
+            recalculateStaffSalaryPreview();
+        }
+
+        function setSalaryDraftPaymentStatus(status) {
+            state.salDraftStatus = status === 'UNPAID' ? 'UNPAID' : 'PAID';
+            const unpaidBtn = document.getElementById('sal-status-chk-UNPAID');
+            const paidBtn = document.getElementById('sal-status-chk-PAID');
+            const unpaidIcon = document.getElementById('sal-status-icon-UNPAID');
+            const paidIcon = document.getElementById('sal-status-icon-PAID');
+
+            const isUnpaid = state.salDraftStatus === 'UNPAID';
+            if (unpaidBtn && unpaidIcon) {
+                unpaidBtn.className = isUnpaid
+                    ? 'px-3.5 py-2 rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-900 text-xs font-extrabold transition-all flex items-center gap-1.5'
+                    : 'px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-600 text-xs font-bold transition-all flex items-center gap-1.5';
+                unpaidIcon.className = isUnpaid ? 'fa-solid fa-square-check text-amber-600' : 'fa-regular fa-square text-slate-400';
+            }
+            if (paidBtn && paidIcon) {
+                paidBtn.className = !isUnpaid
+                    ? 'px-3.5 py-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 text-xs font-extrabold transition-all flex items-center gap-1.5'
+                    : 'px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-600 text-xs font-bold transition-all flex items-center gap-1.5';
+                paidIcon.className = !isUnpaid ? 'fa-solid fa-square-check text-emerald-600' : 'fa-regular fa-square text-slate-400';
+            }
+        }
+
+        function parseDmyStringToDate(dmy) {
+            const m = String(dmy || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+            if (!m) return null;
+            return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+        }
+
+        function formatIsoToDmyLabel(iso) {
+            const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (!m) return iso || '-';
+            return `${m[3]}/${m[2]}/${m[1]}`;
+        }
+
+        function computeSalaryCalculationDetails() {
+            const staffUsername = (document.getElementById('sal-staff-select')?.value || '').trim();
+            const rate = Math.max(0, parseFloat(document.getElementById('sal-rate-input')?.value) || 0);
+            const presentOnly = Boolean(document.getElementById('sal-present-only-checkbox')?.checked);
+            const myBiz = (state.currentAdmin?.businessName || '').trim().toLowerCase();
+
+            const staffAttRecords = state.staffAttendance.filter(
+                r => r.username.toLowerCase() === staffUsername.toLowerCase() &&
+                     r.businessName.trim().toLowerCase() === myBiz &&
+                     r.status === 'Present' &&
+                     Boolean(r.checkInTime)
+            );
+
+            let periodLabel = '';
+            let totalDaysInPeriod = 1;
+            let presentDaysCount = 0;
+
+            if (state.salCalcMode === 'MONTH') {
+                const monthVal = document.getElementById('sal-month-val')?.value || '';
+                periodLabel = monthVal || 'Current Month';
+                const [yStr, mStr] = monthVal.split('-');
+                const y = Number(yStr) || new Date().getFullYear();
+                const m = Number(mStr) || (new Date().getMonth() + 1);
+                totalDaysInPeriod = new Date(y, m, 0).getDate();
+
+                presentDaysCount = staffAttRecords.filter(r => {
+                    const d = parseDmyStringToDate(r.dateStr);
+                    return d && d.getFullYear() === y && (d.getMonth() + 1) === m;
+                }).length;
+            } else if (state.salCalcMode === 'DAY') {
+                const dayVal = document.getElementById('sal-day-val')?.value || '';
+                periodLabel = formatIsoToDmyLabel(dayVal);
+                totalDaysInPeriod = 1;
+                presentDaysCount = staffAttRecords.filter(r => r.dateStr === periodLabel).length;
+            } else {
+                const fromVal = document.getElementById('sal-range-from')?.value || '';
+                const toVal = document.getElementById('sal-range-to')?.value || '';
+                periodLabel = `${formatIsoToDmyLabel(fromVal)} to ${formatIsoToDmyLabel(toVal)}`;
+                if (fromVal && toVal) {
+                    const dFrom = new Date(fromVal + 'T00:00:00');
+                    const dTo = new Date(toVal + 'T23:59:59');
+                    const diffMs = dTo - dFrom;
+                    totalDaysInPeriod = diffMs >= 0 ? (Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1) : 0;
+                    presentDaysCount = staffAttRecords.filter(r => {
+                        const d = parseDmyStringToDate(r.dateStr);
+                        return d && d >= dFrom && d <= dTo;
+                    }).length;
+                } else {
+                    totalDaysInPeriod = 0;
+                }
+            }
+
+            let totalSalary = 0;
+            let breakdownNote = '';
+
+            if (state.salCalcMode === 'MONTH') {
+                if (presentOnly) {
+                    const dailyEquivalent = totalDaysInPeriod > 0 ? (rate / totalDaysInPeriod) : 0;
+                    totalSalary = dailyEquivalent * presentDaysCount;
+                    breakdownNote = `Counted by 'Present' attendance only: ${presentDaysCount} / ${totalDaysInPeriod} days`;
+                } else {
+                    totalSalary = rate;
+                    breakdownNote = `Full month salary (${periodLabel})`;
+                }
+            } else if (state.salCalcMode === 'DAY') {
+                const effectiveDays = presentOnly ? (presentDaysCount > 0 ? 1 : 0) : 1;
+                totalSalary = rate * effectiveDays;
+                breakdownNote = presentOnly
+                    ? `Counted by 'Present' attendance only: ${effectiveDays} day(s)`
+                    : `Single day salary (${periodLabel})`;
+            } else {
+                const effectiveDays = presentOnly ? presentDaysCount : totalDaysInPeriod;
+                totalSalary = rate * effectiveDays;
+                breakdownNote = presentOnly
+                    ? `Counted by 'Present' attendance only: ${presentDaysCount} day(s) × RM ${rate.toFixed(2)}`
+                    : `${totalDaysInPeriod} day(s) × RM ${rate.toFixed(2)}`;
+            }
+
+            return {
+                staffUsername,
+                rate,
+                presentOnly,
+                presentDaysCount,
+                periodLabel,
+                totalSalary,
+                breakdownNote
+            };
+        }
+
+        function recalculateStaffSalaryPreview() {
+            const calc = computeSalaryCalculationDetails();
+            const totalEl = document.getElementById('sal-total-figure');
+            const noteEl = document.getElementById('sal-calc-breakdown-note');
+            const badgeEl = document.getElementById('sal-present-days-badge');
+
+            if (totalEl) totalEl.textContent = `RM ${calc.totalSalary.toFixed(2)}`;
+            if (noteEl) noteEl.textContent = calc.breakdownNote;
+            if (badgeEl) badgeEl.textContent = `Present Days: ${calc.presentDaysCount}`;
+        }
+
+        function handleIssueStaffSalary(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const calc = computeSalaryCalculationDetails();
+            if (!calc.staffUsername) {
+                showToast('Please select a staff member first (add staff via + Add New Staff).', 'error');
+                return;
+            }
+
+            const staffAcc = state.admins.find(a => a.username.toLowerCase() === calc.staffUsername.toLowerCase());
+            const modeLabelMap = { MONTH: 'By Month', DAY: 'By Day', RANGE: 'Select Date Range' };
+            const receiptNo = `#SAL_${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}_${Math.floor(100000 + Math.random() * 900000)}`;
+
+            const newRecord = {
+                id: 'sal_' + Date.now(),
+                receiptNo,
+                businessName: state.currentAdmin.businessName,
+                staffUsername: calc.staffUsername,
+                staffRole: staffAcc?.jobRole || 'Staff',
+                calcMode: modeLabelMap[state.salCalcMode] || 'By Month',
+                periodLabel: calc.periodLabel,
+                presentOnly: calc.presentOnly,
+                presentDaysCount: calc.presentDaysCount,
+                rate: calc.rate,
+                totalSalary: calc.totalSalary,
+                status: state.salDraftStatus, // 'PAID' or 'UNPAID'
+                issuedDate: `${getTodayDmyStr()} ${formatClockTime(new Date())}`
+            };
+
+            state.salaryRecords.unshift(newRecord);
+            savePersistentState();
+            renderAdminSalaryRecordsTable();
+            showToast(`Salary receipt ${receiptNo} sent to ${calc.staffUsername} (${newRecord.status})!`, 'success');
+        }
+
+        function toggleSalaryRecordPaymentStatus(salaryId) {
+            const rec = state.salaryRecords.find(r => r.id === salaryId);
+            if (!rec) return;
+            rec.status = rec.status === 'PAID' ? 'UNPAID' : 'PAID';
+            savePersistentState();
+            renderAdminSalaryRecordsTable();
+            showToast(`Salary ${rec.receiptNo} updated to ${rec.status === 'PAID' ? 'Paid' : 'Unpaid'}`, 'info');
+        }
+
+        function renderAdminSalaryRecordsTable() {
+            const tbody = document.getElementById('admin-salary-records-tbody');
+            const countEl = document.getElementById('sal-records-count');
+            if (!tbody || !state.currentAdmin) return;
+
+            const myBiz = state.currentAdmin.businessName.trim().toLowerCase();
+            const list = state.salaryRecords.filter(r => (r.businessName || '').trim().toLowerCase() === myBiz);
+            if (countEl) countEl.textContent = `${list.length} records`;
+
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 px-4 text-center text-slate-400">No salary records processed yet.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = list.map(rec => {
+                const isPaid = rec.status === 'PAID';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-4">
+                            <div class="font-extrabold text-slate-900">${escapeHtml(rec.staffUsername)} <span class="text-[10px] font-bold text-slate-500">(${escapeHtml(rec.staffRole)})</span></div>
+                            <div class="text-[10.5px] text-slate-500">${escapeHtml(rec.receiptNo)}</div>
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="font-bold text-slate-800">${escapeHtml(rec.calcMode)}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(rec.periodLabel)}</div>
+                        </td>
+                        <td class="py-3 px-3 text-right font-extrabold text-emerald-700">RM ${Number(rec.totalSalary || 0).toFixed(2)}</td>
+                        <td class="py-3 px-3 text-center">
+                            <button type="button" onclick="toggleSalaryRecordPaymentStatus('${rec.id}')"
+                                class="px-3 py-1 rounded-full text-[11px] font-extrabold border transition-colors ${
+                                    isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-amber-100 text-amber-800 border-amber-200'
+                                }">
+                                <i class="fa-solid ${isPaid ? 'fa-square-check' : 'fa-regular fa-square'} mr-1"></i>
+                                ${isPaid ? 'Paid' : 'Unpaid'}
+                            </button>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <button type="button" onclick="openSalaryReceiptViewer('${rec.id}')"
+                                class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">
+                                View Slip
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderStaffReceivedSalaryReceipts() {
+            const container = document.getElementById('staff-salary-receipts-list');
+            const badge = document.getElementById('staff-sal-count-badge');
+            if (!container || !state.currentAdmin) return;
+
+            const myUsername = state.currentAdmin.username.trim().toLowerCase();
+            const myBiz = state.currentAdmin.businessName.trim().toLowerCase();
+            const myReceipts = state.salaryRecords.filter(
+                r => r.staffUsername.trim().toLowerCase() === myUsername &&
+                     r.businessName.trim().toLowerCase() === myBiz
+            );
+
+            if (badge) badge.textContent = `${myReceipts.length} Receipts`;
+
+            if (myReceipts.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full py-6 text-center text-xs text-slate-400">
+                        No salary receipts issued by your Admin / Boss yet.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = myReceipts.map(rec => {
+                const isPaid = rec.status === 'PAID';
+                return `
+                    <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex flex-col justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold text-slate-900">${escapeHtml(rec.receiptNo)}</span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                                    isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                }">${isPaid ? 'Paid' : 'Unpaid'}</span>
+                            </div>
+                            <div class="text-xs font-bold text-slate-700">${escapeHtml(rec.calcMode)} • ${escapeHtml(rec.periodLabel)}</div>
+                            <div class="text-lg font-extrabold text-emerald-700">RM ${Number(rec.totalSalary || 0).toFixed(2)}</div>
+                            <div class="text-[10.5px] text-slate-500">Issued: ${escapeHtml(rec.issuedDate || '')}</div>
+                        </div>
+                        <button type="button" onclick="openSalaryReceiptViewer('${rec.id}')"
+                            class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-receipt"></i> View Salary Receipt
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openSalaryReceiptViewer(salaryId) {
+            const rec = state.salaryRecords.find(r => r.id === salaryId);
+            if (!rec) return;
+            document.getElementById('sr-view-shop-name').textContent = rec.businessName || 'My Business POS';
+            document.getElementById('sr-view-receipt-no').textContent = rec.receiptNo;
+            document.getElementById('sr-view-staff-name').textContent = rec.staffUsername;
+            document.getElementById('sr-view-staff-role').textContent = rec.staffRole || 'Staff';
+            document.getElementById('sr-view-method').textContent = rec.calcMode;
+            document.getElementById('sr-view-period').textContent = rec.periodLabel;
+            document.getElementById('sr-view-att-rule').textContent = rec.presentOnly
+                ? `'Present' Attendance Only (${rec.presentDaysCount} days)`
+                : 'Standard Period Rate';
+            document.getElementById('sr-view-issued-date').textContent = rec.issuedDate || '-';
+            document.getElementById('sr-view-total').textContent = `RM ${Number(rec.totalSalary || 0).toFixed(2)}`;
+
+            const badge = document.getElementById('sr-view-status-badge');
+            const isPaid = rec.status === 'PAID';
+            badge.textContent = isPaid ? 'Paid' : 'Unpaid';
+            badge.className = isPaid
+                ? 'px-4 py-1.5 rounded-full text-xs font-extrabold bg-emerald-600 text-white'
+                : 'px-4 py-1.5 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950';
+
+            document.getElementById('modal-salary-receipt-viewer').classList.remove('hidden');
+        }
+
+        function closeSalaryReceiptViewer() {
+            document.getElementById('modal-salary-receipt-viewer').classList.add('hidden');
         }
 
         // Utility to sanitize user input in HTML strings
