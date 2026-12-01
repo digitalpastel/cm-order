@@ -1720,18 +1720,24 @@
                                     <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600">Identification</div>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">SKU</label>
-                                            <div class="flex items-center gap-1.5">
-                                                <input type="text" id="adv-pm-sku-input" placeholder="e.g. SKU-482910"
-                                                    class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                            <div class="flex items-center gap-1.5 mb-1">
+                                                <label for="adv-pm-sku-input" class="text-[10px] font-bold uppercase text-slate-500">SKU</label>
                                                 <button type="button" onclick="generatePmProductSku('adv-')"
-                                                    class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold whitespace-nowrap transition-colors">
+                                                    class="px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold leading-none transition-colors">
                                                     Generate
                                                 </button>
                                             </div>
+                                            <input type="text" id="adv-pm-sku-input" placeholder="e.g. SKU-482910"
+                                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
                                         </div>
                                         <div>
-                                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Barcode</label>
+                                            <div class="flex items-center gap-1.5 mb-1">
+                                                <label for="adv-pm-barcode-input" class="text-[10px] font-bold uppercase text-slate-500">Barcode</label>
+                                                <button type="button" onclick="scanPmProductBarcode('adv-')"
+                                                    class="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold leading-none inline-flex items-center gap-1 transition-colors">
+                                                    <i class="fa-solid fa-barcode text-[9px]"></i> Scanner
+                                                </button>
+                                            </div>
                                             <input type="text" id="adv-pm-barcode-input" placeholder="Scan or type barcode..."
                                                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
                                         </div>
@@ -1808,17 +1814,17 @@
 
                     <!-- Inline Search & Pagination Controls -->
                     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div class="relative flex-1">
-                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs pointer-events-none">
-                                    <i class="fa-solid fa-magnifying-glass"></i>
-                                </span>
-                                <input type="text" id="adv-pm-search-input" oninput="handlePmSearchInput(this.value)"
-                                    placeholder="Search by name or SKU"
-                                    class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
-                            </div>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs pointer-events-none">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </span>
+                            <input type="text" id="adv-pm-search-input" oninput="handlePmSearchInput(this.value)"
+                                placeholder="Search by name or SKU"
+                                class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                        </div>
 
-                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <span id="adv-pm-showing-label" class="font-bold text-slate-600">Showing 0-0 of 0</span>
                                 <select id="adv-pm-per-page-select" onchange="handlePmPerPageChange(this.value)"
                                     class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-800 outline-none focus:border-emerald-500">
@@ -2993,10 +2999,16 @@
     <!-- 15. ADMIN + ADD PRODUCTS WORKSPACE & + ADD PRODUCT FORM MODAL         -->
     <!-- ===================================================================== -->
     <div id="modal-admin-products-manager" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-50 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3">
+        <div class="relative bg-slate-50 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <!-- Top-Right Corner Close Modal Button (X) -->
+            <button type="button" onclick="closeAdminProductsManagerModal()" aria-label="Close Products Modal"
+                class="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-full bg-white/10 hover:bg-rose-500 text-slate-200 hover:text-white flex items-center justify-center transition-colors">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+
+            <div class="bg-slate-900 text-white pl-5 pr-14 py-4 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-orange-400 text-slate-950 flex items-center justify-center font-bold text-lg">
+                    <div class="w-10 h-10 rounded-xl bg-orange-400 text-slate-950 flex items-center justify-center font-bold text-lg shrink-0">
                         <i class="fa-solid fa-boxes-stacked"></i>
                     </div>
                     <div>
@@ -3015,10 +3027,6 @@
                     <button type="button" onclick="toggleAddProductFormDrawer()"
                         class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors">
                         <i class="fa-solid fa-plus"></i> + Add Product
-                    </button>
-                    <button type="button" onclick="closeAdminProductsManagerModal()"
-                        class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center">
-                        <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
             </div>
@@ -3184,23 +3192,29 @@
                                 </div>
                             </div>
 
-                            <!-- Identification: SKU (with Generate button) & Barcode -->
+                            <!-- Identification: SKU (with Generate button) & Barcode (with Scanner button) -->
                             <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
                                 <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600">Identification</div>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
-                                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">SKU</label>
-                                        <div class="flex items-center gap-1.5">
-                                            <input type="text" id="pm-sku-input" placeholder="e.g. SKU-482910"
-                                                class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
-                                            <button type="button" onclick="generatePmProductSku()"
-                                                class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold whitespace-nowrap transition-colors">
+                                        <div class="flex items-center gap-1.5 mb-1">
+                                            <label for="pm-sku-input" class="text-[10px] font-bold uppercase text-slate-500">SKU</label>
+                                            <button type="button" onclick="generatePmProductSku('')"
+                                                class="px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold leading-none transition-colors">
                                                 Generate
                                             </button>
                                         </div>
+                                        <input type="text" id="pm-sku-input" placeholder="e.g. SKU-482910"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
                                     </div>
                                     <div>
-                                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Barcode</label>
+                                        <div class="flex items-center gap-1.5 mb-1">
+                                            <label for="pm-barcode-input" class="text-[10px] font-bold uppercase text-slate-500">Barcode</label>
+                                            <button type="button" onclick="scanPmProductBarcode('')"
+                                                class="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold leading-none inline-flex items-center gap-1 transition-colors">
+                                                <i class="fa-solid fa-barcode text-[9px]"></i> Scanner
+                                            </button>
+                                        </div>
                                         <input type="text" id="pm-barcode-input" placeholder="Scan or type barcode..."
                                             class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
                                     </div>
@@ -3280,17 +3294,17 @@
 
                 <!-- SEARCH & PAGINATION CONTROLS -->
                 <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-2xs">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="relative flex-1">
-                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs pointer-events-none">
-                                <i class="fa-solid fa-magnifying-glass"></i>
-                            </span>
-                            <input type="text" id="pm-search-input" oninput="handlePmSearchInput(this.value)"
-                                placeholder="Search by name or SKU"
-                                class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
-                        </div>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 text-xs pointer-events-none">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </span>
+                        <input type="text" id="pm-search-input" oninput="handlePmSearchInput(this.value)"
+                            placeholder="Search by name or SKU"
+                            class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
 
-                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
                             <span id="pm-showing-label" class="font-bold text-slate-600">Showing 0-0 of 0</span>
                             <select id="pm-per-page-select" onchange="handlePmPerPageChange(this.value)"
                                 class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-800 outline-none focus:border-emerald-500">
@@ -7067,6 +7081,9 @@
             populatePmStoreSelectors();
             initPmCategoryDropdowns('');
             renderPmProductsTable();
+            // Always show the catalog table first when opening from the Admin Nav header
+            const addForm = document.getElementById('pm-add-product-form');
+            if (addForm) addForm.classList.add('hidden');
             document.getElementById('modal-admin-products-manager').classList.remove('hidden');
         }
 
@@ -7188,20 +7205,65 @@
             showToast(`Generated ${randSku}`, 'info');
         }
 
-        function handlePmImageFileChange(event, prefix = '') {
-            const file = event.target.files && event.target.files[0];
-            if (!file) return;
-            const lbl = document.getElementById(`${prefix}pm-image-file-label`);
-            if (lbl) lbl.textContent = file.name;
-            const reader = new FileReader();
-            reader.onload = e => {
-                pmPendingImageData = e.target.result;
-                const urlInp = document.getElementById(`${prefix}pm-image-url`);
-                if (urlInp) urlInp.value = '';
-                const prev = document.getElementById(`${prefix}pm-image-preview`);
-                if (prev) prev.innerHTML = `<img src="${pmPendingImageData}" class="w-full h-full object-cover">`;
-            };
-            reader.readAsDataURL(file);
+        async function scanPmProductBarcode(prefix = '') {
+            const inp = document.getElementById(`${prefix}pm-barcode-input`);
+            if (!inp) return;
+
+            if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                let stream = null;
+                const overlay = document.createElement('div');
+                overlay.className = 'fixed inset-0 z-[120] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4';
+                overlay.innerHTML = `
+                    <div class="bg-white rounded-3xl max-w-sm w-full p-4 space-y-3 shadow-2xl text-center">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold uppercase text-slate-800"><i class="fa-solid fa-barcode text-emerald-600 mr-1.5"></i>Barcode Scanner</span>
+                            <button type="button" id="close-barcode-scanner-btn" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div class="relative rounded-2xl overflow-hidden bg-black aspect-video">
+                            <video id="barcode-scanner-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                            <div class="absolute inset-x-6 top-1/2 -translate-y-1/2 h-0.5 bg-emerald-400 shadow-[0_0_8px_#34d399]"></div>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Point camera at product barcode or type directly into the barcode box.</p>
+                    </div>
+                `;
+                document.body.appendChild(overlay);
+
+                const cleanup = () => {
+                    if (stream) stream.getTracks().forEach(t => t.stop());
+                    overlay.remove();
+                };
+                overlay.querySelector('#close-barcode-scanner-btn').onclick = cleanup;
+
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                    const video = overlay.querySelector('#barcode-scanner-video');
+                    video.srcObject = stream;
+                    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] });
+
+                    const scanLoop = async () => {
+                        if (!document.body.contains(overlay)) return;
+                        try {
+                            const codes = await detector.detect(video);
+                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                inp.value = codes[0].rawValue;
+                                showToast(`Scanned Barcode: ${codes[0].rawValue}`, 'success');
+                                cleanup();
+                                return;
+                            }
+                        } catch (_) {}
+                        requestAnimationFrame(scanLoop);
+                    };
+                    video.onloadedmetadata = () => scanLoop();
+                    return;
+                } catch (err) {
+                    cleanup();
+                }
+            }
+
+            inp.focus();
+            showToast('Barcode scanner ready — scan with USB/Bluetooth scanner or type barcode.', 'info');
         }
 
         function handlePmImageUrlInput(val, prefix = '') {
