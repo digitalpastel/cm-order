@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="My Business POS">
-    <title>My Business POS & QR Ordering System</title>
+    <meta name="apple-mobile-web-app-title" content="My Business cmPOS">
+    <title>My Business cmPOS & QR Ordering System</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- QRCode.js for Instant Shop Menu QR Generation -->
@@ -72,18 +72,48 @@
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
 
-    <!-- Top Version & Cache-Busting Notification Banner -->
-    <div id="app-version-top-banner" class="bg-slate-950 text-white px-3 py-1.5 text-[11px] font-medium flex flex-wrap items-center justify-center gap-1.5 text-center border-b border-white/10 z-[90]">
-        <span class="inline-flex items-center gap-1 text-emerald-400 font-bold">
-            <i class="fa-solid fa-bolt text-[10px]"></i>
-            <span id="top-banner-version-label">Version v1.0.1</span>
-        </span>
-        <span class="text-slate-300">— If not changed to the latest version, click this link to refresh cache:</span>
-        <a id="top-banner-version-link" href="https://digitalpastel.github.io/cm-order/order.html?v1.0.1"
-           onclick="handleCacheBustLinkClick(event)"
-           class="underline font-bold text-amber-300 hover:text-amber-200 break-all">
-            https://digitalpastel.github.io/cm-order/order.html?v1.0.1
-        </a>
+    <!-- Professional App Update Card Banner (Update -> Updating Progress Bar -> Restart) -->
+    <div id="app-version-top-banner" class="hidden fixed top-3 inset-x-0 z-[95] px-3 sm:px-4 flex justify-center pointer-events-none">
+        <div class="pointer-events-auto w-full max-w-md bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-[26px] p-4 shadow-2xl animate-pop-in relative">
+            <button type="button" onclick="closeAppVersionTopBanner()" aria-label="Close Update Banner"
+                class="absolute top-3 right-3 w-6 h-6 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+
+            <div class="flex items-start gap-3.5 pr-5">
+                <!-- Left Rounded Icon Square (Matches Screenshot) -->
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0">
+                    <div id="update-banner-icon-circle" class="w-7 h-7 rounded-full border-2 border-slate-900 flex items-center justify-center text-slate-900">
+                        <i id="update-banner-icon" class="fa-solid fa-arrow-up text-xs"></i>
+                    </div>
+                </div>
+
+                <!-- Title & Subtitle -->
+                <div class="min-w-0 flex-1 pt-0.5">
+                    <h3 id="top-banner-version-label" class="text-[15px] font-extrabold text-slate-900 leading-tight">Update available (v1.0.1)</h3>
+                    <p id="top-banner-version-sub" class="text-xs text-slate-500 mt-0.5">A new version of My Business cmPOS is ready</p>
+                </div>
+            </div>
+
+            <!-- Installing Progress Bar (Shown During "Updating" Stage) -->
+            <div id="update-banner-progress-wrap" class="hidden mt-3 space-y-1">
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                    <span id="update-banner-progress-status">Syncing &amp; installing update...</span>
+                    <span id="update-banner-progress-pct">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
+                    <div id="update-banner-progress-bar" class="h-full bg-slate-900 rounded-full transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Bottom-Right Pill Action Button (Update -> Updating... -> Restart) -->
+            <div class="mt-3 flex justify-end">
+                <button type="button" id="top-banner-action-btn" onclick="handleAppUpdateBannerAction()"
+                    class="px-6 py-2.5 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-xs font-extrabold tracking-wide shadow-sm transition-all">
+                    Update
+                </button>
+            </div>
+        </div>
     </div>
 
     <!-- Toast Notification Container -->
@@ -114,11 +144,11 @@
             <div class="w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-tr from-emerald-500 to-lime-400 flex items-center justify-center shadow-lg shadow-emerald-500/30 overflow-hidden">
                 <img id="brand-logo-img"
                      src="https://placehold.co/160x160/10b981/0f172a?text=LOGO"
-                     alt="My Business POS Logo"
+                     alt="My Business cmPOS Logo"
                      onerror="this.onerror=null;this.src='https://placehold.co/160x160/10b981/0f172a?text=LOGO';"
                      class="w-full h-full object-cover">
             </div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">My Business POS</h1>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">My Business cmPOS</h1>
             <p id="landing-subtitle" class="text-white/90 text-sm sm:text-base mb-8">Select how you would like to continue</p>
 
             <div class="space-y-4">
@@ -151,7 +181,7 @@
         </div>
 
         <footer class="relative z-10 mt-6 text-center text-white/90 text-xs sm:text-sm space-y-1">
-            <p class="font-medium">My Business POS • POS system to help business run their business with ease.</p>
+            <p class="font-medium">My Business cmPOS • POS system to help business run their business with ease.</p>
             <p class="text-white/80 text-xs">&copy; 2026 BrandWorkz Co. All rights reserved.</p>
             <p id="footer-app-version" class="text-[9px] text-white/75 tracking-wider font-mono">v1.0.1</p>
         </footer>
@@ -684,7 +714,7 @@
                     </button>
                     <div>
                         <div class="flex items-center gap-2">
-                            <h1 id="guest-shop-title" class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">My Business POS</h1>
+                            <h1 id="guest-shop-title" class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">My Business cmPOS</h1>
                             <span id="guest-mode-badge" class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-emerald-100 text-emerald-700">Guest Mode</span>
                         </div>
                         <p id="guest-shop-subtitle" class="text-xs text-slate-500 mt-0.5">Self-Service QR Ordering</p>
@@ -1030,6 +1060,132 @@
         </div>
     </div>
 
+    <!-- Guest Performer & Services Booking Form Modal ("Book Now") -->
+    <div id="modal-guest-booking-form" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold text-lg shrink-0">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 id="booking-modal-title" class="font-extrabold text-base sm:text-lg truncate">Performer &amp; Services Booking Form</h3>
+                        <p id="booking-modal-subtitle" class="text-xs text-amber-300 truncate">Book Singer, Band, Performer, Model or Service</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeGuestBookingFormModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="submitGuestBookingForm(event)" class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-center justify-between">
+                    <div>
+                        <div class="text-[10px] font-extrabold uppercase text-amber-800">Booking With</div>
+                        <div id="booking-form-merchant-name" class="text-sm font-extrabold text-slate-900">Merchant / Talent</div>
+                    </div>
+                    <span id="booking-form-role-badge" class="px-2.5 py-1 rounded-full bg-amber-200 text-amber-950 text-[10px] font-extrabold">Performer / Services</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Client / Organizer Name *</label>
+                        <input type="text" id="bk-client-name" required placeholder="Your full name or company"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Contact Phone / WhatsApp *</label>
+                        <input type="tel" id="bk-client-phone" required placeholder="e.g. 012-3456789"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Email Address</label>
+                        <input type="email" id="bk-client-email" placeholder="client@email.com"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Event / Engagement Type *</label>
+                        <select id="bk-event-type" required
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                            <option value="Live Concert / Stage Show">Live Concert / Stage Show</option>
+                            <option value="Wedding / Private Reception">Wedding / Private Reception</option>
+                            <option value="Corporate Event / Gala Dinner">Corporate Event / Gala Dinner</option>
+                            <option value="Fashion Shoot / Beauty Campaign">Fashion Shoot / Beauty Campaign</option>
+                            <option value="Acoustic / Lounge Performance">Acoustic / Lounge Performance</option>
+                            <option value="Brand Activation / Product Launch">Brand Activation / Product Launch</option>
+                            <option value="Studio Session / Recording">Studio Session / Recording</option>
+                            <option value="Commercial / Professional Service">Commercial / Professional Service</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Event Date *</label>
+                        <input type="date" id="bk-event-date" required
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Start Time *</label>
+                        <input type="time" id="bk-start-time" required value="20:00"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Duration / Sets *</label>
+                        <input type="text" id="bk-duration" required placeholder="e.g. 2 Hours / 3 Sets"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Stage / Venue Address &amp; City *</label>
+                    <input type="text" id="bk-venue-address" required placeholder="e.g. Dewan Merdeka, PWTC Kuala Lumpur"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Package / Offer Rate (RM)</label>
+                        <input type="number" id="bk-offer-amount" step="0.01" min="0" value="0.00" placeholder="0.00 (Or Quote Requested)"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Sound System / Stage Rider</label>
+                        <select id="bk-tech-rider"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                            <option value="Provided by Organizer / Venue">Provided by Organizer / Venue</option>
+                            <option value="Performer Brings Own Gear">Performer Brings Own Gear</option>
+                            <option value="Backline & Mic Setup Required">Backline &amp; Mic Setup Required</option>
+                            <option value="Makeup / Wardrobe Room Required">Makeup / Wardrobe Room Required</option>
+                            <option value="Not Applicable">Not Applicable</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Song List / Theme / Special Instructions</label>
+                    <textarea id="bk-notes" rows="2" placeholder="Describe song requests, dress code, rehearsal time, or service scope..."
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-medium text-slate-900 outline-none focus:border-emerald-500 resize-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeGuestBookingFormModal()"
+                        class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                        class="flex-1 sm:flex-initial px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow-md flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Submit Booking Request</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- ===================================================================== -->
     <!-- 5. ADMIN, STAFF & COD DELIVERY RIDER DASHBOARD VIEW                   -->
     <!-- ===================================================================== -->
@@ -1264,8 +1420,33 @@
             </section>
 
             <!-- Staff GPS Attendance & Salary Receipts -->
-            <section id="staff-attendance-section" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 flex items-center justify-between">
-                <div class="font-extrabold text-sm text-slate-900">Staff Portal Active</div>
+            <section id="staff-attendance-section" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-location-crosshairs"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-base font-extrabold text-slate-900">Staff Live GPS Attendance</h2>
+                            <p id="staff-boss-location-info" class="text-xs text-slate-500 mt-0.5">Verify your exact live location marked by your Boss</p>
+                        </div>
+                    </div>
+                    <span id="staff-attendance-today-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">Not Checked In</span>
+                </div>
+                <p id="staff-gps-status-text" class="text-xs font-semibold text-slate-700">Tap Check In to Start Working when you arrive at the shop location.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" onclick="handleStaffGpsCheckInOut('IN')"
+                        class="py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        <span>Check In to Start Working</span>
+                    </button>
+                    <button type="button" onclick="handleStaffGpsCheckInOut('OUT')"
+                        class="py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all">
+                        <i class="fa-solid fa-right-from-bracket text-rose-400"></i>
+                        <span>Check Out to End Working</span>
+                    </button>
+                </div>
+                <div id="staff-today-log-details" class="text-xs text-slate-500 pt-1 border-t border-slate-100"></div>
             </section>
             <section id="staff-salary-receipts-section" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5">
                 <div class="text-xs text-slate-500">Your salary slips from Admin appear here.</div>
@@ -1278,13 +1459,13 @@
                         <i class="fa-solid fa-map-location-dot"></i>
                     </div>
                     <div>
-                        <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Business GPS Location</h2>
-                        <p id="admin-main-gps-status" class="text-xs font-semibold text-slate-600 mt-0.5">Pin your shop GPS location for staff verification</p>
+                        <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Business Live GPS Location</h2>
+                        <p id="admin-main-gps-status" class="text-xs font-semibold text-slate-600 mt-0.5">Pin your exact live shop GPS location for staff Check-In / Check-Out verification</p>
                     </div>
                 </div>
                 <button type="button" onclick="captureCurrentBusinessGps()"
                     class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5">
-                    <i class="fa-solid fa-crosshairs text-emerald-400"></i> Mark Business Location
+                    <i class="fa-solid fa-crosshairs text-emerald-400"></i> Mark Live Business Location
                 </button>
             </section>
 
@@ -1645,10 +1826,72 @@
 
             <!-- Live Menu / Library Book Publishing Section -->
             <section id="admin-catalog-management-section" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <!-- Admin Multi-Select Checkboxes: Form, Catalog, Menu, Services -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Customer View / Action Buttons (Select One or More)</h3>
+                            <p class="text-xs text-slate-500">Checked options appear as live action buttons for customers (Book Now, View Catalog, View Menu, View Services)</p>
+                        </div>
+                        <span id="admin-active-buttons-preview" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-[11px] font-extrabold">Active: View Menu</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <button type="button" id="btn-admin-choice-FORM" onclick="toggleAdminViewActionChoice('FORM')"
+                            class="p-3 rounded-2xl border border-slate-300 bg-white text-slate-800 font-extrabold flex items-center justify-between transition-all">
+                            <span>Form (Book Now)</span>
+                            <i id="icon-admin-choice-FORM" class="fa-regular fa-square text-slate-400 text-base"></i>
+                        </button>
+                        <button type="button" id="btn-admin-choice-CATALOG" onclick="toggleAdminViewActionChoice('CATALOG')"
+                            class="p-3 rounded-2xl border border-slate-300 bg-white text-slate-800 font-extrabold flex items-center justify-between transition-all">
+                            <span>Catalog</span>
+                            <i id="icon-admin-choice-CATALOG" class="fa-regular fa-square text-slate-400 text-base"></i>
+                        </button>
+                        <button type="button" id="btn-admin-choice-MENU" onclick="toggleAdminViewActionChoice('MENU')"
+                            class="p-3 rounded-2xl border-2 border-slate-900 bg-slate-900 text-white font-extrabold flex items-center justify-between transition-all">
+                            <span>Menu</span>
+                            <i id="icon-admin-choice-MENU" class="fa-solid fa-square-check text-emerald-400 text-base"></i>
+                        </button>
+                        <button type="button" id="btn-admin-choice-SERVICES" onclick="toggleAdminViewActionChoice('SERVICES')"
+                            class="p-3 rounded-2xl border border-slate-300 bg-white text-slate-800 font-extrabold flex items-center justify-between transition-all">
+                            <span>Services</span>
+                            <i id="icon-admin-choice-SERVICES" class="fa-regular fa-square text-slate-400 text-base"></i>
+                        </button>
+                    </div>
+
+                    <!-- Custom Booking Form Sub-Categories & Blank Fields Builder (When Form is checked) -->
+                    <div id="admin-custom-form-builder-box" class="hidden pt-3 border-t border-slate-200 space-y-3 text-xs">
+                        <div class="font-extrabold text-amber-950 flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen-ruler text-amber-600"></i> Customize Customer Booking Form (Sub-Categories &amp; Blank Fill-in Spaces)
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+                                <label class="block text-[10px] font-extrabold uppercase text-slate-500">Booking Sub-Categories</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="admin-new-form-subcat-input" placeholder="e.g. Acoustic Night / Wedding Gig"
+                                        class="flex-1 px-3 py-2 rounded-lg border border-slate-300 font-semibold">
+                                    <button type="button" onclick="handleAddAdminFormSubcategory()"
+                                        class="px-3 py-2 rounded-lg bg-slate-900 text-white font-bold">+ Add</button>
+                                </div>
+                                <div id="admin-form-subcats-list" class="flex flex-wrap gap-1.5 pt-1"></div>
+                            </div>
+                            <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+                                <label class="block text-[10px] font-extrabold uppercase text-slate-500">Custom Blank Spaces for Customer to Fill</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="admin-new-form-field-input" placeholder="e.g. Song Request / Stage Size / Dress Code"
+                                        class="flex-1 px-3 py-2 rounded-lg border border-slate-300 font-semibold">
+                                    <button type="button" onclick="handleAddAdminFormBlankField()"
+                                        class="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-extrabold">+ Add Field</button>
+                                </div>
+                                <div id="admin-form-fields-list" class="space-y-1 pt-1"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div>
-                        <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Manage Live Menu / Products / Library Books</h2>
-                        <p class="text-xs text-slate-500 mt-0.5">Add categories or publish items &amp; readable books live for guests</p>
+                        <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Manage Live Menu / Catalog / Services / Library Books</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Publish items under Menu, Catalog, or Services with photo (JPG/PNG or link), price &amp; qty</p>
                     </div>
                     <form onsubmit="handleAddCategory(event)" class="flex items-center gap-2 w-full sm:w-auto">
                         <input type="text" id="new-category-input" required placeholder="New category name..."
@@ -1660,26 +1903,33 @@
                 <div id="admin-categories-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
 
                 <form onsubmit="handleAdminAddMenuItem(event)" class="pt-4 border-t border-slate-100 space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                        <select id="new-item-section-type" required class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-extrabold bg-amber-50 text-slate-900">
+                            <option value="MENU">Section: Menu</option>
+                            <option value="CATALOG">Section: Catalog</option>
+                            <option value="SERVICES">Section: Services</option>
+                        </select>
                         <input type="text" id="new-item-sku" placeholder="SKU (Optional)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
-                        <input type="text" id="new-item-name" placeholder="Item / Book Title" required class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
-                        <input type="text" id="new-item-variant" placeholder="Author / Variant (Optional)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
+                        <input type="text" id="new-item-name" placeholder="Item / Service / Book Title *" required class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
                         <select id="new-item-category" required class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"></select>
-                        <input type="number" id="new-item-price" required step="0.01" min="0" value="0.00" placeholder="Price RM (0 for Free Book)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
+                        <input type="number" id="new-item-price" step="0.01" min="0" placeholder="Price RM (Optional)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
+                        <input type="number" id="new-item-stock-qty" min="0" placeholder="Qty (Optional)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold">
                     </div>
-                    <textarea id="new-item-book-content" rows="2" placeholder="For Library / Writer: Paste full story text or external book link here for guests to Read..."
-                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium outline-none"></textarea>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input type="text" id="new-item-variant" placeholder="Description / Author / Duration (Optional)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold">
+                        <input type="text" id="new-item-book-content" placeholder="For Library / Digital: Paste story text or external link (Optional)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium">
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-slate-50 p-3 rounded-2xl border border-slate-200">
                         <div class="sm:col-span-4">
                             <label class="cursor-pointer w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold flex items-center justify-center gap-2">
                                 <i class="fa-solid fa-image text-emerald-600"></i>
-                                <span>Upload Photo / Cover</span>
-                                <input type="file" accept="image/*" onchange="handleMenuPhotoFileChange(event)" class="hidden">
+                                <span>Upload JPG / PNG Photo</span>
+                                <input type="file" accept="image/png,image/jpeg,image/jpg,image/*" onchange="handleMenuPhotoFileChange(event)" class="hidden">
                             </label>
                         </div>
                         <div class="sm:col-span-5">
-                            <input type="url" id="new-item-photo-url" oninput="handleMenuPhotoUrlInput(this.value)" placeholder="Or paste image URL..."
-                                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
+                            <input type="url" id="new-item-photo-url" oninput="handleMenuPhotoUrlInput(this.value)" placeholder="Or upload with any image URL link..."
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
                         </div>
                         <div class="sm:col-span-3 flex items-center gap-2">
                             <div id="new-item-photo-preview" class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 overflow-hidden shrink-0">
@@ -1689,6 +1939,9 @@
                         </div>
                     </div>
                 </form>
+
+                <!-- Published Items List -->
+                <div id="admin-published-items-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2"></div>
             </section>
         </main>
 
@@ -1733,15 +1986,15 @@
         <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-auto">
             <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
                 <div>
-                    <h3 class="font-extrabold text-base">+ Hiring Registered Delivery COD</h3>
-                    <p id="hire-cod-location-subtitle" class="text-xs text-slate-300">Nearby registered COD riders</p>
+                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Song List / Theme / Special Instructions</label>
+                    <textarea id="bk-notes" rows="2" placeholder="Describe song requests, dress code, rehearsal time, or service scope..."
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-medium text-slate-900 outline-none focus:border-emerald-500 resize-none"></textarea>
                 </div>
-                <button type="button" onclick="closeAdminHireRegisteredCodModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div id="hire-registered-cod-list" class="p-6 space-y-3 max-h-[75vh] overflow-y-auto text-xs"></div>
-        </div>
-    </div>
 
+                <!-- Dynamic Admin Custom Blank Fields -->
+                <div id="bk-custom-admin-fields-container" class="space-y-3"></div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
     <div id="modal-admin-store-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl text-xs">
             <div class="flex justify-between items-center border-b pb-3"><h3 class="font-extrabold text-base">+ Add Store</h3><button type="button" onclick="document.getElementById('modal-admin-store-manager').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-100"><i class="fa-solid fa-xmark"></i></button></div>
@@ -1992,7 +2245,7 @@
                         if (Array.isArray(data.paymentTypes) && data.paymentTypes.length > 0) window.state.paymentTypes = data.paymentTypes;
                         if (typeof data.appVersion === 'string' && data.appVersion.trim()) window.state.appVersion = data.appVersion.trim();
                         if (typeof data.appBaseUrl === 'string' && data.appBaseUrl.trim()) window.state.appBaseUrl = data.appBaseUrl.trim();
-                        if (typeof window.syncAppVersionUI === 'function') window.syncAppVersionUI();
+                        if (typeof window.syncAppVersionUI === 'function') window.syncAppVersionUI(true);
 
                         if (typeof window.renderGuestSetupForm === 'function') window.renderGuestSetupForm();
                         if (typeof window.renderMenu === 'function') window.renderMenu();
@@ -2166,6 +2419,8 @@
             guestEmail: '',
             guestAddress: '',
             orderType: 'Dine In',
+            guestDisplayChoices: ['MENU'],
+            guestActiveBrowseMode: 'MENU',
             guestPaymentChannel: 'PAY_AT_COUNTER', // 'PAY_AT_COUNTER' | 'PAY_AT_ONLINE_MERCHANT'
             guestPaymentProofDataUrl: '',
             guestPaymentProofFileName: '',
@@ -2178,6 +2433,7 @@
             stores: [],
             suppliers: [],
             storeCodConfigs: {},
+            storeViewConfigs: {},
             codRiderSchedules: {},
             libraryDonationConfigs: {},
             paymentTypes: ['QR / Bank Transfer', 'Cash'],
@@ -2245,6 +2501,7 @@
                 stores: state.stores,
                 suppliers: state.suppliers,
                 storeCodConfigs: state.storeCodConfigs,
+                storeViewConfigs: state.storeViewConfigs,
                 codRiderSchedules: state.codRiderSchedules,
                 libraryDonationConfigs: state.libraryDonationConfigs,
                 paymentTypes: state.paymentTypes,
@@ -2387,8 +2644,71 @@
             const mTypes = st?.merchantTypes || boss?.merchantTypes || ['PHYSICAL'];
             const cOpts = st?.customerOptions || boss?.customerOptions || ALL_REGISTER_CUSTOMER_OPTIONS;
             const bSector = st?.businessSector || boss?.businessSector || state.targetCategory;
+            const bType = st?.businessType || boss?.businessType || '';
+            const jRole = boss?.jobRole || '';
             const isVirtualOnly = mTypes.includes('VIRTUAL') && !mTypes.includes('PHYSICAL') && !mTypes.includes('ONLINE');
-            return { merchantTypes: mTypes, customerOptions: cOpts, businessSector: bSector, isVirtualOnly };
+            return { merchantTypes: mTypes, customerOptions: cOpts, businessSector: bSector, businessType: bType, jobRole: jRole, isVirtualOnly };
+        }
+
+        const PERFORMER_BOOKING_ROLES = ['Singers', 'Performer', 'Instrumentalist', 'Beauty Model', 'Band'];
+        const PERFORMER_BOOKING_CATEGORIES = ['Services', 'Non F&B', 'Performer'];
+        const PERFORMER_BOOKING_SECTORS = ['Stage', 'Company'];
+
+        const DEFAULT_FORM_SUBCATEGORIES = [
+            'Live Concert / Stage Show',
+            'Wedding / Private Reception',
+            'Corporate Event / Gala Dinner',
+            'Fashion Shoot / Beauty Campaign',
+            'Acoustic / Lounge Performance',
+            'Brand Activation / Product Launch',
+            'Studio Session / Recording',
+            'Commercial / Professional Service'
+        ];
+
+        function getStoreViewConfig(shopName) {
+            const key = getActiveStoreKey(shopName);
+            if (!state.storeViewConfigs[key]) {
+                state.storeViewConfigs[key] = {
+                    enabledChoices: null,
+                    formSubcategories: [...DEFAULT_FORM_SUBCATEGORIES],
+                    formBlankFields: []
+                };
+            }
+            if (!Array.isArray(state.storeViewConfigs[key].formSubcategories)) {
+                state.storeViewConfigs[key].formSubcategories = [...DEFAULT_FORM_SUBCATEGORIES];
+            }
+            if (!Array.isArray(state.storeViewConfigs[key].formBlankFields)) {
+                state.storeViewConfigs[key].formBlankFields = [];
+            }
+            return state.storeViewConfigs[key];
+        }
+
+        function getDefaultGuestChoicesForStore(shopName) {
+            const vCfg = getStoreViewConfig(shopName);
+            if (Array.isArray(vCfg.enabledChoices) && vCfg.enabledChoices.length > 0) {
+                return [...vCfg.enabledChoices];
+            }
+            const cfg = getStoreProfileConfigByName(shopName);
+            const role = (cfg.jobRole || '').trim();
+            const cat = (cfg.businessType || '').trim();
+            const sec = (cfg.businessSector || state.targetCategory || '').trim();
+
+            const isPerformerOrBooking =
+                PERFORMER_BOOKING_ROLES.includes(role) ||
+                PERFORMER_BOOKING_CATEGORIES.includes(cat) ||
+                PERFORMER_BOOKING_SECTORS.includes(sec);
+
+            if (isPerformerOrBooking) {
+                if (cat === 'Services') return ['FORM', 'SERVICES'];
+                return ['FORM'];
+            }
+            if (role === 'Sellers' || sec === 'Product Vendor') {
+                return ['CATALOG'];
+            }
+            if (cat === 'F&B' || sec === 'Stall' || sec === 'Restaurant' || sec === 'Food Vendor' || sec === 'Bakery') {
+                return ['MENU'];
+            }
+            return ['MENU'];
         }
 
         function getStoreCodConfigByName(shopName) {
@@ -2743,7 +3063,7 @@
             const titleEl = document.getElementById('guest-shop-title');
             const subEl = document.getElementById('guest-shop-subtitle');
             const activeShop = (state.targetStall || '').trim();
-            if (titleEl) titleEl.textContent = activeShop || 'My Business POS';
+            if (titleEl) titleEl.textContent = activeShop || 'My Business cmPOS';
             if (subEl) subEl.textContent = activeShop ? `${t('selfServiceSub')} • ${activeShop}` : t('selfServiceSub');
         }
 
@@ -2829,6 +3149,343 @@
                 renderSignupDeliveryMethodCheckboxes();
                 populateStaffWorkAtDropdown();
             }
+        }
+
+        function selectSignupAccessLevel(level) {
+            state.signupAccessLevel = level;
+            renderSignupAccessCheckboxes();
+        }
+
+        function renderSignupAccessCheckboxes() {
+            const cur = state.signupAccessLevel;
+            ['ADMIN', 'STAFF', 'COD'].forEach(lvl => {
+                const isSelected = cur === lvl;
+                const btn = document.getElementById(`btn-access-${lvl}`);
+                const icon = document.getElementById(`icon-access-${lvl}`);
+                if (btn && icon) {
+                    btn.className = isSelected
+                        ? 'py-2 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-900 transition-all flex items-center justify-center gap-1'
+                        : 'py-2 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1';
+                    icon.className = isSelected
+                        ? 'fa-solid fa-square-check text-xs text-emerald-600'
+                        : 'fa-regular fa-square text-xs text-slate-400';
+                }
+            });
+
+            const adminBizBox = document.getElementById('signup-admin-business-fields');
+            const staffWorkBox = document.getElementById('signup-staff-workat-field');
+            if (adminBizBox && staffWorkBox) {
+                if (cur === 'STAFF') {
+                    adminBizBox.classList.add('hidden');
+                    staffWorkBox.classList.remove('hidden');
+                    populateStaffWorkAtDropdown();
+                } else if (cur === 'COD') {
+                    adminBizBox.classList.add('hidden');
+                    staffWorkBox.classList.add('hidden');
+                } else {
+                    adminBizBox.classList.remove('hidden');
+                    staffWorkBox.classList.add('hidden');
+                }
+            }
+        }
+
+        function handleSignupJobRoleChange(roleVal) {
+            if (roleVal === 'COD Delivery') {
+                selectSignupAccessLevel('COD');
+            } else if (roleVal === 'Staff' || roleVal === 'Supervisor' || roleVal === 'Chef') {
+                selectSignupAccessLevel('STAFF');
+            } else if (!state.signupAccessLevel) {
+                selectSignupAccessLevel('ADMIN');
+            }
+        }
+
+        function toggleSignupMerchantType(mType) {
+            const idx = state.signupMerchantTypes.indexOf(mType);
+            if (idx >= 0) {
+                if (state.signupMerchantTypes.length > 1) state.signupMerchantTypes.splice(idx, 1);
+            } else {
+                state.signupMerchantTypes.push(mType);
+            }
+            const isVirtualOnly = state.signupMerchantTypes.includes('VIRTUAL') &&
+                !state.signupMerchantTypes.includes('PHYSICAL') &&
+                !state.signupMerchantTypes.includes('ONLINE');
+            if (isVirtualOnly) {
+                state.signupCustomerOptions = state.signupCustomerOptions.filter(o => o !== 'COD Delivery' && o !== 'Delivery by Postage');
+                if (!state.signupCustomerOptions.includes('Virtual Good/Digital')) {
+                    state.signupCustomerOptions.push('Virtual Good/Digital');
+                }
+                state.signupDeliveryMethods = ['NO_DELIVERY', 'NO_COD'];
+            }
+            renderSignupMerchantAndOptionCheckboxes();
+            renderSignupDeliveryMethodCheckboxes();
+        }
+
+        function toggleSignupCustomerOption(opt) {
+            const isVirtualOnly = state.signupMerchantTypes.includes('VIRTUAL') &&
+                !state.signupMerchantTypes.includes('PHYSICAL') &&
+                !state.signupMerchantTypes.includes('ONLINE');
+            if (isVirtualOnly && (opt === 'COD Delivery' || opt === 'Delivery by Postage')) {
+                showToast('Virtual Good / Digital stores do not use physical COD or Postage.', 'error');
+                return;
+            }
+            const idx = state.signupCustomerOptions.indexOf(opt);
+            if (idx >= 0) {
+                if (state.signupCustomerOptions.length > 1) state.signupCustomerOptions.splice(idx, 1);
+            } else {
+                state.signupCustomerOptions.push(opt);
+            }
+            renderSignupMerchantAndOptionCheckboxes();
+        }
+
+        function renderSignupMerchantAndOptionCheckboxes() {
+            const isVirtualOnly = state.signupMerchantTypes.includes('VIRTUAL') &&
+                !state.signupMerchantTypes.includes('PHYSICAL') &&
+                !state.signupMerchantTypes.includes('ONLINE');
+
+            ['PHYSICAL', 'VIRTUAL', 'ONLINE'].forEach(key => {
+                const active = state.signupMerchantTypes.includes(key);
+                const btn = document.getElementById(`btn-mtype-${key}`);
+                const icon = document.getElementById(`icon-mtype-${key}`);
+                if (btn && icon) {
+                    btn.className = active
+                        ? 'py-2 px-2.5 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-extrabold flex items-center gap-1.5 transition-all'
+                        : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
+                    icon.className = active
+                        ? 'fa-solid fa-square-check text-emerald-600'
+                        : 'fa-regular fa-square text-slate-400';
+                }
+            });
+
+            const ruleNote = document.getElementById('signup-mtype-rule-note');
+            if (ruleNote) {
+                ruleNote.textContent = isVirtualOnly
+                    ? 'Virtual Good / Digital selected: No physical delivery or COD.'
+                    : 'Physical Merchant & Online Store support COD Delivery & Postage.';
+            }
+
+            ALL_REGISTER_CUSTOMER_OPTIONS.forEach(opt => {
+                const active = state.signupCustomerOptions.includes(opt);
+                const disabled = isVirtualOnly && (opt === 'COD Delivery' || opt === 'Delivery by Postage');
+                const btn = document.getElementById(`btn-regopt-${opt}`);
+                const icon = document.getElementById(`icon-regopt-${opt}`);
+                if (btn && icon) {
+                    if (disabled) {
+                        btn.className = 'py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 font-bold flex items-center gap-1.5 opacity-60 cursor-not-allowed';
+                        icon.className = 'fa-regular fa-square text-slate-300';
+                    } else {
+                        btn.className = active
+                            ? 'py-2 px-2.5 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold flex items-center gap-1.5 transition-all'
+                            : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
+                        icon.className = active
+                            ? 'fa-solid fa-square-check text-emerald-400'
+                            : 'fa-regular fa-square text-slate-400';
+                    }
+                }
+            });
+        }
+
+        function toggleSignupDeliveryMethod(methodKey) {
+            const idx = state.signupDeliveryMethods.indexOf(methodKey);
+            if (idx >= 0) {
+                state.signupDeliveryMethods.splice(idx, 1);
+            } else {
+                if (methodKey === 'NO_DELIVERY') {
+                    state.signupDeliveryMethods = ['NO_DELIVERY', 'NO_COD'];
+                } else {
+                    state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_DELIVERY');
+                    if (methodKey === 'COD') {
+                        state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_COD');
+                    } else if (methodKey === 'NO_COD') {
+                        state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'COD');
+                    }
+                    state.signupDeliveryMethods.push(methodKey);
+                }
+            }
+            renderSignupDeliveryMethodCheckboxes();
+        }
+
+        function renderSignupDeliveryMethodCheckboxes() {
+            ['POSTAGE', 'COD', 'EMAIL', 'LINK', 'OTHER', 'NO_DELIVERY', 'NO_COD'].forEach(key => {
+                const active = state.signupDeliveryMethods.includes(key);
+                const btn = document.getElementById(`btn-delopt-${key}`);
+                const icon = document.getElementById(`icon-delopt-${key}`);
+                if (btn && icon) {
+                    btn.className = active
+                        ? 'py-2 px-2.5 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold flex items-center gap-1.5 transition-all'
+                        : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
+                    icon.className = active
+                        ? 'fa-solid fa-square-check text-emerald-400'
+                        : 'fa-regular fa-square text-slate-400';
+                }
+            });
+            const otherInput = document.getElementById('signup-delivery-other-input');
+            if (otherInput) {
+                otherInput.classList.toggle('hidden', !state.signupDeliveryMethods.includes('OTHER'));
+            }
+        }
+
+        function handleSignupSectorChange(sectorVal) {
+            if (sectorVal === 'Library') {
+                if (!state.signupCustomerOptions.includes('Read')) {
+                    state.signupCustomerOptions.push('Read');
+                }
+                renderSignupMerchantAndOptionCheckboxes();
+            }
+        }
+
+        function selectSignupBusinessCategory(catVal) {
+            const hiddenInp = document.getElementById('signup-business-type-val');
+            if (hiddenInp) hiddenInp.value = catVal;
+            const activeStyles = {
+                'F&B': 'py-2.5 px-2 rounded-xl border border-emerald-600 bg-emerald-600 text-center text-xs font-bold text-white transition-all',
+                'Non F&B': 'py-2.5 px-2 rounded-xl border border-slate-900 bg-slate-900 text-center text-xs font-bold text-white transition-all',
+                'Services': 'py-2.5 px-2 rounded-xl border border-violet-600 bg-violet-600 text-center text-xs font-bold text-white transition-all',
+                'Performer': 'py-2.5 px-2 rounded-xl border border-amber-500 bg-amber-500 text-center text-xs font-bold text-slate-950 transition-all'
+            };
+            const inactiveStyle = 'py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 transition-all';
+            document.querySelectorAll('[data-biz-cat]').forEach(btn => {
+                const key = btn.getAttribute('data-biz-cat');
+                btn.className = key === catVal ? (activeStyles[key] || inactiveStyle) : inactiveStyle;
+            });
+        }
+
+        function populateStaffWorkAtDropdown() {
+            const sel = document.getElementById('signup-work-at-select');
+            if (!sel) return;
+            const registeredShops = [...new Set([
+                ...state.admins.filter(a => a.roleType === 'ADMIN' && a.businessName).map(a => a.businessName.trim()),
+                ...state.stores.filter(s => s.businessName).map(s => s.businessName.trim())
+            ])];
+            sel.innerHTML = registeredShops.length === 0
+                ? `<option value="">-- No registered shops yet --</option>`
+                : registeredShops.map(shop => `<option value="${escapeHtml(shop)}">${escapeHtml(shop)}</option>`).join('');
+        }
+
+        function handleAdminSignUp(e) {
+            e.preventDefault();
+            if (!state.signupAccessLevel) {
+                showToast('Please select (The Boss) Admin, Staff, or COD Rider first.', 'error');
+                return;
+            }
+            const roleType = state.signupAccessLevel;
+            const jobRole = document.getElementById('signup-job-role').value;
+            const city = document.getElementById('signup-city').value.trim();
+            const stateVal = document.getElementById('signup-state').value;
+            const email = document.getElementById('signup-email').value.trim();
+            const username = document.getElementById('signup-username').value.trim();
+            const password = document.getElementById('signup-password').value;
+
+            if (!city || !stateVal) {
+                showToast('Please enter your City and State.', 'error');
+                return;
+            }
+
+            let businessName = '';
+            let businessSector = 'Stall';
+            let businessType = 'F&B';
+
+            if (roleType === 'ADMIN') {
+                businessName = document.getElementById('signup-business').value.trim();
+                businessSector = document.getElementById('signup-business-sector').value;
+                businessType = document.getElementById('signup-business-type-val')?.value || 'F&B';
+                if (!businessName) {
+                    showToast('Please enter your Store / Business / Library Name.', 'error');
+                    return;
+                }
+            } else if (roleType === 'STAFF') {
+                businessName = document.getElementById('signup-work-at-select').value.trim();
+                if (!businessName) {
+                    showToast('Please select a registered shop under "Work At".', 'error');
+                    return;
+                }
+            } else {
+                businessName = `COD Delivery (${city}, ${stateVal})`;
+                businessSector = 'COD Delivery';
+                businessType = 'Services';
+            }
+
+            if (state.admins.some(a => a.username.toLowerCase() === username.toLowerCase())) {
+                showToast('Username already taken. Please choose another.', 'error');
+                return;
+            }
+
+            const newAcc = {
+                storeId: roleType === 'ADMIN' ? assignNextStoreId() : '',
+                businessName,
+                businessSector,
+                businessType,
+                city,
+                state: stateVal,
+                merchantTypes: [...state.signupMerchantTypes],
+                customerOptions: [...state.signupCustomerOptions],
+                deliveryMethods: [...state.signupDeliveryMethods],
+                deliveryOtherText: (document.getElementById('signup-delivery-other-input')?.value || '').trim(),
+                jobRole: roleType === 'COD' ? 'COD Delivery' : jobRole,
+                roleType,
+                email,
+                username,
+                password,
+                requiresPasswordReset: false,
+                businessLocation: null
+            };
+            state.admins.push(newAcc);
+
+            if (roleType === 'ADMIN') {
+                ensureStoreRecordExists(newAcc);
+                state.storeCategoriesMap[getActiveStoreKey(businessName)] = [...DEFAULT_CATEGORIES];
+                state.targetCategory = businessSector;
+                state.targetStall = businessName;
+            }
+
+            if (window.cmposFirebase && typeof window.cmposFirebase.registerAccountWithEmailVerification === 'function') {
+                window.cmposFirebase.registerAccountWithEmailVerification(email, password).then(res => {
+                    if (res && res.verificationSent) {
+                        showToast(`Verification email sent to ${email} via cmPOS!`, 'info');
+                    }
+                });
+            }
+
+            savePersistentState();
+            showToast(`Registered ${username} (${city}, ${stateVal})!`, 'success');
+            e.target.reset();
+            state.signupAccessLevel = '';
+            renderSignupAccessCheckboxes();
+            switchAuthTab('signin');
+            document.getElementById('signin-username').value = username;
+        }
+
+        function handleAdminSignIn(e) {
+            e.preventDefault();
+            const usernameInput = document.getElementById('signin-username').value.trim();
+            const password = document.getElementById('signin-password').value;
+
+            const account = state.admins.find(
+                a => (a.username || '').toLowerCase() === usernameInput.toLowerCase() && a.password === password
+            );
+
+            if (!account) {
+                showToast('Invalid username or password. Please check or Sign Up first.', 'error');
+                return;
+            }
+
+            if (account.requiresPasswordReset) {
+                pendingActivateCodUsername = account.username;
+                document.getElementById('modal-cod-temp-password').classList.remove('hidden');
+                return;
+            }
+
+            if (account.roleType === 'ADMIN') {
+                ensureStoreRecordExists(account);
+            }
+            state.currentAdmin = account;
+            const activeStore = getActiveStoreForCurrentAdmin();
+            const activeIdStr = activeStore ? ` [Store ID: ${activeStore.storeId}]` : '';
+            document.getElementById('admin-display-name').textContent = `${account.username} (${account.jobRole || account.roleType})${activeIdStr}`;
+            document.getElementById('admin-business-title').textContent = account.businessName;
+            syncHeaderStoreSwitcher();
+            showToast(`Signed in as ${account.username}`, 'success');
+            e.target.reset();
+            showView('view-admin-dashboard');
         }
 
         const MASTER_BUILDER_EMAIL = 'cmposbiz@gmail.com';
@@ -3006,6 +3663,7 @@
                 } else if (opts.length > 0 && !opts.includes(state.orderType)) {
                     state.orderType = opts[0];
                 }
+                state.guestDisplayChoices = getDefaultGuestChoicesForStore(shopName);
                 if (isRegisteredMerchantName(shopName)) {
                     state.activeChatMerchantName = shopName.trim();
                     refreshFloatingChatMerchants();
@@ -3026,11 +3684,32 @@
             state.targetCategory = sectorVal;
             if (sectorVal === 'Library' && state.orderType !== 'Read') {
                 state.orderType = 'Read';
-            } else if (sectorVal === 'Stage' && state.orderType !== 'Book') {
+            } else if (PERFORMER_BOOKING_SECTORS.includes(sectorVal)) {
                 state.orderType = 'Book';
+                if (!state.guestDisplayChoices.includes('FORM')) {
+                    state.guestDisplayChoices = ['FORM'];
+                }
             }
             renderGuestSetupForm();
             renderCartPanels();
+        }
+
+        function toggleGuestDisplayChoice(choiceKey) {
+            if (!Array.isArray(state.guestDisplayChoices)) {
+                state.guestDisplayChoices = ['MENU'];
+            }
+            const idx = state.guestDisplayChoices.indexOf(choiceKey);
+            if (idx >= 0) {
+                if (state.guestDisplayChoices.length > 1) {
+                    state.guestDisplayChoices.splice(idx, 1);
+                } else {
+                    showToast('Please select at least one option (Form, Catalog, Menu, or Services).', 'info');
+                    return;
+                }
+            } else {
+                state.guestDisplayChoices.push(choiceKey);
+            }
+            renderGuestSetupForm();
         }
 
         function setOrderType(type) {
@@ -3076,12 +3755,29 @@
             const isReadMode = isLibraryReadMode();
             const isDineIn = state.orderType === 'Dine In';
             const isTable = isDineIn && state.guestModeType === 'TABLE';
-            const primaryBtnText = isReadMode ? t('readAction') : t('viewMenu');
+
+            const storeConfiguredChoices = getDefaultGuestChoicesForStore(state.targetStall);
+            const choices = (Array.isArray(state.guestDisplayChoices) && state.guestDisplayChoices.length > 0)
+                ? state.guestDisplayChoices
+                : storeConfiguredChoices;
 
             const shopCfg = getStoreCodConfigByName(state.targetStall);
             const shopLoc = getStoreLocationByName(state.targetStall);
             const nearbyRiders = getNearbyCodRidersForLocation(shopLoc.city, shopLoc.state);
             const activeCodFee = Number(shopCfg.merchantCodFee) || 0;
+
+            const allChoiceItems = [
+                { key: 'FORM', label: 'Form', btnText: 'Book Now', icon: 'fa-calendar-check', btnClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950' },
+                { key: 'CATALOG', label: 'Catalog', btnText: 'View Catalog', icon: 'fa-book-open-reader', btnClass: 'bg-indigo-600 hover:bg-indigo-500 text-white' },
+                { key: 'MENU', label: 'Menu', btnText: isReadMode ? t('readAction') : 'View Menu', icon: isReadMode ? 'fa-book-open' : 'fa-utensils', btnClass: 'bg-emerald-600 hover:bg-emerald-500 text-white' },
+                { key: 'SERVICES', label: 'Services', btnText: 'View Services', icon: 'fa-briefcase', btnClass: 'bg-violet-600 hover:bg-violet-500 text-white' }
+            ];
+            const vCfg = getStoreViewConfig(state.targetStall);
+            const choiceItems = (state.targetStall && Array.isArray(vCfg.enabledChoices) && vCfg.enabledChoices.length > 0)
+                ? allChoiceItems.filter(ci => vCfg.enabledChoices.includes(ci.key))
+                : allChoiceItems;
+            const visibleChoices = choices.filter(k => choiceItems.some(ci => ci.key === k));
+            const effectiveChoices = visibleChoices.length > 0 ? visibleChoices : [choiceItems[0].key];
 
             container.innerHTML = `
                 <div>
@@ -3106,6 +3802,26 @@
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
                         ${BUSINESS_SECTOR_TYPES.map(sec => `<option value="${sec}" ${state.targetCategory === sec ? 'selected' : ''}>${sec}</option>`).join('')}
                     </select>
+                </div>
+
+                <!-- Guest Multi-Select Checkboxes: Form, Catalog, Menu, Services -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700">Choose View / Action (Select One or More)</label>
+                        ${profileCfg.jobRole ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(profileCfg.jobRole)}</span>` : ''}
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        ${choiceItems.map(ci => {
+                            const checked = choices.includes(ci.key);
+                            return `
+                                <button type="button" onclick="toggleGuestDisplayChoice('${ci.key}')"
+                                    class="py-2.5 px-2.5 rounded-xl border-2 font-extrabold flex items-center justify-center gap-1.5 transition-all ${checked ? 'border-slate-900 bg-slate-900 text-white shadow-xs' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'}">
+                                    <i class="${checked ? 'fa-solid fa-square-check text-emerald-400' : 'fa-regular fa-square text-slate-400'}"></i>
+                                    <span>${ci.label}</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
                 </div>
 
                 <div>
@@ -3170,18 +3886,23 @@
                     ` : ''}
                 </div>
 
-                <button type="button" onclick="confirmGuestOrderDetailsAndOpenCatalog()"
-                    class="w-full ${isReadMode ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-emerald-600 hover:bg-emerald-500 text-white'} font-extrabold py-3.5 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm">
-                    <i class="fa-solid ${isReadMode ? 'fa-book-open' : 'fa-arrow-right'}"></i>
-                    <span>${primaryBtnText}</span>
-                </button>
+                <!-- Dynamic Action Buttons Based on Checked Options (Book Now, View Catalog, View Menu, View Services) -->
+                <div class="grid ${effectiveChoices.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2.5 pt-1">
+                    ${choiceItems.filter(ci => effectiveChoices.includes(ci.key)).map(ci => `
+                        <button type="button" onclick="confirmGuestOrderDetailsAndOpenAction('${ci.key}')"
+                            class="w-full ${ci.btnClass} font-extrabold py-3.5 px-4 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm">
+                            <i class="fa-solid ${ci.icon}"></i>
+                            <span>${ci.btnText}</span>
+                        </button>
+                    `).join('')}
+                </div>
             `;
         }
 
-        function confirmGuestOrderDetailsAndOpenCatalog() {
+        function confirmGuestOrderDetailsAndOpenAction(actionKey) {
             const shop = (state.targetStall || '').trim();
             if (!shop) {
-                showToast('Please choose or enter a store / library name first.', 'error');
+                showToast('Please choose or enter a store / merchant name first.', 'error');
                 return;
             }
             if (!(state.guestIdentifier || '').trim()) {
@@ -3194,13 +3915,148 @@
                 showToast('Please enter Phone Number and Delivery Address.', 'error');
                 return;
             }
+
+            if (actionKey === 'FORM') {
+                openGuestBookingFormModal();
+                return;
+            }
+
+            state.guestActiveBrowseMode = actionKey || 'MENU';
             state.guestDetailsConfirmed = true;
-            state.selectedCategory = 'All';
+            state.selectedCategory = actionKey === 'SERVICES' ? 'Services' : 'All';
             updateGuestHeaderBrand();
             updateGuestWorkspaceVisibility();
             renderCategories();
             renderMenu();
             renderCartPanels();
+        }
+
+        function confirmGuestOrderDetailsAndOpenCatalog() {
+            const firstChoice = (state.guestDisplayChoices && state.guestDisplayChoices[0]) || 'MENU';
+            confirmGuestOrderDetailsAndOpenAction(firstChoice);
+        }
+
+        function openGuestBookingFormModal() {
+            const shop = (state.targetStall || '').trim() || 'Merchant';
+            const cfg = getStoreProfileConfigByName(shop);
+            const vCfg = getStoreViewConfig(shop);
+            const titleEl = document.getElementById('booking-modal-title');
+            const subEl = document.getElementById('booking-modal-subtitle');
+            const merchEl = document.getElementById('booking-form-merchant-name');
+            const badgeEl = document.getElementById('booking-form-role-badge');
+
+            if (merchEl) merchEl.textContent = shop;
+            const roleLabel = cfg.jobRole || cfg.businessType || state.targetCategory || 'Performer / Services';
+            if (badgeEl) badgeEl.textContent = roleLabel;
+            if (titleEl) {
+                titleEl.textContent = PERFORMER_BOOKING_ROLES.includes(cfg.jobRole)
+                    ? `${cfg.jobRole} Booking Form`
+                    : 'Performer & Services Booking Form';
+            }
+            if (subEl) subEl.textContent = `Complete event / service booking details for ${shop}`;
+
+            const eventSel = document.getElementById('bk-event-type');
+            if (eventSel && Array.isArray(vCfg.formSubcategories) && vCfg.formSubcategories.length > 0) {
+                eventSel.innerHTML = vCfg.formSubcategories.map(sc =>
+                    `<option value="${escapeHtml(sc)}">${escapeHtml(sc)}</option>`
+                ).join('');
+            }
+
+            const customContainer = document.getElementById('bk-custom-admin-fields-container');
+            if (customContainer) {
+                const blanks = Array.isArray(vCfg.formBlankFields) ? vCfg.formBlankFields : [];
+                customContainer.innerHTML = blanks.map((lbl, idx) => `
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">${escapeHtml(lbl)}</label>
+                        <input type="text" data-custom-bk-label="${escapeHtml(lbl)}" id="bk-custom-field-${idx}"
+                            placeholder="Fill in ${escapeHtml(lbl)}..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </div>
+                `).join('');
+            }
+
+            const nameInp = document.getElementById('bk-client-name');
+            const phoneInp = document.getElementById('bk-client-phone');
+            const emailInp = document.getElementById('bk-client-email');
+            const dateInp = document.getElementById('bk-event-date');
+            if (nameInp && !nameInp.value && state.guestIdentifier) nameInp.value = state.guestIdentifier;
+            if (phoneInp && !phoneInp.value && state.guestPhone) phoneInp.value = state.guestPhone;
+            if (emailInp && !emailInp.value && state.guestEmail) emailInp.value = state.guestEmail;
+            if (dateInp && !dateInp.value) {
+                dateInp.value = new Date().toISOString().split('T')[0];
+            }
+
+            document.getElementById('modal-guest-booking-form')?.classList.remove('hidden');
+        }
+
+        function closeGuestBookingFormModal() {
+            document.getElementById('modal-guest-booking-form')?.classList.add('hidden');
+        }
+
+        function submitGuestBookingForm(e) {
+            e.preventDefault();
+            const shop = (state.targetStall || '').trim();
+            if (!shop) {
+                showToast('Please select a merchant first.', 'error');
+                return;
+            }
+            const clientName = (document.getElementById('bk-client-name')?.value || '').trim();
+            const clientPhone = (document.getElementById('bk-client-phone')?.value || '').trim();
+            const clientEmail = (document.getElementById('bk-client-email')?.value || '').trim();
+            const eventType = (document.getElementById('bk-event-type')?.value || 'Stage / Service Booking').trim();
+            const eventDate = (document.getElementById('bk-event-date')?.value || '').trim();
+            const startTime = (document.getElementById('bk-start-time')?.value || '').trim();
+            const duration = (document.getElementById('bk-duration')?.value || '').trim();
+            const venueAddress = (document.getElementById('bk-venue-address')?.value || '').trim();
+            const offerAmount = Math.max(0, parseFloat(document.getElementById('bk-offer-amount')?.value || '0') || 0);
+            const techRider = (document.getElementById('bk-tech-rider')?.value || '').trim();
+            const notes = (document.getElementById('bk-notes')?.value || '').trim();
+            const customAnswers = [];
+            document.querySelectorAll('[data-custom-bk-label]').forEach(inp => {
+                const lbl = inp.getAttribute('data-custom-bk-label') || '';
+                const val = (inp.value || '').trim();
+                if (lbl && val) customAnswers.push(`${lbl}: ${val}`);
+            });
+
+            const now = new Date();
+            const shopLoc = getStoreLocationByName(shop);
+            const bookingSummary = `${eventType} | Date: ${eventDate} @ ${startTime} (${duration}) | Venue: ${venueAddress} | Rider: ${techRider}${customAnswers.length ? ` | ${customAnswers.join(' | ')}` : ''}${notes ? ` | Notes: ${notes}` : ''}`;
+
+            const newBookingOrder = {
+                orderNumber: generateOrderNumber(now),
+                timestampText: formatReceiptDate(now),
+                targetCategory: state.targetCategory,
+                targetStall: shop,
+                city: shopLoc.city || '',
+                state: shopLoc.state || '',
+                identifierType: 'NAME',
+                identifierValue: clientName,
+                customerPhone: clientPhone,
+                customerEmail: clientEmail,
+                deliveryAddress: venueAddress,
+                orderType: 'Booking',
+                codDeliveryMode: '',
+                codDeliveryFee: 0,
+                codApprovalStatus: 'N/A',
+                paymentChannel: 'PAY_AT_COUNTER',
+                paymentVerificationStatus: 'COUNTER',
+                remarks: bookingSummary,
+                status: 'PENDING',
+                items: [{
+                    sku: 'BOOK',
+                    name: `${eventType} (${eventDate} ${startTime}, ${duration})`,
+                    variant: `Rider: ${techRider}`,
+                    qty: 1,
+                    price: offerAmount
+                }],
+                total: offerAmount
+            };
+
+            state.orders.unshift(newBookingOrder);
+            savePersistentState();
+            closeGuestBookingFormModal();
+            openReceiptModal(newBookingOrder);
+            showToast(`Booking request submitted to ${shop}!`, 'success');
         }
 
         // ---------------------------------------------------------------------
@@ -3233,19 +4089,27 @@
 
         function renderMenu() {
             const shopItems = getItemsForStore(state.targetStall);
-            const filtered = state.selectedCategory === 'All' ? shopItems : shopItems.filter(m => m.category === state.selectedCategory);
+            const browseMode = state.guestActiveBrowseMode || 'MENU';
+            const sectionFiltered = shopItems.filter(m => {
+                const sec = m.sectionType || 'MENU';
+                return sec === browseMode;
+            });
+            const pool = sectionFiltered.length > 0 ? sectionFiltered : shopItems;
+            const filtered = state.selectedCategory === 'All' ? pool : pool.filter(m => m.category === state.selectedCategory);
             const isReadMode = isLibraryReadMode();
+            const modeUnit = isReadMode ? 'books' : (browseMode === 'CATALOG' ? 'catalog items' : (browseMode === 'SERVICES' ? 'services' : t('itemsSuffix')));
+            const modeHeading = isReadMode ? 'Available Books to Read' : (browseMode === 'CATALOG' ? 'Product Catalog' : (browseMode === 'SERVICES' ? 'Available Services' : t('allItems')));
             const countLbl = document.getElementById('menu-count-label');
-            if (countLbl) countLbl.textContent = `${filtered.length} ${isReadMode ? 'books' : t('itemsSuffix')}`;
+            if (countLbl) countLbl.textContent = `${filtered.length} ${modeUnit}`;
             const titleEl = document.getElementById('current-category-title');
             if (titleEl && state.selectedCategory === 'All') {
-                titleEl.textContent = isReadMode ? 'Available Books to Read' : t('allItems');
+                titleEl.textContent = modeHeading;
             }
             const grid = document.getElementById('menu-grid');
             if (!grid) return;
 
             if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200"><h3 class="font-bold text-slate-800 text-sm">No ${isReadMode ? 'books' : 'items'} published for ${escapeHtml(state.targetStall || 'this store')} yet</h3></div>`;
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200"><h3 class="font-bold text-slate-800 text-sm">No ${modeUnit} published for ${escapeHtml(state.targetStall || 'this store')} yet</h3></div>`;
                 return;
             }
 
@@ -3253,16 +4117,20 @@
                 const inCart = state.cart.find(c => c.item.id === item.id);
                 const qty = inCart ? inCart.qty : 0;
                 const priceNum = Number(item.price) || 0;
+                const hasQtyLimit = item.stockQty !== null && item.stockQty !== undefined && item.stockQty !== '';
                 return `
                     <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between gap-3">
                         <div class="flex items-center gap-3.5 min-w-0">
                             <div class="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-2xl shrink-0 overflow-hidden">
-                                ${item.imageUrl ? `<img src="${escapeHtml(item.imageUrl)}" class="w-full h-full object-cover">` : (isReadMode ? '📖' : (item.icon || '🛍️'))}
+                                ${item.imageUrl ? `<img src="${escapeHtml(item.imageUrl)}" class="w-full h-full object-cover">` : (isReadMode ? '📖' : (browseMode === 'SERVICES' ? '🛠️' : (item.icon || '🛍️')))}
                             </div>
                             <div class="min-w-0">
                                 <h3 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(item.name)}</h3>
                                 ${item.variant ? `<div class="text-[11px] text-slate-500 truncate">${escapeHtml(item.variant)}</div>` : ''}
-                                <div class="font-extrabold text-emerald-700 text-sm mt-1">${isReadMode && priceNum === 0 ? 'Free to Read • Coffee Donation' : `RM ${priceNum.toFixed(2)}`}</div>
+                                <div class="flex items-center gap-2 mt-1">
+                                    <span class="font-extrabold text-emerald-700 text-sm">${isReadMode && priceNum === 0 ? 'Free to Read • Coffee Donation' : (priceNum > 0 ? `RM ${priceNum.toFixed(2)}` : 'RM 0.00 / Quote')}</span>
+                                    ${hasQtyLimit ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Qty: ${escapeHtml(item.stockQty)}</span>` : ''}
+                                </div>
                             </div>
                         </div>
                         <div class="shrink-0 flex items-center gap-1.5">
@@ -4026,8 +4894,14 @@
                 return;
             }
 
+            if (isStaff) {
+                renderStaffAttendanceSection();
+            }
+
             if (isBossAdmin) {
                 syncHeaderStoreSwitcher();
+                renderBossLocationStatus();
+                renderAdminViewActionConfigSection();
                 if (showCodSection) renderAdminConnectedCodSection();
                 if (isWriterOrLibrary) renderAdminLibraryDonationSection();
                 renderAdminShopQrSection();
@@ -4775,8 +5649,456 @@
         function openAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.remove('hidden'); }
         function openAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.remove('hidden'); }
         function openAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden'); }
-        function captureCurrentBusinessGps() { showToast('Business GPS location pinned!', 'success'); }
-        function handleAdminSaveSupplier(e) { e.preventDefault(); document.getElementById('modal-admin-supplier-manager')?.classList.add('hidden'); showToast('Supplier saved!', 'success'); }
+
+        function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const toRad = deg => (deg * Math.PI) / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function getBossAccountForStore(bizName) {
+            const target = (bizName || '').trim().toLowerCase();
+            return state.admins.find(
+                a => a.roleType === 'ADMIN' && (a.businessName || '').trim().toLowerCase() === target
+            ) || null;
+        }
+
+        function renderBossLocationStatus() {
+            if (!state.currentAdmin || state.currentAdmin.roleType !== 'ADMIN') return;
+            const statusEl = document.getElementById('admin-main-gps-status');
+            if (!statusEl) return;
+            const loc = state.currentAdmin.businessLocation;
+            if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+                statusEl.innerHTML = `Pinned Live Location: <strong class="text-emerald-700">${loc.lat.toFixed(6)}, ${loc.lng.toFixed(6)}</strong> (${escapeHtml(loc.pinnedAt || 'Verified')}) • <a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener noreferrer" class="underline text-sky-700">Open Map</a>`;
+            } else {
+                statusEl.textContent = 'No live GPS pinned yet — click "Mark Live Business Location" while at your shop.';
+            }
+        }
+
+        function captureCurrentBusinessGps() {
+            if (!state.currentAdmin || state.currentAdmin.roleType !== 'ADMIN') return;
+            if (!navigator.geolocation) {
+                showToast('GPS Geolocation is not supported on this browser.', 'error');
+                return;
+            }
+            const statusEl = document.getElementById('admin-main-gps-status');
+            if (statusEl) statusEl.textContent = 'Detecting exact live GPS coordinates...';
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    const accuracy = Math.round(pos.coords.accuracy || 0);
+                    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    const locObj = { lat, lng, accuracy, pinnedAt: nowStr };
+
+                    state.currentAdmin.businessLocation = locObj;
+                    const idx = state.admins.findIndex(a => a.username.toLowerCase() === state.currentAdmin.username.toLowerCase());
+                    if (idx >= 0) state.admins[idx].businessLocation = locObj;
+
+                    const activeStore = getActiveStoreForCurrentAdmin();
+                    if (activeStore) activeStore.businessLocation = locObj;
+
+                    savePersistentState();
+                    renderBossLocationStatus();
+                    showToast(`Live Business Location pinned (${lat.toFixed(5)}, ${lng.toFixed(5)})!`, 'success');
+                },
+                (err) => {
+                    renderBossLocationStatus();
+                    showToast(`Unable to get live GPS location: ${err.message}. Please allow Location permission.`, 'error');
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        }
+
+        function renderStaffAttendanceSection() {
+            if (!state.currentAdmin || state.currentAdmin.roleType !== 'STAFF') return;
+            const myBiz = (state.currentAdmin.businessName || '').trim();
+            const boss = getBossAccountForStore(myBiz);
+            const bossLoc = boss?.businessLocation;
+            const infoEl = document.getElementById('staff-boss-location-info');
+            const statusEl = document.getElementById('staff-gps-status-text');
+            const badgeEl = document.getElementById('staff-attendance-today-badge');
+            const logEl = document.getElementById('staff-today-log-details');
+
+            if (infoEl) {
+                infoEl.textContent = bossLoc
+                    ? `Boss Pinned Shop GPS: ${bossLoc.lat.toFixed(6)}, ${bossLoc.lng.toFixed(6)} (Must be within 150m to Check In / Check Out)`
+                    : 'Waiting for Boss to mark the live Business GPS Location first.';
+            }
+            if (statusEl) {
+                statusEl.textContent = bossLoc
+                    ? `Ready at ${myBiz}: Tap Check In or Check Out to verify your live GPS coordinates.`
+                    : `Your Boss (${myBiz}) has not pinned the live business GPS location yet.`;
+            }
+
+            const todayKey = getTodayDateKey();
+            const rec = state.staffAttendance.find(
+                r => r.username.toLowerCase() === state.currentAdmin.username.toLowerCase() &&
+                     r.businessName.toLowerCase() === myBiz.toLowerCase() &&
+                     r.dateStr === todayKey
+            );
+
+            if (badgeEl) {
+                if (rec && rec.checkOutTime) {
+                    badgeEl.textContent = 'Checked Out ✓';
+                    badgeEl.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-slate-900 text-white';
+                } else if (rec && rec.checkInTime) {
+                    badgeEl.textContent = 'Working (Checked In)';
+                    badgeEl.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800';
+                } else {
+                    badgeEl.textContent = 'Not Checked In';
+                    badgeEl.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800';
+                }
+            }
+            if (logEl) {
+                logEl.innerHTML = rec
+                    ? `Today (${todayKey}): <strong>Check In:</strong> ${escapeHtml(rec.checkInTime || '-')} ${rec.checkOutTime ? `• <strong>Check Out:</strong> ${escapeHtml(rec.checkOutTime)}` : ''}`
+                    : `No attendance recorded for today (${todayKey}).`;
+            }
+        }
+
+        function handleStaffGpsCheckInOut(actionType) {
+            if (!state.currentAdmin || state.currentAdmin.roleType !== 'STAFF') return;
+            const myBiz = (state.currentAdmin.businessName || '').trim();
+            const boss = getBossAccountForStore(myBiz);
+            const bossLoc = boss?.businessLocation;
+
+            if (!bossLoc || typeof bossLoc.lat !== 'number' || typeof bossLoc.lng !== 'number') {
+                showToast('Your Boss has not pinned the live business GPS location yet.', 'error');
+                return;
+            }
+            if (!navigator.geolocation) {
+                showToast('GPS Geolocation is not supported on this device.', 'error');
+                return;
+            }
+
+            const statusEl = document.getElementById('staff-gps-status-text');
+            if (statusEl) statusEl.textContent = 'Verifying your live GPS location against Boss location...';
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const staffLat = pos.coords.latitude;
+                    const staffLng = pos.coords.longitude;
+                    const distanceMeters = Math.round(haversineDistanceMeters(bossLoc.lat, bossLoc.lng, staffLat, staffLng));
+                    const MAX_ALLOWED_METERS = 150;
+
+                    if (distanceMeters > MAX_ALLOWED_METERS) {
+                        if (statusEl) {
+                            statusEl.innerHTML = `<span class="text-rose-600 font-extrabold">Location Mismatch:</span> You are <strong>${distanceMeters}m</strong> away from ${escapeHtml(myBiz)}. Must be within ${MAX_ALLOWED_METERS}m of your Boss's pinned location.`;
+                        }
+                        showToast(`Check-${actionType} denied: You are ${distanceMeters}m away from the shop!`, 'error');
+                        return;
+                    }
+
+                    const todayKey = getTodayDateKey();
+                    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    let rec = state.staffAttendance.find(
+                        r => r.username.toLowerCase() === state.currentAdmin.username.toLowerCase() &&
+                             r.businessName.toLowerCase() === myBiz.toLowerCase() &&
+                             r.dateStr === todayKey
+                    );
+
+                    if (actionType === 'IN') {
+                        if (!rec) {
+                            rec = {
+                                username: state.currentAdmin.username,
+                                businessName: myBiz,
+                                dateStr: todayKey,
+                                checkInTime: timeStr,
+                                checkInCoords: { lat: staffLat, lng: staffLng, distanceMeters },
+                                checkOutTime: ''
+                            };
+                            state.staffAttendance.unshift(rec);
+                        } else {
+                            rec.checkInTime = timeStr;
+                            rec.checkInCoords = { lat: staffLat, lng: staffLng, distanceMeters };
+                        }
+                        showToast(`Checked In at ${timeStr} (${distanceMeters}m from shop)!`, 'success');
+                    } else {
+                        if (!rec || !rec.checkInTime) {
+                            showToast('Please Check In to Start Working first before checking out.', 'error');
+                            renderStaffAttendanceSection();
+                            return;
+                        }
+                        rec.checkOutTime = timeStr;
+                        rec.checkOutCoords = { lat: staffLat, lng: staffLng, distanceMeters };
+                        showToast(`Checked Out at ${timeStr} (${distanceMeters}m from shop)!`, 'success');
+                    }
+
+                    savePersistentState();
+                    renderStaffAttendanceSection();
+                },
+                (err) => {
+                    renderStaffAttendanceSection();
+                    showToast(`GPS Verification Failed: ${err.message}. Please enable GPS.`, 'error');
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        }
+
+        function toggleAdminViewActionChoice(choiceKey) {
+            if (!state.currentAdmin) return;
+            const vCfg = getStoreViewConfig(state.currentAdmin.businessName);
+            const current = Array.isArray(vCfg.enabledChoices) && vCfg.enabledChoices.length > 0
+                ? [...vCfg.enabledChoices]
+                : getDefaultGuestChoicesForStore(state.currentAdmin.businessName);
+
+            const idx = current.indexOf(choiceKey);
+            if (idx >= 0) {
+                if (current.length <= 1) {
+                    showToast('At least one guest View / Action button must stay active.', 'info');
+                    return;
+                }
+                current.splice(idx, 1);
+            } else {
+                current.push(choiceKey);
+            }
+            vCfg.enabledChoices = current;
+            savePersistentState();
+            renderAdminViewActionConfigSection();
+            showToast('Updated customer View / Action buttons!', 'success');
+        }
+
+        function handleAddAdminFormSubcategory() {
+            if (!state.currentAdmin) return;
+            const inp = document.getElementById('admin-new-form-subcat-input');
+            const val = (inp?.value || '').trim();
+            if (!val) return;
+            const vCfg = getStoreViewConfig(state.currentAdmin.businessName);
+            if (!vCfg.formSubcategories.includes(val)) {
+                vCfg.formSubcategories.push(val);
+                savePersistentState();
+            }
+            inp.value = '';
+            renderAdminViewActionConfigSection();
+            showToast(`Added form sub-category "${val}"`, 'success');
+        }
+
+        function handleRemoveAdminFormSubcategory(idx) {
+            if (!state.currentAdmin) return;
+            const vCfg = getStoreViewConfig(state.currentAdmin.businessName);
+            if (vCfg.formSubcategories.length <= 1) return;
+            vCfg.formSubcategories.splice(idx, 1);
+            savePersistentState();
+            renderAdminViewActionConfigSection();
+        }
+
+        function handleAddAdminFormBlankField() {
+            if (!state.currentAdmin) return;
+            const inp = document.getElementById('admin-new-form-field-input');
+            const val = (inp?.value || '').trim();
+            if (!val) return;
+            const vCfg = getStoreViewConfig(state.currentAdmin.businessName);
+            if (!vCfg.formBlankFields.includes(val)) {
+                vCfg.formBlankFields.push(val);
+                savePersistentState();
+            }
+            inp.value = '';
+            renderAdminViewActionConfigSection();
+            showToast(`Added blank field "${val}" to customer booking form`, 'success');
+        }
+
+        function handleRemoveAdminFormBlankField(idx) {
+            if (!state.currentAdmin) return;
+            const vCfg = getStoreViewConfig(state.currentAdmin.businessName);
+            vCfg.formBlankFields.splice(idx, 1);
+            savePersistentState();
+            renderAdminViewActionConfigSection();
+        }
+
+        function renderAdminViewActionConfigSection() {
+            if (!state.currentAdmin) return;
+            const vCfg = getStoreViewConfig(state.currentAdmin.businessName);
+            const activeChoices = Array.isArray(vCfg.enabledChoices) && vCfg.enabledChoices.length > 0
+                ? vCfg.enabledChoices
+                : getDefaultGuestChoicesForStore(state.currentAdmin.businessName);
+
+            const labelMap = { FORM: 'Book Now', CATALOG: 'View Catalog', MENU: 'View Menu', SERVICES: 'View Services' };
+            ['FORM', 'CATALOG', 'MENU', 'SERVICES'].forEach(k => {
+                const isOn = activeChoices.includes(k);
+                const btn = document.getElementById(`btn-admin-choice-${k}`);
+                const icon = document.getElementById(`icon-admin-choice-${k}`);
+                if (btn && icon) {
+                    btn.className = isOn
+                        ? 'p-3 rounded-2xl border-2 border-slate-900 bg-slate-900 text-white font-extrabold flex items-center justify-between transition-all'
+                        : 'p-3 rounded-2xl border border-slate-300 bg-white text-slate-800 font-extrabold flex items-center justify-between transition-all';
+                    icon.className = isOn
+                        ? 'fa-solid fa-square-check text-emerald-400 text-base'
+                        : 'fa-regular fa-square text-slate-400 text-base';
+                }
+            });
+
+            const previewBadge = document.getElementById('admin-active-buttons-preview');
+            if (previewBadge) {
+                previewBadge.textContent = `Active: ${activeChoices.map(k => labelMap[k]).join(', ')}`;
+            }
+
+            const builderBox = document.getElementById('admin-custom-form-builder-box');
+            if (builderBox) {
+                builderBox.classList.toggle('hidden', !activeChoices.includes('FORM'));
+            }
+
+            const subcatsEl = document.getElementById('admin-form-subcats-list');
+            if (subcatsEl) {
+                subcatsEl.innerHTML = vCfg.formSubcategories.map((sc, idx) => `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-bold text-[11px]">
+                        ${escapeHtml(sc)}
+                        <button type="button" onclick="handleRemoveAdminFormSubcategory(${idx})" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-xmark"></i></button>
+                    </span>
+                `).join('');
+            }
+
+            const fieldsEl = document.getElementById('admin-form-fields-list');
+            if (fieldsEl) {
+                fieldsEl.innerHTML = vCfg.formBlankFields.length === 0
+                    ? `<div class="text-[11px] text-slate-400 italic">No extra blank fields added yet.</div>`
+                    : vCfg.formBlankFields.map((fld, idx) => `
+                        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-bold text-[11px]">
+                            <span><i class="fa-solid fa-pen-field text-amber-600 mr-1"></i> ${escapeHtml(fld)}</span>
+                            <button type="button" onclick="handleRemoveAdminFormBlankField(${idx})" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    `).join('');
+            }
+
+            renderAdminPublishedItemsList();
+        }
+
+        function renderAdminPublishedItemsList() {
+            if (!state.currentAdmin) return;
+            const listEl = document.getElementById('admin-published-items-list');
+            if (!listEl) return;
+            const myItems = getItemsForStore(state.currentAdmin.businessName);
+            listEl.innerHTML = myItems.length === 0
+                ? `<div class="col-span-full text-center py-6 text-xs text-slate-400">No items published yet. Use the form above to add to Menu, Catalog, or Services.</div>`
+                : myItems.map(item => `
+                    <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2.5 text-xs">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-11 h-11 rounded-xl bg-white border flex items-center justify-center overflow-hidden shrink-0">
+                                ${item.imageUrl ? `<img src="${escapeHtml(item.imageUrl)}" class="w-full h-full object-cover">` : '📦'}
+                            </div>
+                            <div class="min-w-0">
+                                <span class="px-2 py-0.5 rounded-md text-[9.5px] font-extrabold bg-slate-900 text-white uppercase">${escapeHtml(item.sectionType || 'MENU')}</span>
+                                <div class="font-extrabold text-slate-900 truncate mt-0.5">${escapeHtml(item.name)}</div>
+                                <div class="text-[11px] text-emerald-700 font-bold">RM ${Number(item.price || 0).toFixed(2)} ${item.stockQty !== undefined && item.stockQty !== '' ? `• Qty: ${escapeHtml(item.stockQty)}` : ''}</div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="handleDeletePublishedMenuItem('${item.id}')" class="text-rose-500 hover:text-rose-700 p-1.5"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                `).join('');
+        }
+
+        function handleDeletePublishedMenuItem(itemId) {
+            const idx = MENU_ITEMS.findIndex(m => m.id === itemId);
+            if (idx >= 0) {
+                MENU_ITEMS.splice(idx, 1);
+                savePersistentState();
+                renderAdminPublishedItemsList();
+                showToast('Item removed.', 'info');
+            }
+        }
+        function handleAdminAddMenuItem(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const sectionType = document.getElementById('new-item-section-type')?.value || 'MENU';
+            const sku = document.getElementById('new-item-sku')?.value.trim() || '';
+            const name = document.getElementById('new-item-name').value.trim();
+            const variant = document.getElementById('new-item-variant')?.value.trim() || '';
+            const category = document.getElementById('new-item-category').value;
+            const rawPrice = document.getElementById('new-item-price')?.value;
+            const price = rawPrice !== '' && rawPrice !== null ? Math.max(0, parseFloat(rawPrice) || 0) : 0;
+            const rawStockQty = (document.getElementById('new-item-stock-qty')?.value || '').trim();
+            const bookContent = document.getElementById('new-item-book-content')?.value.trim() || '';
+            const photo = pendingUploadedImageData || document.getElementById('new-item-photo-url').value.trim();
+            if (!name) return;
+            MENU_ITEMS.push({
+                id: 'm_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                sectionType,
+                sku,
+                name,
+                variant,
+                category,
+                price,
+                stockQty: rawStockQty,
+                bookContent,
+                desc: bookContent || name,
+                imageUrl: photo,
+                icon: bookContent ? '📖' : (sectionType === 'SERVICES' ? '🛠️' : '🛍️')
+            });
+            e.target.reset();
+            pendingUploadedImageData = '';
+            document.getElementById('new-item-photo-preview').innerHTML = `<i class="fa-solid fa-camera text-sm"></i>`;
+            savePersistentState();
+            renderAdminCategories();
+            renderAdminPublishedItemsList();
+            showToast(`Published "${name}" to ${sectionType} live!`, 'success');
+        }
+
+        function renderAdminShopQrSection() {
+            if (!state.currentAdmin) return;
+            const bizName = state.currentAdmin.businessName || 'My Shop';
+            const slug = slugifyShopName(bizName) || 'shop';
+            const slugBadge = document.getElementById('admin-shop-slug-badge');
+            const captionEl = document.getElementById('admin-qr-caption');
+            const urlInp = document.getElementById('admin-shop-menu-url');
+            const openLink = document.getElementById('admin-open-shop-link');
+
+            if (slugBadge) slugBadge.textContent = `?${slug}&${state.appVersion || 'v1.0.1'}`;
+            if (captionEl) captionEl.textContent = bizName;
+            const url = buildVersionedAppUrl(slug);
+            if (urlInp) urlInp.value = url;
+            if (openLink) openLink.href = url;
+
+            const qrBox = document.getElementById('admin-shop-qrcode');
+            if (qrBox && typeof QRCode !== 'undefined') {
+                qrBox.innerHTML = '';
+                new QRCode(qrBox, { text: url, width: 128, height: 128 });
+            }
+        }
+
+        function copyAdminShopMenuLink() {
+            const urlInp = document.getElementById('admin-shop-menu-url');
+            if (urlInp) {
+                urlInp.select();
+                try { document.execCommand('copy'); } catch (_) {}
+            }
+            showToast('Shop link copied!', 'success');
+        }
+
+        function openShopMenuPreviewFromAdmin(e) {
+            e.preventDefault();
+            state.targetStall = state.currentAdmin?.businessName || '';
+            state.guestDetailsConfirmed = false;
+            enterGuestMode();
+        }
+
+        function handleAdminSaveSupplier(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const name = document.getElementById('sup-name-input')?.value.trim() || '';
+            const contact = document.getElementById('sup-contact-person-input')?.value.trim() || '';
+            const phone = document.getElementById('sup-phone-input')?.value.trim() || '';
+            if (!name) return;
+            state.suppliers.unshift({
+                id: 'sup_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                name,
+                contact,
+                phone
+            });
+            savePersistentState();
+            e.target.reset();
+            document.getElementById('modal-admin-supplier-manager')?.classList.add('hidden');
+            showToast(`Supplier "${name}" saved!`, 'success');
+        }
+
         function handleAdminCreateNewStore(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
@@ -4784,12 +6106,23 @@
             const sector = document.getElementById('new-store-sector-select')?.value || 'Stall';
             if (!name) return;
             const newId = assignNextStoreId();
-            state.stores.push({ storeId: newId, ownerUsername: state.currentAdmin.username, businessName: name, businessSector: sector, businessType: 'F&B', city: state.currentAdmin.city || '', state: state.currentAdmin.state || '', isActive: true });
+            state.stores.push({
+                storeId: newId,
+                ownerUsername: state.currentAdmin.username,
+                businessName: name,
+                businessSector: sector,
+                businessType: 'F&B',
+                city: state.currentAdmin.city || '',
+                state: state.currentAdmin.state || '',
+                isActive: true
+            });
             savePersistentState();
             syncHeaderStoreSwitcher();
+            e.target.reset();
             document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
             showToast(`Added Store "${name}"`, 'success');
         }
+
         function handleAdminCreateStaff(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
@@ -4798,24 +6131,60 @@
             const email = document.getElementById('staff-modal-email')?.value.trim();
             const password = document.getElementById('staff-modal-password')?.value;
             if (!username || !password) return;
-            state.admins.push({ storeId: state.currentAdmin.storeId || '', businessName: state.currentAdmin.businessName, city: state.currentAdmin.city || '', state: state.currentAdmin.state || '', jobRole: role, roleType: 'STAFF', email, username, password });
+            state.admins.push({
+                storeId: state.currentAdmin.storeId || '',
+                businessName: state.currentAdmin.businessName,
+                city: state.currentAdmin.city || '',
+                state: state.currentAdmin.state || '',
+                jobRole: role,
+                roleType: 'STAFF',
+                email,
+                username,
+                password
+            });
             savePersistentState();
+            e.target.reset();
             document.getElementById('modal-admin-add-staff')?.classList.add('hidden');
             showToast(`Added Staff "${username}"`, 'success');
         }
-        function handleQuickSalaryIssue(e) { e.preventDefault(); document.getElementById('modal-admin-pay-salary')?.classList.add('hidden'); showToast('Salary receipt issued!', 'success'); }
+
+        function handleQuickSalaryIssue(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const staffUser = document.getElementById('qsal-staff')?.value.trim() || '';
+            const amt = parseFloat(document.getElementById('qsal-amt')?.value || '0');
+            if (!staffUser || isNaN(amt)) return;
+            state.salaryRecords.unshift({
+                id: 'sal_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                staffUsername: staffUser,
+                amount: amt,
+                paidAt: getTodayDateKey()
+            });
+            savePersistentState();
+            e.target.reset();
+            document.getElementById('modal-admin-pay-salary')?.classList.add('hidden');
+            showToast(`Salary receipt (RM ${amt.toFixed(2)}) issued to ${staffUser}!`, 'success');
+        }
+
         function handleLogNewExpense(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
             const desc = document.getElementById('exp-item-desc')?.value.trim();
             const amt = parseFloat(document.getElementById('exp-amount-spent')?.value || '0');
             if (!desc || isNaN(amt)) return;
-            state.expenses.unshift({ businessName: state.currentAdmin.businessName, description: desc, amount: amt });
+            state.expenses.unshift({
+                businessName: state.currentAdmin.businessName,
+                description: desc,
+                amount: amt
+            });
             savePersistentState();
+            e.target.reset();
             document.getElementById('modal-admin-expenses')?.classList.add('hidden');
             renderAdminDashboard();
             showToast('Expense logged!', 'success');
         }
+
         function handleQuickAdminCreateReceipt(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
@@ -4823,69 +6192,23 @@
             const item = document.getElementById('qcr-item')?.value.trim() || 'Item';
             const price = parseFloat(document.getElementById('qcr-price')?.value || '0');
             const now = new Date();
-            const ord = { orderNumber: generateOrderNumber(now), timestampText: formatReceiptDate(now), targetStall: state.currentAdmin.businessName, identifierType: 'NAME', identifierValue: cust, orderType: 'Walk In', status: 'COMPLETED', items: [{ name: item, qty: 1, price }], total: price };
+            const ord = {
+                orderNumber: generateOrderNumber(now),
+                timestampText: formatReceiptDate(now),
+                targetStall: state.currentAdmin.businessName,
+                identifierType: 'NAME',
+                identifierValue: cust,
+                orderType: 'Walk In',
+                status: 'COMPLETED',
+                items: [{ name: item, qty: 1, price }],
+                total: price
+            };
             state.orders.unshift(ord);
             savePersistentState();
+            e.target.reset();
             document.getElementById('modal-admin-create-receipt')?.classList.add('hidden');
             renderAdminDashboard();
             openReceiptModal(ord);
-        }
-        function handleAdminAddMenuItem(e) {
-            e.preventDefault();
-            if (!state.currentAdmin) return;
-            const sku = document.getElementById('new-item-sku')?.value.trim() || '';
-            const name = document.getElementById('new-item-name').value.trim();
-            const variant = document.getElementById('new-item-variant')?.value.trim() || '';
-            const category = document.getElementById('new-item-category').value;
-            const price = parseFloat(document.getElementById('new-item-price').value);
-            const bookContent = document.getElementById('new-item-book-content')?.value.trim() || '';
-            const photo = pendingUploadedImageData || document.getElementById('new-item-photo-url').value.trim();
-            if (!name || isNaN(price) || price < 0) return;
-            MENU_ITEMS.push({
-                id: 'm_' + Date.now(),
-                businessName: state.currentAdmin.businessName,
-                sku,
-                name,
-                variant,
-                category,
-                price,
-                bookContent,
-                desc: bookContent || name,
-                imageUrl: photo,
-                icon: bookContent ? '📖' : '🛍️'
-            });
-            e.target.reset();
-            pendingUploadedImageData = '';
-            document.getElementById('new-item-photo-preview').innerHTML = `<i class="fa-solid fa-camera text-sm"></i>`;
-            savePersistentState();
-            renderAdminCategories();
-            showToast(`Published "${name}" live!`, 'success');
-        }
-
-        function renderAdminShopQrSection() {
-            if (!state.currentAdmin) return;
-            const bizName = state.currentAdmin.businessName || 'My Shop';
-            const slug = slugifyShopName(bizName) || 'shop';
-            const ver = (state.appVersion || 'v1.0.1').trim() || 'v1.0.1';
-            const qrShopNameEl = document.getElementById('admin-qr-shop-name');
-            if (qrShopNameEl) qrShopNameEl.textContent = bizName;
-            document.getElementById('admin-shop-slug-badge').textContent = `?${slug}&${ver}`;
-            document.getElementById('admin-qr-caption').textContent = bizName;
-            const url = buildVersionedAppUrl(slug);
-            document.getElementById('admin-shop-menu-url').value = url;
-            document.getElementById('admin-open-shop-link').href = url;
-            const qrBox = document.getElementById('admin-shop-qrcode');
-            if (qrBox && typeof QRCode !== 'undefined') {
-                qrBox.innerHTML = '';
-                new QRCode(qrBox, { text: url, width: 128, height: 128 });
-            }
-        }
-        function copyAdminShopMenuLink() { showToast('Shop link copied!', 'success'); }
-        function openShopMenuPreviewFromAdmin(e) {
-            e.preventDefault();
-            state.targetStall = state.currentAdmin?.businessName || '';
-            state.guestDetailsConfirmed = false;
-            enterGuestMode();
         }
 
         function escapeHtml(str) {
@@ -5201,6 +6524,10 @@
         // ---------------------------------------------------------------------
         // CACHE BUSTING & MASTER BUILDER VERSION CONTROL (PRESERVES SAVED DATA)
         // ---------------------------------------------------------------------
+        let appUpdateStage = 'IDLE'; // 'IDLE' | 'UPDATING' | 'READY_TO_RESTART'
+        let appUpdateInterval = null;
+        let initialLoadedAppVersion = '';
+
         function slugifyShopName(name) {
             return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
         }
@@ -5255,21 +6582,12 @@
             return `${base}?${encodeURIComponent(ver)}`;
         }
 
-        function syncAppVersionUI() {
+        function syncAppVersionUI(fromCloudUpdate = false) {
             const ver = (state.appVersion || 'v1.0.1').trim() || 'v1.0.1';
             const fullUrl = buildVersionedAppUrl();
 
             const footerEl = document.getElementById('footer-app-version');
             if (footerEl) footerEl.textContent = ver;
-
-            const bannerVerEl = document.getElementById('top-banner-version-label');
-            if (bannerVerEl) bannerVerEl.textContent = `Version ${ver}`;
-
-            const bannerLinkEl = document.getElementById('top-banner-version-link');
-            if (bannerLinkEl) {
-                bannerLinkEl.textContent = fullUrl;
-                bannerLinkEl.href = fullUrl;
-            }
 
             const mbBadgeEl = document.getElementById('mb-current-version-badge');
             if (mbBadgeEl) mbBadgeEl.textContent = `Active: ${ver}`;
@@ -5281,6 +6599,99 @@
             if (baseInp && document.activeElement !== baseInp) {
                 baseInp.value = state.appBaseUrl || 'https://digitalpastel.github.io/cm-order/order.html';
             }
+
+            if (!initialLoadedAppVersion) {
+                initialLoadedAppVersion = ver;
+            }
+
+            // Show the professional update banner when Master Builder pushes a new version
+            if (fromCloudUpdate && ver !== initialLoadedAppVersion && appUpdateStage === 'IDLE') {
+                showProfessionalUpdateBanner(ver);
+            }
+        }
+
+        function showProfessionalUpdateBanner(newVer) {
+            const banner = document.getElementById('app-version-top-banner');
+            const titleEl = document.getElementById('top-banner-version-label');
+            const subEl = document.getElementById('top-banner-version-sub');
+            const btnEl = document.getElementById('top-banner-action-btn');
+            const progWrap = document.getElementById('update-banner-progress-wrap');
+            const progBar = document.getElementById('update-banner-progress-bar');
+            const progPct = document.getElementById('update-banner-progress-pct');
+
+            if (!banner) return;
+            appUpdateStage = 'IDLE';
+            if (titleEl) titleEl.textContent = `Update available (${newVer})`;
+            if (subEl) subEl.textContent = 'Click Update to sync & install the latest version';
+            if (btnEl) {
+                btnEl.textContent = 'Update';
+                btnEl.disabled = false;
+                btnEl.className = 'px-6 py-2.5 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-xs font-extrabold tracking-wide shadow-sm transition-all';
+            }
+            if (progWrap) progWrap.classList.add('hidden');
+            if (progBar) progBar.style.width = '0%';
+            if (progPct) progPct.textContent = '0%';
+            banner.classList.remove('hidden');
+        }
+
+        function handleAppUpdateBannerAction() {
+            if (appUpdateStage === 'UPDATING') return;
+            if (appUpdateStage === 'READY_TO_RESTART') {
+                performSafeCacheBustReload();
+                return;
+            }
+
+            // Stage 1 -> Stage 2: Update -> Updating (Installing Progress Bar)
+            appUpdateStage = 'UPDATING';
+            const titleEl = document.getElementById('top-banner-version-label');
+            const subEl = document.getElementById('top-banner-version-sub');
+            const btnEl = document.getElementById('top-banner-action-btn');
+            const progWrap = document.getElementById('update-banner-progress-wrap');
+            const progBar = document.getElementById('update-banner-progress-bar');
+            const progPct = document.getElementById('update-banner-progress-pct');
+            const progStatus = document.getElementById('update-banner-progress-status');
+
+            if (titleEl) titleEl.textContent = `Updating to ${state.appVersion}...`;
+            if (subEl) subEl.textContent = 'Installing latest system files & clearing old cache';
+            if (progWrap) progWrap.classList.remove('hidden');
+            if (btnEl) {
+                btnEl.textContent = 'Updating...';
+                btnEl.disabled = true;
+                btnEl.className = 'px-6 py-2.5 rounded-full bg-slate-300 text-slate-600 text-xs font-extrabold tracking-wide cursor-not-allowed transition-all';
+            }
+
+            clearBrowserCachesOnly();
+
+            let progress = 0;
+            if (appUpdateInterval) clearInterval(appUpdateInterval);
+            appUpdateInterval = setInterval(() => {
+                progress += Math.floor(Math.random() * 18) + 12;
+                if (progress >= 100) {
+                    progress = 100;
+                    clearInterval(appUpdateInterval);
+                    appUpdateInterval = null;
+
+                    if (progBar) progBar.style.width = '100%';
+                    if (progPct) progPct.textContent = '100%';
+                    if (progStatus) progStatus.textContent = 'Installation complete';
+
+                    // Stage 2 -> Stage 3: Auto-change to "Update ready" & "Restart" button
+                    setTimeout(() => {
+                        appUpdateStage = 'READY_TO_RESTART';
+                        if (titleEl) titleEl.textContent = 'Update ready';
+                        if (subEl) subEl.textContent = 'Restart the app to finish installing';
+                        if (progWrap) progWrap.classList.add('hidden');
+                        if (btnEl) {
+                            btnEl.textContent = 'Restart';
+                            btnEl.disabled = false;
+                            btnEl.className = 'px-6 py-2.5 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-xs font-extrabold tracking-wide shadow-sm transition-all';
+                        }
+                    }, 300);
+                } else {
+                    if (progBar) progBar.style.width = `${progress}%`;
+                    if (progPct) progPct.textContent = `${progress}%`;
+                }
+            }, 220);
         }
 
         async function clearBrowserCachesOnly() {
@@ -5314,22 +6725,22 @@
 
             // Persist all business data (+Sale, +Supplier, orders, stores, products) + new version to Firestore
             savePersistentState();
-            syncAppVersionUI();
+            syncAppVersionUI(false);
+            showProfessionalUpdateBanner(formattedVer);
             if (state.currentAdmin?.roleType === 'ADMIN') renderAdminShopQrSection();
-            await clearBrowserCachesOnly();
 
             document.getElementById('mb-new-version-input').value = '';
-            showToast(`Published ${formattedVer}! Browser cache cleared while preserving all +Sale, +Supplier & store records.`, 'success');
+            showToast(`Published ${formattedVer}! Update banner pushed to all users & guests.`, 'success');
         }
 
         async function performSafeCacheBustReload() {
             savePersistentState();
             await clearBrowserCachesOnly();
             const targetUrl = buildVersionedAppUrl();
-            showToast(`Cache cleared! Reloading ${state.appVersion}...`, 'success');
+            showToast(`Restarting into ${state.appVersion}...`, 'success');
             setTimeout(() => {
                 window.location.href = targetUrl;
-            }, 400);
+            }, 350);
         }
 
         async function handleCacheBustLinkClick(e) {
@@ -5337,14 +6748,19 @@
             await performSafeCacheBustReload();
         }
 
+        function closeAppVersionTopBanner() {
+            document.getElementById('app-version-top-banner')?.classList.add('hidden');
+        }
+
         window.onload = function () {
             const { shopSlug, urlVersion } = parseUrlShopAndVersion();
             if (urlVersion) {
                 state.appVersion = urlVersion;
             }
+            initialLoadedAppVersion = state.appVersion || 'v1.0.1';
             loadPersistentState();
             const hasShopParam = applyUrlShopIfPresent(shopSlug);
-            syncAppVersionUI();
+            syncAppVersionUI(false);
             setGuestLanguage(state.guestLanguage || 'en');
             if (hasShopParam) {
                 state.guestDetailsConfirmed = false;
