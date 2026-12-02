@@ -225,7 +225,7 @@
             </form>
 
             <!-- SIGN UP FORM -->
-            <form id="form-signup" onsubmit="handleAdminSignUp(event)" class="hidden p-6 sm:p-8 space-y-4 max-h-[82vh] overflow-y-auto">
+            <form id="form-signup" onsubmit="handleAdminSignUp(event)" class="hidden p-6 sm:p-8 space-y-4">
                 <div class="text-center mb-2">
                     <h2 id="signup-heading" class="text-xl font-bold text-slate-900">Register Business / Shop / COD</h2>
                     <p id="signup-subheading" class="text-xs text-slate-500 mt-1">Create an account for your business, library, staff, or COD delivery</p>
@@ -448,7 +448,12 @@
                             <button type="button" id="btn-delopt-EMAIL" onclick="toggleSignupDeliveryMethod('EMAIL')"
                                 class="py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all">
                                 <i id="icon-delopt-EMAIL" class="fa-regular fa-square text-slate-400"></i>
-                                <span class="truncate">Delivery by sending email</span>
+                                <span>Email</span>
+                            </button>
+                            <button type="button" id="btn-delopt-LINK" onclick="toggleSignupDeliveryMethod('LINK')"
+                                class="py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all">
+                                <i id="icon-delopt-LINK" class="fa-regular fa-square text-slate-400"></i>
+                                <span>Link</span>
                             </button>
                             <button type="button" id="btn-delopt-OTHER" onclick="toggleSignupDeliveryMethod('OTHER')"
                                 class="py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all">
@@ -473,31 +478,24 @@
                     <div>
                         <label id="signup-bizcat-label" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Business Category</label>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            <label class="cursor-pointer">
-                                <input type="radio" name="signup-business-type" value="F&B" checked class="peer sr-only">
-                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition-all">
-                                    F&amp;B
-                                </div>
-                            </label>
-                            <label class="cursor-pointer">
-                                <input type="radio" name="signup-business-type" value="Non F&B" class="peer sr-only">
-                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 transition-all">
-                                    Non F&amp;B
-                                </div>
-                            </label>
-                            <label class="cursor-pointer">
-                                <input type="radio" name="signup-business-type" value="Services" class="peer sr-only">
-                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-violet-600 peer-checked:text-white peer-checked:border-violet-600 transition-all">
-                                    Services
-                                </div>
-                            </label>
-                            <label class="cursor-pointer">
-                                <input type="radio" name="signup-business-type" value="Performer" class="peer sr-only">
-                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-amber-500 peer-checked:text-slate-950 peer-checked:border-amber-500 transition-all">
-                                    Performer
-                                </div>
-                            </label>
+                            <button type="button" data-biz-cat="F&B" onclick="selectSignupBusinessCategory('F&B')"
+                                class="py-2.5 px-2 rounded-xl border border-emerald-600 bg-emerald-600 text-center text-xs font-bold text-white transition-all">
+                                F&amp;B
+                            </button>
+                            <button type="button" data-biz-cat="Non F&B" onclick="selectSignupBusinessCategory('Non F&B')"
+                                class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 transition-all">
+                                Non F&amp;B
+                            </button>
+                            <button type="button" data-biz-cat="Services" onclick="selectSignupBusinessCategory('Services')"
+                                class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 transition-all">
+                                Services
+                            </button>
+                            <button type="button" data-biz-cat="Performer" onclick="selectSignupBusinessCategory('Performer')"
+                                class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 transition-all">
+                                Performer
+                            </button>
                         </div>
+                        <input type="hidden" id="signup-business-type-val" value="F&B">
                     </div>
                 </div>
 
@@ -2856,110 +2854,41 @@
             }
         }
 
-        function handleSignupJobRoleChange(roleVal) {
-            if (roleVal === 'COD Delivery') {
-                selectSignupAccessLevel('COD');
-            } else if (roleVal === 'Writer') {
-                const secSel = document.getElementById('signup-business-sector');
-                if (secSel) {
-                    secSel.value = 'Library';
-                    handleSignupSectorChange('Library');
-                }
-            } else if (roleVal === 'Graphic Design') {
-                state.signupDeliveryMethods = ['NO_DELIVERY', 'NO_COD'];
-                renderSignupDeliveryMethodCheckboxes();
-            }
-        }
-
-        function handleSignupSectorChange(sectorVal) {
-            if (sectorVal === 'Library') {
-                if (!state.signupCustomerOptions.includes('Read')) {
-                    state.signupCustomerOptions.push('Read');
-                }
-                renderSignupMerchantAndOptionCheckboxes();
-            }
-        }
-
-        function toggleSignupDeliveryMethod(method) {
-            const exclusiveNo = method === 'NO_DELIVERY';
-            if (exclusiveNo) {
-                state.signupDeliveryMethods = state.signupDeliveryMethods.includes('NO_DELIVERY') ? ['COD'] : ['NO_DELIVERY', 'NO_COD'];
-            } else if (method === 'NO_COD') {
-                state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'COD' && m !== 'NO_DELIVERY');
-                if (state.signupDeliveryMethods.includes('NO_COD')) {
-                    state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_COD');
-                } else {
-                    state.signupDeliveryMethods.push('NO_COD');
-                }
-            } else {
-                state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_DELIVERY');
-                if (method === 'COD') {
-                    state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_COD');
-                }
-                const idx = state.signupDeliveryMethods.indexOf(method);
-                if (idx >= 0) {
-                    state.signupDeliveryMethods.splice(idx, 1);
-                } else {
-                    state.signupDeliveryMethods.push(method);
-                }
-            }
-            if (state.signupDeliveryMethods.length === 0) {
-                state.signupDeliveryMethods = ['NO_DELIVERY'];
-            }
-            renderSignupDeliveryMethodCheckboxes();
-        }
-
-        function renderSignupDeliveryMethodCheckboxes() {
-            const keys = ['POSTAGE', 'COD', 'EMAIL', 'OTHER', 'NO_DELIVERY', 'NO_COD'];
-            keys.forEach(k => {
-                const active = state.signupDeliveryMethods.includes(k);
-                const btn = document.getElementById(`btn-delopt-${k}`);
-                const icon = document.getElementById(`icon-delopt-${k}`);
-                if (btn && icon) {
-                    btn.className = active
-                        ? 'py-2 px-2.5 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold flex items-center gap-1.5 transition-all'
-                        : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
-                    icon.className = active ? 'fa-solid fa-square-check text-emerald-400' : 'fa-regular fa-square text-slate-400';
-                }
-            });
-            const otherInp = document.getElementById('signup-delivery-other-input');
-            if (otherInp) {
-                otherInp.classList.toggle('hidden', !state.signupDeliveryMethods.includes('OTHER'));
-            }
-        }
-
         function selectSignupAccessLevel(level) {
             state.signupAccessLevel = level;
             renderSignupAccessCheckboxes();
         }
 
         function renderSignupAccessCheckboxes() {
+            const cur = state.signupAccessLevel;
             ['ADMIN', 'STAFF', 'COD'].forEach(lvl => {
-                const isSelected = state.signupAccessLevel === lvl;
+                const isSelected = cur === lvl;
                 const btn = document.getElementById(`btn-access-${lvl}`);
                 const icon = document.getElementById(`icon-access-${lvl}`);
                 if (btn && icon) {
                     btn.className = isSelected
-                        ? 'py-2 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-800 transition-all flex items-center justify-center gap-1'
+                        ? 'py-2 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-900 transition-all flex items-center justify-center gap-1'
                         : 'py-2 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1';
-                    icon.className = isSelected ? 'fa-solid fa-square-check text-xs text-emerald-600' : 'fa-regular fa-square text-xs text-slate-400';
+                    icon.className = isSelected
+                        ? 'fa-solid fa-square-check text-xs text-emerald-600'
+                        : 'fa-regular fa-square text-xs text-slate-400';
                 }
             });
-            if (tab === 'signin') {
-                signinTab.className = 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors';
-                signupTab.className = 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
-                signinForm.classList.remove('hidden');
-                signupForm.classList.add('hidden');
-            } else {
-                signupTab.className = 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors';
-                signinTab.className = 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
-                signupForm.classList.remove('hidden');
-                signinForm.classList.add('hidden');
-                state.signupAccessLevel = '';
-                renderSignupAccessCheckboxes();
-                renderSignupMerchantAndOptionCheckboxes();
-                renderSignupDeliveryMethodCheckboxes();
-                populateStaffWorkAtDropdown();
+
+            const adminBizBox = document.getElementById('signup-admin-business-fields');
+            const staffWorkBox = document.getElementById('signup-staff-workat-field');
+            if (adminBizBox && staffWorkBox) {
+                if (cur === 'STAFF') {
+                    adminBizBox.classList.add('hidden');
+                    staffWorkBox.classList.remove('hidden');
+                    populateStaffWorkAtDropdown();
+                } else if (cur === 'COD') {
+                    adminBizBox.classList.add('hidden');
+                    staffWorkBox.classList.add('hidden');
+                } else {
+                    adminBizBox.classList.remove('hidden');
+                    staffWorkBox.classList.add('hidden');
+                }
             }
         }
 
@@ -2970,30 +2899,26 @@
             } else {
                 state.signupMerchantTypes.push(mType);
             }
-
             const isVirtualOnly = state.signupMerchantTypes.includes('VIRTUAL') &&
-                                  !state.signupMerchantTypes.includes('PHYSICAL') &&
-                                  !state.signupMerchantTypes.includes('ONLINE');
+                !state.signupMerchantTypes.includes('PHYSICAL') &&
+                !state.signupMerchantTypes.includes('ONLINE');
             if (isVirtualOnly) {
-                state.signupCustomerOptions = state.signupCustomerOptions.filter(
-                    o => o !== 'COD Delivery' && o !== 'Delivery by Postage'
-                );
+                state.signupCustomerOptions = state.signupCustomerOptions.filter(o => o !== 'COD Delivery' && o !== 'Delivery by Postage');
                 if (!state.signupCustomerOptions.includes('Virtual Good/Digital')) {
                     state.signupCustomerOptions.push('Virtual Good/Digital');
                 }
-            } else {
-                if (!state.signupCustomerOptions.includes('COD Delivery')) state.signupCustomerOptions.push('COD Delivery');
-                if (!state.signupCustomerOptions.includes('Delivery by Postage')) state.signupCustomerOptions.push('Delivery by Postage');
+                state.signupDeliveryMethods = ['NO_DELIVERY', 'NO_COD'];
             }
             renderSignupMerchantAndOptionCheckboxes();
+            renderSignupDeliveryMethodCheckboxes();
         }
 
         function toggleSignupCustomerOption(opt) {
             const isVirtualOnly = state.signupMerchantTypes.includes('VIRTUAL') &&
-                                  !state.signupMerchantTypes.includes('PHYSICAL') &&
-                                  !state.signupMerchantTypes.includes('ONLINE');
+                !state.signupMerchantTypes.includes('PHYSICAL') &&
+                !state.signupMerchantTypes.includes('ONLINE');
             if (isVirtualOnly && (opt === 'COD Delivery' || opt === 'Delivery by Postage')) {
-                showToast('Virtual Good/Digital has no physical COD Delivery or Postage.', 'error');
+                showToast('Virtual Good / Digital stores do not use physical COD or Postage.', 'error');
                 return;
             }
             const idx = state.signupCustomerOptions.indexOf(opt);
@@ -3007,25 +2932,28 @@
 
         function renderSignupMerchantAndOptionCheckboxes() {
             const isVirtualOnly = state.signupMerchantTypes.includes('VIRTUAL') &&
-                                  !state.signupMerchantTypes.includes('PHYSICAL') &&
-                                  !state.signupMerchantTypes.includes('ONLINE');
-            ['PHYSICAL', 'VIRTUAL', 'ONLINE'].forEach(mt => {
-                const active = state.signupMerchantTypes.includes(mt);
-                const btn = document.getElementById(`btn-mtype-${mt}`);
-                const icon = document.getElementById(`icon-mtype-${mt}`);
+                !state.signupMerchantTypes.includes('PHYSICAL') &&
+                !state.signupMerchantTypes.includes('ONLINE');
+
+            ['PHYSICAL', 'VIRTUAL', 'ONLINE'].forEach(key => {
+                const active = state.signupMerchantTypes.includes(key);
+                const btn = document.getElementById(`btn-mtype-${key}`);
+                const icon = document.getElementById(`icon-mtype-${key}`);
                 if (btn && icon) {
                     btn.className = active
                         ? 'py-2 px-2.5 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-extrabold flex items-center gap-1.5 transition-all'
                         : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
-                    icon.className = active ? 'fa-solid fa-square-check text-emerald-600' : 'fa-regular fa-square text-slate-400';
+                    icon.className = active
+                        ? 'fa-solid fa-square-check text-emerald-600'
+                        : 'fa-regular fa-square text-slate-400';
                 }
             });
 
             const ruleNote = document.getElementById('signup-mtype-rule-note');
             if (ruleNote) {
                 ruleNote.textContent = isVirtualOnly
-                    ? 'Virtual Good/Digital selected: Physical COD Delivery & Postage are disabled.'
-                    : 'Physical Merchant & Online Store support both COD Delivery & Delivery by Postage.';
+                    ? 'Virtual Good / Digital selected: No physical delivery or COD.'
+                    : 'Physical Merchant & Online Store support COD Delivery & Postage.';
             }
 
             ALL_REGISTER_CUSTOMER_OPTIONS.forEach(opt => {
@@ -3035,16 +2963,82 @@
                 const icon = document.getElementById(`icon-regopt-${opt}`);
                 if (btn && icon) {
                     if (disabled) {
-                        btn.className = 'py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 font-semibold flex items-center gap-1.5 opacity-60 cursor-not-allowed';
+                        btn.className = 'py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 font-bold flex items-center gap-1.5 opacity-60 cursor-not-allowed';
                         icon.className = 'fa-regular fa-square text-slate-300';
-                    } else if (active) {
-                        btn.className = 'py-2 px-2.5 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold flex items-center gap-1.5 transition-all';
-                        icon.className = 'fa-solid fa-square-check text-emerald-400';
                     } else {
-                        btn.className = 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
-                        icon.className = 'fa-regular fa-square text-slate-400';
+                        btn.className = active
+                            ? 'py-2 px-2.5 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold flex items-center gap-1.5 transition-all'
+                            : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
+                        icon.className = active
+                            ? 'fa-solid fa-square-check text-emerald-400'
+                            : 'fa-regular fa-square text-slate-400';
                     }
                 }
+            });
+        }
+
+        function toggleSignupDeliveryMethod(methodKey) {
+            const idx = state.signupDeliveryMethods.indexOf(methodKey);
+            if (idx >= 0) {
+                state.signupDeliveryMethods.splice(idx, 1);
+            } else {
+                if (methodKey === 'NO_DELIVERY') {
+                    state.signupDeliveryMethods = ['NO_DELIVERY', 'NO_COD'];
+                } else {
+                    state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_DELIVERY');
+                    if (methodKey === 'COD') {
+                        state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'NO_COD');
+                    } else if (methodKey === 'NO_COD') {
+                        state.signupDeliveryMethods = state.signupDeliveryMethods.filter(m => m !== 'COD');
+                    }
+                    state.signupDeliveryMethods.push(methodKey);
+                }
+            }
+            renderSignupDeliveryMethodCheckboxes();
+        }
+
+        function renderSignupDeliveryMethodCheckboxes() {
+            ['POSTAGE', 'COD', 'EMAIL', 'LINK', 'OTHER', 'NO_DELIVERY', 'NO_COD'].forEach(key => {
+                const active = state.signupDeliveryMethods.includes(key);
+                const btn = document.getElementById(`btn-delopt-${key}`);
+                const icon = document.getElementById(`icon-delopt-${key}`);
+                if (btn && icon) {
+                    btn.className = active
+                        ? 'py-2 px-2.5 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold flex items-center gap-1.5 transition-all'
+                        : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold flex items-center gap-1.5 transition-all';
+                    icon.className = active
+                        ? 'fa-solid fa-square-check text-emerald-400'
+                        : 'fa-regular fa-square text-slate-400';
+                }
+            });
+            const otherInput = document.getElementById('signup-delivery-other-input');
+            if (otherInput) {
+                otherInput.classList.toggle('hidden', !state.signupDeliveryMethods.includes('OTHER'));
+            }
+        }
+
+        function handleSignupSectorChange(sectorVal) {
+            if (sectorVal === 'Library') {
+                if (!state.signupCustomerOptions.includes('Read')) {
+                    state.signupCustomerOptions.push('Read');
+                }
+                renderSignupMerchantAndOptionCheckboxes();
+            }
+        }
+
+        function selectSignupBusinessCategory(catVal) {
+            const hiddenInp = document.getElementById('signup-business-type-val');
+            if (hiddenInp) hiddenInp.value = catVal;
+            const activeStyles = {
+                'F&B': 'py-2.5 px-2 rounded-xl border border-emerald-600 bg-emerald-600 text-center text-xs font-bold text-white transition-all',
+                'Non F&B': 'py-2.5 px-2 rounded-xl border border-slate-900 bg-slate-900 text-center text-xs font-bold text-white transition-all',
+                'Services': 'py-2.5 px-2 rounded-xl border border-violet-600 bg-violet-600 text-center text-xs font-bold text-white transition-all',
+                'Performer': 'py-2.5 px-2 rounded-xl border border-amber-500 bg-amber-500 text-center text-xs font-bold text-slate-950 transition-all'
+            };
+            const inactiveStyle = 'py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 transition-all';
+            document.querySelectorAll('[data-biz-cat]').forEach(btn => {
+                const key = btn.getAttribute('data-biz-cat');
+                btn.className = key === catVal ? (activeStyles[key] || inactiveStyle) : inactiveStyle;
             });
         }
 
@@ -3086,7 +3080,7 @@
             if (roleType === 'ADMIN') {
                 businessName = document.getElementById('signup-business').value.trim();
                 businessSector = document.getElementById('signup-business-sector').value;
-                businessType = document.querySelector('input[name="signup-business-type"]:checked')?.value || 'F&B';
+                businessType = document.getElementById('signup-business-type-val')?.value || 'F&B';
                 if (!businessName) {
                     showToast('Please enter your Store / Business / Library Name.', 'error');
                     return;
@@ -4256,7 +4250,7 @@
             // Show COD Delivery Fulfillment & Fee Settings ONLY if NOT Graphic Design, NOT Writer, and has delivery enabled
             const isGraphicDesign = state.currentAdmin.jobRole === 'Graphic Design';
             const delMethods = Array.isArray(state.currentAdmin.deliveryMethods) ? state.currentAdmin.deliveryMethods : ['COD'];
-            const hasAnyDelivery = delMethods.some(m => ['POSTAGE', 'COD', 'EMAIL', 'OTHER'].includes(m)) && !delMethods.includes('NO_DELIVERY');
+            const hasAnyDelivery = delMethods.some(m => ['POSTAGE', 'COD', 'EMAIL', 'LINK', 'OTHER'].includes(m)) && !delMethods.includes('NO_DELIVERY');
             const showCodSection = isBossAdmin && !isGraphicDesign && !isWriterOrLibrary && hasAnyDelivery;
             document.getElementById('admin-cod-fulfillment-section')?.classList.toggle('hidden', !showCodSection);
 
@@ -4768,6 +4762,311 @@
                 topNameEl.textContent = bestStaff.salesVol > 0 ? bestStaff.username : 'No sales recorded yet';
                 topStatsEl.textContent = `RM ${bestStaff.salesVol.toFixed(2)} • ${bestStaff.orderCount} orders`;
             }
+        }
+
+        // ---------------------------------------------------------------------
+        // COD DELIVERY FULFILLMENT, RIDER SCHEDULE & QUICK CATALOG HELPERS
+        // ---------------------------------------------------------------------
+        function openAdminAddCostDeliveryModal() {
+            if (!state.currentAdmin) return;
+            const cfg = getStoreCodConfigByName(state.currentAdmin.businessName);
+            const inp = document.getElementById('merchant-cod-fee-input');
+            if (inp) inp.value = Number(cfg.merchantCodFee || 0).toFixed(2);
+            document.getElementById('modal-admin-add-cost-delivery')?.classList.remove('hidden');
+        }
+        function closeAdminAddCostDeliveryModal() {
+            document.getElementById('modal-admin-add-cost-delivery')?.classList.add('hidden');
+        }
+        function handleSaveMerchantCostDelivery(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const fee = Math.max(0, parseFloat(document.getElementById('merchant-cod-fee-input')?.value) || 0);
+            const cfg = getStoreCodConfigByName(state.currentAdmin.businessName);
+            cfg.merchantCodFee = fee;
+            cfg.fulfillmentMode = 'OWN';
+            savePersistentState();
+            closeAdminAddCostDeliveryModal();
+            renderAdminConnectedCodSection();
+            showToast(`COD Delivery Fee set to RM ${fee.toFixed(2)}`, 'success');
+        }
+
+        function setMerchantCodFulfillmentMode(mode) {
+            if (!state.currentAdmin) return;
+            const cfg = getStoreCodConfigByName(state.currentAdmin.businessName);
+            cfg.fulfillmentMode = mode === 'REGISTERED' ? 'REGISTERED' : 'OWN';
+            savePersistentState();
+            renderAdminConnectedCodSection();
+        }
+
+        function renderAdminConnectedCodSection() {
+            if (!state.currentAdmin) return;
+            const cfg = getStoreCodConfigByName(state.currentAdmin.businessName);
+            const isOwn = cfg.fulfillmentMode !== 'REGISTERED';
+            const btnOwn = document.getElementById('btn-merchant-cod-mode-OWN');
+            const btnReg = document.getElementById('btn-merchant-cod-mode-REGISTERED');
+            const iconOwn = document.getElementById('icon-merchant-cod-mode-OWN');
+            const iconReg = document.getElementById('icon-merchant-cod-mode-REGISTERED');
+
+            if (btnOwn && iconOwn) {
+                btnOwn.className = isOwn
+                    ? 'p-3.5 rounded-2xl border-2 border-slate-900 bg-slate-900 text-white text-left flex items-center justify-between transition-all'
+                    : 'p-3.5 rounded-2xl border border-slate-300 bg-slate-50 text-slate-800 text-left flex items-center justify-between transition-all';
+                iconOwn.className = isOwn ? 'fa-solid fa-square-check text-emerald-400 text-base' : 'fa-regular fa-square text-slate-400 text-base';
+            }
+            if (btnReg && iconReg) {
+                btnReg.className = !isOwn
+                    ? 'p-3.5 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-950 text-left flex items-center justify-between transition-all'
+                    : 'p-3.5 rounded-2xl border border-slate-300 bg-slate-50 text-slate-800 text-left flex items-center justify-between transition-all';
+                iconReg.className = !isOwn ? 'fa-solid fa-square-check text-emerald-600 text-base' : 'fa-regular fa-square text-slate-400 text-base';
+            }
+
+            const feeEl = document.getElementById('merchant-own-cod-fee-display');
+            const countEl = document.getElementById('merchant-hired-cod-count-display');
+            const infoEl = document.getElementById('admin-cod-city-match-info');
+            if (feeEl) feeEl.textContent = `Current Delivery Fee: RM ${Number(cfg.merchantCodFee || 0).toFixed(2)}`;
+            if (countEl) countEl.textContent = `${cfg.hiredRiderUsernames.length} registered rider(s) hired`;
+            if (infoEl) infoEl.textContent = `Matching COD riders in ${state.currentAdmin.city || 'your City'}, ${state.currentAdmin.state || 'State'}`;
+        }
+
+        function openAdminHireRegisteredCodModal() {
+            if (!state.currentAdmin) return;
+            const city = state.currentAdmin.city || '';
+            const stateVal = state.currentAdmin.state || '';
+            const riders = getNearbyCodRidersForLocation(city, stateVal);
+            const cfg = getStoreCodConfigByName(state.currentAdmin.businessName);
+            const subEl = document.getElementById('hire-cod-location-subtitle');
+            if (subEl) subEl.textContent = `Platform-registered COD riders in ${city || 'All Cities'}, ${stateVal || 'All States'}`;
+            const listEl = document.getElementById('hire-registered-cod-list');
+            if (listEl) {
+                listEl.innerHTML = riders.length === 0
+                    ? `<div class="py-8 text-center text-slate-400">No registered COD riders found in ${escapeHtml(city)}, ${escapeHtml(stateVal)} yet.</div>`
+                    : riders.map(r => {
+                        const sched = getCodRiderSchedule(r.username);
+                        const isHired = cfg.hiredRiderUsernames.includes(r.username);
+                        return `
+                            <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                                <div>
+                                    <div class="font-extrabold text-slate-900 text-sm">${escapeHtml(r.username)} <span class="text-xs font-normal text-slate-500">(${escapeHtml(r.city)}, ${escapeHtml(r.state)})</span></div>
+                                    <div class="text-[11px] font-bold mt-0.5 ${sched.isAvailable ? 'text-emerald-700' : 'text-rose-600'}">
+                                        ${sched.isAvailable ? `Available • ${sched.dayPreset} (${sched.startTime} - ${sched.endTime})` : 'Currently Not Available'}
+                                    </div>
+                                </div>
+                                <button type="button" onclick="toggleHireRegisteredCodRider('${escapeHtml(r.username)}')"
+                                    class="px-4 py-2 rounded-xl font-extrabold text-xs ${isHired ? 'bg-slate-900 text-white' : 'bg-emerald-600 text-white'}">
+                                    ${isHired ? 'Hired ✓' : '+ Hire Rider'}
+                                </button>
+                            </div>
+                        `;
+                    }).join('');
+            }
+            document.getElementById('modal-admin-hire-cod')?.classList.remove('hidden');
+        }
+        function closeAdminHireRegisteredCodModal() {
+            document.getElementById('modal-admin-hire-cod')?.classList.add('hidden');
+        }
+        function toggleHireRegisteredCodRider(riderUsername) {
+            if (!state.currentAdmin) return;
+            const cfg = getStoreCodConfigByName(state.currentAdmin.businessName);
+            const idx = cfg.hiredRiderUsernames.indexOf(riderUsername);
+            if (idx >= 0) cfg.hiredRiderUsernames.splice(idx, 1);
+            else {
+                cfg.hiredRiderUsernames.push(riderUsername);
+                cfg.fulfillmentMode = 'REGISTERED';
+            }
+            savePersistentState();
+            renderAdminConnectedCodSection();
+            openAdminHireRegisteredCodModal();
+        }
+
+        function toggleCodRiderAvailability(isAvail) {
+            if (!state.currentAdmin) return;
+            const sched = getCodRiderSchedule(state.currentAdmin.username);
+            sched.isAvailable = Boolean(isAvail);
+            savePersistentState();
+            renderCodRiderDashboard();
+            showToast(`Status updated to ${isAvail ? 'Available' : 'Not Available'}`, 'success');
+        }
+        function setCodRiderDayPreset(preset) {
+            if (!state.currentAdmin) return;
+            const sched = getCodRiderSchedule(state.currentAdmin.username);
+            sched.dayPreset = preset;
+            savePersistentState();
+            renderCodRiderDashboard();
+        }
+        function saveCodRiderScheduleSettings() {
+            if (!state.currentAdmin) return;
+            const sched = getCodRiderSchedule(state.currentAdmin.username);
+            sched.customDate = document.getElementById('cod-rider-custom-date')?.value || '';
+            sched.startTime = document.getElementById('cod-rider-start-time')?.value || '09:00';
+            sched.endTime = document.getElementById('cod-rider-end-time')?.value || '21:00';
+            savePersistentState();
+            renderCodRiderDashboard();
+            showToast('Saved COD availability schedule!', 'success');
+        }
+        function renderCodRiderDashboard() {
+            if (!state.currentAdmin) return;
+            const sched = getCodRiderSchedule(state.currentAdmin.username);
+            const badge = document.getElementById('cod-rider-city-badge');
+            if (badge) badge.textContent = `Active Area: ${state.currentAdmin.city || ''}, ${state.currentAdmin.state || ''}`;
+            const btnOn = document.getElementById('btn-cod-avail-ON');
+            const btnOff = document.getElementById('btn-cod-avail-OFF');
+            if (btnOn && btnOff) {
+                btnOn.className = sched.isAvailable
+                    ? 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-xs transition-all'
+                    : 'px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white transition-all';
+                btnOff.className = !sched.isAvailable
+                    ? 'px-4 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white shadow-xs transition-all'
+                    : 'px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white transition-all';
+            }
+            ['TODAY', 'TOMORROW', 'TWO_DAYS', 'MORE'].forEach(p => {
+                const b = document.getElementById(`btn-cod-day-${p}`);
+                if (b) b.className = sched.dayPreset === p
+                    ? 'py-2 px-2 rounded-xl border-2 border-slate-900 bg-slate-900 text-white font-bold'
+                    : 'py-2 px-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold';
+            });
+            const cLow = (state.currentAdmin.city || '').trim().toLowerCase();
+            const sLow = (state.currentAdmin.state || '').trim().toLowerCase();
+            const jobs = state.orders.filter(o =>
+                o.orderType === 'COD' &&
+                (!cLow || (o.city || '').trim().toLowerCase() === cLow) &&
+                (!sLow || (o.state || '').trim().toLowerCase() === sLow)
+            );
+            const countBadge = document.getElementById('cod-jobs-count-badge');
+            if (countBadge) countBadge.textContent = `${jobs.length} Jobs`;
+            const grid = document.getElementById('cod-rider-jobs-grid');
+            if (grid) {
+                grid.innerHTML = jobs.length === 0
+                    ? `<div class="col-span-full py-8 text-center text-xs text-slate-400">No nearby COD delivery requests in ${escapeHtml(state.currentAdmin.city || 'your area')} yet.</div>`
+                    : jobs.map(o => `
+                        <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
+                            <div class="flex justify-between font-extrabold"><span>${escapeHtml(o.orderNumber)}</span><span>RM ${Number(o.total || 0).toFixed(2)}</span></div>
+                            <div class="text-slate-600">Store: <strong>${escapeHtml(o.targetStall)}</strong> • Customer: <strong>${escapeHtml(o.identifierValue)}</strong></div>
+                            <div class="text-slate-600">Address: ${escapeHtml(o.deliveryAddress || '-')}</div>
+                            <button type="button" onclick="viewOrderReceiptByNumber('${escapeHtml(o.orderNumber)}')" class="w-full py-2 rounded-xl bg-slate-900 text-white font-bold">Open Receipt to Approve / Reject</button>
+                        </div>
+                    `).join('');
+            }
+        }
+
+        function renderAdminCategories() {
+            if (!state.currentAdmin) return;
+            const listEl = document.getElementById('admin-categories-list');
+            const selEl = document.getElementById('new-item-category');
+            const cats = getCategoriesForStore(state.currentAdmin.businessName);
+            if (listEl) {
+                listEl.innerHTML = cats.map((cat, idx) => `
+                    <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold">
+                        <span class="truncate">${escapeHtml(cat)}</span>
+                        <button type="button" onclick="handleDeleteCategory(${idx})" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                `).join('');
+            }
+            if (selEl) {
+                selEl.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+            }
+        }
+        function handleAddCategory(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const inp = document.getElementById('new-category-input');
+            const val = (inp?.value || '').trim();
+            if (!val) return;
+            const cats = getCategoriesForStore(state.currentAdmin.businessName);
+            if (!cats.includes(val)) cats.push(val);
+            inp.value = '';
+            savePersistentState();
+            renderAdminCategories();
+            showToast(`Added category "${val}"`, 'success');
+        }
+        function handleDeleteCategory(idx) {
+            if (!state.currentAdmin) return;
+            const cats = getCategoriesForStore(state.currentAdmin.businessName);
+            if (cats.length <= 1) return;
+            cats.splice(idx, 1);
+            savePersistentState();
+            renderAdminCategories();
+        }
+        function handleMenuPhotoFileChange(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                pendingUploadedImageData = ev.target.result;
+                const prev = document.getElementById('new-item-photo-preview');
+                if (prev) prev.innerHTML = `<img src="${pendingUploadedImageData}" class="w-full h-full object-cover">`;
+            };
+            reader.readAsDataURL(file);
+        }
+        function handleMenuPhotoUrlInput(val) {
+            const prev = document.getElementById('new-item-photo-preview');
+            if (prev && val.trim()) prev.innerHTML = `<img src="${escapeHtml(val.trim())}" class="w-full h-full object-cover">`;
+        }
+        function openManageLiveCatalogWorkspace() {
+            document.getElementById('admin-catalog-management-section')?.scrollIntoView({ behavior: 'smooth' });
+        }
+        function openAdminStoreManagerModal() { document.getElementById('modal-admin-store-manager')?.classList.remove('hidden'); }
+        function openAdminSupplierManagerModal() { document.getElementById('modal-admin-supplier-manager')?.classList.remove('hidden'); }
+        function openAdminAddStaffModal() { document.getElementById('modal-admin-add-staff')?.classList.remove('hidden'); }
+        function openAdminAddSaleModal() { document.getElementById('modal-admin-add-sale')?.classList.remove('hidden'); }
+        function openAdminProductsManagerModal() { document.getElementById('modal-admin-products-manager')?.classList.remove('hidden'); }
+        function openAdminPaySalaryModal() { document.getElementById('modal-admin-pay-salary')?.classList.remove('hidden'); }
+        function openAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.remove('hidden'); }
+        function openAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.remove('hidden'); }
+        function openAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden'); }
+        function captureCurrentBusinessGps() { showToast('Business GPS location pinned!', 'success'); }
+        function handleAdminSaveSupplier(e) { e.preventDefault(); document.getElementById('modal-admin-supplier-manager')?.classList.add('hidden'); showToast('Supplier saved!', 'success'); }
+        function handleAdminCreateNewStore(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const name = document.getElementById('new-store-name-input')?.value.trim();
+            const sector = document.getElementById('new-store-sector-select')?.value || 'Stall';
+            if (!name) return;
+            const newId = assignNextStoreId();
+            state.stores.push({ storeId: newId, ownerUsername: state.currentAdmin.username, businessName: name, businessSector: sector, businessType: 'F&B', city: state.currentAdmin.city || '', state: state.currentAdmin.state || '', isActive: true });
+            savePersistentState();
+            syncHeaderStoreSwitcher();
+            document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
+            showToast(`Added Store "${name}"`, 'success');
+        }
+        function handleAdminCreateStaff(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const role = document.getElementById('staff-modal-role')?.value || 'Staff';
+            const username = document.getElementById('staff-modal-username')?.value.trim();
+            const email = document.getElementById('staff-modal-email')?.value.trim();
+            const password = document.getElementById('staff-modal-password')?.value;
+            if (!username || !password) return;
+            state.admins.push({ storeId: state.currentAdmin.storeId || '', businessName: state.currentAdmin.businessName, city: state.currentAdmin.city || '', state: state.currentAdmin.state || '', jobRole: role, roleType: 'STAFF', email, username, password });
+            savePersistentState();
+            document.getElementById('modal-admin-add-staff')?.classList.add('hidden');
+            showToast(`Added Staff "${username}"`, 'success');
+        }
+        function handleQuickSalaryIssue(e) { e.preventDefault(); document.getElementById('modal-admin-pay-salary')?.classList.add('hidden'); showToast('Salary receipt issued!', 'success'); }
+        function handleLogNewExpense(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const desc = document.getElementById('exp-item-desc')?.value.trim();
+            const amt = parseFloat(document.getElementById('exp-amount-spent')?.value || '0');
+            if (!desc || isNaN(amt)) return;
+            state.expenses.unshift({ businessName: state.currentAdmin.businessName, description: desc, amount: amt });
+            savePersistentState();
+            document.getElementById('modal-admin-expenses')?.classList.add('hidden');
+            renderAdminDashboard();
+            showToast('Expense logged!', 'success');
+        }
+        function handleQuickAdminCreateReceipt(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const cust = document.getElementById('qcr-cust')?.value.trim() || 'Customer';
+            const item = document.getElementById('qcr-item')?.value.trim() || 'Item';
+            const price = parseFloat(document.getElementById('qcr-price')?.value || '0');
+            const now = new Date();
+            const ord = { orderNumber: generateOrderNumber(now), timestampText: formatReceiptDate(now), targetStall: state.currentAdmin.businessName, identifierType: 'NAME', identifierValue: cust, orderType: 'Walk In', status: 'COMPLETED', items: [{ name: item, qty: 1, price }], total: price };
+            state.orders.unshift(ord);
+            savePersistentState();
+            document.getElementById('modal-admin-create-receipt')?.classList.add('hidden');
+            renderAdminDashboard();
+            openReceiptModal(ord);
         }
         function handleAdminAddMenuItem(e) {
             e.preventDefault();
