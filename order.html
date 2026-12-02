@@ -2993,6 +2993,7 @@
         function handleGuestStoreDropdownSelect(shopName) {
             state.targetStall = shopName;
             updateGuestHeaderBrand();
+            syncAppVersionUI();
             const cleaned = (shopName || '').trim().toLowerCase();
             if (cleaned) {
                 const st = state.stores.find(s => (s.businessName || '').trim().toLowerCase() === cleaned);
@@ -3017,6 +3018,7 @@
         function handleTargetStallTyping(val) {
             state.targetStall = val;
             updateGuestHeaderBrand();
+            syncAppVersionUI();
             document.querySelectorAll('.target-stall-input').forEach(el => { if (el.value !== val) el.value = val; });
         }
 
@@ -4863,11 +4865,13 @@
         function renderAdminShopQrSection() {
             if (!state.currentAdmin) return;
             const bizName = state.currentAdmin.businessName || 'My Shop';
-            const slug = bizName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'shop';
-            document.getElementById('admin-qr-shop-name').textContent = bizName;
-            document.getElementById('admin-shop-slug-badge').textContent = `?${slug}`;
+            const slug = slugifyShopName(bizName) || 'shop';
+            const ver = (state.appVersion || 'v1.0.1').trim() || 'v1.0.1';
+            const qrShopNameEl = document.getElementById('admin-qr-shop-name');
+            if (qrShopNameEl) qrShopNameEl.textContent = bizName;
+            document.getElementById('admin-shop-slug-badge').textContent = `?${slug}&${ver}`;
             document.getElementById('admin-qr-caption').textContent = bizName;
-            const url = `${window.location.href.split('?')[0].split('#')[0]}?${slug}`;
+            const url = buildVersionedAppUrl(slug);
             document.getElementById('admin-shop-menu-url').value = url;
             document.getElementById('admin-open-shop-link').href = url;
             const qrBox = document.getElementById('admin-shop-qrcode');
@@ -5197,9 +5201,57 @@
         // ---------------------------------------------------------------------
         // CACHE BUSTING & MASTER BUILDER VERSION CONTROL (PRESERVES SAVED DATA)
         // ---------------------------------------------------------------------
-        function buildVersionedAppUrl() {
+        function slugifyShopName(name) {
+            return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        }
+
+        function parseUrlShopAndVersion() {
+            const rawQuery = (window.location.search || '').replace(/^\?/, '');
+            if (!rawQuery) return { shopSlug: '', urlVersion: '' };
+            const parts = rawQuery.split('&').filter(Boolean);
+            let shopSlug = '';
+            let urlVersion = '';
+            parts.forEach(part => {
+                const decoded = decodeURIComponent(part).trim();
+                if (/^v=?\d+(\.\d+)*$/i.test(decoded)) {
+                    const cleanVer = decoded.replace(/^v=/i, '');
+                    urlVersion = cleanVer.startsWith('v') || cleanVer.startsWith('V') ? cleanVer : `v${cleanVer}`;
+                } else if (decoded.toLowerCase().startsWith('shop=')) {
+                    shopSlug = decoded.slice(5).trim();
+                } else if (!shopSlug) {
+                    shopSlug = decoded;
+                }
+            });
+            return { shopSlug, urlVersion };
+        }
+
+        function findRegisteredShopNameBySlug(slug) {
+            const targetSlug = slugifyShopName(slug);
+            if (!targetSlug) return '';
+            const storeMatch = state.stores.find(s => slugifyShopName(s.businessName) === targetSlug);
+            if (storeMatch && storeMatch.businessName) return storeMatch.businessName.trim();
+            const adminMatch = state.admins.find(a => a.roleType === 'ADMIN' && slugifyShopName(a.businessName) === targetSlug);
+            if (adminMatch && adminMatch.businessName) return adminMatch.businessName.trim();
+            return '';
+        }
+
+        function applyUrlShopIfPresent(shopSlug) {
+            if (!shopSlug) return false;
+            const matchedName = findRegisteredShopNameBySlug(shopSlug) || shopSlug;
+            state.targetStall = matchedName;
+            updateGuestHeaderBrand();
+            return true;
+        }
+
+        function buildVersionedAppUrl(explicitShopSlug) {
             const ver = (state.appVersion || 'v1.0.1').trim() || 'v1.0.1';
             const base = (state.appBaseUrl || 'https://digitalpastel.github.io/cm-order/order.html').trim().split('?')[0];
+            const activeSlug = typeof explicitShopSlug === 'string'
+                ? slugifyShopName(explicitShopSlug)
+                : (slugifyShopName(state.targetStall) || slugifyShopName(parseUrlShopAndVersion().shopSlug));
+            if (activeSlug) {
+                return `${base}?${encodeURIComponent(activeSlug)}&${encodeURIComponent(ver)}`;
+            }
             return `${base}?${encodeURIComponent(ver)}`;
         }
 
@@ -5263,6 +5315,7 @@
             // Persist all business data (+Sale, +Supplier, orders, stores, products) + new version to Firestore
             savePersistentState();
             syncAppVersionUI();
+            if (state.currentAdmin?.roleType === 'ADMIN') renderAdminShopQrSection();
             await clearBrowserCachesOnly();
 
             document.getElementById('mb-new-version-input').value = '';
@@ -5285,14 +5338,20 @@
         }
 
         window.onload = function () {
-            const urlQuery = (window.location.search || '').replace(/^\?/, '').trim();
-            if (/^v\d+(\.\d+)*$/i.test(urlQuery)) {
-                state.appVersion = urlQuery;
+            const { shopSlug, urlVersion } = parseUrlShopAndVersion();
+            if (urlVersion) {
+                state.appVersion = urlVersion;
             }
             loadPersistentState();
+            const hasShopParam = applyUrlShopIfPresent(shopSlug);
             syncAppVersionUI();
             setGuestLanguage(state.guestLanguage || 'en');
-            showView('view-landing');
+            if (hasShopParam) {
+                state.guestDetailsConfirmed = false;
+                enterGuestMode();
+            } else {
+                showView('view-landing');
+            }
             updateFloatingChatVisibility();
             refreshFloatingChatMerchants();
         };
