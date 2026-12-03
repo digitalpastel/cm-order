@@ -109,186 +109,210 @@
         window.cmposCloud = {
             ready: false,
             uid: '',
+            hasFirebaseConfig: false,
+            initPromise: null,
             save: async function () {},
             pull: async function () {},
-            masterBuilderAuth: {
-                registerAndSendVerification: async function () {
-                    throw new Error('Firebase Auth is initializing. Please try again in a moment.');
-                },
-                signInAndVerifyEmail: async function () {
-                    throw new Error('Firebase Auth is initializing. Please try again in a moment.');
-                },
-                resendVerification: async function () {
-                    throw new Error('Firebase Auth is initializing.');
-                },
-                checkVerifiedStatus: async function () {
-                    return false;
-                }
-            }
+            accountAuth: null,
+            masterBuilderAuth: null
         };
 
-        (async function initFirebaseCloud() {
-            try {
-                if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-                const app = initializeApp(firebaseConfig);
-                const auth = getAuth(app);
-                const db = getFirestore(app);
+        (function setupFirebaseCloud() {
+            let auth = null;
+            let db = null;
+            let cloudDocRef = null;
+            let isApplyingRemote = false;
+            let lastMbUser = null;
+            let lastAccountUser = null;
 
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
+            const applyCloudPayload = (data) => {
+                if (!data || typeof data !== 'object' || !window.state) return;
+                isApplyingRemote = true;
+                try {
+                    if (Array.isArray(data.admins)) window.state.admins = data.admins;
+                    if (Array.isArray(data.menuItems)) window.state.menuItems = data.menuItems;
+                    if (Array.isArray(data.skuProducts)) window.state.skuProducts = data.skuProducts;
+                    if (Array.isArray(data.orders)) window.state.orders = data.orders;
+                    if (Array.isArray(data.chatMessages)) window.state.chatMessages = data.chatMessages;
+                    if (data.roleForms && typeof data.roleForms === 'object') window.state.roleForms = data.roleForms;
+                    if (data.storeLogos && typeof data.storeLogos === 'object') window.state.storeLogos = data.storeLogos;
+                    if (data.storeDecorations && typeof data.storeDecorations === 'object') window.state.storeDecorations = data.storeDecorations;
+                    if (data.storeProfiles && typeof data.storeProfiles === 'object') window.state.storeProfiles = data.storeProfiles;
+                    if (data.portfolios && typeof data.portfolios === 'object') window.state.portfolios = data.portfolios;
+                    if (data.docCustomSubjects && typeof data.docCustomSubjects === 'object') window.state.docCustomSubjects = data.docCustomSubjects;
+                    if (data.codSettings && typeof data.codSettings === 'object') window.state.codSettings = data.codSettings;
+                    if (data.systemUpdate && typeof data.systemUpdate === 'object') {
+                        window.state.systemUpdate = data.systemUpdate;
+                        if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
+                    }
+                    if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
+                    if (typeof window.renderGuestMerchantDirectory === 'function' && !document.getElementById('view-guest')?.classList.contains('hidden')) {
+                        window.renderGuestMerchantDirectory();
+                    }
+                    if (typeof window.renderAdminDashboard === 'function' && !document.getElementById('view-admin-dashboard')?.classList.contains('hidden')) {
+                        window.renderAdminDashboard();
+                    }
+                } finally {
+                    isApplyingRemote = false;
                 }
+            };
 
-                const user = auth.currentUser;
-                if (!user) return;
-                window.cmposCloud.uid = user.uid;
+            const initFirebaseOnce = async () => {
+                if (window.cmposCloud.ready && auth) return true;
+                const rawConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+                    ? __firebase_config
+                    : (window.__firebase_config || null);
+                if (!rawConfig) {
+                    window.cmposCloud.hasFirebaseConfig = false;
+                    return false;
+                }
+                try {
+                    const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+                    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+                    window.cmposCloud.hasFirebaseConfig = true;
 
-                let lastMbUser = null;
-                let lastAccountUser = null;
-
-                window.cmposCloud.accountAuth = {
-                    registerWithEmailVerification: async function (email, password) {
-                        const cred = await createUserWithEmailAndPassword(auth, email, password);
-                        lastAccountUser = cred.user;
-                        await sendEmailVerification(cred.user);
-                        return cred.user;
-                    },
-                    signInWithEmailAccount: async function (email, password) {
-                        const cred = await signInWithEmailAndPassword(auth, email, password);
-                        lastAccountUser = cred.user;
-                        await reload(cred.user);
-                        return cred.user;
-                    },
-                    resendVerification: async function () {
-                        const targetUser = lastAccountUser || auth.currentUser;
-                        if (targetUser && !targetUser.isAnonymous) {
-                            await sendEmailVerification(targetUser);
-                            return true;
+                    if (!auth.currentUser) {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
                         }
-                        return false;
-                    },
-                    checkVerifiedStatus: async function () {
-                        const targetUser = lastAccountUser || auth.currentUser;
-                        if (targetUser && !targetUser.isAnonymous) {
-                            await reload(targetUser);
-                            return Boolean(targetUser.emailVerified);
-                        }
-                        return false;
                     }
-                };
 
-                window.cmposCloud.masterBuilderAuth = {
-                    registerAndSendVerification: async function (email, password) {
-                        const cred = await createUserWithEmailAndPassword(auth, email, password);
-                        lastMbUser = cred.user;
-                        await sendEmailVerification(cred.user);
-                        return cred.user;
-                    },
-                    signInAndVerifyEmail: async function (email, password) {
-                        const cred = await signInWithEmailAndPassword(auth, email, password);
-                        lastMbUser = cred.user;
-                        await reload(cred.user);
-                        // Send fresh confirmation link to email on sign-in verification check
-                        try {
-                            await sendEmailVerification(cred.user);
-                        } catch (_) {}
-                        return cred.user;
-                    },
-                    resendVerification: async function () {
-                        const targetUser = lastMbUser || auth.currentUser;
-                        if (targetUser && !targetUser.isAnonymous) {
-                            await sendEmailVerification(targetUser);
-                            return true;
-                        }
-                        return false;
-                    },
-                    checkVerifiedStatus: async function () {
-                        const targetUser = lastMbUser || auth.currentUser;
-                        if (targetUser && !targetUser.isAnonymous) {
-                            await reload(targetUser);
-                            return Boolean(targetUser.emailVerified);
-                        }
-                        return false;
+                    if (auth.currentUser) {
+                        window.cmposCloud.uid = auth.currentUser.uid;
                     }
+
+                    cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                    const initialSnap = await getDoc(cloudDocRef);
+                    if (initialSnap.exists()) {
+                        applyCloudPayload(initialSnap.data());
+                    }
+
+                    onSnapshot(cloudDocRef, (snap) => {
+                        if (snap.exists()) applyCloudPayload(snap.data());
+                    }, (err) => {
+                        console.warn('Firestore snapshot listener notice:', err);
+                    });
+
+                    window.cmposCloud.ready = true;
+                    return true;
+                } catch (err) {
+                    console.warn('Firebase init fallback:', err);
+                    return false;
+                }
+            };
+
+            window.cmposCloud.initPromise = initFirebaseOnce();
+
+            window.cmposCloud.pull = async function () {
+                await window.cmposCloud.initPromise;
+                if (!cloudDocRef) return;
+                const s = await getDoc(cloudDocRef);
+                if (s.exists()) applyCloudPayload(s.data());
+            };
+
+            window.cmposCloud.save = async function () {
+                await window.cmposCloud.initPromise;
+                if (isApplyingRemote || !cloudDocRef || !auth?.currentUser || !window.state) return;
+                const payload = {
+                    admins: window.state.admins || [],
+                    menuItems: window.state.menuItems || [],
+                    skuProducts: window.state.skuProducts || [],
+                    orders: window.state.orders || [],
+                    chatMessages: window.state.chatMessages || [],
+                    roleForms: window.state.roleForms || {},
+                    storeLogos: window.state.storeLogos || {},
+                    storeDecorations: window.state.storeDecorations || {},
+                    storeProfiles: window.state.storeProfiles || {},
+                    portfolios: window.state.portfolios || {},
+                    docCustomSubjects: window.state.docCustomSubjects || {},
+                    codSettings: window.state.codSettings || {},
+                    systemUpdate: window.state.systemUpdate || { available: false, version: 'v1.0.2', notes: '' },
+                    updatedAt: Date.now()
                 };
+                await setDoc(cloudDocRef, payload, { merge: true });
+            };
 
-                const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
-                let isApplyingRemote = false;
+            window.cmposCloud.accountAuth = {
+                registerWithEmailVerification: async function (email, password) {
+                    const ok = await window.cmposCloud.initPromise;
+                    if (!ok || !auth) return null;
+                    const cred = await createUserWithEmailAndPassword(auth, email, password);
+                    lastAccountUser = cred.user;
+                    await sendEmailVerification(cred.user);
+                    return cred.user;
+                },
+                signInWithEmailAccount: async function (email, password) {
+                    const ok = await window.cmposCloud.initPromise;
+                    if (!ok || !auth) return null;
+                    const cred = await signInWithEmailAndPassword(auth, email, password);
+                    lastAccountUser = cred.user;
+                    await reload(cred.user);
+                    return cred.user;
+                },
+                resendVerification: async function () {
+                    await window.cmposCloud.initPromise;
+                    const targetUser = lastAccountUser || auth?.currentUser;
+                    if (targetUser && !targetUser.isAnonymous) {
+                        await sendEmailVerification(targetUser);
+                        return true;
+                    }
+                    return false;
+                },
+                checkVerifiedStatus: async function () {
+                    await window.cmposCloud.initPromise;
+                    const targetUser = lastAccountUser || auth?.currentUser;
+                    if (targetUser && !targetUser.isAnonymous) {
+                        await reload(targetUser);
+                        return Boolean(targetUser.emailVerified);
+                    }
+                    return !window.cmposCloud.hasFirebaseConfig;
+                }
+            };
 
-                const applyCloudPayload = (data) => {
-                    if (!data || typeof data !== 'object' || !window.state) return;
-                    isApplyingRemote = true;
+            window.cmposCloud.masterBuilderAuth = {
+                registerAndSendVerification: async function (email, password) {
+                    const ok = await window.cmposCloud.initPromise;
+                    if (!ok || !auth) return null;
+                    const cred = await createUserWithEmailAndPassword(auth, email, password);
+                    lastMbUser = cred.user;
+                    await sendEmailVerification(cred.user);
+                    return cred.user;
+                },
+                signInAndVerifyEmail: async function (email, password) {
+                    const ok = await window.cmposCloud.initPromise;
+                    if (!ok || !auth) return null;
+                    const cred = await signInWithEmailAndPassword(auth, email, password);
+                    lastMbUser = cred.user;
+                    await reload(cred.user);
                     try {
-                        if (Array.isArray(data.admins)) window.state.admins = data.admins;
-                        if (Array.isArray(data.menuItems)) window.state.menuItems = data.menuItems;
-                        if (Array.isArray(data.skuProducts)) window.state.skuProducts = data.skuProducts;
-                        if (Array.isArray(data.orders)) window.state.orders = data.orders;
-                        if (Array.isArray(data.chatMessages)) window.state.chatMessages = data.chatMessages;
-                        if (data.roleForms && typeof data.roleForms === 'object') window.state.roleForms = data.roleForms;
-                        if (data.storeLogos && typeof data.storeLogos === 'object') window.state.storeLogos = data.storeLogos;
-                        if (data.storeDecorations && typeof data.storeDecorations === 'object') window.state.storeDecorations = data.storeDecorations;
-                        if (data.storeProfiles && typeof data.storeProfiles === 'object') window.state.storeProfiles = data.storeProfiles;
-                        if (data.portfolios && typeof data.portfolios === 'object') window.state.portfolios = data.portfolios;
-                        if (data.docCustomSubjects && typeof data.docCustomSubjects === 'object') window.state.docCustomSubjects = data.docCustomSubjects;
-                        if (data.codSettings && typeof data.codSettings === 'object') window.state.codSettings = data.codSettings;
-                        if (data.systemUpdate && typeof data.systemUpdate === 'object') {
-                            window.state.systemUpdate = data.systemUpdate;
-                            if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
-                        }
-                        if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
-                        if (typeof window.renderGuestMerchantDirectory === 'function' && !document.getElementById('view-guest')?.classList.contains('hidden')) {
-                            window.renderGuestMerchantDirectory();
-                        }
-                        if (typeof window.renderAdminDashboard === 'function' && !document.getElementById('view-admin-dashboard')?.classList.contains('hidden')) {
-                            window.renderAdminDashboard();
-                        }
-                    } finally {
-                        isApplyingRemote = false;
+                        await sendEmailVerification(cred.user);
+                    } catch (_) {}
+                    return cred.user;
+                },
+                resendVerification: async function () {
+                    await window.cmposCloud.initPromise;
+                    const targetUser = lastMbUser || auth?.currentUser;
+                    if (targetUser && !targetUser.isAnonymous) {
+                        await sendEmailVerification(targetUser);
+                        return true;
                     }
-                };
-
-                const initialSnap = await getDoc(cloudDocRef);
-                if (initialSnap.exists()) {
-                    applyCloudPayload(initialSnap.data());
+                    return false;
+                },
+                checkVerifiedStatus: async function () {
+                    await window.cmposCloud.initPromise;
+                    const targetUser = lastMbUser || auth?.currentUser;
+                    if (targetUser && !targetUser.isAnonymous) {
+                        await reload(targetUser);
+                        return Boolean(targetUser.emailVerified);
+                    }
+                    return !window.cmposCloud.hasFirebaseConfig;
                 }
-
-                onSnapshot(cloudDocRef, (snap) => {
-                    if (snap.exists()) applyCloudPayload(snap.data());
-                }, (err) => {
-                    console.warn('Firestore snapshot listener notice:', err);
-                });
-
-                window.cmposCloud.ready = true;
-                window.cmposCloud.pull = async function () {
-                    const s = await getDoc(cloudDocRef);
-                    if (s.exists()) applyCloudPayload(s.data());
-                };
-                window.cmposCloud.save = async function () {
-                    if (isApplyingRemote || !auth.currentUser || !window.state) return;
-                    const payload = {
-                        admins: window.state.admins || [],
-                        menuItems: window.state.menuItems || [],
-                        skuProducts: window.state.skuProducts || [],
-                        orders: window.state.orders || [],
-                        chatMessages: window.state.chatMessages || [],
-                        roleForms: window.state.roleForms || {},
-                        storeLogos: window.state.storeLogos || {},
-                        storeDecorations: window.state.storeDecorations || {},
-                        storeProfiles: window.state.storeProfiles || {},
-                        portfolios: window.state.portfolios || {},
-                        docCustomSubjects: window.state.docCustomSubjects || {},
-                        codSettings: window.state.codSettings || {},
-                        systemUpdate: window.state.systemUpdate || { available: false, version: 'v1.0.2', notes: '' },
-                        updatedAt: Date.now()
-                    };
-                    await setDoc(cloudDocRef, payload, { merge: true });
-                };
-            } catch (err) {
-                console.warn('Cloud initialization fallback to local:', err);
-            }
+            };
         })();
     </script>
 </head>
@@ -3327,7 +3351,10 @@
             if (btn) btn.disabled = true;
             try {
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
+                    const fbUser = await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
+                    if (!fbUser) {
+                        localStorage.setItem('cmpos_mb_credential', JSON.stringify({ email: MASTER_BUILDER_AUTHORIZED_EMAIL, password: pass }));
+                    }
                 }
                 showToast('Confirmation link sent! Please check your email inbox.', 'success');
                 showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL);
@@ -3354,14 +3381,20 @@
             if (btn) btn.disabled = true;
             try {
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
+                    const fbUser = await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
+                    if (!fbUser) {
+                        const saved = JSON.parse(localStorage.getItem('cmpos_mb_credential') || 'null');
+                        if (!saved || saved.password !== pass) {
+                            throw new Error('Password not registered or incorrect. Use Register Password first.');
+                        }
+                    }
                 }
                 showToast('Confirmation link sent to your email. Please confirm to continue.', 'info');
                 showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL);
             } catch (err) {
                 const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
-                    ? 'Incorrect password. Make sure your password matches your registered email password.'
-                    : (err?.message || 'Sign in failed.');
+                    ? 'Incorrect Master Builder password.'
+                    : (err?.message || 'Master Builder sign in failed.');
                 showToast(msg, 'error');
             } finally {
                 if (btn) btn.disabled = false;
@@ -3371,24 +3404,24 @@
         async function resendMasterBuilderVerificationLink() {
             try {
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    await window.cmposCloud.masterBuilderAuth.resendVerification();
-                    showToast('Confirmation link resent to your email!', 'success');
+                    const ok = await window.cmposCloud.masterBuilderAuth.resendVerification();
+                    if (ok) {
+                        showToast('Confirmation email re-sent! Check your inbox.', 'success');
+                        return;
+                    }
                 }
+                showToast('Confirmation link sent to your email.', 'info');
             } catch (err) {
-                showToast(err?.message || 'Could not resend confirmation link.', 'error');
+                showToast(err?.message || 'Could not resend verification email.', 'error');
             }
         }
 
         async function confirmMasterBuilderEmailAndEnter() {
-            if (pendingMasterBuilderEmail !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
-                showToast('Unauthorized Master Builder session.', 'error');
-                return;
-            }
             try {
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    const isVerified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
-                    if (!isVerified) {
-                        showToast('Please click the confirmation link sent to your email inbox first.', 'error');
+                    const verified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
+                    if (!verified) {
+                        showToast('Email is not verified yet. Please click the confirmation link in your inbox first.', 'error');
                         return;
                     }
                 }
@@ -3396,25 +3429,25 @@
                 document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
                 document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
                 updateLiveChatVisibility();
-                showToast('Email confirmed! Welcome to Master Builder Console.', 'success');
+                showToast('Master Builder email confirmed! Console unlocked.', 'success');
             } catch (err) {
-                showToast(err?.message || 'Email verification failed.', 'error');
+                showToast(err?.message || 'Email verification check failed.', 'error');
             }
         }
 
-        async function broadcastNewVersionFromMasterBuilder() {
+        function broadcastNewVersionFromMasterBuilder() {
             const ver = document.getElementById('mb-new-version-tag').value.trim() || 'v1.0.2';
             const notes = document.getElementById('mb-new-version-notes').value.trim() || 'New features & improvements ready!';
             state.systemUpdate = { available: true, version: ver, notes };
-            await saveState();
+            saveState();
             renderGlobalUpdateBanner();
             closeMasterBuilderConsoleModal();
             showToast(`Published ${ver} update banner to all users!`, 'success');
         }
 
-        async function clearBroadcastedVersion() {
+        function clearBroadcastedVersion() {
             state.systemUpdate = { available: false, version: state.appVersion, notes: '' };
-            await saveState();
+            saveState();
             renderGlobalUpdateBanner();
             showToast('Update banner cleared', 'info');
         }
@@ -3429,19 +3462,17 @@
                 return;
             }
             banner.classList.remove('hidden');
-            const verEl = document.getElementById('upd-banner-version');
-            const notesEl = document.getElementById('upd-banner-notes');
-            if (verEl) verEl.textContent = state.systemUpdate.version || 'v1.0.2';
-            if (notesEl) notesEl.textContent = state.systemUpdate.notes || '';
-            document.getElementById('upd-stage-prompt')?.classList.remove('hidden');
-            document.getElementById('upd-stage-installing')?.classList.add('hidden');
-            document.getElementById('upd-stage-restart')?.classList.add('hidden');
+            document.getElementById('upd-banner-version').textContent = state.systemUpdate.version || 'v1.0.2';
+            document.getElementById('upd-banner-notes').textContent = state.systemUpdate.notes || '';
+            document.getElementById('upd-stage-prompt').classList.remove('hidden');
+            document.getElementById('upd-stage-installing').classList.add('hidden');
+            document.getElementById('upd-stage-restart').classList.add('hidden');
         }
         window.renderGlobalUpdateBanner = renderGlobalUpdateBanner;
 
         function startSystemUpdateInstall() {
-            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
-            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
+            document.getElementById('upd-stage-prompt').classList.add('hidden');
+            document.getElementById('upd-stage-installing').classList.remove('hidden');
             let pct = 0;
             const bar = document.getElementById('upd-progress-bar');
             const pctLbl = document.getElementById('upd-progress-pct');
@@ -3452,17 +3483,17 @@
                 if (pctLbl) pctLbl.textContent = `${pct}%`;
                 if (pct >= 100) {
                     clearInterval(timer);
-                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
-                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
+                    document.getElementById('upd-stage-installing').classList.add('hidden');
+                    document.getElementById('upd-stage-restart').classList.remove('hidden');
                 }
             }, 220);
         }
 
-        async function completeSystemUpdateRestart() {
+        function completeSystemUpdateRestart() {
             const nextVer = state.systemUpdate?.version || 'v1.0.2';
             state.appVersion = nextVer;
             state.systemUpdate.available = false;
-            await saveState();
+            saveState();
             renderGlobalUpdateBanner();
             try {
                 const url = new URL(window.location.href);
@@ -3558,25 +3589,13 @@
                 dirSec?.classList.remove('hidden');
                 setupSec?.classList.add('hidden');
                 workSec?.classList.add('hidden');
-                const guestTitleEl = document.getElementById('guest-shop-title');
-                const guestSubEl = document.getElementById('guest-shop-subtitle');
-                if (guestTitleEl) guestTitleEl.textContent = t('merchantDirTitle');
-                if (guestSubEl) guestSubEl.textContent = t('merchantDirSub');
             }
             const grid = document.getElementById('guest-merchant-directory-grid');
             if (!grid) return;
 
             const merchants = state.admins.filter(a => a.roleType === 'ADMIN' && a.businessName && !a.isDeleted);
             if (merchants.length === 0) {
-                grid.innerHTML = `
-                    <div class="col-span-full bg-white rounded-3xl p-8 border border-slate-200 text-center space-y-3">
-                        <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
-                            <i class="fa-solid fa-store"></i>
-                        </div>
-                        <div class="text-sm font-extrabold text-slate-900">No Registered Merchants Yet</div>
-                        <p class="text-xs text-slate-500">Go to <b>Admin/Staff Portal &rarr; Sign Up</b> to register your business on Firebase Cloud.</p>
-                    </div>
-                `;
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-8 border border-slate-200 text-center text-xs text-slate-500">No merchants registered yet. Register via Admin/Staff Portal to appear here.</div>`;
                 return;
             }
             grid.innerHTML = merchants.map(m => {
@@ -3597,6 +3616,7 @@
                 `;
             }).join('');
         }
+        window.renderGuestMerchantDirectory = renderGuestMerchantDirectory;
 
         let guestActivePortfolioSlide = 0;
 
@@ -3610,6 +3630,13 @@
             document.getElementById('guest-setup-merchant-heading').textContent = merchantName;
 
             const merchant = state.admins.find(a => a.businessName.toLowerCase() === merchantName.toLowerCase());
+            const availableModes = (merchant?.serviceModes && merchant.serviceModes.length > 0)
+                ? merchant.serviceModes
+                : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
+            if (!availableModes.includes(state.orderType)) {
+                state.orderType = availableModes[0];
+            }
+
             const dec = getStoreDecoration(merchantName);
             const prof = getStoreProfileData(merchantName);
             const logo = state.storeLogos[getStoreKey(merchantName)] ||
@@ -3630,28 +3657,26 @@
 
             const metaEl = document.getElementById('guest-store-industry-role-meta');
             if (metaEl) {
-                const mTypesText = (merchant?.merchantTypes && merchant.merchantTypes.length > 0)
-                    ? ` • ${merchant.merchantTypes.join(', ')}`
+                const presenceStr = (merchant?.merchantTypes && merchant.merchantTypes.length > 0)
+                    ? ` • ${merchant.merchantTypes.join(' / ')}`
                     : '';
                 metaEl.textContent = merchant
-                    ? `${merchant.industry || ''} • ${merchant.jobRole || ''} (${merchant.businessType || 'F&B'}${mTypesText})`
+                    ? `${merchant.industry || ''} • ${merchant.jobRole || ''} (${merchant.businessType || 'F&B'})${presenceStr}`
                     : 'Verified Merchant';
             }
 
             const ctaGroup = document.getElementById('guest-store-primary-cta-group');
             if (ctaGroup) {
-                const catalogLabel = merchant?.businessType === 'Services'
-                    ? t('viewServices')
-                    : (merchant?.businessType === 'Non F&B' ? t('viewCatalog') : t('viewMenu'));
+                const catalogLabel = merchant?.businessType === 'Services' ? t('viewServices') : (merchant?.businessType === 'Non F&B' ? t('viewCatalog') : t('viewMenu'));
                 ctaGroup.innerHTML = `
                     <button type="button" onclick="enterStoreCatalogWorkspace()"
                         style="background-color: ${escapeHtml(dec.storeColor || '#10b981')}; color: ${getContrastingTextColor(dec.storeColor || '#10b981')};"
                         class="px-4 py-2.5 rounded-xl font-extrabold text-xs shadow-sm flex items-center gap-1.5">
-                        <i class="fa-solid fa-bag-shopping"></i> <span>${escapeHtml(catalogLabel)}</span>
+                        <i class="fa-solid fa-bag-shopping"></i> <span>${catalogLabel}</span>
                     </button>
                     <button type="button" onclick="openDynamicRoleBookingModal()"
                         class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-sm flex items-center gap-1.5">
-                        <i class="fa-solid fa-file-signature"></i> <span>${escapeHtml(t('bookingRequestBtn'))}</span>
+                        <i class="fa-solid fa-file-signature"></i> <span>${t('bookingRequestBtn')}</span>
                     </button>
                 `;
             }
@@ -3693,7 +3718,6 @@
 
             renderGuestPortfolioShowcase(merchantName);
             renderGuestOrderSetupForm();
-            // Show Live Chat widget now that guest selected a merchant
             updateLiveChatVisibility();
         }
 
@@ -3783,45 +3807,39 @@
             const merchant = state.admins.find(a => a.businessName.toLowerCase() === state.targetStall.toLowerCase());
             const isFnB = !merchant || merchant.businessType === 'F&B';
             const codInfo = resolveActiveCodDeliveryDetails(state.targetStall);
-            const availableModes = (merchant?.serviceModes && merchant.serviceModes.length > 0)
+            const modes = (merchant?.serviceModes && merchant.serviceModes.length > 0)
                 ? merchant.serviceModes
-                : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery'];
+                : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
 
-            if (!availableModes.includes(state.orderType)) {
-                state.orderType = availableModes[0];
-            }
+            const modeLabel = (m) => {
+                if (m === 'Dine In') return t('dineIn');
+                if (m === 'Walk In') return t('walkIn');
+                if (m === 'Takeaway') return t('takeaway');
+                if (m === 'COD Delivery') return t('codDelivery');
+                return m;
+            };
 
             container.innerHTML = `
                 <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
                     <div>
-                        <div class="text-xs font-extrabold text-amber-950">${escapeHtml(merchant?.jobRole || 'Merchant')} — ${escapeHtml(t('requestBookingForm'))}</div>
-                        <div class="text-[11px] text-amber-800">${escapeHtml(state.targetStall)}</div>
+                        <div class="text-xs font-extrabold text-amber-950">${escapeHtml(merchant?.jobRole || 'Merchant')} Intake / Booking Form</div>
+                        <div class="text-[11px] text-amber-800">Fill out the custom request form tailored by ${escapeHtml(state.targetStall)}</div>
                     </div>
                     <button type="button" onclick="openDynamicRoleBookingModal()"
                         class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shrink-0">
-                        ${escapeHtml(t('openForm'))}
+                        ${t('openForm')}
                     </button>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">Select Service / Order Mode</label>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-100 p-1.5 rounded-xl text-xs font-bold">
-                        ${availableModes.map(mode => {
-                            const isSelected = state.orderType === mode;
-                            const isCodMode = mode === 'COD Delivery';
-                            const labelText = mode === 'Dine In' ? t('dineIn')
-                                : (mode === 'Walk In' ? t('walkIn')
-                                : (mode === 'Takeaway' ? t('takeaway')
-                                : (mode === 'COD Delivery' ? t('codDelivery') : mode)));
-                            return `
-                                <button type="button" onclick="state.orderType='${escapeHtml(mode).replace(/'/g, "\\'")}'; renderGuestOrderSetupForm();"
-                                    class="py-2 px-2.5 rounded-lg transition-all ${isSelected
-                                        ? (isCodMode ? 'bg-lime-400 text-slate-950 font-extrabold shadow-xs' : 'bg-white text-slate-900 font-extrabold shadow-xs')
-                                        : 'text-slate-600 hover:bg-white/50'}">
-                                    ${isCodMode ? '<i class="fa-solid fa-motorcycle mr-1"></i>' : ''}${escapeHtml(labelText)}
-                                </button>
-                            `;
-                        }).join('')}
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">Order / Service Mode</label>
+                    <div class="flex flex-wrap gap-2 bg-slate-100 p-1.5 rounded-xl text-xs font-bold">
+                        ${modes.map(m => `
+                            <button type="button" onclick="state.orderType='${escapeHtml(m).replace(/'/g, "\\'")}'; renderGuestOrderSetupForm();"
+                                class="flex-1 min-w-[92px] py-2 px-2.5 rounded-lg transition-all ${state.orderType === m ? (m === 'COD Delivery' ? 'bg-lime-400 text-slate-950 font-extrabold shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-600 hover:text-slate-900'}">
+                                ${m === 'COD Delivery' ? '<i class="fa-solid fa-motorcycle mr-1"></i>' : ''}${escapeHtml(modeLabel(m))}
+                            </button>
+                        `).join('')}
                     </div>
                 </div>
 
@@ -3833,7 +3851,7 @@
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input type="tel" value="${escapeHtml(state.guestPhone)}" oninput="state.guestPhone=this.value"
-                                placeholder="Phone / WhatsApp *"
+                                placeholder="Customer Phone / WhatsApp *"
                                 class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none">
                             <input type="text" value="${escapeHtml(state.guestAddress)}" oninput="state.guestAddress=this.value"
                                 placeholder="COD Delivery Address *"
@@ -3843,32 +3861,33 @@
                 ` : ''}
 
                 <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">${isFnB && state.orderType === 'Dine In' ? 'Table No / Your Name *' : 'Your Name *'}</label>
                     <input type="text" id="guest-setup-id-input" value="${escapeHtml(state.guestIdentifier)}"
                         oninput="state.guestIdentifier = this.value"
-                        placeholder="${isFnB && state.orderType === 'Dine In' ? 'Table No / Name (e.g. Table K15)' : 'Your Name / Reference *'}"
+                        placeholder="${isFnB && state.orderType === 'Dine In' ? 'e.g. Table K15 or Ahmad' : 'Enter your name'}"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:border-emerald-500">
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Customer Email (For Receipt / Digital Delivery)</label>
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Customer Email</label>
                         <input type="email" value="${escapeHtml(state.guestEmail)}"
                             oninput="state.guestEmail = this.value"
-                            placeholder="customer@email.com"
+                            placeholder="e.g. customer@email.com"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:border-emerald-500">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Reference / File / Social Link (Optional)</label>
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Reference / Attachment Link</label>
                         <input type="url" value="${escapeHtml(state.guestLink)}"
                             oninput="state.guestLink = this.value"
-                            placeholder="https://drive.google.com/... or reference link"
+                            placeholder="e.g. https://drive.google.com/... or sample link"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:border-emerald-500">
                     </div>
                 </div>
 
                 <button type="button" onclick="enterStoreCatalogWorkspace()"
                     class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
-                    <span>${escapeHtml(t('enterStoreCatalog'))}</span>
+                    <span>${t('enterStoreCatalog')}</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             `;
@@ -3915,7 +3934,7 @@
 
             const grid = document.getElementById('menu-grid');
             if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No items published yet.</div>`;
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No items published yet. Click <b>${t('requestBookingForm')}</b> above to submit an inquiry!</div>`;
                 return;
             }
 
@@ -3944,7 +3963,7 @@
                                 <button type="button" onclick="addToCart('${item.id}')"
                                     style="background-color: ${escapeHtml(btnBg)}; color: ${btnText};"
                                     class="${isCircle ? 'px-5 py-2 rounded-full' : 'w-full py-2.5 rounded-xl'} font-extrabold text-xs shadow-xs transition-all">
-                                    ${escapeHtml(t('addToCart'))}
+                                    ${t('addToCart')}
                                 </button>
                             ` : `
                                 <div class="flex items-center gap-2 bg-white/90 text-slate-900 rounded-full px-3 py-1 border border-slate-300">
@@ -3999,25 +4018,25 @@
                         </div>
                         <button type="button" onclick="state.orderType = state.orderType === 'COD Delivery' ? 'Dine In' : 'COD Delivery'; renderCartPanels();"
                             class="px-2.5 py-1 rounded-lg ${isCod ? 'bg-lime-400 text-slate-950 font-extrabold' : 'bg-slate-200 text-slate-700 font-bold'} text-[11px]">
-                            <i class="fa-solid fa-motorcycle mr-1"></i> ${escapeHtml(t('codDelivery'))}
+                            <i class="fa-solid fa-motorcycle mr-1"></i> ${isCod ? 'COD Active' : 'Switch to COD'}
                         </button>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                    <div class="grid grid-cols-1 gap-1.5">
                         <input type="email" value="${escapeHtml(state.guestEmail)}" oninput="state.guestEmail=this.value"
-                            placeholder="Customer Email..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold outline-none">
+                            placeholder="Customer Email (optional)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold outline-none">
                         <input type="url" value="${escapeHtml(state.guestLink)}" oninput="state.guestLink=this.value"
-                            placeholder="Link (Drive / Ref URL)..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold outline-none">
+                            placeholder="Reference / Attachment Link (optional)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold outline-none">
                     </div>
                     ${isCod ? `
                         <div class="bg-lime-100/80 border border-lime-300 rounded-xl p-2 text-[11px] text-slate-800 space-y-1.5">
                             <div class="font-extrabold">${escapeHtml(codInfo.providerName)} • RM ${codInfo.fee.toFixed(2)}</div>
                             <input type="text" value="${escapeHtml(state.guestAddress)}" oninput="state.guestAddress=this.value"
-                                placeholder="COD Delivery Address..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white text-xs">
+                                placeholder="Enter COD Delivery Address..." class="w-full px-2.5 py-1.5 rounded-lg border bg-white text-xs">
                         </div>
                     ` : ''}
                 </div>
                 <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
-                    ${state.cart.length === 0 ? `<div class="text-center py-8 text-xs text-slate-400">${escapeHtml(t('emptyCart'))}</div>` : state.cart.map(c => `
+                    ${state.cart.length === 0 ? `<div class="text-center py-8 text-xs text-slate-400">${t('emptyCart')}</div>` : state.cart.map(c => `
                         <div class="flex items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-100 text-xs">
                             <div>
                                 <div class="font-bold text-slate-900">${escapeHtml(c.item.name)}</div>
@@ -4034,17 +4053,17 @@
                 <div class="p-4 border-t border-slate-200 bg-white space-y-2">
                     ${isCod ? `
                         <div class="flex justify-between text-xs text-amber-800 font-bold">
-                            <span>${escapeHtml(t('codDelivery'))}</span>
+                            <span>${t('codDelivery')}</span>
                             <span>RM ${codInfo.fee.toFixed(2)}</span>
                         </div>
                     ` : ''}
                     <div class="flex justify-between text-sm font-extrabold">
-                        <span>${escapeHtml(t('grandTotal'))}</span>
+                        <span>${t('grandTotal')}</span>
                         <span>RM ${grandTotal.toFixed(2)}</span>
                     </div>
                     <button type="button" onclick="submitGuestOrder()"
                         class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg">
-                        ${escapeHtml(t('placeOrderBtn'))}
+                        ${t('placeOrderBtn')}
                     </button>
                 </div>
             `;
@@ -4084,7 +4103,7 @@
             const tot = state.cart.reduce((s, c) => s + c.item.price * c.qty, 0);
             totEl.textContent = `RM ${tot.toFixed(2)}`;
             list.innerHTML = state.cart.length === 0
-                ? `<div class="py-12 text-center text-xs text-slate-400">${escapeHtml(t('emptyCart'))}</div>`
+                ? `<div class="py-12 text-center text-xs text-slate-400">${t('emptyCart')}</div>`
                 : state.cart.map(c => `
                     <div class="px-4 py-3.5 grid grid-cols-12 items-center text-xs">
                         <div class="col-span-2"><button onclick="updateCartQty('${c.item.id}', -999)" class="w-6 h-6 rounded bg-rose-500 text-white"><i class="fa-solid fa-xmark"></i></button></div>
@@ -4096,7 +4115,7 @@
         }
 
         // ---------------------------------------------------------------------
-        // ORDER SUBMISSION & RECEIPT MODAL
+        // ORDER SUBMISSION & RECEIPT MODAL (COD DELIVERY FILLED ON RECEIPT)
         // ---------------------------------------------------------------------
         function submitGuestOrder() {
             if (state.cart.length === 0) {
@@ -4113,17 +4132,17 @@
             }));
             const subTotal = items.reduce((s, i) => s + i.price * i.qty, 0);
             const isCod = state.orderType === 'COD Delivery';
-            const codDetails = isCod ? resolveActiveCodDeliveryDetails(state.targetStall || 'Kedai Runcit Pak Ali') : null;
+            const codDetails = isCod ? resolveActiveCodDeliveryDetails(state.targetStall || 'Merchant') : null;
             const codFee = codDetails ? codDetails.fee : 0;
 
             const order = {
                 orderNumber,
                 timestampText: `Your order has been accepted on ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${now.toDateString()}.`,
-                targetStall: state.targetStall || 'Kedai Runcit Pak Ali',
+                targetStall: state.targetStall || 'Merchant',
                 identifierType: state.orderType === 'Dine In' ? 'TABLE' : 'NAME',
-                identifierValue: state.guestIdentifier || 'K15',
-                customerEmail: state.guestEmail.trim(),
-                customerLink: state.guestLink.trim(),
+                identifierValue: state.guestIdentifier || 'Guest',
+                guestEmail: (state.guestEmail || '').trim(),
+                guestLink: (state.guestLink || '').trim(),
                 orderType: state.orderType,
                 codDelivery: codDetails ? {
                     mode: codDetails.mode,
@@ -4165,13 +4184,13 @@
             const emailLine = document.getElementById('receipt-guest-email-line');
             const linkLine = document.getElementById('receipt-guest-link-line');
             if (contactBox && emailLine && linkLine) {
-                const hasEmail = Boolean(order.customerEmail);
-                const hasLink = Boolean(order.customerLink);
-                contactBox.classList.toggle('hidden', !(hasEmail || hasLink));
+                const hasEmail = Boolean(order.guestEmail);
+                const hasLink = Boolean(order.guestLink);
+                contactBox.classList.toggle('hidden', !hasEmail && !hasLink);
                 emailLine.classList.toggle('hidden', !hasEmail);
                 linkLine.classList.toggle('hidden', !hasLink);
-                if (hasEmail) emailLine.innerHTML = `<i class="fa-solid fa-envelope mr-1 text-emerald-600"></i> Email: ${escapeHtml(order.customerEmail)}`;
-                if (hasLink) linkLine.innerHTML = `<i class="fa-solid fa-link mr-1 text-indigo-600"></i> Link: <a href="${escapeHtml(order.customerLink)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(order.customerLink)}</a>`;
+                if (hasEmail) emailLine.innerHTML = `<i class="fa-solid fa-envelope mr-1 text-slate-500"></i> Email: ${escapeHtml(order.guestEmail)}`;
+                if (hasLink) linkLine.innerHTML = `<i class="fa-solid fa-link mr-1 text-indigo-600"></i> Link: <a href="${escapeHtml(order.guestLink)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(order.guestLink)}</a>`;
             }
 
             const codBox = document.getElementById('receipt-cod-info-box');
@@ -4412,7 +4431,7 @@
             const f = e.target.files?.[0];
             if (!f) return;
             document.getElementById('pf-item-file-label').textContent = f.name;
-            pendingPortfolioImg = await compressImageFileToDataUrl(f, 1024, 0.82);
+            pendingPortfolioImg = await compressImageFileToDataUrl(f, 960, 0.8);
         }
         function handleAddPortfolioItem(e) {
             e.preventDefault();
@@ -4420,10 +4439,7 @@
             const pf = getStorePortfolioData(state.currentAdmin.businessName);
             const title = document.getElementById('pf-item-title').value.trim() || 'Portfolio Artwork';
             const url = pendingPortfolioImg || document.getElementById('pf-item-url').value.trim();
-            if (!url) {
-                showToast('Please upload an image or paste a link.', 'error');
-                return;
-            }
+            if (!url) { showToast('Please upload an image or paste a link.', 'error'); return; }
             pf.items.unshift({ id: 'pf_' + Date.now(), title, url });
             pendingPortfolioImg = '';
             e.target.reset();
@@ -4432,19 +4448,6 @@
             renderAdminPortfolioManager();
             showToast('Added to Portfolio!', 'success');
         }
-        async function handleDecorationImageUpload(e, fieldKey) {
-            const f = e.target.files?.[0];
-            if (!f || !draftDecoration) return;
-            draftDecoration[fieldKey] = await compressImageFileToDataUrl(f, 1200, 0.82);
-            showToast('Image ready to save', 'info');
-        }
-        async function handleEditStorePaymentQrUpload(e) {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            pendingPaymentQrUrl = await compressImageFileToDataUrl(f, 720, 0.85);
-            showToast('Payment QR uploaded', 'info');
-        }
-
         function renderAdminPortfolioManager() {
             if (!state.currentAdmin) return;
             const pf = getStorePortfolioData(state.currentAdmin.businessName);
@@ -4499,6 +4502,12 @@
             });
             updateLiveDecorationPreview();
         }
+        async function handleDecorationImageUpload(e, fieldKey) {
+            const f = e.target.files?.[0];
+            if (!f || !draftDecoration) return;
+            draftDecoration[fieldKey] = await compressImageFileToDataUrl(f, 1024, 0.8);
+            showToast('Image ready to save', 'info');
+        }
         function updateLiveDecorationPreview() {
             if (!draftDecoration) return;
             draftDecoration.storeColor = document.getElementById('dec-store-color').value;
@@ -4529,7 +4538,7 @@
             showToast('Store Decoration saved & applied live!', 'success');
         }
 
-        // EDIT STORE MODAL (MIRRORS ALL REGISTER BUSINESS / COD PARTNER FIELDS)
+        // EDIT STORE MODAL (Mirrors all registration fields + store profile)
         let pendingPaymentQrUrl = '';
         function handleEditStoreIndustryChange(industry, preselectRole) {
             const roleSel = document.getElementById('es-job-role-select');
@@ -4545,23 +4554,24 @@
                 </optgroup>
             `;
             if (preselectRole) {
-                const exists = allRoles.includes(preselectRole);
-                roleSel.value = exists ? preselectRole : 'Other';
-                if (!exists) {
-                    const customInp = document.getElementById('es-job-role-custom');
-                    if (customInp) {
-                        customInp.classList.remove('hidden');
-                        customInp.value = preselectRole;
-                    }
+                if (allRoles.includes(preselectRole)) {
+                    roleSel.value = preselectRole;
+                    handleEditStoreRoleChange(preselectRole);
+                } else {
+                    roleSel.value = 'Other';
+                    handleEditStoreRoleChange('Other');
+                    document.getElementById('es-job-role-custom').value = preselectRole;
                 }
+            } else {
+                handleEditStoreRoleChange(roleSel.value);
             }
-            handleEditStoreRoleChange(roleSel.value);
         }
 
         function handleEditStoreRoleChange(roleVal) {
             const customInp = document.getElementById('es-job-role-custom');
             if (!customInp) return;
-            customInp.classList.toggle('hidden', roleVal !== 'Other');
+            const isOther = roleVal === 'Other';
+            customInp.classList.toggle('hidden', !isOther);
         }
 
         function openEditStoreModal() {
@@ -4570,43 +4580,40 @@
             document.getElementById('es-cod-partner-section')?.classList.toggle('hidden', !isCod);
             document.getElementById('es-merchant-reg-section')?.classList.toggle('hidden', isCod);
 
-            const indSel = document.getElementById('es-industry');
-            if (indSel) {
-                indSel.innerHTML = Object.keys(INDUSTRY_ROLES_MAP).map(i => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join('');
-                indSel.value = state.currentAdmin.industry || 'Business & Information';
-            }
-            handleEditStoreIndustryChange(indSel?.value || 'Business & Information', state.currentAdmin.jobRole || 'Ownership');
-
-            document.getElementById('es-business-name').value = state.currentAdmin.businessName || '';
-            document.getElementById('es-industry-name').value = state.currentAdmin.industryName || '';
-            document.getElementById('es-account-email').value = state.currentAdmin.email || '';
-            document.getElementById('es-account-username').value = state.currentAdmin.username || '';
-
             if (isCod) {
                 document.getElementById('es-cod-company').value = state.currentAdmin.businessName || '';
                 document.getElementById('es-cod-rate').value = Number(state.currentAdmin.codDeliveryRate || 8.00).toFixed(2);
+            } else {
+                const indSel = document.getElementById('es-industry');
+                if (indSel) {
+                    indSel.innerHTML = Object.keys(INDUSTRY_ROLES_MAP).map(i => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join('');
+                    indSel.value = state.currentAdmin.industry || 'Business & Information';
+                }
+                document.getElementById('es-business-name').value = state.currentAdmin.businessName || '';
+                document.getElementById('es-industry-name').value = state.currentAdmin.industryName || '';
+                handleEditStoreIndustryChange(state.currentAdmin.industry || 'Business & Information', state.currentAdmin.jobRole || 'Ownership');
+
+                const bizCat = state.currentAdmin.businessType || 'F&B';
+                document.querySelectorAll('input[name="es-business-type"]').forEach(r => {
+                    r.checked = r.value === bizCat;
+                });
+
+                const mTypes = state.currentAdmin.merchantTypes || ['Physical Merchant'];
+                document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => {
+                    cb.checked = mTypes.includes(cb.value);
+                });
+
+                const standardModes = ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
+                const sModes = state.currentAdmin.serviceModes || standardModes;
+                document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => {
+                    cb.checked = sModes.includes(cb.value);
+                });
+                const extraMode = sModes.find(m => !standardModes.includes(m)) || '';
+                document.getElementById('es-custom-service-mode').value = extraMode;
             }
 
-            // Populate Business Category radio
-            const bType = state.currentAdmin.businessType || 'F&B';
-            document.querySelectorAll('input[name="es-business-type"]').forEach(r => {
-                r.checked = r.value === bType;
-            });
-
-            // Populate Merchant / Store Types checkboxes
-            const savedMTypes = state.currentAdmin.merchantTypes || ['Physical Merchant'];
-            document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => {
-                cb.checked = savedMTypes.includes(cb.value);
-            });
-
-            // Populate Service / Order Modes checkboxes + custom mode
-            const standardModes = ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
-            const savedModes = state.currentAdmin.serviceModes || standardModes;
-            document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => {
-                cb.checked = savedModes.includes(cb.value);
-            });
-            const extraCustomModes = savedModes.filter(m => !standardModes.includes(m));
-            document.getElementById('es-custom-service-mode').value = extraCustomModes.join(', ');
+            document.getElementById('es-account-email').value = state.currentAdmin.email || '';
+            document.getElementById('es-account-username').value = state.currentAdmin.username || '';
 
             const prof = getStoreProfileData(state.currentAdmin.businessName);
             document.getElementById('es-social-fb').value = prof.fb || '';
@@ -4625,53 +4632,51 @@
         function closeEditStoreModal() {
             document.getElementById('modal-edit-store').classList.add('hidden');
         }
+        async function handleEditStorePaymentQrUpload(e) {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            pendingPaymentQrUrl = await compressImageFileToDataUrl(f, 720, 0.85);
+            showToast('Payment QR uploaded', 'info');
+        }
         function handleSaveEditStore(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
-            const isCod = state.currentAdmin.roleType === 'COD_PARTNER';
             const oldKey = getStoreKey(state.currentAdmin.businessName);
+            const isCod = state.currentAdmin.roleType === 'COD_PARTNER';
 
-            const newUsername = document.getElementById('es-account-username').value.trim();
-            if (newUsername && newUsername.toLowerCase() !== state.currentAdmin.username.toLowerCase()) {
-                if (state.admins.some(a => a.username.toLowerCase() === newUsername.toLowerCase())) {
-                    showToast('Username already taken.', 'error');
-                    return;
-                }
-                state.currentAdmin.username = newUsername;
-            }
-            state.currentAdmin.email = document.getElementById('es-account-email').value.trim();
-
+            let newBiz = state.currentAdmin.businessName;
             if (isCod) {
-                const newCompany = document.getElementById('es-cod-company').value.trim() || state.currentAdmin.businessName;
+                newBiz = document.getElementById('es-cod-company').value.trim() || state.currentAdmin.businessName;
                 const newRate = parseFloat(document.getElementById('es-cod-rate').value);
-                state.currentAdmin.businessName = newCompany;
+                state.currentAdmin.businessName = newBiz;
                 state.currentAdmin.codDeliveryRate = isNaN(newRate) || newRate < 0 ? 0 : newRate;
             } else {
-                const newBiz = document.getElementById('es-business-name').value.trim();
-                const selRole = document.getElementById('es-job-role-select').value;
-                const customRole = document.getElementById('es-job-role-custom').value.trim();
-                const finalRole = selRole === 'Other' ? (customRole || 'Other') : selRole;
-
-                const bType = document.querySelector('input[name="es-business-type"]:checked')?.value || 'F&B';
-                const mTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(cb => cb.value);
-                const sModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(cb => cb.value);
-                const customModeRaw = document.getElementById('es-custom-service-mode').value.trim();
-                if (customModeRaw) {
-                    customModeRaw.split(',').map(s => s.trim()).filter(Boolean).forEach(m => {
-                        if (!sModes.includes(m)) sModes.push(m);
-                    });
-                }
-
+                newBiz = document.getElementById('es-business-name').value.trim() || state.currentAdmin.businessName;
                 state.currentAdmin.businessName = newBiz;
                 state.currentAdmin.industry = document.getElementById('es-industry').value;
                 state.currentAdmin.industryName = document.getElementById('es-industry-name').value.trim();
-                state.currentAdmin.jobRole = finalRole;
-                state.currentAdmin.businessType = bType;
-                state.currentAdmin.merchantTypes = mTypes.length > 0 ? mTypes : ['Physical Merchant'];
-                state.currentAdmin.serviceModes = sModes.length > 0 ? sModes : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery'];
+                const selRole = document.getElementById('es-job-role-select').value;
+                const customRole = document.getElementById('es-job-role-custom').value.trim();
+                state.currentAdmin.jobRole = selRole === 'Other' ? (customRole || 'Other') : selRole;
+
+                const bizCat = document.querySelector('input[name="es-business-type"]:checked')?.value;
+                if (bizCat) state.currentAdmin.businessType = bizCat;
+
+                const checkedMTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(cb => cb.value);
+                state.currentAdmin.merchantTypes = checkedMTypes.length > 0 ? checkedMTypes : ['Physical Merchant'];
+
+                const checkedModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(cb => cb.value);
+                const customMode = document.getElementById('es-custom-service-mode').value.trim();
+                if (customMode) checkedModes.push(customMode);
+                state.currentAdmin.serviceModes = checkedModes.length > 0 ? checkedModes : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
             }
 
-            const newKey = getStoreKey(state.currentAdmin.businessName);
+            const newEmail = document.getElementById('es-account-email').value.trim();
+            const newUsername = document.getElementById('es-account-username').value.trim();
+            if (newEmail) state.currentAdmin.email = newEmail;
+            if (newUsername) state.currentAdmin.username = newUsername;
+
+            const newKey = getStoreKey(newBiz);
             state.storeProfiles[newKey] = {
                 fb: document.getElementById('es-social-fb').value.trim(),
                 ig: document.getElementById('es-social-ig').value.trim(),
@@ -4687,14 +4692,14 @@
             };
             if (oldKey !== newKey) {
                 if (state.storeLogos[oldKey]) state.storeLogos[newKey] = state.storeLogos[oldKey];
-                if (state.roleForms[oldKey]) state.roleForms[newKey] = state.roleForms[oldKey];
                 if (state.storeDecorations[oldKey]) state.storeDecorations[newKey] = state.storeDecorations[oldKey];
                 if (state.portfolios[oldKey]) state.portfolios[newKey] = state.portfolios[oldKey];
+                if (state.roleForms[oldKey]) state.roleForms[newKey] = state.roleForms[oldKey];
             }
             saveState();
             closeEditStoreModal();
             renderAdminDashboard();
-            showToast('All store & registration details updated!', 'success');
+            showToast('Store settings saved!', 'success');
         }
 
         function renderAdminShopQrSection() {
@@ -4715,26 +4720,23 @@
             }
         }
 
-        function copyAdminShopMenuLink() {
+        async function copyAdminShopMenuLink() {
             const inp = document.getElementById('admin-shop-menu-url');
             if (!inp) return;
-            const val = inp.value;
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(val).then(() => {
-                    showToast('Merchant Store QR Link copied!', 'success');
-                }).catch(() => {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(inp.value);
+                } else {
                     inp.focus();
                     inp.select();
-                    inp.setSelectionRange(0, val.length);
+                    inp.setSelectionRange(0, 99999);
                     document.execCommand('copy');
-                    showToast('Merchant Store QR Link copied!', 'success');
-                });
-                return;
+                }
+            } catch (_) {
+                inp.focus();
+                inp.select();
+                document.execCommand('copy');
             }
-            inp.focus();
-            inp.select();
-            inp.setSelectionRange(0, val.length);
-            document.execCommand('copy');
             showToast('Merchant Store QR Link copied!', 'success');
         }
 
@@ -4854,6 +4856,8 @@
                 targetStall: shop,
                 identifierType: 'NAME',
                 identifierValue: inputs[0]?.value.trim() || state.guestIdentifier || 'Guest',
+                guestEmail: (state.guestEmail || '').trim(),
+                guestLink: (state.guestLink || '').trim(),
                 orderType: 'Booking / Intake Form',
                 status: 'PENDING',
                 items: [{ name: 'Custom Form Submission', variant: answers.slice(0, 90) + '...', qty: 1, price: 0.00 }],
@@ -4871,11 +4875,12 @@
             const file = e.target.files?.[0];
             if (!file || !state.currentAdmin) return;
             const compressed = await compressImageFileToDataUrl(file, 512, 0.85);
-            if (!compressed) return;
-            state.storeLogos[getStoreKey(state.currentAdmin.businessName)] = compressed;
-            await saveState();
-            renderAdminBrandingSection();
-            showToast('Merchant logo updated!', 'success');
+            if (compressed) {
+                state.storeLogos[getStoreKey(state.currentAdmin.businessName)] = compressed;
+                saveState();
+                renderAdminBrandingSection();
+                showToast('Merchant logo updated!', 'success');
+            }
         }
 
         function removeAdminProfileLogo() {
@@ -4883,13 +4888,6 @@
             delete state.storeLogos[getStoreKey(state.currentAdmin.businessName)];
             saveState();
             renderAdminBrandingSection();
-        }
-
-        async function handlePmImageFileChange(e) {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            document.getElementById('pm-image-file-label').textContent = f.name;
-            pmPendingImg = await compressImageFileToDataUrl(f, 800, 0.82);
         }
 
         function saveDocCustomSubject() {
@@ -4967,8 +4965,8 @@
                         </span>
                     </div>
                     <div class="text-xs text-slate-600">${escapeHtml(o.identifierValue)} • ${escapeHtml(o.orderType)}</div>
-                    ${o.customerEmail ? `<div class="text-[11px] text-slate-600"><i class="fa-solid fa-envelope text-emerald-600 mr-1"></i> ${escapeHtml(o.customerEmail)}</div>` : ''}
-                    ${o.customerLink ? `<div class="text-[11px] text-indigo-700 truncate"><i class="fa-solid fa-link mr-1"></i> <a href="${escapeHtml(o.customerLink)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(o.customerLink)}</a></div>` : ''}
+                    ${o.guestEmail ? `<div class="text-[11px] text-slate-600 truncate"><i class="fa-solid fa-envelope mr-1 text-slate-400"></i> ${escapeHtml(o.guestEmail)}</div>` : ''}
+                    ${o.guestLink ? `<div class="text-[11px] text-indigo-700 truncate"><i class="fa-solid fa-link mr-1"></i> <a href="${escapeHtml(o.guestLink)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(o.guestLink)}</a></div>` : ''}
                     ${o.codDelivery ? `
                         <div class="text-[11px] bg-lime-50 border border-lime-200 rounded-xl px-2.5 py-1.5 font-bold text-slate-800">
                             <i class="fa-solid fa-motorcycle text-emerald-700 mr-1"></i> ${escapeHtml(o.codDelivery.providerName)} (RM ${Number(o.codDelivery.fee || 0).toFixed(2)})
@@ -5002,6 +5000,12 @@
         }
         function generatePmProductSku() {
             document.getElementById('pm-sku-input').value = 'SKU-' + Math.floor(1000 + Math.random() * 9000);
+        }
+        async function handlePmImageFileChange(e) {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            document.getElementById('pm-image-file-label').textContent = f.name;
+            pmPendingImg = await compressImageFileToDataUrl(f, 720, 0.8);
         }
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
@@ -5053,16 +5057,6 @@
         // =====================================================================
         // SCOPED LIVE CHAT WIDGET (GUEST <-> SELECTED MERCHANT / COD ONLY)
         // =====================================================================
-        function getActiveChatScopeStore() {
-            if (!document.getElementById('view-guest')?.classList.contains('hidden') && state.targetStall) {
-                return state.targetStall;
-            }
-            if (!document.getElementById('view-admin-dashboard')?.classList.contains('hidden') && state.currentAdmin) {
-                return state.currentAdmin.businessName;
-            }
-            return '';
-        }
-
         function toggleChatWidget() {
             const panel = document.getElementById('cmpos-chat-panel');
             if (!panel) return;
@@ -5072,20 +5066,29 @@
             }
         }
 
+        function getActiveChatMerchantScope() {
+            if (state.currentAdmin && state.currentAdmin.roleType === 'ADMIN') {
+                return state.currentAdmin.businessName;
+            }
+            if (state.targetStall) {
+                return state.targetStall;
+            }
+            return '';
+        }
+
         function renderChatMessages() {
             const box = document.getElementById('cmpos-chat-messages');
             if (!box) return;
-            const scopeStore = getActiveChatScopeStore();
-            const isCodPartner = state.currentAdmin?.roleType === 'COD_PARTNER';
-
+            const scope = getActiveChatMerchantScope().toLowerCase();
+            const isCod = state.currentAdmin && state.currentAdmin.roleType === 'COD_PARTNER';
             const msgs = (state.chatMessages || []).filter(m => {
-                if (isCodPartner) return true; // COD Partner sees delivery dispatch threads
-                if (!scopeStore) return false;
-                return !m.storeName || m.storeName.toLowerCase() === scopeStore.toLowerCase();
+                if (isCod) return true;
+                if (!scope) return false;
+                return !m.merchantScope || m.merchantScope.toLowerCase() === scope;
             });
 
             if (msgs.length === 0) {
-                box.innerHTML = `<div class="text-center py-8 text-slate-400 text-[11px]">Start chatting with ${escapeHtml(scopeStore || 'Merchant')}...</div>`;
+                box.innerHTML = `<div class="text-center py-8 text-[11px] text-slate-400">Start a live conversation with ${escapeHtml(getActiveChatMerchantScope() || 'the merchant')}...</div>`;
                 return;
             }
 
@@ -5104,20 +5107,15 @@
 
         function handleSendChatMessage(e) {
             e.preventDefault();
-            if (state.isMasterBuilderSession) return;
-            const scopeStore = getActiveChatScopeStore();
-            if (!scopeStore) return;
-
             const inp = document.getElementById('cmpos-chat-input');
             const text = inp?.value.trim();
             if (!text) return;
-
             const sender = state.currentAdmin
-                ? `${state.currentAdmin.businessName} (${state.currentAdmin.jobRole || state.currentAdmin.username})`
+                ? `${state.currentAdmin.businessName} (${state.currentAdmin.username})`
                 : (state.guestIdentifier || 'Guest Customer');
+            const merchantScope = getActiveChatMerchantScope();
             const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            state.chatMessages.push({ storeName: scopeStore, sender, text, time });
+            state.chatMessages.push({ sender, merchantScope, text, time });
             if (state.chatMessages.length > 80) state.chatMessages.shift();
             inp.value = '';
             saveState();
@@ -5144,12 +5142,10 @@
                 orderType: 'Dine In',
                 status: 'PENDING',
                 items: [
-                    { name: 'Kangkong Belacan', variant: 'Small', qty: 1, price: 10.00 },
-                    { name: 'Air Sejuk', variant: '', qty: 1, price: 0.50 },
-                    { name: 'Sirap Bandung', variant: 'Hot', qty: 1, price: 3.50 }
+                    { name: 'Item 1', variant: 'Standard', qty: 1, price: 10.00 }
                 ],
-                subTotal: 14.00,
-                total: 14.00
+                subTotal: 10.00,
+                total: 10.00
             };
             openReceiptModal(sampleOrder);
         }
@@ -5157,8 +5153,9 @@
         window.onload = function () {
             seedDemoDataIfEmpty();
             populateIndustryAndRoleDropdowns();
-            renderGlobalUpdateBanner();
             setGuestLanguage(state.language || 'en');
+            renderGlobalUpdateBanner();
+            renderChatMessages();
             showView('view-landing');
         };
     </script>
