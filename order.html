@@ -102,300 +102,263 @@
             createUserWithEmailAndPassword,
             signInWithEmailAndPassword,
             sendEmailVerification,
+            sendPasswordResetEmail,
             reload
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
+        const FIREBASE_AUTH_CONTINUE_URL = 'https://cmpos-95d95.firebaseapp.com';
+        let auth = null;
+        let db = null;
+        let lastAccountUser = null;
+        let lastMbUser = null;
+        let isApplyingRemote = false;
+
         window.cmposCloud = {
             ready: false,
-            uid: '',
             hasFirebaseConfig: false,
-            initPromise: null,
             save: async function () {},
             pull: async function () {},
+            initPromise: null,
             accountAuth: null,
             masterBuilderAuth: null
         };
 
-        (function setupFirebaseCloud() {
-            let auth = null;
-            let db = null;
-            let cloudDocRef = null;
-            let isApplyingRemote = false;
-            let lastMbUser = null;
-            let lastAccountUser = null;
-
-            const applyCloudPayload = (data) => {
-                if (!data || typeof data !== 'object' || !window.state) return;
-                isApplyingRemote = true;
-                try {
-                    if (Array.isArray(data.admins)) window.state.admins = data.admins;
-                    if (Array.isArray(data.menuItems)) window.state.menuItems = data.menuItems;
-                    if (Array.isArray(data.skuProducts)) window.state.skuProducts = data.skuProducts;
-                    if (Array.isArray(data.orders)) window.state.orders = data.orders;
-                    if (Array.isArray(data.chatMessages)) window.state.chatMessages = data.chatMessages;
-                    if (data.roleForms && typeof data.roleForms === 'object') window.state.roleForms = data.roleForms;
-                    if (data.storeLogos && typeof data.storeLogos === 'object') window.state.storeLogos = data.storeLogos;
-                    if (data.storeDecorations && typeof data.storeDecorations === 'object') window.state.storeDecorations = data.storeDecorations;
-                    if (data.storeProfiles && typeof data.storeProfiles === 'object') window.state.storeProfiles = data.storeProfiles;
-                    if (data.portfolios && typeof data.portfolios === 'object') window.state.portfolios = data.portfolios;
-                    if (data.docCustomSubjects && typeof data.docCustomSubjects === 'object') window.state.docCustomSubjects = data.docCustomSubjects;
-                    if (data.codSettings && typeof data.codSettings === 'object') window.state.codSettings = data.codSettings;
-                    if (data.systemUpdate && typeof data.systemUpdate === 'object') {
-                        window.state.systemUpdate = data.systemUpdate;
-                        if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
-                    }
-                    if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
-                    if (typeof window.renderGuestMerchantDirectory === 'function' && !document.getElementById('view-guest')?.classList.contains('hidden')) {
-                        window.renderGuestMerchantDirectory();
-                    }
-                    if (typeof window.renderAdminDashboard === 'function' && !document.getElementById('view-admin-dashboard')?.classList.contains('hidden')) {
-                        window.renderAdminDashboard();
-                    }
-                } finally {
-                    isApplyingRemote = false;
-                }
-            };
-
-            const initFirebaseOnce = async () => {
-                if (window.cmposCloud.ready && auth) return true;
-                const rawConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
-                    ? __firebase_config
-                    : (window.__firebase_config || null);
-                if (!rawConfig) {
-                    window.cmposCloud.hasFirebaseConfig = false;
+        window.cmposCloud.initPromise = (async function initFirebaseCloud() {
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
                     return false;
                 }
-                try {
-                    const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
-                    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-                    const app = initializeApp(firebaseConfig);
-                    auth = getAuth(app);
-                    db = getFirestore(app);
-                    window.cmposCloud.hasFirebaseConfig = true;
+                const firebaseConfig = typeof __firebase_config === 'string'
+                    ? JSON.parse(__firebase_config)
+                    : __firebase_config;
+                if (!firebaseConfig || !firebaseConfig.apiKey) {
+                    return false;
+                }
 
-                    if (!auth.currentUser) {
-                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                            await signInWithCustomToken(auth, __initial_auth_token);
-                        } else {
-                            await signInAnonymously(auth);
+                window.cmposCloud.hasFirebaseConfig = true;
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+
+                const applyCloudPayload = (data) => {
+                    if (!data || typeof data !== 'object' || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        if (Array.isArray(data.admins)) window.state.admins = data.admins;
+                        if (Array.isArray(data.menuItems)) window.state.menuItems = data.menuItems;
+                        if (Array.isArray(data.skuProducts)) window.state.skuProducts = data.skuProducts;
+                        if (Array.isArray(data.orders)) window.state.orders = data.orders;
+                        if (Array.isArray(data.chatMessages)) window.state.chatMessages = data.chatMessages;
+                        if (data.roleForms && typeof data.roleForms === 'object') window.state.roleForms = data.roleForms;
+                        if (data.storeLogos && typeof data.storeLogos === 'object') window.state.storeLogos = data.storeLogos;
+                        if (data.storeDecorations && typeof data.storeDecorations === 'object') window.state.storeDecorations = data.storeDecorations;
+                        if (data.storeProfiles && typeof data.storeProfiles === 'object') window.state.storeProfiles = data.storeProfiles;
+                        if (data.portfolios && typeof data.portfolios === 'object') window.state.portfolios = data.portfolios;
+                        if (data.docCustomSubjects && typeof data.docCustomSubjects === 'object') window.state.docCustomSubjects = data.docCustomSubjects;
+                        if (data.codSettings && typeof data.codSettings === 'object') window.state.codSettings = data.codSettings;
+                        if (data.systemUpdate && typeof data.systemUpdate === 'object') {
+                            window.state.systemUpdate = data.systemUpdate;
+                            if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
                         }
+                        if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
+                        if (typeof window.renderGuestMerchantDirectory === 'function' && !document.getElementById('view-guest')?.classList.contains('hidden')) {
+                            window.renderGuestMerchantDirectory();
+                        }
+                        if (typeof window.renderAdminDashboard === 'function' && !document.getElementById('view-admin-dashboard')?.classList.contains('hidden')) {
+                            window.renderAdminDashboard();
+                        }
+                    } finally {
+                        isApplyingRemote = false;
                     }
-
-                    if (auth.currentUser) {
-                        window.cmposCloud.uid = auth.currentUser.uid;
-                    }
-
-                    cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
-                    const initialSnap = await getDoc(cloudDocRef);
-                    if (initialSnap.exists()) {
-                        applyCloudPayload(initialSnap.data());
-                    }
-
-                    onSnapshot(cloudDocRef, (snap) => {
-                        if (snap.exists()) applyCloudPayload(snap.data());
-                    }, (err) => {
-                        console.warn('Firestore snapshot listener notice:', err);
-                    });
-
-                    window.cmposCloud.ready = true;
-                    return true;
-                } catch (err) {
-                    console.warn('Firebase init fallback:', err);
-                    return false;
-                }
-            };
-
-            window.cmposCloud.initPromise = initFirebaseOnce();
-
-            window.cmposCloud.pull = async function () {
-                await window.cmposCloud.initPromise;
-                if (!cloudDocRef) return;
-                const s = await getDoc(cloudDocRef);
-                if (s.exists()) applyCloudPayload(s.data());
-            };
-
-            window.cmposCloud.save = async function () {
-                await window.cmposCloud.initPromise;
-                if (isApplyingRemote || !cloudDocRef || !auth?.currentUser || !window.state) return;
-                const payload = {
-                    admins: window.state.admins || [],
-                    menuItems: window.state.menuItems || [],
-                    skuProducts: window.state.skuProducts || [],
-                    orders: window.state.orders || [],
-                    chatMessages: window.state.chatMessages || [],
-                    roleForms: window.state.roleForms || {},
-                    storeLogos: window.state.storeLogos || {},
-                    storeDecorations: window.state.storeDecorations || {},
-                    storeProfiles: window.state.storeProfiles || {},
-                    portfolios: window.state.portfolios || {},
-                    docCustomSubjects: window.state.docCustomSubjects || {},
-                    codSettings: window.state.codSettings || {},
-                    systemUpdate: window.state.systemUpdate || { available: false, version: 'v1.0.2', notes: '' },
-                    updatedAt: Date.now()
                 };
-                await setDoc(cloudDocRef, payload, { merge: true });
-            };
 
-            window.cmposCloud.accountAuth = {
-                registerWithEmailVerification: async function (email, password) {
-                    const ok = await window.cmposCloud.initPromise;
-                    if (!ok || !auth) return null;
-                    let user = null;
-                    try {
-                        const cred = await createUserWithEmailAndPassword(auth, email, password);
-                        user = cred.user;
-                    } catch (err) {
-                        if (err?.code === 'auth/email-already-in-use') {
-                            const cred = await signInWithEmailAndPassword(auth, email, password);
-                            user = cred.user;
-                        } else {
-                            throw err;
-                        }
-                    }
-                    lastAccountUser = user;
-                    let emailSent = false;
-                    let sendError = '';
-                    try {
-                        const cleanUrl = window.location.origin + window.location.pathname;
-                        await sendEmailVerification(user, { url: cleanUrl, handleCodeInApp: false });
-                        emailSent = true;
-                    } catch (e1) {
-                        try {
-                            await sendEmailVerification(user);
-                            emailSent = true;
-                        } catch (e2) {
-                            sendError = e2?.message || e1?.message || '';
-                        }
-                    }
-                    return { user, emailSent, sendError };
-                },
-                signInWithEmailAccount: async function (email, password) {
-                    const ok = await window.cmposCloud.initPromise;
-                    if (!ok || !auth) return null;
-                    const cred = await signInWithEmailAndPassword(auth, email, password);
-                    lastAccountUser = cred.user;
-                    await reload(cred.user);
-                    let emailSent = false;
-                    if (!cred.user.emailVerified) {
-                        try {
-                            const cleanUrl = window.location.origin + window.location.pathname;
-                            await sendEmailVerification(cred.user, { url: cleanUrl, handleCodeInApp: false });
-                            emailSent = true;
-                        } catch (_) {
-                            try {
-                                await sendEmailVerification(cred.user);
-                                emailSent = true;
-                            } catch (__) {}
-                        }
-                    }
-                    return { user: cred.user, emailSent };
-                },
-                resendVerification: async function () {
-                    await window.cmposCloud.initPromise;
-                    const targetUser = lastAccountUser || auth?.currentUser;
-                    if (targetUser && !targetUser.isAnonymous) {
-                        try {
-                            const cleanUrl = window.location.origin + window.location.pathname;
-                            await sendEmailVerification(targetUser, { url: cleanUrl, handleCodeInApp: false });
-                        } catch (_) {
-                            await sendEmailVerification(targetUser);
-                        }
-                        return true;
-                    }
-                    return false;
-                },
-                checkVerifiedStatus: async function () {
-                    await window.cmposCloud.initPromise;
-                    const targetUser = lastAccountUser || auth?.currentUser;
-                    if (targetUser && !targetUser.isAnonymous) {
-                        await reload(targetUser);
-                        return Boolean(targetUser.emailVerified);
-                    }
-                    return !window.cmposCloud.hasFirebaseConfig;
+                const initialSnap = await getDoc(cloudDocRef);
+                if (initialSnap.exists()) {
+                    applyCloudPayload(initialSnap.data());
                 }
-            };
 
-            window.cmposCloud.masterBuilderAuth = {
-                registerAndSendVerification: async function (email, password) {
-                    const ok = await window.cmposCloud.initPromise;
-                    if (!ok || !auth) return null;
-                    let user = null;
-                    try {
-                        const cred = await createUserWithEmailAndPassword(auth, email, password);
-                        user = cred.user;
-                    } catch (err) {
-                        if (err?.code === 'auth/email-already-in-use') {
-                            const cred = await signInWithEmailAndPassword(auth, email, password);
-                            user = cred.user;
-                        } else {
-                            throw err;
-                        }
-                    }
-                    lastMbUser = user;
-                    let emailSent = false;
-                    let sendError = '';
-                    try {
-                        const cleanUrl = window.location.origin + window.location.pathname;
-                        await sendEmailVerification(user, { url: cleanUrl, handleCodeInApp: false });
-                        emailSent = true;
-                    } catch (e1) {
-                        try {
-                            await sendEmailVerification(user);
-                            emailSent = true;
-                        } catch (e2) {
-                            sendError = e2?.message || e1?.message || 'Firebase email sender notice';
-                        }
-                    }
-                    return { user, emailSent, sendError };
-                },
-                signInAndVerifyEmail: async function (email, password) {
-                    const ok = await window.cmposCloud.initPromise;
-                    if (!ok || !auth) return null;
-                    const cred = await signInWithEmailAndPassword(auth, email, password);
-                    lastMbUser = cred.user;
-                    await reload(cred.user);
-                    let emailSent = false;
-                    let sendError = '';
-                    try {
-                        const cleanUrl = window.location.origin + window.location.pathname;
-                        await sendEmailVerification(cred.user, { url: cleanUrl, handleCodeInApp: false });
-                        emailSent = true;
-                    } catch (e1) {
-                        try {
-                            await sendEmailVerification(cred.user);
-                            emailSent = true;
-                        } catch (e2) {
-                            sendError = e2?.message || e1?.message || '';
-                        }
-                    }
-                    return { user: cred.user, emailSent, sendError };
-                },
-                resendVerification: async function () {
-                    await window.cmposCloud.initPromise;
-                    const targetUser = lastMbUser || auth?.currentUser;
-                    if (targetUser && !targetUser.isAnonymous) {
-                        try {
-                            const cleanUrl = window.location.origin + window.location.pathname;
-                            await sendEmailVerification(targetUser, { url: cleanUrl, handleCodeInApp: false });
-                        } catch (_) {
-                            await sendEmailVerification(targetUser);
-                        }
-                        return true;
-                    }
-                    return false;
-                },
-                checkVerifiedStatus: async function () {
-                    await window.cmposCloud.initPromise;
-                    const targetUser = lastMbUser || auth?.currentUser;
-                    if (targetUser && !targetUser.isAnonymous) {
-                        await reload(targetUser);
-                        return Boolean(targetUser.emailVerified);
-                    }
-                    return !window.cmposCloud.hasFirebaseConfig;
-                }
-            };
+                onSnapshot(cloudDocRef, (snap) => {
+                    if (snap.exists()) applyCloudPayload(snap.data());
+                }, (err) => {
+                    console.warn('Firestore snapshot listener notice:', err);
+                });
+
+                window.cmposCloud.ready = true;
+                window.cmposCloud.pull = async function () {
+                    const s = await getDoc(cloudDocRef);
+                    if (s.exists()) applyCloudPayload(s.data());
+                };
+                window.cmposCloud.save = async function () {
+                    if (isApplyingRemote || !auth?.currentUser || !window.state) return;
+                    const payload = {
+                        admins: window.state.admins || [],
+                        menuItems: window.state.menuItems || [],
+                        skuProducts: window.state.skuProducts || [],
+                        orders: window.state.orders || [],
+                        chatMessages: window.state.chatMessages || [],
+                        roleForms: window.state.roleForms || {},
+                        storeLogos: window.state.storeLogos || {},
+                        storeDecorations: window.state.storeDecorations || {},
+                        storeProfiles: window.state.storeProfiles || {},
+                        portfolios: window.state.portfolios || {},
+                        docCustomSubjects: window.state.docCustomSubjects || {},
+                        codSettings: window.state.codSettings || {},
+                        systemUpdate: window.state.systemUpdate || { available: false, version: 'v1.0.2', notes: '' },
+                        updatedAt: Date.now()
+                    };
+                    await setDoc(cloudDocRef, payload, { merge: true });
+                };
+
+                return true;
+            } catch (err) {
+                console.warn('Cloud initialization fallback to local:', err);
+                return false;
+            }
         })();
+
+        window.cmposCloud.accountAuth = {
+            registerWithEmailVerification: async function (email, password) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) return { emailVerified: true };
+                let cred;
+                try {
+                    cred = await createUserWithEmailAndPassword(auth, email, password);
+                } catch (err) {
+                    if (err?.code === 'auth/email-already-in-use') {
+                        cred = await signInWithEmailAndPassword(auth, email, password);
+                    } else {
+                        throw err;
+                    }
+                }
+                lastAccountUser = cred.user;
+                if (!cred.user.emailVerified) {
+                    try {
+                        await sendEmailVerification(cred.user, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                    } catch (_) {
+                        await sendEmailVerification(cred.user);
+                    }
+                }
+                return cred.user;
+            },
+            signInWithEmailAccount: async function (email, password) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) return { emailVerified: true };
+                const cred = await signInWithEmailAndPassword(auth, email, password);
+                lastAccountUser = cred.user;
+                await reload(cred.user);
+                if (!cred.user.emailVerified) {
+                    try {
+                        await sendEmailVerification(cred.user, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                    } catch (_) {}
+                }
+                return cred.user;
+            },
+            resendVerification: async function () {
+                await window.cmposCloud.initPromise;
+                const targetUser = lastAccountUser || auth?.currentUser;
+                if (targetUser && !targetUser.isAnonymous) {
+                    try {
+                        await sendEmailVerification(targetUser, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                    } catch (_) {
+                        await sendEmailVerification(targetUser);
+                    }
+                }
+            },
+            checkVerifiedStatus: async function () {
+                await window.cmposCloud.initPromise;
+                const targetUser = lastAccountUser || auth?.currentUser;
+                if (targetUser && !targetUser.isAnonymous) {
+                    await reload(targetUser);
+                    return Boolean(targetUser.emailVerified);
+                }
+                return !window.cmposCloud.hasFirebaseConfig;
+            },
+            sendResetPasswordEmail: async function (email) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) return false;
+                try {
+                    await sendPasswordResetEmail(auth, email, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                } catch (_) {
+                    await sendPasswordResetEmail(auth, email);
+                }
+                return true;
+            }
+        };
+
+        window.cmposCloud.masterBuilderAuth = {
+            registerAndSendVerification: async function (email, password) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) return { emailVerified: true };
+                let cred;
+                try {
+                    cred = await createUserWithEmailAndPassword(auth, email, password);
+                } catch (err) {
+                    if (err?.code === 'auth/email-already-in-use') {
+                        cred = await signInWithEmailAndPassword(auth, email, password);
+                    } else {
+                        throw err;
+                    }
+                }
+                lastMbUser = cred.user;
+                try {
+                    await sendEmailVerification(cred.user, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                } catch (_) {
+                    await sendEmailVerification(cred.user);
+                }
+                return cred.user;
+            },
+            signInAndVerifyEmail: async function (email, password) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) return { emailVerified: true };
+                const cred = await signInWithEmailAndPassword(auth, email, password);
+                lastMbUser = cred.user;
+                await reload(cred.user);
+                try {
+                    await sendEmailVerification(cred.user, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                } catch (_) {}
+                return cred.user;
+            },
+            resendVerification: async function () {
+                await window.cmposCloud.initPromise;
+                const targetUser = lastMbUser || auth?.currentUser;
+                if (targetUser && !targetUser.isAnonymous) {
+                    try {
+                        await sendEmailVerification(targetUser, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                    } catch (_) {
+                        await sendEmailVerification(targetUser);
+                    }
+                }
+            },
+            checkVerifiedStatus: async function () {
+                await window.cmposCloud.initPromise;
+                const targetUser = lastMbUser || auth?.currentUser;
+                if (targetUser && !targetUser.isAnonymous) {
+                    await reload(targetUser);
+                    return Boolean(targetUser.emailVerified);
+                }
+                return !window.cmposCloud.hasFirebaseConfig;
+            },
+            sendResetPasswordEmail: async function (email) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) return false;
+                try {
+                    await sendPasswordResetEmail(auth, email, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                } catch (_) {
+                    await sendPasswordResetEmail(auth, email);
+                }
+                return true;
+            }
+        };
     </script>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
@@ -573,6 +536,12 @@
                             <i class="fa-solid fa-eye"></i>
                         </button>
                     </div>
+                    <div class="flex justify-end mt-1.5">
+                        <button type="button" onclick="openAccountForgotPasswordPanel()"
+                            class="text-xs font-bold text-emerald-700 hover:text-emerald-600 hover:underline">
+                            Forgot Password?
+                        </button>
+                    </div>
                 </div>
 
                 <button type="submit" id="signin-submit-btn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
@@ -594,6 +563,39 @@
                 </div>
             </form>
 
+            <!-- FORGOT PASSWORD PANEL FOR ADMIN / COD RIDER / STAFF -->
+            <form id="account-forgot-password-panel" onsubmit="handleAccountForgotPassword(event)" class="hidden p-6 sm:p-8 space-y-4 text-xs">
+                <div class="text-center space-y-1">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Reset Your Password</h3>
+                    <p class="text-slate-500">Enter your registered email or username. We will send a password reset link from <strong class="text-slate-800">bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com</strong>.</p>
+                </div>
+
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Registered Email or Username *</label>
+                    <input type="text" id="account-reset-identifier" required autocapitalize="none" autocorrect="off" spellcheck="false"
+                        placeholder="Enter your registered email or username"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                </div>
+
+                <div id="account-reset-sent-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-900 leading-relaxed">
+                    Password reset link sent from <strong>bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com</strong>! Check your Inbox, Promotions, or Spam folder.
+                </div>
+
+                <button type="submit" id="account-reset-submit-btn"
+                    class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">
+                    Send Password Reset Link
+                </button>
+
+                <div class="text-center pt-1">
+                    <button type="button" onclick="switchAuthTab('signin')" class="text-slate-500 hover:text-slate-800 font-bold">
+                        <i class="fa-solid fa-arrow-left mr-1"></i> Back to Sign In
+                    </button>
+                </div>
+            </form>
+
             <!-- EMAIL CONFIRMATION VERIFICATION PANEL FOR ADMIN / COD RIDER / STAFF -->
             <div id="account-email-verification-panel" class="hidden p-6 sm:p-8 space-y-4 text-xs">
                 <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
@@ -602,8 +604,8 @@
                     </div>
                     <h3 class="text-base font-extrabold text-slate-900">Check Your Email &amp; Click the Confirmation Link</h3>
                     <p id="account-verify-status-text" class="text-slate-600 leading-relaxed">
-                        We sent a confirmation link to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong>.
-                        Please check your inbox (or spam folder) and click the confirmation link in your email. Once you click the link, sign in with your username and password.
+                        We sent a confirmation link from <strong class="text-slate-900">bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com</strong> to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong>.
+                        Please check your inbox, promotions, or spam folder and click the confirmation link in your email. Once you click the link, sign in with your username and password.
                     </p>
                 </div>
 
@@ -2195,10 +2197,43 @@
                             <i class="fa-solid fa-eye"></i>
                         </button>
                     </div>
+                    <div class="flex justify-end mt-1.5">
+                        <button type="button" onclick="openMasterBuilderForgotPasswordStep()"
+                            class="text-xs font-bold text-indigo-700 hover:text-indigo-600 hover:underline">
+                            Forgot Password?
+                        </button>
+                    </div>
                 </div>
                 <button type="submit" id="mb-signin-submit-btn" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm shadow-sm">
                     Verify Credentials &amp; Send Email Confirmation
                 </button>
+            </form>
+
+            <!-- Master Builder Forgot Password Step -->
+            <form id="mb-forgot-password-step" onsubmit="handleMasterBuilderForgotPassword(event)" class="hidden p-6 space-y-4 text-xs">
+                <div class="text-center space-y-1">
+                    <div class="w-11 h-11 mx-auto rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <h4 class="text-sm font-extrabold text-slate-900">Reset Master Builder Password</h4>
+                    <p class="text-slate-500">A password reset link will be sent from <strong class="text-slate-800">bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com</strong>.</p>
+                </div>
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Email *</label>
+                    <input type="email" id="mb-reset-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="Enter your email"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
+                </div>
+                <div id="mb-reset-sent-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-900 leading-relaxed">
+                    Password reset link sent from <strong>bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com</strong>! Check your Inbox, Promotions, or Spam folder.
+                </div>
+                <button type="submit" id="mb-reset-submit-btn" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm shadow-sm">
+                    Send Password Reset Link
+                </button>
+                <div class="text-center">
+                    <button type="button" onclick="resetMasterBuilderVerificationView()" class="text-slate-500 hover:text-slate-800 font-bold">
+                        <i class="fa-solid fa-arrow-left mr-1"></i> Back to Sign In
+                    </button>
+                </div>
             </form>
 
             <!-- Step 1B: First-Time Master Builder Password Registration -->
@@ -2246,8 +2281,8 @@
                     </div>
                     <h4 class="text-sm font-extrabold text-slate-900">Check Your Email &amp; Click the Confirmation Link</h4>
                     <p id="mb-verify-status-text" class="text-slate-600 leading-relaxed">
-                        A confirmation link has been sent to <strong id="mb-verify-target-email" class="text-indigo-800">your email</strong>.
-                        Please check your email inbox (or spam folder), click the confirmation link inside, and then confirm below to access the Master Builder Console.
+                        A confirmation link from <strong class="text-slate-900">bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com</strong> has been sent to <strong id="mb-verify-target-email" class="text-indigo-800">your email</strong>.
+                        Please check your email inbox, promotions, or spam folder, click the confirmation link inside, and then confirm below to access the Master Builder Console.
                     </p>
                 </div>
 
@@ -2392,218 +2427,6 @@
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
 
-        // =====================================================================
-        // FULL MULTI-LANGUAGE TRANSLATION DICTIONARY (ENGLISH / MELAYU / 中文)
-        // =====================================================================
-        const TRANSLATIONS = {
-            en: {
-                landingSubtitle: 'Select how you would like to continue',
-                continueAsGuest: 'Continue as Guest',
-                continueAsGuestDesc: 'Browse merchants, order items & book services',
-                adminStaffPortal: 'Admin/Staff Portal',
-                adminStaffPortalDesc: 'Sign in or Sign up to manage store, QR & orders',
-                footerTagline: 'My Business cmPOS • POS system to help business run their business with ease.',
-                back: 'Back',
-                adminStaffAccess: 'ADMIN/STAFF ACCESS',
-                signIn: 'Sign In',
-                signUpFirstTime: 'Sign Up (First Time)',
-                welcomeBack: 'Welcome Back',
-                signInSub: 'Sign in using your registered username and password',
-                username: 'Username',
-                password: 'Password',
-                signInBtn: 'Sign In to Dashboard',
-                registerTitle: 'Register Business / COD Partner',
-                registerSub: 'Register as a Store Owner (Admin), Staff, or Registered COD Delivery Partner',
-                completeReg: 'Complete Registration',
-                previewingStore: 'Previewing Live Storefront as Guest',
-                exitPreview: 'Exit Preview (Back to Admin)',
-                guestMode: 'Guest Mode',
-                adminLogin: 'Admin Login',
-                cartHistory: 'Cart History',
-                cart: 'Cart',
-                selectMerchantHeading: 'Select a Merchant',
-                selectMerchantSub: 'Click an underlined merchant name below to view their store, catalog, or custom intake form',
-                merchantDirTitle: 'Merchant Directory',
-                merchantDirSub: 'Tap any underlined merchant name to open their store',
-                allMerchants: 'All Merchants',
-                aboutUs: 'About Us',
-                paymentTerms: 'Payment Terms',
-                portfolioShowcase: 'Portfolio & Work Showcase',
-                selectedMerchant: 'Selected Merchant',
-                requestBookingForm: 'Request / Booking Form',
-                viewOrderCheckout: 'View Order & Checkout',
-                yourOrderDetails: 'Your Order Details',
-                dineIn: 'Dine In',
-                walkIn: 'Walk In',
-                takeaway: 'Takeaway',
-                codDelivery: 'COD Delivery',
-                enterStoreCatalog: 'Enter Store Catalog',
-                viewMenu: 'View Menu',
-                viewCatalog: 'View Catalog',
-                viewServices: 'View Services',
-                bookingRequestBtn: 'Booking / Request Form',
-                openForm: 'Open Form',
-                addToCart: '+ Add to cart',
-                placeOrderBtn: 'Place Order & Get Receipt',
-                emptyCart: 'Your cart is empty',
-                grandTotal: 'Grand Total',
-                confirmCheckout: 'Confirm & Checkout',
-                orderAccepted: 'Order Accepted!',
-                yourOrderNumber: 'Your Order Number',
-                orderMore: 'Order More',
-                viewInAdmin: 'View in Admin',
-                submitFormRequest: 'Submit Form Request',
-                liveChat: 'Live Chat',
-                chatPlaceholder: 'Message merchant or COD rider...',
-                updateAvailable: 'New System Update Available!',
-                btnUpdate: 'Update',
-                updatingLabel: 'Updating...',
-                btnRestart: 'Restart',
-                nameCol: 'Name',
-                qtyCol: 'Qty',
-                amountCol: 'Amount'
-            },
-            ms: {
-                landingSubtitle: 'Sila pilih cara anda ingin meneruskan',
-                continueAsGuest: 'Teruskan sebagai Tetamu',
-                continueAsGuestDesc: 'Lihat peniaga, pesan makanan/barangan & tempah servis',
-                adminStaffPortal: 'Portal Admin / Staf',
-                adminStaffPortalDesc: 'Log masuk atau Daftar untuk urus kedai, QR & pesanan',
-                footerTagline: 'My Business cmPOS • Sistem POS membantu perniagaan beroperasi dengan mudah.',
-                back: 'Kembali',
-                adminStaffAccess: 'AKSES ADMIN / STAF',
-                signIn: 'Log Masuk',
-                signUpFirstTime: 'Daftar Baru (Kali Pertama)',
-                welcomeBack: 'Selamat Kembali',
-                signInSub: 'Log masuk menggunakan nama pengguna dan kata laluan berdaftar',
-                username: 'Nama Pengguna',
-                password: 'Kata Laluan',
-                signInBtn: 'Log Masuk ke Papan Pemuka',
-                registerTitle: 'Daftar Perniagaan / Rakan COD',
-                registerSub: 'Daftar sebagai Pemilik Kedai (Admin), Staf, atau Rakan Penghantar COD',
-                completeReg: 'Lengkapkan Pendaftaran',
-                previewingStore: 'Pratonton Kedai Secara Langsung sebagai Tetamu',
-                exitPreview: 'Keluar Pratonton (Kembali ke Admin)',
-                guestMode: 'Mod Tetamu',
-                adminLogin: 'Log Masuk Admin',
-                cartHistory: 'Sejarah Troli',
-                cart: 'Troli',
-                selectMerchantHeading: 'Pilih Peniaga',
-                selectMerchantSub: 'Klik nama peniaga bergaris di bawah untuk membuka kedai, katalog atau borang tempahan',
-                merchantDirTitle: 'Direktori Peniaga',
-                merchantDirSub: 'Tekan nama peniaga bergaris untuk membuka kedai mereka',
-                allMerchants: 'Semua Peniaga',
-                aboutUs: 'Tentang Kami',
-                paymentTerms: 'Terma Pembayaran',
-                portfolioShowcase: 'Portfolio & Hasil Kerja',
-                selectedMerchant: 'Peniaga Dipilih',
-                requestBookingForm: 'Borang Permintaan / Tempahan',
-                viewOrderCheckout: 'Lihat Pesanan & Bayar',
-                yourOrderDetails: 'Butiran Pesanan Anda',
-                dineIn: 'Makan di Kedai',
-                walkIn: 'Hadir Terus',
-                takeaway: 'Bungkus',
-                codDelivery: 'Penghantaran COD',
-                enterStoreCatalog: 'Masuk Katalog Kedai',
-                viewMenu: 'Lihat Menu',
-                viewCatalog: 'Lihat Katalog',
-                viewServices: 'Lihat Servis',
-                bookingRequestBtn: 'Borang Tempahan / Pertanyaan',
-                openForm: 'Buka Borang',
-                addToCart: '+ Tambah ke troli',
-                placeOrderBtn: 'Hantar Pesanan & Dapatkan Resit',
-                emptyCart: 'Troli anda kosong',
-                grandTotal: 'Jumlah Besar',
-                confirmCheckout: 'Sahkan & Bayar',
-                orderAccepted: 'Pesanan Diterima!',
-                yourOrderNumber: 'Nombor Pesanan Anda',
-                orderMore: 'Pesan Lagi',
-                viewInAdmin: 'Lihat di Admin',
-                submitFormRequest: 'Hantar Borang Permintaan',
-                liveChat: 'Sembang Langsung',
-                chatPlaceholder: 'Mesej peniaga atau penghantar COD...',
-                updateAvailable: 'Kemas Kini Sistem Baharu Tersedia!',
-                btnUpdate: 'Kemas Kini',
-                updatingLabel: 'Mengemas kini...',
-                btnRestart: 'Mula Semula',
-                nameCol: 'Nama',
-                qtyCol: 'Kuantiti',
-                amountCol: 'Jumlah'
-            },
-            zh: {
-                landingSubtitle: '请选择您的访问身份',
-                continueAsGuest: '以访客身份继续',
-                continueAsGuestDesc: '浏览商家、在线点餐下单及预约服务',
-                adminStaffPortal: '管理员 / 员工入口',
-                adminStaffPortalDesc: '登录或注册以管理店铺、二维码及订单',
-                footerTagline: 'My Business cmPOS • 助您轻松高效经营业务的智能收银系统。',
-                back: '返回',
-                adminStaffAccess: '管理员 / 员工登录',
-                signIn: '登录',
-                signUpFirstTime: '首次注册',
-                welcomeBack: '欢迎回来',
-                signInSub: '请使用您注册的用户名和密码登录',
-                username: '用户名',
-                password: '密码',
-                signInBtn: '登录后台管理系统',
-                registerTitle: '注册商家 / COD 配送伙伴',
-                registerSub: '注册成为店主 (Admin)、员工或认证 COD 配送骑手',
-                completeReg: '完成注册',
-                previewingStore: '正在以访客视角预览店铺',
-                exitPreview: '退出预览 (返回后台)',
-                guestMode: '访客模式',
-                adminLogin: '商家登录',
-                cartHistory: '购物车记录',
-                cart: '购物车',
-                selectMerchantHeading: '选择商家',
-                selectMerchantSub: '点击下方带下划线的商家名称进入店铺、浏览商品或填写预约表单',
-                merchantDirTitle: '商家目录',
-                merchantDirSub: '点击任意带下划线的商家名称进入店铺',
-                allMerchants: '所有商家',
-                aboutUs: '关于我们',
-                paymentTerms: '付款条款',
-                portfolioShowcase: '作品集与案例展示',
-                selectedMerchant: '当前商家',
-                requestBookingForm: '预约 / 需求表单',
-                viewOrderCheckout: '查看订单并结算',
-                yourOrderDetails: '您的订单详情',
-                dineIn: '堂食',
-                walkIn: '到店服务',
-                takeaway: '打包带走',
-                codDelivery: '货到付款 (COD 配送)',
-                enterStoreCatalog: '进入店铺目录',
-                viewMenu: '查看菜单',
-                viewCatalog: '查看商品',
-                viewServices: '查看服务',
-                bookingRequestBtn: '预约 / 咨询表单',
-                openForm: '打开表单',
-                addToCart: '+ 加入购物车',
-                placeOrderBtn: '提交订单并获取收据',
-                emptyCart: '您的购物车为空',
-                grandTotal: '总计金额',
-                confirmCheckout: '确认并结算',
-                orderAccepted: '订单已接收！',
-                yourOrderNumber: '您的订单编号',
-                orderMore: '继续点单',
-                viewInAdmin: '在后台查看',
-                submitFormRequest: '提交表单申请',
-                liveChat: '在线客服',
-                chatPlaceholder: '给商家或 COD 骑手发消息...',
-                updateAvailable: '发现新系统版本更新！',
-                btnUpdate: '立即更新',
-                updatingLabel: '正在更新...',
-                btnRestart: '重启生效',
-                nameCol: '名称',
-                qtyCol: '数量',
-                amountCol: '金额'
-            }
-        };
-
-        function t(key) {
-            const lang = state.language || 'en';
-            return (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) || TRANSLATIONS.en[key] || key;
-        }
-
         const INDUSTRY_ROLES_MAP = {
             'Business & Information': ['Graphic Design', 'Ownership', 'Manager', 'Supervisor', 'Staff', 'Freelancer', 'Consultant', 'Other'],
             'Construction / Utilities / Contracting': ['Site Engineer', 'Architect', 'Electrician', 'Plumber', 'Contractor', 'Ownership', 'Manager', 'Other'],
@@ -2621,12 +2444,155 @@
             'Other': ['Ownership', 'Sellers', 'Freelancer', 'Staff', 'Other']
         };
 
+        const I18N = {
+            en: {
+                landingSubtitle: 'Select how you would like to continue',
+                continueAsGuest: 'Continue as Guest',
+                continueAsGuestDesc: 'Browse merchants, order items & book services',
+                adminStaffPortal: 'Admin/Staff Portal',
+                adminStaffPortalDesc: 'Sign in or Sign up to manage store, QR & orders',
+                footerTagline: 'My Business cmPOS • POS system to help business run their business with ease.',
+                back: 'Back',
+                adminStaffAccess: 'ADMIN/STAFF ACCESS',
+                signIn: 'Sign In',
+                signUpFirstTime: 'Sign Up (First Time)',
+                welcomeBack: 'Welcome Back',
+                signInSub: 'Sign in using your registered username or email and password',
+                username: 'Username or Email',
+                password: 'Password',
+                signInBtn: 'Sign In to Dashboard',
+                registerTitle: 'Register Business / COD Partner',
+                registerSub: 'Register as a Store Owner (Admin), Staff, or Registered COD Delivery Partner',
+                completeReg: 'Complete Registration',
+                guestMode: 'Guest Mode',
+                adminLogin: 'Admin Login',
+                cartHistory: 'Cart History',
+                cart: 'Cart',
+                selectMerchantHeading: 'Select a Merchant',
+                selectMerchantSub: 'Click an underlined merchant name below to view their store, catalog, or custom intake form',
+                allMerchants: 'All Merchants',
+                aboutUs: 'About Us',
+                paymentTerms: 'Payment Terms',
+                portfolioShowcase: 'Portfolio & Work Showcase',
+                selectedMerchant: 'Selected Merchant',
+                requestBookingForm: 'Request / Booking Form',
+                viewOrderCheckout: 'View Order & Checkout',
+                yourOrderDetails: 'Your Order Details',
+                dineIn: 'Dine In',
+                takeaway: 'Take Away',
+                nameCol: 'Name',
+                qtyCol: 'Qty',
+                amountCol: 'Amount',
+                grandTotal: 'Grand Total',
+                confirmCheckout: 'Confirm & Checkout',
+                orderAccepted: 'Order Accepted!',
+                yourOrderNumber: 'Your Order Number',
+                orderMore: 'Order More',
+                viewInAdmin: 'View in Admin',
+                submitFormRequest: 'Submit Form Request',
+                liveChat: 'Live Chat'
+            },
+            ms: {
+                landingSubtitle: 'Sila pilih cara anda ingin meneruskan',
+                continueAsGuest: 'Teruskan sebagai Tetamu',
+                continueAsGuestDesc: 'Lihat peniaga, pesan produk & tempah perkhidmatan',
+                adminStaffPortal: 'Portal Admin/Staf',
+                adminStaffPortalDesc: 'Log masuk atau Daftar untuk urus kedai, QR & pesanan',
+                footerTagline: 'My Business cmPOS • Sistem POS untuk membantu perniagaan berjalan dengan mudah.',
+                back: 'Kembali',
+                adminStaffAccess: 'AKSES ADMIN/STAF',
+                signIn: 'Log Masuk',
+                signUpFirstTime: 'Daftar Baru (Kali Pertama)',
+                welcomeBack: 'Selamat Kembali',
+                signInSub: 'Log masuk menggunakan nama pengguna atau e-mel dan kata laluan anda',
+                username: 'Nama Pengguna atau E-mel',
+                password: 'Kata Laluan',
+                signInBtn: 'Log Masuk ke Papan Pemuka',
+                registerTitle: 'Daftar Perniagaan / Rakan COD',
+                registerSub: 'Daftar sebagai Pemilik Kedai (Admin), Staf, atau Rakan Penghantaran COD',
+                completeReg: 'Lengkapkan Pendaftaran',
+                guestMode: 'Mod Tetamu',
+                adminLogin: 'Log Masuk Admin',
+                cartHistory: 'Sejarah Troli',
+                cart: 'Troli',
+                selectMerchantHeading: 'Pilih Peniaga',
+                selectMerchantSub: 'Klik nama peniaga bergaris di bawah untuk melihat kedai, katalog atau borang tempahan',
+                allMerchants: 'Semua Peniaga',
+                aboutUs: 'Tentang Kami',
+                paymentTerms: 'Terma Pembayaran',
+                portfolioShowcase: 'Portfolio & Hasil Kerja',
+                selectedMerchant: 'Peniaga Dipilih',
+                requestBookingForm: 'Borang Tempahan / Permintaan',
+                viewOrderCheckout: 'Lihat Pesanan & Bayar',
+                yourOrderDetails: 'Butiran Pesanan Anda',
+                dineIn: 'Makan di Kedai',
+                takeaway: 'Bungkus',
+                nameCol: 'Nama',
+                qtyCol: 'Kuantiti',
+                amountCol: 'Jumlah',
+                grandTotal: 'Jumlah Besar',
+                confirmCheckout: 'Sahkan & Buat Pesanan',
+                orderAccepted: 'Pesanan Diterima!',
+                yourOrderNumber: 'Nombor Pesanan Anda',
+                orderMore: 'Pesan Lagi',
+                viewInAdmin: 'Lihat di Admin',
+                submitFormRequest: 'Hantar Borang Permintaan',
+                liveChat: 'Sembang Langsung'
+            },
+            zh: {
+                landingSubtitle: '请选择您的继续方式',
+                continueAsGuest: '以访客身份继续',
+                continueAsGuestDesc: '浏览商家、订购商品与预约服务',
+                adminStaffPortal: '管理员/员工入口',
+                adminStaffPortalDesc: '登录或注册以管理店铺、二维码和订单',
+                footerTagline: 'My Business cmPOS • 助力企业轻松运营的智能 POS 系统。',
+                back: '返回',
+                adminStaffAccess: '管理员/员工登录',
+                signIn: '登录',
+                signUpFirstTime: '首次注册',
+                welcomeBack: '欢迎回来',
+                signInSub: '请使用您注册的用户名或邮箱及密码登录',
+                username: '用户名或邮箱',
+                password: '密码',
+                signInBtn: '登录管理后台',
+                registerTitle: '注册商家 / COD 配送伙伴',
+                registerSub: '注册为店主 (Admin)、员工或认证 COD 配送伙伴',
+                completeReg: '完成注册',
+                guestMode: '访客模式',
+                adminLogin: '管理员登录',
+                cartHistory: '购物车记录',
+                cart: '购物车',
+                selectMerchantHeading: '选择商家',
+                selectMerchantSub: '点击下方带下划线的商家名称以查看店铺、商品目录或预约表单',
+                allMerchants: '所有商家',
+                aboutUs: '关于我们',
+                paymentTerms: '付款条款',
+                portfolioShowcase: '作品集与案例展示',
+                selectedMerchant: '已选商家',
+                requestBookingForm: '预约 / 申请表单',
+                viewOrderCheckout: '查看订单并结账',
+                yourOrderDetails: '您的订单详情',
+                dineIn: '堂食',
+                takeaway: '外带',
+                nameCol: '名称',
+                qtyCol: '数量',
+                amountCol: '金额',
+                grandTotal: '总计',
+                confirmCheckout: '确认并结账',
+                orderAccepted: '订单已接受！',
+                yourOrderNumber: '您的订单编号',
+                orderMore: '继续点单',
+                viewInAdmin: '在后台查看',
+                submitFormRequest: '提交申请表单',
+                liveChat: '在线客服'
+            }
+        };
+
         const state = {
-            language: 'en',
+            lang: 'en',
             appVersion: 'v1.0.1',
             admins: [],
             currentAdmin: null,
-            isMasterBuilderSession: false,
             menuItems: [],
             skuProducts: [],
             orders: [],
@@ -2645,9 +2611,9 @@
             targetStall: '',
             guestDetailsConfirmed: false,
             guestIdentifier: '',
+            guestPhone: '',
             guestEmail: '',
             guestLink: '',
-            guestPhone: '',
             guestAddress: '',
             orderType: 'Dine In',
             adminFilter: 'ALL',
@@ -2657,6 +2623,22 @@
             isAdminPreviewingGuest: false
         };
         window.state = state;
+
+        const memoryStorageFallback = {};
+        function safeStorageGet(key) {
+            try {
+                return window.localStorage.getItem(key);
+            } catch (_) {
+                return memoryStorageFallback[key] || null;
+            }
+        }
+        function safeStorageSet(key, val) {
+            try {
+                window.localStorage.setItem(key, val);
+            } catch (_) {
+                memoryStorageFallback[key] = val;
+            }
+        }
 
         function slugifyShopName(name) {
             return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'shop';
@@ -2691,58 +2673,14 @@
             }, 3000);
         }
 
-        // =====================================================================
-        // SCOPED LIVE CHAT VISIBILITY CONTROLLER
-        // Only visible when Guest selects a specific merchant OR Merchant/COD is logged in.
-        // Strictly hidden for Master Builder, Landing, Auth, and Guest Merchant Directory.
-        // =====================================================================
         function updateLiveChatVisibility() {
             const widget = document.getElementById('cmpos-chat-widget');
-            const panel = document.getElementById('cmpos-chat-panel');
             if (!widget) return;
-
-            const isMasterBuilderOpen = state.isMasterBuilderSession ||
-                !document.getElementById('modal-master-builder-auth')?.classList.contains('hidden') ||
-                !document.getElementById('modal-master-builder-console')?.classList.contains('hidden');
-
-            if (isMasterBuilderOpen) {
-                widget.classList.add('hidden');
-                panel?.classList.add('hidden');
-                return;
-            }
-
-            const isGuestInsideMerchantStore = !document.getElementById('view-guest')?.classList.contains('hidden') && Boolean(state.targetStall);
-            const isMerchantOrCodDashboard = !document.getElementById('view-admin-dashboard')?.classList.contains('hidden') &&
-                Boolean(state.currentAdmin) &&
-                (state.currentAdmin.roleType === 'ADMIN' || state.currentAdmin.roleType === 'COD_PARTNER');
-
-            const shouldShow = isGuestInsideMerchantStore || isMerchantOrCodDashboard;
-            widget.classList.toggle('hidden', !shouldShow);
-
-            if (!shouldShow) {
-                panel?.classList.add('hidden');
-            } else {
-                const headerTitle = document.getElementById('cmpos-chat-header-title');
-                const chatInput = document.getElementById('cmpos-chat-input');
-                if (headerTitle) {
-                    headerTitle.textContent = isGuestInsideMerchantStore
-                        ? `${state.targetStall} — Live Chat`
-                        : `${state.currentAdmin?.businessName || 'Store'} — Customer & COD Chat`;
-                }
-                if (chatInput) {
-                    chatInput.placeholder = t('chatPlaceholder');
-                }
-            }
-        }
-
-        function togglePasswordVisibility(id, btn) {
-            const inp = document.getElementById(id);
-            if (!inp) return;
-            const willShow = inp.type === 'password';
-            inp.type = willShow ? 'text' : 'password';
-            const icon = (btn || inp.parentElement?.querySelector('button'))?.querySelector('i');
-            if (icon) {
-                icon.className = willShow ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+            const onGuestStorefront = !document.getElementById('view-guest')?.classList.contains('hidden') && Boolean(state.targetStall);
+            const onAdminPortal = !document.getElementById('view-admin-dashboard')?.classList.contains('hidden') && Boolean(state.currentAdmin);
+            widget.classList.toggle('hidden', !(onGuestStorefront || onAdminPortal));
+            if (!(onGuestStorefront || onAdminPortal)) {
+                document.getElementById('cmpos-chat-panel')?.classList.add('hidden');
             }
         }
 
@@ -2761,27 +2699,25 @@
             } else if (viewId === 'view-admin-dashboard') {
                 renderAdminDashboard();
             }
-            applyTranslations();
             updateLiveChatVisibility();
         }
 
-        // =====================================================================
-        // LANGUAGE SWITCHER (ENGLISH / MELAYU / 中文)
-        // =====================================================================
         function setGuestLanguage(lang) {
-            if (!TRANSLATIONS[lang]) lang = 'en';
-            state.language = lang;
-            saveState();
-
+            state.lang = I18N[lang] ? lang : 'en';
+            const dict = I18N[state.lang];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (dict[key]) el.textContent = dict[key];
+            });
             document.querySelectorAll('[data-lang-btn]').forEach(btn => {
-                const active = btn.getAttribute('data-lang-btn') === lang;
+                const active = btn.getAttribute('data-lang-btn') === state.lang;
                 if (btn.closest('#view-landing')) {
                     btn.className = active
                         ? 'px-3 py-1 rounded-full bg-white text-slate-900 shadow-xs transition-all'
                         : 'px-3 py-1 rounded-full text-white/90 hover:text-white transition-all';
                 } else if (btn.closest('#view-admin-auth')) {
                     btn.className = active
-                        ? 'px-1.5 py-1 rounded-md bg-white text-slate-900 font-extrabold'
+                        ? 'px-1.5 py-1 rounded-md bg-white text-slate-900'
                         : 'px-1.5 py-1 rounded-md text-white/80';
                 } else {
                     btn.className = active
@@ -2789,32 +2725,6 @@
                         : 'px-2 py-1 rounded-lg text-slate-600 hover:text-slate-900';
                 }
             });
-
-            applyTranslations();
-
-            if (!document.getElementById('view-guest')?.classList.contains('hidden')) {
-                if (state.targetStall) {
-                    selectMerchantFromDirectory(state.targetStall);
-                    if (state.guestDetailsConfirmed) {
-                        enterStoreCatalogWorkspace();
-                    }
-                } else {
-                    const guestTitleEl = document.getElementById('guest-shop-title');
-                    const guestSubEl = document.getElementById('guest-shop-subtitle');
-                    if (guestTitleEl) guestTitleEl.textContent = t('merchantDirTitle');
-                    if (guestSubEl) guestSubEl.textContent = t('merchantDirSub');
-                    renderGuestMerchantDirectory();
-                }
-            }
-        }
-
-        function applyTranslations() {
-            document.querySelectorAll('[data-i18n]').forEach(el => {
-                const key = el.getAttribute('data-i18n');
-                if (key) el.textContent = t(key);
-            });
-            const chatInput = document.getElementById('cmpos-chat-input');
-            if (chatInput) chatInput.placeholder = t('chatPlaceholder');
         }
 
         function getStoreDecoration(storeName) {
@@ -2933,83 +2843,19 @@
             ];
         }
 
-        function seedDemoDataIfEmpty() {
-            let raw = null;
+        function loadSavedState() {
+            const raw = safeStorageGet(STORAGE_KEY);
+            if (!raw) return;
             try {
-                raw = localStorage.getItem(STORAGE_KEY);
-            } catch (_) {
-                raw = null;
-            }
-            if (raw) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    Object.assign(state, parsed);
-                    // Purge any legacy hardcoded demo accounts
-                    if (Array.isArray(state.admins)) {
-                        const legacyUsernames = ['demo', 'aura', 'rider1', 'rider2'];
-                        state.admins = state.admins.filter(a => !legacyUsernames.includes((a.username || '').toLowerCase()));
-                    }
-                    if (!state.appVersion) state.appVersion = 'v1.0.1';
-                    if (!state.language) state.language = 'en';
-                    return;
-                } catch (_) {}
-            }
-            state.admins = [];
-            state.menuItems = [];
-            state.skuProducts = [];
-            state.orders = [];
-            state.chatMessages = [];
-            saveState();
+                const parsed = JSON.parse(raw);
+                Object.assign(state, parsed);
+                if (!state.appVersion) state.appVersion = 'v1.0.1';
+                if (!Array.isArray(state.admins)) state.admins = [];
+            } catch (_) {}
         }
 
-        // Cross-platform image compressor for iOS Safari / Android / Desktop storage safety
-        function compressImageFileToDataUrl(file, maxDim = 960, quality = 0.8) {
-            return new Promise((resolve) => {
-                if (!file) {
-                    resolve('');
-                    return;
-                }
-                const reader = new FileReader();
-                reader.onerror = () => resolve('');
-                reader.onload = (ev) => {
-                    const img = new Image();
-                    img.onerror = () => resolve(ev.target?.result || '');
-                    img.onload = () => {
-                        try {
-                            let w = img.width || maxDim;
-                            let h = img.height || maxDim;
-                            if (w > maxDim || h > maxDim) {
-                                if (w > h) {
-                                    h = Math.round((h * maxDim) / w);
-                                    w = maxDim;
-                                } else {
-                                    w = Math.round((w * maxDim) / h);
-                                    h = maxDim;
-                                }
-                            }
-                            const canvas = document.createElement('canvas');
-                            canvas.width = w;
-                            canvas.height = h;
-                            const ctx = canvas.getContext('2d');
-                            if (!ctx) {
-                                resolve(ev.target?.result || '');
-                                return;
-                            }
-                            ctx.drawImage(img, 0, 0, w, h);
-                            resolve(canvas.toDataURL('image/jpeg', quality));
-                        } catch (_) {
-                            resolve(ev.target?.result || '');
-                        }
-                    };
-                    img.src = ev.target?.result || '';
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        async function saveState() {
-            const snapshot = {
-                language: state.language,
+        function saveState() {
+            safeStorageSet(STORAGE_KEY, JSON.stringify({
                 appVersion: state.appVersion,
                 admins: state.admins,
                 menuItems: state.menuItems,
@@ -3024,18 +2870,9 @@
                 docCustomSubjects: state.docCustomSubjects,
                 codSettings: state.codSettings,
                 systemUpdate: state.systemUpdate
-            };
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-            } catch (_) {
-                // iOS Safari Private Browsing or 5MB QuotaExceededError fallback: keep full state in memory & sync to cloud
-            }
-            if (window.cmposCloud && window.cmposCloud.ready && typeof window.cmposCloud.save === 'function') {
-                try {
-                    await window.cmposCloud.save();
-                } catch (err) {
-                    console.warn('Cloud sync retry queued:', err);
-                }
+            }));
+            if (window.cmposCloud && window.cmposCloud.ready) {
+                window.cmposCloud.save();
             }
         }
 
@@ -3078,21 +2915,123 @@
         function switchAuthTab(tab) {
             const isSignIn = tab === 'signin';
             document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+            document.getElementById('account-forgot-password-panel')?.classList.add('hidden');
             document.getElementById('form-signin')?.classList.toggle('hidden', !isSignIn);
             document.getElementById('form-signup')?.classList.toggle('hidden', isSignIn);
-            const tabIn = document.getElementById('tab-signin');
-            const tabUp = document.getElementById('tab-signup');
-            if (tabIn) {
-                tabIn.className = isSignIn
-                    ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
-                    : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
-            }
-            if (tabUp) {
-                tabUp.className = !isSignIn
-                    ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
-                    : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
-            }
+            document.getElementById('tab-signin').className = isSignIn
+                ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
+                : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
+            document.getElementById('tab-signup').className = !isSignIn
+                ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
+                : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
             if (!isSignIn) populateIndustryAndRoleDropdowns();
+        }
+
+        function openAccountForgotPasswordPanel() {
+            document.getElementById('form-signin')?.classList.add('hidden');
+            document.getElementById('form-signup')?.classList.add('hidden');
+            document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+            document.getElementById('account-reset-sent-banner')?.classList.add('hidden');
+            document.getElementById('account-forgot-password-panel')?.classList.remove('hidden');
+            const currentInput = document.getElementById('signin-username')?.value.trim();
+            const resetInput = document.getElementById('account-reset-identifier');
+            if (resetInput && currentInput) resetInput.value = currentInput;
+        }
+
+        async function handleAccountForgotPassword(e) {
+            e.preventDefault();
+            const identifier = document.getElementById('account-reset-identifier')?.value.trim();
+            if (!identifier) return;
+            const btn = document.getElementById('account-reset-submit-btn');
+            if (btn) btn.disabled = true;
+            try {
+                if (window.cmposCloud?.pull) await window.cmposCloud.pull();
+                let targetEmail = identifier.toLowerCase();
+                if (!targetEmail.includes('@')) {
+                    const matched = state.admins.find(a => (a.username || '').toLowerCase() === targetEmail);
+                    if (!matched || !matched.email) {
+                        showToast('Username not found. Please enter your registered email address.', 'error');
+                        return;
+                    }
+                    targetEmail = matched.email.toLowerCase();
+                }
+                if (window.cmposCloud?.accountAuth?.sendResetPasswordEmail) {
+                    await window.cmposCloud.accountAuth.sendResetPasswordEmail(targetEmail);
+                }
+                document.getElementById('account-reset-sent-banner')?.classList.remove('hidden');
+                showToast(`Password reset link sent to ${targetEmail}`, 'success');
+            } catch (err) {
+                showToast(err?.message || 'Could not send password reset email.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function resendAccountEmailVerification() {
+            if (!pendingVerificationAccount?.email) return;
+            try {
+                if (window.cmposCloud?.accountAuth?.resendVerification) {
+                    await window.cmposCloud.accountAuth.resendVerification(pendingVerificationAccount.email);
+                }
+                showToast(`Resent confirmation link from bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com to ${pendingVerificationAccount.email}`, 'success');
+            } catch (err) {
+                showToast(err?.message || 'Could not resend verification email.', 'error');
+            }
+        }
+
+        function switchMasterBuilderAuthTab(tab) {
+            const isSignIn = tab === 'signin';
+            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
+            document.getElementById('mb-forgot-password-step')?.classList.add('hidden');
+            document.getElementById('mb-form-signin')?.classList.toggle('hidden', !isSignIn);
+            document.getElementById('mb-form-register')?.classList.toggle('hidden', isSignIn);
+            document.getElementById('mb-tab-signin').className = isSignIn
+                ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
+                : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+            document.getElementById('mb-tab-register').className = !isSignIn
+                ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
+                : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+        }
+
+        function resetMasterBuilderVerificationView() {
+            pendingMasterBuilderEmail = '';
+            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
+            document.getElementById('mb-forgot-password-step')?.classList.add('hidden');
+            switchMasterBuilderAuthTab('signin');
+        }
+
+        function openMasterBuilderForgotPasswordStep() {
+            document.getElementById('mb-form-signin')?.classList.add('hidden');
+            document.getElementById('mb-form-register')?.classList.add('hidden');
+            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
+            document.getElementById('mb-reset-sent-banner')?.classList.add('hidden');
+            document.getElementById('mb-forgot-password-step')?.classList.remove('hidden');
+            const currentEmail = document.getElementById('mb-signin-email')?.value.trim();
+            const resetInp = document.getElementById('mb-reset-email');
+            if (resetInp && currentEmail) resetInp.value = currentEmail;
+        }
+
+        async function handleMasterBuilderForgotPassword(e) {
+            e.preventDefault();
+            const email = document.getElementById('mb-reset-email')?.value.trim().toLowerCase();
+            if (!email) return;
+            if (email !== 'cmposbiz@gmail.com') {
+                showToast('Unauthorized Master Builder email address.', 'error');
+                return;
+            }
+            const btn = document.getElementById('mb-reset-submit-btn');
+            if (btn) btn.disabled = true;
+            try {
+                if (window.cmposCloud?.masterBuilderAuth?.sendResetPasswordEmail) {
+                    await window.cmposCloud.masterBuilderAuth.sendResetPasswordEmail(email);
+                }
+                document.getElementById('mb-reset-sent-banner')?.classList.remove('hidden');
+                showToast(`Password reset link sent to ${email}`, 'success');
+            } catch (err) {
+                showToast(err?.message || 'Could not send Master Builder password reset email.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         function selectSignupAccessLevel(level) {
@@ -3119,119 +3058,51 @@
             }
         }
 
+        function togglePasswordVisibility(id, btn) {
+            const inp = document.getElementById(id);
+            if (!inp) return;
+            const reveal = inp.type === 'password';
+            inp.type = reveal ? 'text' : 'password';
+            if (btn) {
+                btn.innerHTML = reveal ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+            }
+        }
+
         let pendingVerificationAccount = null;
 
-        function showAccountEmailVerificationPanel(account, deliveryInfo) {
-            pendingVerificationAccount = account;
-            document.getElementById('form-signin')?.classList.add('hidden');
-            document.getElementById('form-signup')?.classList.add('hidden');
-            const targetEl = document.getElementById('account-verify-email-target');
-            if (targetEl) targetEl.textContent = account.email;
-
-            const statusEl = document.getElementById('account-verify-status-text');
-            if (statusEl) {
-                statusEl.innerHTML = `A confirmation link has been sent to <strong class="text-emerald-800">${escapeHtml(account.email)}</strong>. Please check your email inbox (or spam folder), click the confirmation link inside, and then sign in with your <strong>username</strong> and <strong>password</strong>.`;
-            }
-            document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
-        }
-
-        function backFromAccountVerificationToSignIn() {
-            const savedUsername = pendingVerificationAccount?.username || '';
-            pendingVerificationAccount = null;
-            switchAuthTab('signin');
-            if (savedUsername) {
-                const uInp = document.getElementById('signin-username');
-                if (uInp) uInp.value = savedUsername;
-            }
-        }
-
-        async function resendAccountEmailVerification() {
-            try {
-                if (window.cmposCloud?.accountAuth) {
-                    const ok = await window.cmposCloud.accountAuth.resendVerification();
-                    if (ok && pendingVerificationAccount) {
-                        showToast(`Confirmation link re-sent to ${pendingVerificationAccount.email}!`, 'success');
-                        return;
-                    }
-                }
-                showToast('Please check your email inbox and spam folder for the confirmation link.', 'info');
-            } catch (err) {
-                showToast(err?.message || 'Could not resend verification email.', 'error');
-            }
-        }
-
-        async function confirmAccountEmailVerificationAndEnter() {
-            if (!pendingVerificationAccount) return;
-            try {
-                if (window.cmposCloud?.accountAuth) {
-                    const verified = await window.cmposCloud.accountAuth.checkVerifiedStatus();
-                    if (!verified) {
-                        showToast(`Email not confirmed yet. Please open ${pendingVerificationAccount.email}, click the confirmation link first, then try again.`, 'error');
-                        return;
-                    }
-                }
-                pendingVerificationAccount.emailVerified = true;
-                state.currentAdmin = pendingVerificationAccount;
-                pendingVerificationAccount = null;
-                await saveState();
-                document.getElementById('account-email-verification-panel')?.classList.add('hidden');
-                showToast(`Email confirmed! Welcome, ${state.currentAdmin.username}!`, 'success');
-                showView('view-admin-dashboard');
-            } catch (err) {
-                showToast(err?.message || 'Verification check failed.', 'error');
-            }
-        }
         async function handleAdminSignUp(e) {
             e.preventDefault();
-            if (window.cmposCloud && window.cmposCloud.ready && typeof window.cmposCloud.pull === 'function') {
-                try {
-                    await window.cmposCloud.pull();
-                } catch (_) {}
-            }
-            const username = document.getElementById('signup-username').value.trim().replace(/\s+/g, '');
+            const username = document.getElementById('signup-username').value.trim();
             const password = document.getElementById('signup-password').value;
             const email = document.getElementById('signup-email').value.trim().toLowerCase();
             const level = state.signupAccessLevel || 'ADMIN';
 
-            if (!username || !password || !email) {
-                showToast('Please fill in your Email, Username and Password.', 'error');
+            if (!username || !email || !password) return;
+            if (window.cmposCloud?.pull) await window.cmposCloud.pull();
+
+            if (state.admins.some(a => (a.username || '').toLowerCase() === username.toLowerCase())) {
+                showToast('Username already exists. Choose another username.', 'error');
                 return;
             }
-            if (password.length < 6) {
-                showToast('Password must be at least 6 characters.', 'error');
-                return;
-            }
-            if (state.admins.some(a => (a.username || '').trim().toLowerCase() === username.toLowerCase())) {
-                showToast('Username already exists. Please choose another username.', 'error');
-                return;
-            }
-            if (state.admins.some(a => (a.email || '').trim().toLowerCase() === email)) {
-                showToast('This email address is already registered. Please Sign In.', 'error');
+            if (state.admins.some(a => (a.email || '').toLowerCase() === email)) {
+                showToast('Email is already registered. Please sign in instead.', 'error');
                 return;
             }
 
-            const submitBtn = document.getElementById('signup-submit-btn');
-            if (submitBtn) submitBtn.disabled = true;
+            const btn = document.getElementById('signup-submit-btn');
+            if (btn) btn.disabled = true;
 
             try {
-                let firebaseUid = window.cmposCloud?.uid || '';
-                let emailVerified = false;
-                let deliveryInfo = null;
-                if (window.cmposCloud?.accountAuth) {
-                    deliveryInfo = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
-                    if (deliveryInfo?.user) {
-                        firebaseUid = deliveryInfo.user.uid;
-                        emailVerified = Boolean(deliveryInfo.user.emailVerified);
-                    }
+                if (window.cmposCloud?.accountAuth?.registerWithEmailVerification) {
+                    await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
                 }
 
-                let newAccount = null;
+                let newAccount;
                 if (level === 'COD_PARTNER') {
                     const company = document.getElementById('signup-cod-company').value.trim() || `${username} COD Delivery`;
                     const rate = parseFloat(document.getElementById('signup-cod-rate').value) || 8.00;
                     newAccount = {
                         storeId: `COD-${String(state.admins.length + 1).padStart(2, '0')}`,
-                        firebaseUid,
                         businessName: company,
                         industry: 'Logistics & Delivery',
                         industryName: 'COD Delivery Service',
@@ -3240,11 +3111,10 @@
                         roleType: 'COD_PARTNER',
                         codDeliveryRate: rate,
                         email,
-                        emailVerified,
                         username,
-                        password
+                        password,
+                        emailVerified: false
                     };
-                    state.admins.push(newAccount);
                 } else {
                     const industry = document.getElementById('signup-industry').value;
                     const industryName = document.getElementById('signup-industry-name').value.trim();
@@ -3253,186 +3123,154 @@
                     const jobRole = rawRole === 'Other' ? (otherRole || 'Other') : rawRole;
                     const optionalBizName = document.getElementById('signup-business').value.trim();
                     const businessName = level === 'STAFF'
-                        ? (document.getElementById('signup-work-at-select').value || '')
+                        ? (document.getElementById('signup-work-at-select').value || 'Registered Store')
                         : (optionalBizName || industryName || `${username}'s Store`);
-                    if (level === 'STAFF' && !businessName) {
-                        showToast('Please register a Merchant store first before adding Staff.', 'error');
-                        return;
-                    }
                     const businessType = document.querySelector('input[name="signup-business-type"]:checked')?.value || 'F&B';
-                    const checkedMerchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(cb => cb.value);
-                    const merchantTypes = checkedMerchantTypes.length > 0 ? checkedMerchantTypes : ['Physical Merchant'];
-                    const checkedModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(cb => cb.value);
+                    const merchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(c => c.value);
+                    const serviceModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(c => c.value);
                     const customMode = document.getElementById('signup-custom-service-mode')?.value.trim();
-                    if (customMode) checkedModes.push(customMode);
-                    const serviceModes = checkedModes.length > 0 ? checkedModes : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
+                    if (customMode) serviceModes.push(customMode);
 
                     newAccount = {
                         storeId: String(state.admins.length + 1).padStart(4, '0'),
-                        firebaseUid,
                         businessName,
                         industry,
                         industryName,
                         jobRole,
                         businessType,
-                        merchantTypes,
-                        serviceModes,
+                        merchantTypes: merchantTypes.length ? merchantTypes : ['Physical Merchant'],
+                        serviceModes: serviceModes.length ? serviceModes : ['Dine In', 'Takeaway'],
+                        customServiceMode: customMode || '',
                         roleType: level,
                         email,
-                        emailVerified,
                         username,
-                        password
+                        password,
+                        emailVerified: false
                     };
-                    state.admins.push(newAccount);
                     if (level === 'ADMIN') {
                         state.roleForms[getStoreKey(businessName)] = getDefaultRoleFormTemplate(jobRole);
                     }
                 }
 
-                await saveState();
+                state.admins.push(newAccount);
+                saveState();
                 e.target.reset();
-                document.getElementById('signin-username').value = username;
-                showToast(deliveryInfo?.emailSent ? `Confirmation link sent to ${email}! Check Inbox or Spam.` : `Account created for ${email}. Verify below to continue.`, 'success');
-                showAccountEmailVerificationPanel(newAccount, deliveryInfo);
+
+                pendingVerificationAccount = newAccount;
+                document.getElementById('form-signin')?.classList.add('hidden');
+                document.getElementById('form-signup')?.classList.add('hidden');
+                document.getElementById('account-forgot-password-panel')?.classList.add('hidden');
+                document.getElementById('account-verify-email-target').textContent = email;
+                document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
+                showToast(`Confirmation link sent from bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com to ${email}`, 'success');
             } catch (err) {
-                const msg = err?.code === 'auth/email-already-in-use'
-                    ? 'This email is already registered in Firebase Auth. Please Sign In.'
-                    : (err?.code === 'auth/invalid-email'
-                        ? 'Please enter a valid email address (e.g. Gmail, Yahoo, Outlook).'
-                        : (err?.message || 'Registration failed.'));
-                showToast(msg, 'error');
-            } finally {
-                if (submitBtn) submitBtn.disabled = false;
-            }
-        }
-
-        async function handleAdminSignIn(e) {
-            e.preventDefault();
-            if (window.cmposCloud && window.cmposCloud.ready && typeof window.cmposCloud.pull === 'function') {
-                try {
-                    await window.cmposCloud.pull();
-                } catch (_) {}
-            }
-            const identifier = document.getElementById('signin-username').value.trim().toLowerCase();
-            const p = document.getElementById('signin-password').value;
-            const acc = state.admins.find(a =>
-                ((a.username || '').trim().toLowerCase() === identifier || (a.email || '').trim().toLowerCase() === identifier)
-            );
-            if (!acc) {
-                showToast('Account not found. Please Sign Up with your email, username & password first.', 'error');
-                return;
-            }
-
-            const btn = document.getElementById('signin-submit-btn');
-            if (btn) btn.disabled = true;
-
-            try {
-                if (window.cmposCloud?.accountAuth && acc.email) {
-                    const signInRes = await window.cmposCloud.accountAuth.signInWithEmailAccount(acc.email, p);
-                    const fbUser = signInRes?.user;
-                    acc.password = p;
-                    if (fbUser) {
-                        acc.emailVerified = Boolean(fbUser.emailVerified);
-                        if (!fbUser.emailVerified) {
-                            await saveState();
-                            showToast(`Please confirm the verification link sent to ${acc.email} first.`, 'info');
-                            showAccountEmailVerificationPanel(acc, signInRes);
-                            return;
-                        }
-                    }
-                } else if (acc.password !== p) {
-                    showToast('Incorrect password.', 'error');
-                    return;
-                }
-
-                if (acc.isDeleted) {
-                    pendingRestoreAccount = acc;
-                    document.getElementById('restore-account-name-label').textContent = `${acc.businessName} (${acc.username})`;
-                    document.getElementById('modal-confirm-restore-account').classList.remove('hidden');
-                    return;
-                }
-
-                state.currentAdmin = acc;
-                state.isMasterBuilderSession = false;
-                state.isAdminPreviewingGuest = false;
-                await saveState();
-                showToast(`Welcome back, ${acc.username}!`, 'success');
-                showView('view-admin-dashboard');
-            } catch (err) {
-                const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
-                    ? 'Incorrect password. Make sure your password matches your registered email password.'
-                    : (err?.message || 'Sign in failed.');
-                showToast(msg, 'error');
+                showToast(err?.message || 'Registration failed. Please check your details.', 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
         }
 
-        // =====================================================================
-        // MASTER BUILDER AUTH, EMAIL VERIFICATION & 3-STAGE UPDATE BANNER
-        // =====================================================================
-        const MASTER_BUILDER_AUTHORIZED_EMAIL = 'cmposbiz@gmail.com';
+        async function handleAdminSignIn(e) {
+            e.preventDefault();
+            const identifier = document.getElementById('signin-username').value.trim().toLowerCase();
+            const password = document.getElementById('signin-password').value;
+            if (!identifier || !password) return;
+
+            const btn = document.getElementById('signin-submit-btn');
+            if (btn) btn.disabled = true;
+
+            try {
+                if (window.cmposCloud?.pull) await window.cmposCloud.pull();
+                const acc = state.admins.find(a =>
+                    ((a.username || '').toLowerCase() === identifier || (a.email || '').toLowerCase() === identifier) &&
+                    a.password === password
+                );
+
+                if (!acc) {
+                    showToast('Invalid username/email or password.', 'error');
+                    return;
+                }
+
+                if (window.cmposCloud?.accountAuth?.signInWithEmailAccount && acc.email) {
+                    const res = await window.cmposCloud.accountAuth.signInWithEmailAccount(acc.email, password);
+                    if (res && res.emailVerified === false) {
+                        pendingVerificationAccount = acc;
+                        document.getElementById('form-signin')?.classList.add('hidden');
+                        document.getElementById('account-verify-email-target').textContent = acc.email;
+                        document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
+                        showToast('Please click the confirmation link in your email before signing in.', 'info');
+                        return;
+                    }
+                    acc.emailVerified = true;
+                }
+
+                if (acc.isDeleted) {
+                    pendingRestoreAccount = acc;
+                    document.getElementById('restore-account-name-label').textContent = `${acc.businessName} (${acc.username})`;
+                    document.getElementById('modal-confirm-restore-account')?.classList.remove('hidden');
+                    return;
+                }
+
+                state.currentAdmin = acc;
+                state.isAdminPreviewingGuest = false;
+                saveState();
+                showToast(`Welcome back, ${acc.username}!`, 'success');
+                showView('view-admin-dashboard');
+            } catch (err) {
+                showToast(err?.message || 'Sign-in failed.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function confirmAccountEmailVerificationAndEnter() {
+            if (!pendingVerificationAccount) {
+                switchAuthTab('signin');
+                return;
+            }
+            try {
+                const verified = window.cmposCloud?.accountAuth?.checkVerifiedStatus
+                    ? await window.cmposCloud.accountAuth.checkVerifiedStatus()
+                    : true;
+                if (!verified) {
+                    showToast('Email not confirmed yet. Please open your inbox/spam and click the link from bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com first.', 'error');
+                    return;
+                }
+                pendingVerificationAccount.emailVerified = true;
+                saveState();
+                const username = pendingVerificationAccount.username;
+                pendingVerificationAccount = null;
+                switchAuthTab('signin');
+                document.getElementById('signin-username').value = username;
+                showToast('Email confirmed! Please sign in with your username and password.', 'success');
+            } catch (err) {
+                showToast(err?.message || 'Could not verify email status.', 'error');
+            }
+        }
+
+        function backFromAccountVerificationToSignIn() {
+            const u = pendingVerificationAccount?.username || '';
+            pendingVerificationAccount = null;
+            switchAuthTab('signin');
+            if (u) document.getElementById('signin-username').value = u;
+        }
+
+        // ---------------------------------------------------------------------
+        // MASTER BUILDER AUTHENTICATION (EXCLUSIVELY cmposbiz@gmail.com)
+        // ---------------------------------------------------------------------
         let pendingMasterBuilderEmail = '';
 
         function openMasterBuilderAuthModal() {
             resetMasterBuilderVerificationView();
-            switchMasterBuilderAuthTab('signin');
             document.getElementById('modal-master-builder-auth')?.classList.remove('hidden');
-            updateLiveChatVisibility();
         }
 
         function closeMasterBuilderAuthModal() {
             document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
-            updateLiveChatVisibility();
         }
 
         function closeMasterBuilderConsoleModal() {
-            state.isMasterBuilderSession = false;
             document.getElementById('modal-master-builder-console')?.classList.add('hidden');
-            updateLiveChatVisibility();
-        }
-
-        function switchMasterBuilderAuthTab(tab) {
-            const isSignIn = tab === 'signin';
-            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
-            document.getElementById('mb-form-signin')?.classList.toggle('hidden', !isSignIn);
-            document.getElementById('mb-form-register')?.classList.toggle('hidden', isSignIn);
-            const tIn = document.getElementById('mb-tab-signin');
-            const tReg = document.getElementById('mb-tab-register');
-            if (tIn) {
-                tIn.className = isSignIn
-                    ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
-                    : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
-            }
-            if (tReg) {
-                tReg.className = !isSignIn
-                    ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
-                    : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
-            }
-        }
-
-        function showMasterBuilderEmailVerificationGate(email, deliveryInfo) {
-            pendingMasterBuilderEmail = email;
-            document.getElementById('mb-form-signin')?.classList.add('hidden');
-            document.getElementById('mb-form-register')?.classList.add('hidden');
-            const targetEl = document.getElementById('mb-verify-target-email');
-            if (targetEl) targetEl.textContent = email;
-
-            const statusText = document.getElementById('mb-verify-status-text');
-            if (statusText) {
-                if (deliveryInfo && deliveryInfo.emailSent) {
-                    statusText.innerHTML = `A confirmation link has been sent to <strong class="text-indigo-800">${escapeHtml(email)}</strong>. Please check your email inbox (or spam folder), click the confirmation link inside, and then confirm below to access the Master Builder Console.`;
-                } else {
-                    statusText.innerHTML = `Confirmation link requested for <strong class="text-indigo-800">${escapeHtml(email)}</strong>. Please check your email inbox (or spam folder) and click the confirmation link inside before signing in.`;
-                }
-            }
-            document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
-        }
-
-        function resetMasterBuilderVerificationView() {
-            pendingMasterBuilderEmail = '';
-            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
-            switchMasterBuilderAuthTab('signin');
         }
 
         async function handleMasterBuilderRegister(e) {
@@ -3441,31 +3279,30 @@
             const pass = document.getElementById('mb-reg-password').value;
             const confirmPass = document.getElementById('mb-reg-password-confirm').value;
 
-            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
-                showToast('Only the single authorized Master Builder email can register here.', 'error');
+            if (email !== 'cmposbiz@gmail.com') {
+                showToast('Unauthorized Master Builder email address.', 'error');
                 return;
             }
             if (pass !== confirmPass) {
                 showToast('Passwords do not match.', 'error');
                 return;
             }
+
             const btn = document.getElementById('mb-reg-submit-btn');
             if (btn) btn.disabled = true;
+
             try {
-                let deliveryInfo = null;
-                if (window.cmposCloud?.masterBuilderAuth) {
-                    deliveryInfo = await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
-                    if (!deliveryInfo) {
-                        localStorage.setItem('cmpos_mb_credential', JSON.stringify({ email: MASTER_BUILDER_AUTHORIZED_EMAIL, password: pass }));
-                    }
+                if (window.cmposCloud?.masterBuilderAuth?.registerAndSendVerification) {
+                    await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(email, pass);
                 }
-                showToast(`Confirmation link sent to ${MASTER_BUILDER_AUTHORIZED_EMAIL}! Check Inbox or Spam.`, 'success');
-                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL, deliveryInfo);
+                pendingMasterBuilderEmail = email;
+                document.getElementById('mb-form-signin')?.classList.add('hidden');
+                document.getElementById('mb-form-register')?.classList.add('hidden');
+                document.getElementById('mb-verify-target-email').textContent = email;
+                document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
+                showToast(`Confirmation link sent from bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com to ${email}`, 'success');
             } catch (err) {
-                const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
-                    ? 'This email already has a password in Firebase Auth. Please enter that password or use Master Builder Sign In.'
-                    : (err?.message || 'Registration failed.');
-                showToast(msg, 'error');
+                showToast(err?.message || 'Master Builder registration failed.', 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -3476,66 +3313,57 @@
             const email = document.getElementById('mb-signin-email').value.trim().toLowerCase();
             const pass = document.getElementById('mb-signin-password').value;
 
-            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
-                showToast('Only the single authorized Master Builder email can sign in here.', 'error');
+            if (email !== 'cmposbiz@gmail.com') {
+                showToast('Unauthorized Master Builder email address.', 'error');
                 return;
             }
+
             const btn = document.getElementById('mb-signin-submit-btn');
             if (btn) btn.disabled = true;
+
             try {
-                let deliveryInfo = null;
-                if (window.cmposCloud?.masterBuilderAuth) {
-                    deliveryInfo = await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
-                    if (!deliveryInfo) {
-                        const saved = JSON.parse(localStorage.getItem('cmpos_mb_credential') || 'null');
-                        if (!saved || saved.password !== pass) {
-                            throw new Error('Password not registered or incorrect. Use Register Password first.');
-                        }
-                    }
+                if (window.cmposCloud?.masterBuilderAuth?.signInAndVerifyEmail) {
+                    await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(email, pass);
                 }
-                showToast(`Confirmation link sent to ${MASTER_BUILDER_AUTHORIZED_EMAIL}. Please click the link in your email.`, 'info');
-                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL, deliveryInfo);
+                pendingMasterBuilderEmail = email;
+                document.getElementById('mb-form-signin')?.classList.add('hidden');
+                document.getElementById('mb-form-register')?.classList.add('hidden');
+                document.getElementById('mb-verify-target-email').textContent = email;
+                document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
+                showToast(`Confirmation link sent to ${email}. Confirm to enter console.`, 'info');
             } catch (err) {
-                const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
-                    ? 'Incorrect Master Builder password.'
-                    : (err?.message || 'Master Builder sign in failed.');
-                showToast(msg, 'error');
+                showToast(err?.message || 'Invalid Master Builder credentials.', 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
         }
 
         async function resendMasterBuilderVerificationLink() {
+            const email = pendingMasterBuilderEmail || 'cmposbiz@gmail.com';
             try {
-                if (window.cmposCloud?.masterBuilderAuth) {
-                    const ok = await window.cmposCloud.masterBuilderAuth.resendVerification();
-                    if (ok) {
-                        showToast(`Confirmation link re-sent to ${MASTER_BUILDER_AUTHORIZED_EMAIL}! Check Inbox or Spam.`, 'success');
-                        return;
-                    }
+                if (window.cmposCloud?.masterBuilderAuth?.resendVerification) {
+                    await window.cmposCloud.masterBuilderAuth.resendVerification(email);
                 }
-                showToast(`Please check ${MASTER_BUILDER_AUTHORIZED_EMAIL} inbox and spam folder for the confirmation link.`, 'info');
+                showToast(`Resent confirmation link from bzworkcmpos • noreply@cmpos-95d95.firebaseapp.com to ${email}`, 'success');
             } catch (err) {
-                showToast(err?.message || 'Could not resend verification email.', 'error');
+                showToast(err?.message || 'Could not resend verification link.', 'error');
             }
         }
 
         async function confirmMasterBuilderEmailAndEnter() {
             try {
-                if (window.cmposCloud?.masterBuilderAuth) {
-                    const verified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
-                    if (!verified) {
-                        showToast(`Email not confirmed yet. Please open ${MASTER_BUILDER_AUTHORIZED_EMAIL}, click the confirmation link first, then try again.`, 'error');
-                        return;
-                    }
+                const verified = window.cmposCloud?.masterBuilderAuth?.checkVerifiedStatus
+                    ? await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus()
+                    : true;
+                if (!verified) {
+                    showToast('Email not confirmed yet. Click the link in your email inbox/spam first.', 'error');
+                    return;
                 }
-                state.isMasterBuilderSession = true;
-                document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
+                closeMasterBuilderAuthModal();
                 document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
-                updateLiveChatVisibility();
-                showToast('Email confirmed! Master Builder Console unlocked.', 'success');
+                showToast('Master Builder Console unlocked!', 'success');
             } catch (err) {
-                showToast(err?.message || 'Email verification check failed.', 'error');
+                showToast(err?.message || 'Verification check failed.', 'error');
             }
         }
 
@@ -3568,15 +3396,15 @@
             banner.classList.remove('hidden');
             document.getElementById('upd-banner-version').textContent = state.systemUpdate.version || 'v1.0.2';
             document.getElementById('upd-banner-notes').textContent = state.systemUpdate.notes || '';
-            document.getElementById('upd-stage-prompt').classList.remove('hidden');
-            document.getElementById('upd-stage-installing').classList.add('hidden');
-            document.getElementById('upd-stage-restart').classList.add('hidden');
+            document.getElementById('upd-stage-prompt')?.classList.remove('hidden');
+            document.getElementById('upd-stage-installing')?.classList.add('hidden');
+            document.getElementById('upd-stage-restart')?.classList.add('hidden');
         }
         window.renderGlobalUpdateBanner = renderGlobalUpdateBanner;
 
         function startSystemUpdateInstall() {
-            document.getElementById('upd-stage-prompt').classList.add('hidden');
-            document.getElementById('upd-stage-installing').classList.remove('hidden');
+            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
+            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
             let pct = 0;
             const bar = document.getElementById('upd-progress-bar');
             const pctLbl = document.getElementById('upd-progress-pct');
@@ -3587,8 +3415,8 @@
                 if (pctLbl) pctLbl.textContent = `${pct}%`;
                 if (pct >= 100) {
                     clearInterval(timer);
-                    document.getElementById('upd-stage-installing').classList.add('hidden');
-                    document.getElementById('upd-stage-restart').classList.remove('hidden');
+                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
+                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
                 }
             }, 220);
         }
@@ -3613,14 +3441,14 @@
 
         function openDeleteAccountConfirmModal() {
             if (!state.currentAdmin) return;
-            document.getElementById('modal-confirm-delete-account').classList.remove('hidden');
+            document.getElementById('modal-confirm-delete-account')?.classList.remove('hidden');
         }
 
         function confirmSoftDeleteCurrentAdminAccount() {
             if (!state.currentAdmin) return;
             state.currentAdmin.isDeleted = true;
             saveState();
-            document.getElementById('modal-confirm-delete-account').classList.add('hidden');
+            document.getElementById('modal-confirm-delete-account')?.classList.add('hidden');
             state.currentAdmin = null;
             showToast('Your account has been deleted. Sign in anytime with your username & password to restore it.', 'info');
             showView('view-landing');
@@ -3628,7 +3456,7 @@
 
         function cancelRestoreDeletedAccount() {
             pendingRestoreAccount = null;
-            document.getElementById('modal-confirm-restore-account').classList.add('hidden');
+            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
         }
 
         function confirmRestoreDeletedAccount() {
@@ -3637,7 +3465,7 @@
             state.currentAdmin = pendingRestoreAccount;
             pendingRestoreAccount = null;
             saveState();
-            document.getElementById('modal-confirm-restore-account').classList.add('hidden');
+            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
             showToast(`Account "${state.currentAdmin.businessName}" restored!`, 'success');
             showView('view-admin-dashboard');
         }
@@ -3674,13 +3502,13 @@
         function backToGuestMerchantDirectory() {
             state.targetStall = '';
             state.guestDetailsConfirmed = false;
-            document.getElementById('guest-merchant-directory-section').classList.remove('hidden');
-            document.getElementById('guest-order-setup-section').classList.add('hidden');
-            document.getElementById('guest-menu-workspace').classList.add('hidden');
-            document.getElementById('category-tabs').classList.add('hidden');
-            document.getElementById('mobile-bottom-bar').classList.add('hidden');
-            document.getElementById('guest-shop-title').textContent = t('merchantDirTitle');
-            document.getElementById('guest-shop-subtitle').textContent = t('merchantDirSub');
+            document.getElementById('guest-merchant-directory-section')?.classList.remove('hidden');
+            document.getElementById('guest-order-setup-section')?.classList.add('hidden');
+            document.getElementById('guest-menu-workspace')?.classList.add('hidden');
+            document.getElementById('category-tabs')?.classList.add('hidden');
+            document.getElementById('mobile-bottom-bar')?.classList.add('hidden');
+            document.getElementById('guest-shop-title').textContent = 'Merchant Directory';
+            document.getElementById('guest-shop-subtitle').textContent = 'Tap any underlined merchant name to open their store';
             renderGuestMerchantDirectory();
             updateLiveChatVisibility();
         }
@@ -3699,7 +3527,7 @@
 
             const merchants = state.admins.filter(a => a.roleType === 'ADMIN' && a.businessName && !a.isDeleted);
             if (merchants.length === 0) {
-                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-8 border border-slate-200 text-center text-xs text-slate-500">No merchants registered yet. Register via Admin/Staff Portal to appear here.</div>`;
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No merchants registered yet. Register via Admin/Staff Portal to appear here!</div>`;
                 return;
             }
             grid.innerHTML = merchants.map(m => {
@@ -3727,20 +3555,13 @@
         function selectMerchantFromDirectory(merchantName) {
             state.targetStall = merchantName;
             guestActivePortfolioSlide = 0;
-            document.getElementById('guest-merchant-directory-section').classList.add('hidden');
-            document.getElementById('guest-order-setup-section').classList.remove('hidden');
+            document.getElementById('guest-merchant-directory-section')?.classList.add('hidden');
+            document.getElementById('guest-order-setup-section')?.classList.remove('hidden');
             document.getElementById('guest-shop-title').textContent = merchantName;
-            document.getElementById('guest-shop-subtitle').textContent = `${merchantName}`;
+            document.getElementById('guest-shop-subtitle').textContent = `Official Storefront • ${merchantName}`;
             document.getElementById('guest-setup-merchant-heading').textContent = merchantName;
 
-            const merchant = state.admins.find(a => a.businessName.toLowerCase() === merchantName.toLowerCase());
-            const availableModes = (merchant?.serviceModes && merchant.serviceModes.length > 0)
-                ? merchant.serviceModes
-                : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
-            if (!availableModes.includes(state.orderType)) {
-                state.orderType = availableModes[0];
-            }
-
+            const merchant = state.admins.find(a => (a.businessName || '').toLowerCase() === merchantName.toLowerCase());
             const dec = getStoreDecoration(merchantName);
             const prof = getStoreProfileData(merchantName);
             const logo = state.storeLogos[getStoreKey(merchantName)] ||
@@ -3761,17 +3582,17 @@
 
             const metaEl = document.getElementById('guest-store-industry-role-meta');
             if (metaEl) {
-                const presenceStr = (merchant?.merchantTypes && merchant.merchantTypes.length > 0)
+                const typesStr = Array.isArray(merchant?.merchantTypes) && merchant.merchantTypes.length
                     ? ` • ${merchant.merchantTypes.join(' / ')}`
                     : '';
                 metaEl.textContent = merchant
-                    ? `${merchant.industry || ''} • ${merchant.jobRole || ''} (${merchant.businessType || 'F&B'})${presenceStr}`
+                    ? `${merchant.industry || ''} • ${merchant.jobRole || ''} (${merchant.businessType || 'F&B'}${typesStr})`
                     : 'Verified Merchant';
             }
 
             const ctaGroup = document.getElementById('guest-store-primary-cta-group');
             if (ctaGroup) {
-                const catalogLabel = merchant?.businessType === 'Services' ? t('viewServices') : (merchant?.businessType === 'Non F&B' ? t('viewCatalog') : t('viewMenu'));
+                const catalogLabel = merchant?.businessType === 'Services' ? 'View Services' : (merchant?.businessType === 'Non F&B' ? 'View Catalog' : 'View Menu');
                 ctaGroup.innerHTML = `
                     <button type="button" onclick="enterStoreCatalogWorkspace()"
                         style="background-color: ${escapeHtml(dec.storeColor || '#10b981')}; color: ${getContrastingTextColor(dec.storeColor || '#10b981')};"
@@ -3780,7 +3601,7 @@
                     </button>
                     <button type="button" onclick="openDynamicRoleBookingModal()"
                         class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-sm flex items-center gap-1.5">
-                        <i class="fa-solid fa-file-signature"></i> <span>${t('bookingRequestBtn')}</span>
+                        <i class="fa-solid fa-file-signature"></i> <span>Booking / Request Form</span>
                     </button>
                 `;
             }
@@ -3902,26 +3723,19 @@
         function openPortfolioLightbox(url, title) {
             document.getElementById('pf-lightbox-img').src = url;
             document.getElementById('pf-lightbox-caption').textContent = title || 'Portfolio Item';
-            document.getElementById('modal-portfolio-lightbox').classList.remove('hidden');
+            document.getElementById('modal-portfolio-lightbox')?.classList.remove('hidden');
         }
 
         function renderGuestOrderSetupForm() {
             const container = document.getElementById('guest-setup-form-container');
             if (!container) return;
-            const merchant = state.admins.find(a => a.businessName.toLowerCase() === state.targetStall.toLowerCase());
+            const merchant = state.admins.find(a => (a.businessName || '').toLowerCase() === state.targetStall.toLowerCase());
             const isFnB = !merchant || merchant.businessType === 'F&B';
             const codInfo = resolveActiveCodDeliveryDetails(state.targetStall);
-            const modes = (merchant?.serviceModes && merchant.serviceModes.length > 0)
+            const modes = Array.isArray(merchant?.serviceModes) && merchant.serviceModes.length
                 ? merchant.serviceModes
                 : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
-
-            const modeLabel = (m) => {
-                if (m === 'Dine In') return t('dineIn');
-                if (m === 'Walk In') return t('walkIn');
-                if (m === 'Takeaway') return t('takeaway');
-                if (m === 'COD Delivery') return t('codDelivery');
-                return m;
-            };
+            if (!modes.includes(state.orderType)) state.orderType = modes[0];
 
             container.innerHTML = `
                 <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
@@ -3931,7 +3745,7 @@
                     </div>
                     <button type="button" onclick="openDynamicRoleBookingModal()"
                         class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shrink-0">
-                        ${t('openForm')}
+                        Open Form
                     </button>
                 </div>
 
@@ -3940,8 +3754,8 @@
                     <div class="flex flex-wrap gap-2 bg-slate-100 p-1.5 rounded-xl text-xs font-bold">
                         ${modes.map(m => `
                             <button type="button" onclick="state.orderType='${escapeHtml(m).replace(/'/g, "\\'")}'; renderGuestOrderSetupForm();"
-                                class="flex-1 min-w-[92px] py-2 px-2.5 rounded-lg transition-all ${state.orderType === m ? (m === 'COD Delivery' ? 'bg-lime-400 text-slate-950 font-extrabold shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-600 hover:text-slate-900'}">
-                                ${m === 'COD Delivery' ? '<i class="fa-solid fa-motorcycle mr-1"></i>' : ''}${escapeHtml(modeLabel(m))}
+                                class="px-3 py-2 rounded-lg ${state.orderType === m ? (m === 'COD Delivery' ? 'bg-lime-400 text-slate-950 font-extrabold shadow-xs' : 'bg-white text-slate-900 shadow-xs') : 'text-slate-600'}">
+                                ${m === 'COD Delivery' ? '<i class="fa-solid fa-motorcycle mr-1"></i>' : ''}${escapeHtml(m)}
                             </button>
                         `).join('')}
                     </div>
@@ -3964,34 +3778,34 @@
                     </div>
                 ` : ''}
 
-                <div>
-                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">${isFnB && state.orderType === 'Dine In' ? 'Table No / Your Name *' : 'Your Name *'}</label>
-                    <input type="text" id="guest-setup-id-input" value="${escapeHtml(state.guestIdentifier)}"
-                        oninput="state.guestIdentifier = this.value"
-                        placeholder="${isFnB && state.orderType === 'Dine In' ? 'e.g. Table K15 or Ahmad' : 'Enter your name'}"
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:border-emerald-500">
-                </div>
-
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Customer Email</label>
-                        <input type="email" value="${escapeHtml(state.guestEmail)}"
-                            oninput="state.guestEmail = this.value"
-                            placeholder="e.g. customer@email.com"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:border-emerald-500">
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">${isFnB && state.orderType === 'Dine In' ? 'Table No / Your Name *' : 'Your Name *'}</label>
+                        <input type="text" id="guest-setup-id-input" value="${escapeHtml(state.guestIdentifier)}"
+                            oninput="state.guestIdentifier = this.value"
+                            placeholder="${isFnB && state.orderType === 'Dine In' ? 'e.g. Table K15 or Ahmad' : 'Enter your name'}"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:border-emerald-500">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Reference / Attachment Link</label>
-                        <input type="url" value="${escapeHtml(state.guestLink)}"
-                            oninput="state.guestLink = this.value"
-                            placeholder="e.g. https://drive.google.com/... or sample link"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:border-emerald-500">
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Customer Email (For Digital / Receipt)</label>
+                        <input type="email" value="${escapeHtml(state.guestEmail)}"
+                            oninput="state.guestEmail = this.value"
+                            placeholder="your@email.com (Optional)"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:border-emerald-500">
                     </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Reference / Delivery Link (Optional)</label>
+                    <input type="url" value="${escapeHtml(state.guestLink)}"
+                        oninput="state.guestLink = this.value"
+                        placeholder="https://... (Google Drive, design brief, or social link)"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:border-emerald-500">
                 </div>
 
                 <button type="button" onclick="enterStoreCatalogWorkspace()"
                     class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
-                    <span>${t('enterStoreCatalog')}</span>
+                    <span>Enter Store Catalog</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             `;
@@ -4002,10 +3816,10 @@
                 state.guestIdentifier = 'Guest Customer';
             }
             state.guestDetailsConfirmed = true;
-            document.getElementById('guest-order-setup-section').classList.add('hidden');
-            document.getElementById('guest-menu-workspace').classList.remove('hidden');
-            document.getElementById('category-tabs').classList.remove('hidden');
-            document.getElementById('mobile-bottom-bar').classList.remove('hidden');
+            document.getElementById('guest-order-setup-section')?.classList.add('hidden');
+            document.getElementById('guest-menu-workspace')?.classList.remove('hidden');
+            document.getElementById('category-tabs')?.classList.remove('hidden');
+            document.getElementById('mobile-bottom-bar')?.classList.remove('hidden');
             document.getElementById('active-shop-banner-name').textContent = state.targetStall;
 
             const logo = state.storeLogos[getStoreKey(state.targetStall)];
@@ -4022,23 +3836,26 @@
         }
 
         function renderGuestMenuAndCategories() {
-            const items = state.menuItems.filter(m => m.businessName.toLowerCase() === state.targetStall.toLowerCase());
+            const items = state.menuItems.filter(m => (m.businessName || '').toLowerCase() === state.targetStall.toLowerCase());
             const cats = ['All', ...new Set(items.map(i => i.category || 'General'))];
             const tabsEl = document.getElementById('category-tabs');
-            tabsEl.innerHTML = cats.map(c => `
-                <button type="button" onclick="state.selectedCategory='${escapeHtml(c).replace(/'/g, "\\'")}'; renderGuestMenuAndCategories();"
-                    class="px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${state.selectedCategory === c ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}">
-                    ${escapeHtml(c)}
-                </button>
-            `).join('');
+            if (tabsEl) {
+                tabsEl.innerHTML = cats.map(c => `
+                    <button type="button" onclick="state.selectedCategory='${escapeHtml(c).replace(/'/g, "\\'")}'; renderGuestMenuAndCategories();"
+                        class="px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${state.selectedCategory === c ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}">
+                        ${escapeHtml(c)}
+                    </button>
+                `).join('');
+            }
 
             const filtered = state.selectedCategory === 'All' ? items : items.filter(i => i.category === state.selectedCategory);
             document.getElementById('current-category-title').textContent = state.selectedCategory === 'All' ? 'All Items' : state.selectedCategory;
             document.getElementById('menu-count-label').textContent = `${filtered.length} items`;
 
             const grid = document.getElementById('menu-grid');
+            if (!grid) return;
             if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No items published yet. Click <b>${t('requestBookingForm')}</b> above to submit an inquiry!</div>`;
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No items published yet. Click <b>Request / Booking Form</b> above to submit an inquiry!</div>`;
                 return;
             }
 
@@ -4067,7 +3884,7 @@
                                 <button type="button" onclick="addToCart('${item.id}')"
                                     style="background-color: ${escapeHtml(btnBg)}; color: ${btnText};"
                                     class="${isCircle ? 'px-5 py-2 rounded-full' : 'w-full py-2.5 rounded-xl'} font-extrabold text-xs shadow-xs transition-all">
-                                    ${t('addToCart')}
+                                    + Add to cart
                                 </button>
                             ` : `
                                 <div class="flex items-center gap-2 bg-white/90 text-slate-900 rounded-full px-3 py-1 border border-slate-300">
@@ -4127,9 +3944,9 @@
                     </div>
                     <div class="grid grid-cols-1 gap-1.5">
                         <input type="email" value="${escapeHtml(state.guestEmail)}" oninput="state.guestEmail=this.value"
-                            placeholder="Customer Email (optional)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold outline-none">
+                            placeholder="Your Email (Optional)" class="w-full px-2.5 py-1.5 rounded-lg border bg-white text-xs">
                         <input type="url" value="${escapeHtml(state.guestLink)}" oninput="state.guestLink=this.value"
-                            placeholder="Reference / Attachment Link (optional)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold outline-none">
+                            placeholder="Reference / File Link (Optional)" class="w-full px-2.5 py-1.5 rounded-lg border bg-white text-xs">
                     </div>
                     ${isCod ? `
                         <div class="bg-lime-100/80 border border-lime-300 rounded-xl p-2 text-[11px] text-slate-800 space-y-1.5">
@@ -4140,7 +3957,7 @@
                     ` : ''}
                 </div>
                 <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
-                    ${state.cart.length === 0 ? `<div class="text-center py-8 text-xs text-slate-400">${t('emptyCart')}</div>` : state.cart.map(c => `
+                    ${state.cart.length === 0 ? `<div class="text-center py-8 text-xs text-slate-400">Your cart is empty</div>` : state.cart.map(c => `
                         <div class="flex items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-100 text-xs">
                             <div>
                                 <div class="font-bold text-slate-900">${escapeHtml(c.item.name)}</div>
@@ -4157,17 +3974,17 @@
                 <div class="p-4 border-t border-slate-200 bg-white space-y-2">
                     ${isCod ? `
                         <div class="flex justify-between text-xs text-amber-800 font-bold">
-                            <span>${t('codDelivery')}</span>
+                            <span>COD Delivery Fee</span>
                             <span>RM ${codInfo.fee.toFixed(2)}</span>
                         </div>
                     ` : ''}
                     <div class="flex justify-between text-sm font-extrabold">
-                        <span>${t('grandTotal')}</span>
+                        <span>Grand Total</span>
                         <span>RM ${grandTotal.toFixed(2)}</span>
                     </div>
                     <button type="button" onclick="submitGuestOrder()"
                         class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg">
-                        ${t('placeOrderBtn')}
+                        Place Order &amp; Get Receipt
                     </button>
                 </div>
             `;
@@ -4176,21 +3993,21 @@
         }
 
         function toggleMobileCart() {
-            document.getElementById('mobile-cart-drawer').classList.toggle('hidden');
+            document.getElementById('mobile-cart-drawer')?.classList.toggle('hidden');
             renderCartPanels();
         }
 
         function openCartHistoryView() {
-            document.getElementById('view-cart-history').classList.remove('hidden');
+            document.getElementById('view-cart-history')?.classList.remove('hidden');
             renderCartHistory();
         }
 
         function closeCartHistoryView() {
-            document.getElementById('view-cart-history').classList.add('hidden');
+            document.getElementById('view-cart-history')?.classList.add('hidden');
         }
 
-        function setCartHistoryOrderType(tMode) {
-            state.orderType = tMode;
+        function setCartHistoryOrderType(t) {
+            state.orderType = t;
             renderCartHistory();
             renderCartPanels();
         }
@@ -4207,7 +4024,7 @@
             const tot = state.cart.reduce((s, c) => s + c.item.price * c.qty, 0);
             totEl.textContent = `RM ${tot.toFixed(2)}`;
             list.innerHTML = state.cart.length === 0
-                ? `<div class="py-12 text-center text-xs text-slate-400">${t('emptyCart')}</div>`
+                ? `<div class="py-12 text-center text-xs text-slate-400">Your cart is empty</div>`
                 : state.cart.map(c => `
                     <div class="px-4 py-3.5 grid grid-cols-12 items-center text-xs">
                         <div class="col-span-2"><button onclick="updateCartQty('${c.item.id}', -999)" class="w-6 h-6 rounded bg-rose-500 text-white"><i class="fa-solid fa-xmark"></i></button></div>
@@ -4219,11 +4036,11 @@
         }
 
         // ---------------------------------------------------------------------
-        // ORDER SUBMISSION & RECEIPT MODAL (COD DELIVERY FILLED ON RECEIPT)
+        // ORDER SUBMISSION & RECEIPT MODAL
         // ---------------------------------------------------------------------
         function submitGuestOrder() {
             if (state.cart.length === 0) {
-                showToast(t('emptyCart'), 'error');
+                showToast('Your cart is empty.', 'error');
                 return;
             }
             const now = new Date();
@@ -4245,8 +4062,8 @@
                 targetStall: state.targetStall || 'Merchant',
                 identifierType: state.orderType === 'Dine In' ? 'TABLE' : 'NAME',
                 identifierValue: state.guestIdentifier || 'Guest',
-                guestEmail: (state.guestEmail || '').trim(),
-                guestLink: (state.guestLink || '').trim(),
+                guestEmail: state.guestEmail || '',
+                guestLink: state.guestLink || '',
                 orderType: state.orderType,
                 codDelivery: codDetails ? {
                     mode: codDetails.mode,
@@ -4290,11 +4107,11 @@
             if (contactBox && emailLine && linkLine) {
                 const hasEmail = Boolean(order.guestEmail);
                 const hasLink = Boolean(order.guestLink);
-                contactBox.classList.toggle('hidden', !hasEmail && !hasLink);
+                contactBox.classList.toggle('hidden', !(hasEmail || hasLink));
                 emailLine.classList.toggle('hidden', !hasEmail);
                 linkLine.classList.toggle('hidden', !hasLink);
-                if (hasEmail) emailLine.innerHTML = `<i class="fa-solid fa-envelope mr-1 text-slate-500"></i> Email: ${escapeHtml(order.guestEmail)}`;
-                if (hasLink) linkLine.innerHTML = `<i class="fa-solid fa-link mr-1 text-indigo-600"></i> Link: <a href="${escapeHtml(order.guestLink)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(order.guestLink)}</a>`;
+                if (hasEmail) emailLine.textContent = `Email: ${order.guestEmail}`;
+                if (hasLink) linkLine.textContent = `Link: ${order.guestLink}`;
             }
 
             const codBox = document.getElementById('receipt-cod-info-box');
@@ -4331,13 +4148,13 @@
                 ? 'px-5 py-1 rounded-full text-white text-[13px] font-medium bg-emerald-600'
                 : 'px-5 py-1 rounded-full text-white text-[13px] font-medium bg-[#52b718]';
 
-            document.getElementById('admin-receipt-print-export').classList.toggle('hidden', !isAdmin);
+            document.getElementById('admin-receipt-print-export')?.classList.toggle('hidden', !isAdmin);
             setReceiptPrintColorMode('COLOR');
-            document.getElementById('modal-receipt').classList.remove('hidden');
+            document.getElementById('modal-receipt')?.classList.remove('hidden');
         }
 
         function closeReceiptModal() {
-            document.getElementById('modal-receipt').classList.add('hidden');
+            document.getElementById('modal-receipt')?.classList.add('hidden');
         }
 
         function toggleReceiptOrderPayment() {
@@ -4435,7 +4252,6 @@
                 renderAdminBrandingSection();
             }
             renderAdminOrdersGrid();
-            updateLiveChatVisibility();
         }
         window.renderAdminDashboard = renderAdminDashboard;
 
@@ -4531,11 +4347,13 @@
             pf.size = size;
             saveState();
         }
-        async function handlePortfolioFileSelect(e) {
+        function handlePortfolioFileSelect(e) {
             const f = e.target.files?.[0];
             if (!f) return;
             document.getElementById('pf-item-file-label').textContent = f.name;
-            pendingPortfolioImg = await compressImageFileToDataUrl(f, 960, 0.8);
+            const r = new FileReader();
+            r.onload = ev => { pendingPortfolioImg = ev.target.result; };
+            r.readAsDataURL(f);
         }
         function handleAddPortfolioItem(e) {
             e.preventDefault();
@@ -4588,10 +4406,10 @@
             document.getElementById('dec-frame-color').value = draftDecoration.frameColor || '#ffffff';
             document.getElementById('dec-button-color').value = draftDecoration.buttonColor || '#0f172a';
             setStoreFrameShape(draftDecoration.frameShape || 'ROUNDED');
-            document.getElementById('modal-store-decoration').classList.remove('hidden');
+            document.getElementById('modal-store-decoration')?.classList.remove('hidden');
         }
         function closeStoreDecorationModal() {
-            document.getElementById('modal-store-decoration').classList.add('hidden');
+            document.getElementById('modal-store-decoration')?.classList.add('hidden');
         }
         function setStoreFrameShape(shape) {
             if (!draftDecoration) return;
@@ -4606,11 +4424,12 @@
             });
             updateLiveDecorationPreview();
         }
-        async function handleDecorationImageUpload(e, fieldKey) {
+        function handleDecorationImageUpload(e, fieldKey) {
             const f = e.target.files?.[0];
             if (!f || !draftDecoration) return;
-            draftDecoration[fieldKey] = await compressImageFileToDataUrl(f, 1024, 0.8);
-            showToast('Image ready to save', 'info');
+            const r = new FileReader();
+            r.onload = ev => { draftDecoration[fieldKey] = ev.target.result; showToast('Image ready to save', 'info'); };
+            r.readAsDataURL(f);
         }
         function updateLiveDecorationPreview() {
             if (!draftDecoration) return;
@@ -4642,9 +4461,9 @@
             showToast('Store Decoration saved & applied live!', 'success');
         }
 
-        // EDIT STORE MODAL (Mirrors all registration fields + store profile)
+        // EDIT STORE MODAL (WITH FULL REGISTRATION INFO MIRRORED)
         let pendingPaymentQrUrl = '';
-        function handleEditStoreIndustryChange(industry, preselectRole) {
+        function handleEditStoreIndustryChange(industry, selectedRole = '') {
             const roleSel = document.getElementById('es-job-role-select');
             if (!roleSel) return;
             const matchedRoles = INDUSTRY_ROLES_MAP[industry] || ['Ownership', 'Other'];
@@ -4657,15 +4476,14 @@
                     ${allRoles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}
                 </optgroup>
             `;
-            if (preselectRole) {
-                if (allRoles.includes(preselectRole)) {
-                    roleSel.value = preselectRole;
-                    handleEditStoreRoleChange(preselectRole);
-                } else {
-                    roleSel.value = 'Other';
-                    handleEditStoreRoleChange('Other');
-                    document.getElementById('es-job-role-custom').value = preselectRole;
-                }
+            if (selectedRole && allRoles.includes(selectedRole)) {
+                roleSel.value = selectedRole;
+                handleEditStoreRoleChange(selectedRole);
+            } else if (selectedRole) {
+                roleSel.value = 'Other';
+                handleEditStoreRoleChange('Other');
+                const customInp = document.getElementById('es-job-role-custom');
+                if (customInp) customInp.value = selectedRole;
             } else {
                 handleEditStoreRoleChange(roleSel.value);
             }
@@ -4674,8 +4492,7 @@
         function handleEditStoreRoleChange(roleVal) {
             const customInp = document.getElementById('es-job-role-custom');
             if (!customInp) return;
-            const isOther = roleVal === 'Other';
-            customInp.classList.toggle('hidden', !isOther);
+            customInp.classList.toggle('hidden', roleVal !== 'Other');
         }
 
         function openEditStoreModal() {
@@ -4695,25 +4512,17 @@
                 }
                 document.getElementById('es-business-name').value = state.currentAdmin.businessName || '';
                 document.getElementById('es-industry-name').value = state.currentAdmin.industryName || '';
-                handleEditStoreIndustryChange(state.currentAdmin.industry || 'Business & Information', state.currentAdmin.jobRole || 'Ownership');
+                handleEditStoreIndustryChange(indSel?.value || 'Business & Information', state.currentAdmin.jobRole || '');
 
-                const bizCat = state.currentAdmin.businessType || 'F&B';
-                document.querySelectorAll('input[name="es-business-type"]').forEach(r => {
-                    r.checked = r.value === bizCat;
-                });
+                const catVal = state.currentAdmin.businessType || 'F&B';
+                document.querySelectorAll('input[name="es-business-type"]').forEach(r => { r.checked = r.value === catVal; });
 
-                const mTypes = state.currentAdmin.merchantTypes || ['Physical Merchant'];
-                document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => {
-                    cb.checked = mTypes.includes(cb.value);
-                });
+                const mTypes = Array.isArray(state.currentAdmin.merchantTypes) ? state.currentAdmin.merchantTypes : ['Physical Merchant'];
+                document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => { cb.checked = mTypes.includes(cb.value); });
 
-                const standardModes = ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
-                const sModes = state.currentAdmin.serviceModes || standardModes;
-                document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => {
-                    cb.checked = sModes.includes(cb.value);
-                });
-                const extraMode = sModes.find(m => !standardModes.includes(m)) || '';
-                document.getElementById('es-custom-service-mode').value = extraMode;
+                const sModes = Array.isArray(state.currentAdmin.serviceModes) ? state.currentAdmin.serviceModes : ['Dine In', 'Walk In', 'Booking', 'Takeaway', 'COD Delivery'];
+                document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => { cb.checked = sModes.includes(cb.value); });
+                document.getElementById('es-custom-service-mode').value = state.currentAdmin.customServiceMode || '';
             }
 
             document.getElementById('es-account-email').value = state.currentAdmin.email || '';
@@ -4731,16 +4540,17 @@
             document.getElementById('es-default-payment-type').value = prof.defaultPaymentType || 'Cash';
             document.getElementById('es-payment-ref-link').value = prof.paymentRefLink || '';
             pendingPaymentQrUrl = prof.paymentQrUrl || '';
-            document.getElementById('modal-edit-store').classList.remove('hidden');
+            document.getElementById('modal-edit-store')?.classList.remove('hidden');
         }
         function closeEditStoreModal() {
-            document.getElementById('modal-edit-store').classList.add('hidden');
+            document.getElementById('modal-edit-store')?.classList.add('hidden');
         }
-        async function handleEditStorePaymentQrUpload(e) {
+        function handleEditStorePaymentQrUpload(e) {
             const f = e.target.files?.[0];
             if (!f) return;
-            pendingPaymentQrUrl = await compressImageFileToDataUrl(f, 720, 0.85);
-            showToast('Payment QR uploaded', 'info');
+            const r = new FileReader();
+            r.onload = ev => { pendingPaymentQrUrl = ev.target.result; showToast('Payment QR uploaded', 'info'); };
+            r.readAsDataURL(f);
         }
         function handleSaveEditStore(e) {
             e.preventDefault();
@@ -4748,37 +4558,30 @@
             const oldKey = getStoreKey(state.currentAdmin.businessName);
             const isCod = state.currentAdmin.roleType === 'COD_PARTNER';
 
-            let newBiz = state.currentAdmin.businessName;
+            let newBiz;
             if (isCod) {
                 newBiz = document.getElementById('es-cod-company').value.trim() || state.currentAdmin.businessName;
-                const newRate = parseFloat(document.getElementById('es-cod-rate').value);
-                state.currentAdmin.businessName = newBiz;
-                state.currentAdmin.codDeliveryRate = isNaN(newRate) || newRate < 0 ? 0 : newRate;
+                const rate = parseFloat(document.getElementById('es-cod-rate').value);
+                state.currentAdmin.codDeliveryRate = isNaN(rate) || rate < 0 ? 0 : rate;
             } else {
                 newBiz = document.getElementById('es-business-name').value.trim() || state.currentAdmin.businessName;
-                state.currentAdmin.businessName = newBiz;
                 state.currentAdmin.industry = document.getElementById('es-industry').value;
                 state.currentAdmin.industryName = document.getElementById('es-industry-name').value.trim();
                 const selRole = document.getElementById('es-job-role-select').value;
                 const customRole = document.getElementById('es-job-role-custom').value.trim();
                 state.currentAdmin.jobRole = selRole === 'Other' ? (customRole || 'Other') : selRole;
-
-                const bizCat = document.querySelector('input[name="es-business-type"]:checked')?.value;
-                if (bizCat) state.currentAdmin.businessType = bizCat;
-
-                const checkedMTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(cb => cb.value);
-                state.currentAdmin.merchantTypes = checkedMTypes.length > 0 ? checkedMTypes : ['Physical Merchant'];
-
-                const checkedModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(cb => cb.value);
+                state.currentAdmin.businessType = document.querySelector('input[name="es-business-type"]:checked')?.value || 'F&B';
+                state.currentAdmin.merchantTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(c => c.value);
+                const modes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(c => c.value);
                 const customMode = document.getElementById('es-custom-service-mode').value.trim();
-                if (customMode) checkedModes.push(customMode);
-                state.currentAdmin.serviceModes = checkedModes.length > 0 ? checkedModes : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
+                if (customMode) modes.push(customMode);
+                state.currentAdmin.serviceModes = modes;
+                state.currentAdmin.customServiceMode = customMode;
             }
 
-            const newEmail = document.getElementById('es-account-email').value.trim();
-            const newUsername = document.getElementById('es-account-username').value.trim();
-            if (newEmail) state.currentAdmin.email = newEmail;
-            if (newUsername) state.currentAdmin.username = newUsername;
+            state.currentAdmin.businessName = newBiz;
+            state.currentAdmin.email = document.getElementById('es-account-email').value.trim().toLowerCase();
+            state.currentAdmin.username = document.getElementById('es-account-username').value.trim();
 
             const newKey = getStoreKey(newBiz);
             state.storeProfiles[newKey] = {
@@ -4794,11 +4597,8 @@
                 paymentRefLink: document.getElementById('es-payment-ref-link').value.trim(),
                 paymentQrUrl: pendingPaymentQrUrl
             };
-            if (oldKey !== newKey) {
-                if (state.storeLogos[oldKey]) state.storeLogos[newKey] = state.storeLogos[oldKey];
-                if (state.storeDecorations[oldKey]) state.storeDecorations[newKey] = state.storeDecorations[oldKey];
-                if (state.portfolios[oldKey]) state.portfolios[newKey] = state.portfolios[oldKey];
-                if (state.roleForms[oldKey]) state.roleForms[newKey] = state.roleForms[oldKey];
+            if (oldKey !== newKey && state.storeLogos[oldKey]) {
+                state.storeLogos[newKey] = state.storeLogos[oldKey];
             }
             saveState();
             closeEditStoreModal();
@@ -4824,23 +4624,12 @@
             }
         }
 
-        async function copyAdminShopMenuLink() {
+        function copyAdminShopMenuLink() {
             const inp = document.getElementById('admin-shop-menu-url');
             if (!inp) return;
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(inp.value);
-                } else {
-                    inp.focus();
-                    inp.select();
-                    inp.setSelectionRange(0, 99999);
-                    document.execCommand('copy');
-                }
-            } catch (_) {
-                inp.focus();
-                inp.select();
-                document.execCommand('copy');
-            }
+            inp.select();
+            inp.setSelectionRange(0, 99999);
+            document.execCommand('copy');
             showToast('Merchant Store QR Link copied!', 'success');
         }
 
@@ -4868,6 +4657,7 @@
             if (!state.currentAdmin) return;
             document.getElementById('admin-form-role-badge').textContent = `${state.currentAdmin.jobRole} Form`;
             const container = document.getElementById('admin-role-form-fields-editor');
+            if (!container) return;
             const fields = getActiveRoleFormFields();
 
             container.innerHTML = fields.map((f, idx) => `
@@ -4925,7 +4715,7 @@
         function openDynamicRoleBookingModal() {
             const shop = state.targetStall || 'Merchant';
             const fields = state.roleForms[getStoreKey(shop)] || getDefaultRoleFormTemplate('');
-            document.getElementById('dyn-booking-modal-title').textContent = `${shop} — ${t('requestBookingForm')}`;
+            document.getElementById('dyn-booking-modal-title').textContent = `${shop} — Request / Booking Form`;
             document.getElementById('dyn-booking-modal-subtitle').textContent = 'Complete the fields below and submit';
 
             const container = document.getElementById('dyn-booking-form-fields-container');
@@ -4941,11 +4731,11 @@
                     </div>
                 `;
             }).join('');
-            document.getElementById('modal-dynamic-role-booking').classList.remove('hidden');
+            document.getElementById('modal-dynamic-role-booking')?.classList.remove('hidden');
         }
 
         function closeDynamicRoleBookingModal() {
-            document.getElementById('modal-dynamic-role-booking').classList.add('hidden');
+            document.getElementById('modal-dynamic-role-booking')?.classList.add('hidden');
         }
 
         function handleSubmitDynamicRoleBooking(e) {
@@ -4960,8 +4750,8 @@
                 targetStall: shop,
                 identifierType: 'NAME',
                 identifierValue: inputs[0]?.value.trim() || state.guestIdentifier || 'Guest',
-                guestEmail: (state.guestEmail || '').trim(),
-                guestLink: (state.guestLink || '').trim(),
+                guestEmail: state.guestEmail || '',
+                guestLink: state.guestLink || '',
                 orderType: 'Booking / Intake Form',
                 status: 'PENDING',
                 items: [{ name: 'Custom Form Submission', variant: answers.slice(0, 90) + '...', qty: 1, price: 0.00 }],
@@ -4975,16 +4765,17 @@
         }
 
         // LOGO & CUSTOM SUBJECTS
-        async function handleAdminProfileLogoUpload(e) {
+        function handleAdminProfileLogoUpload(e) {
             const file = e.target.files?.[0];
             if (!file || !state.currentAdmin) return;
-            const compressed = await compressImageFileToDataUrl(file, 512, 0.85);
-            if (compressed) {
-                state.storeLogos[getStoreKey(state.currentAdmin.businessName)] = compressed;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                state.storeLogos[getStoreKey(state.currentAdmin.businessName)] = ev.target.result;
                 saveState();
                 renderAdminBrandingSection();
                 showToast('Merchant logo updated!', 'success');
-            }
+            };
+            reader.readAsDataURL(file);
         }
 
         function removeAdminProfileLogo() {
@@ -5043,7 +4834,7 @@
             const grid = document.getElementById('admin-orders-grid');
             if (!grid || !state.currentAdmin) return;
             const isCodPartner = state.currentAdmin.roleType === 'COD_PARTNER';
-            const biz = state.currentAdmin.businessName.toLowerCase();
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
 
             const myOrders = isCodPartner
                 ? state.orders.filter(o => o.codDelivery && o.codDelivery.partnerUsername === state.currentAdmin.username)
@@ -5069,8 +4860,7 @@
                         </span>
                     </div>
                     <div class="text-xs text-slate-600">${escapeHtml(o.identifierValue)} • ${escapeHtml(o.orderType)}</div>
-                    ${o.guestEmail ? `<div class="text-[11px] text-slate-600 truncate"><i class="fa-solid fa-envelope mr-1 text-slate-400"></i> ${escapeHtml(o.guestEmail)}</div>` : ''}
-                    ${o.guestLink ? `<div class="text-[11px] text-indigo-700 truncate"><i class="fa-solid fa-link mr-1"></i> <a href="${escapeHtml(o.guestLink)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(o.guestLink)}</a></div>` : ''}
+                    ${o.guestEmail ? `<div class="text-[11px] text-slate-500">Email: ${escapeHtml(o.guestEmail)}</div>` : ''}
                     ${o.codDelivery ? `
                         <div class="text-[11px] bg-lime-50 border border-lime-200 rounded-xl px-2.5 py-1.5 font-bold text-slate-800">
                             <i class="fa-solid fa-motorcycle text-emerald-700 mr-1"></i> ${escapeHtml(o.codDelivery.providerName)} (RM ${Number(o.codDelivery.fee || 0).toFixed(2)})
@@ -5094,22 +4884,24 @@
         let pmPendingImg = '';
         function openAdminProductsManagerModal() {
             renderPmProductsTable();
-            document.getElementById('modal-admin-products-manager').classList.remove('hidden');
+            document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
         }
         function closeAdminProductsManagerModal() {
-            document.getElementById('modal-admin-products-manager').classList.add('hidden');
+            document.getElementById('modal-admin-products-manager')?.classList.add('hidden');
         }
         function toggleAddProductFormDrawer() {
-            document.getElementById('pm-add-product-form').classList.toggle('hidden');
+            document.getElementById('pm-add-product-form')?.classList.toggle('hidden');
         }
         function generatePmProductSku() {
             document.getElementById('pm-sku-input').value = 'SKU-' + Math.floor(1000 + Math.random() * 9000);
         }
-        async function handlePmImageFileChange(e) {
+        function handlePmImageFileChange(e) {
             const f = e.target.files?.[0];
             if (!f) return;
             document.getElementById('pm-image-file-label').textContent = f.name;
-            pmPendingImg = await compressImageFileToDataUrl(f, 720, 0.8);
+            const r = new FileReader();
+            r.onload = ev => { pmPendingImg = ev.target.result; };
+            r.readAsDataURL(f);
         }
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
@@ -5136,7 +4928,7 @@
         function renderPmProductsTable() {
             const tbody = document.getElementById('pm-products-tbody');
             if (!tbody || !state.currentAdmin) return;
-            const biz = state.currentAdmin.businessName.toLowerCase();
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
             const list = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
             tbody.innerHTML = list.map(p => `
                 <tr>
@@ -5158,9 +4950,7 @@
             renderPmProductsTable();
         }
 
-        // =====================================================================
-        // SCOPED LIVE CHAT WIDGET (GUEST <-> SELECTED MERCHANT / COD ONLY)
-        // =====================================================================
+        // SCOPED LIVE CHAT WIDGET (ONLY GUEST <-> SELECTED MERCHANT / COD)
         function toggleChatWidget() {
             const panel = document.getElementById('cmpos-chat-panel');
             if (!panel) return;
@@ -5170,41 +4960,27 @@
             }
         }
 
-        function getActiveChatMerchantScope() {
-            if (state.currentAdmin && state.currentAdmin.roleType === 'ADMIN') {
-                return state.currentAdmin.businessName;
-            }
-            if (state.targetStall) {
-                return state.targetStall;
-            }
-            return '';
-        }
-
         function renderChatMessages() {
             const box = document.getElementById('cmpos-chat-messages');
+            const titleEl = document.getElementById('cmpos-chat-header-title');
             if (!box) return;
-            const scope = getActiveChatMerchantScope().toLowerCase();
-            const isCod = state.currentAdmin && state.currentAdmin.roleType === 'COD_PARTNER';
-            const msgs = (state.chatMessages || []).filter(m => {
-                if (isCod) return true;
-                if (!scope) return false;
-                return !m.merchantScope || m.merchantScope.toLowerCase() === scope;
-            });
+            const activeShop = state.currentAdmin ? state.currentAdmin.businessName : state.targetStall;
+            if (titleEl && activeShop) titleEl.textContent = `${activeShop} — Live Chat`;
 
-            if (msgs.length === 0) {
-                box.innerHTML = `<div class="text-center py-8 text-[11px] text-slate-400">Start a live conversation with ${escapeHtml(getActiveChatMerchantScope() || 'the merchant')}...</div>`;
-                return;
-            }
-
-            box.innerHTML = msgs.map(m => `
-                <div class="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-2xs">
-                    <div class="flex items-center justify-between text-[10px] font-extrabold text-emerald-700 mb-0.5">
-                        <span>${escapeHtml(m.sender || 'Guest')}</span>
-                        <span class="text-slate-400 font-normal">${escapeHtml(m.time || '')}</span>
+            const msgs = (state.chatMessages || []).filter(m =>
+                !m.shop || !activeShop || (m.shop || '').toLowerCase() === activeShop.toLowerCase()
+            );
+            box.innerHTML = msgs.length === 0
+                ? `<div class="text-center py-8 text-slate-400">Start chatting with ${escapeHtml(activeShop || 'Merchant')}...</div>`
+                : msgs.map(m => `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-2xs">
+                        <div class="flex items-center justify-between text-[10px] font-extrabold text-emerald-700 mb-0.5">
+                            <span>${escapeHtml(m.sender || 'Guest')}</span>
+                            <span class="text-slate-400 font-normal">${escapeHtml(m.time || '')}</span>
+                        </div>
+                        <div class="text-slate-800 leading-snug">${escapeHtml(m.text || '')}</div>
                     </div>
-                    <div class="text-slate-800 leading-snug">${escapeHtml(m.text || '')}</div>
-                </div>
-            `).join('');
+                `).join('');
             box.scrollTop = box.scrollHeight;
         }
         window.renderChatMessages = renderChatMessages;
@@ -5214,12 +4990,13 @@
             const inp = document.getElementById('cmpos-chat-input');
             const text = inp?.value.trim();
             if (!text) return;
+            const activeShop = state.currentAdmin ? state.currentAdmin.businessName : state.targetStall;
+            if (!activeShop) return;
             const sender = state.currentAdmin
                 ? `${state.currentAdmin.businessName} (${state.currentAdmin.username})`
                 : (state.guestIdentifier || 'Guest Customer');
-            const merchantScope = getActiveChatMerchantScope();
             const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            state.chatMessages.push({ sender, merchantScope, text, time });
+            state.chatMessages.push({ shop: activeShop, sender, text, time });
             if (state.chatMessages.length > 80) state.chatMessages.shift();
             inp.value = '';
             saveState();
@@ -5246,7 +5023,7 @@
                 orderType: 'Dine In',
                 status: 'PENDING',
                 items: [
-                    { name: 'Item 1', variant: 'Standard', qty: 1, price: 10.00 }
+                    { name: 'Custom Order Item', variant: '', qty: 1, price: 10.00 }
                 ],
                 subTotal: 10.00,
                 total: 10.00
@@ -5255,9 +5032,8 @@
         }
 
         window.onload = function () {
-            seedDemoDataIfEmpty();
+            loadSavedState();
             populateIndustryAndRoleDropdowns();
-            setGuestLanguage(state.language || 'en');
             renderGlobalUpdateBanner();
             renderChatMessages();
             showView('view-landing');
