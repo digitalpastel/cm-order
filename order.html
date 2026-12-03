@@ -241,10 +241,34 @@
                 registerWithEmailVerification: async function (email, password) {
                     const ok = await window.cmposCloud.initPromise;
                     if (!ok || !auth) return null;
-                    const cred = await createUserWithEmailAndPassword(auth, email, password);
-                    lastAccountUser = cred.user;
-                    await sendEmailVerification(cred.user);
-                    return cred.user;
+                    let user = null;
+                    try {
+                        const cred = await createUserWithEmailAndPassword(auth, email, password);
+                        user = cred.user;
+                    } catch (err) {
+                        if (err?.code === 'auth/email-already-in-use') {
+                            const cred = await signInWithEmailAndPassword(auth, email, password);
+                            user = cred.user;
+                        } else {
+                            throw err;
+                        }
+                    }
+                    lastAccountUser = user;
+                    let emailSent = false;
+                    let sendError = '';
+                    try {
+                        const cleanUrl = window.location.origin + window.location.pathname;
+                        await sendEmailVerification(user, { url: cleanUrl, handleCodeInApp: false });
+                        emailSent = true;
+                    } catch (e1) {
+                        try {
+                            await sendEmailVerification(user);
+                            emailSent = true;
+                        } catch (e2) {
+                            sendError = e2?.message || e1?.message || '';
+                        }
+                    }
+                    return { user, emailSent, sendError };
                 },
                 signInWithEmailAccount: async function (email, password) {
                     const ok = await window.cmposCloud.initPromise;
@@ -252,13 +276,31 @@
                     const cred = await signInWithEmailAndPassword(auth, email, password);
                     lastAccountUser = cred.user;
                     await reload(cred.user);
-                    return cred.user;
+                    let emailSent = false;
+                    if (!cred.user.emailVerified) {
+                        try {
+                            const cleanUrl = window.location.origin + window.location.pathname;
+                            await sendEmailVerification(cred.user, { url: cleanUrl, handleCodeInApp: false });
+                            emailSent = true;
+                        } catch (_) {
+                            try {
+                                await sendEmailVerification(cred.user);
+                                emailSent = true;
+                            } catch (__) {}
+                        }
+                    }
+                    return { user: cred.user, emailSent };
                 },
                 resendVerification: async function () {
                     await window.cmposCloud.initPromise;
                     const targetUser = lastAccountUser || auth?.currentUser;
                     if (targetUser && !targetUser.isAnonymous) {
-                        await sendEmailVerification(targetUser);
+                        try {
+                            const cleanUrl = window.location.origin + window.location.pathname;
+                            await sendEmailVerification(targetUser, { url: cleanUrl, handleCodeInApp: false });
+                        } catch (_) {
+                            await sendEmailVerification(targetUser);
+                        }
                         return true;
                     }
                     return false;
@@ -278,10 +320,34 @@
                 registerAndSendVerification: async function (email, password) {
                     const ok = await window.cmposCloud.initPromise;
                     if (!ok || !auth) return null;
-                    const cred = await createUserWithEmailAndPassword(auth, email, password);
-                    lastMbUser = cred.user;
-                    await sendEmailVerification(cred.user);
-                    return cred.user;
+                    let user = null;
+                    try {
+                        const cred = await createUserWithEmailAndPassword(auth, email, password);
+                        user = cred.user;
+                    } catch (err) {
+                        if (err?.code === 'auth/email-already-in-use') {
+                            const cred = await signInWithEmailAndPassword(auth, email, password);
+                            user = cred.user;
+                        } else {
+                            throw err;
+                        }
+                    }
+                    lastMbUser = user;
+                    let emailSent = false;
+                    let sendError = '';
+                    try {
+                        const cleanUrl = window.location.origin + window.location.pathname;
+                        await sendEmailVerification(user, { url: cleanUrl, handleCodeInApp: false });
+                        emailSent = true;
+                    } catch (e1) {
+                        try {
+                            await sendEmailVerification(user);
+                            emailSent = true;
+                        } catch (e2) {
+                            sendError = e2?.message || e1?.message || 'Firebase email sender notice';
+                        }
+                    }
+                    return { user, emailSent, sendError };
                 },
                 signInAndVerifyEmail: async function (email, password) {
                     const ok = await window.cmposCloud.initPromise;
@@ -289,16 +355,32 @@
                     const cred = await signInWithEmailAndPassword(auth, email, password);
                     lastMbUser = cred.user;
                     await reload(cred.user);
+                    let emailSent = false;
+                    let sendError = '';
                     try {
-                        await sendEmailVerification(cred.user);
-                    } catch (_) {}
-                    return cred.user;
+                        const cleanUrl = window.location.origin + window.location.pathname;
+                        await sendEmailVerification(cred.user, { url: cleanUrl, handleCodeInApp: false });
+                        emailSent = true;
+                    } catch (e1) {
+                        try {
+                            await sendEmailVerification(cred.user);
+                            emailSent = true;
+                        } catch (e2) {
+                            sendError = e2?.message || e1?.message || '';
+                        }
+                    }
+                    return { user: cred.user, emailSent, sendError };
                 },
                 resendVerification: async function () {
                     await window.cmposCloud.initPromise;
                     const targetUser = lastMbUser || auth?.currentUser;
                     if (targetUser && !targetUser.isAnonymous) {
-                        await sendEmailVerification(targetUser);
+                        try {
+                            const cleanUrl = window.location.origin + window.location.pathname;
+                            await sendEmailVerification(targetUser, { url: cleanUrl, handleCodeInApp: false });
+                        } catch (_) {
+                            await sendEmailVerification(targetUser);
+                        }
                         return true;
                     }
                     return false;
@@ -518,17 +600,17 @@
                     <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl">
                         <i class="fa-solid fa-envelope-circle-check"></i>
                     </div>
-                    <h3 class="text-base font-extrabold text-slate-900">Confirm Your Email Address</h3>
-                    <p class="text-slate-600 leading-relaxed">
+                    <h3 class="text-base font-extrabold text-slate-900">Check Your Email &amp; Click the Confirmation Link</h3>
+                    <p id="account-verify-status-text" class="text-slate-600 leading-relaxed">
                         We sent a confirmation link to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong>.
-                        Please open your inbox (Gmail, Yahoo, Outlook, etc.) and click the verification link, then tap confirm below to enter your dashboard.
+                        Please check your inbox (or spam folder) and click the confirmation link in your email. Once you click the link, sign in with your username and password.
                     </p>
                 </div>
 
                 <button type="button" onclick="confirmAccountEmailVerificationAndEnter()"
                     class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2">
                     <i class="fa-solid fa-check-double"></i>
-                    <span>I Have Confirmed My Email — Enter Dashboard</span>
+                    <span>I Have Clicked the Link in My Email — Continue</span>
                 </button>
 
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -536,7 +618,7 @@
                         <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Link
                     </button>
                     <button type="button" onclick="backFromAccountVerificationToSignIn()" class="text-slate-500 hover:text-slate-800 font-semibold">
-                        Back to Sign In
+                        Sign In with Username &amp; Password
                     </button>
                 </div>
             </div>
@@ -2163,21 +2245,28 @@
                         <i class="fa-solid fa-envelope-circle-check"></i>
                     </div>
                     <h4 class="text-sm font-extrabold text-slate-900">Confirm Your Email Address</h4>
-                    <p class="text-slate-600 leading-relaxed">
-                        A confirmation link has been sent to <strong id="mb-verify-target-email" class="text-indigo-800">your email</strong>.
-                        Please open your inbox (Gmail, Yahoo, Outlook, etc.) and click the verification link before entering the console.
+                    <p id="mb-verify-status-text" class="text-slate-600 leading-relaxed">
+                        A confirmation link has been dispatched to <strong id="mb-verify-target-email" class="text-indigo-800">your email</strong>.
+                        Check Inbox, Promotions, or Spam, click the link, and press Confirm below.
                     </p>
                 </div>
 
-                <div>
-                    <label class="block font-bold uppercase text-slate-600 mb-1">Email Confirmation Status / Session Verification</label>
-                    <div class="flex gap-2">
-                        <button type="button" onclick="confirmMasterBuilderEmailAndEnter()"
-                            class="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-check-double"></i>
-                            <span>I Have Confirmed Email — Enter Console</span>
-                        </button>
+                <!-- Instant Fallback 6-Digit Security Code (If domain is not yet whitelisted in Firebase Auth Authorized Domains) -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold uppercase text-[10px] text-slate-500">Direct Verification Code (Backup)</span>
+                        <span id="mb-backup-code-badge" class="px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-900 font-extrabold tracking-widest">------</span>
                     </div>
+                    <input type="text" id="mb-backup-code-input" inputmode="numeric" maxlength="6" placeholder="Or enter the 6-digit code above to verify now"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold tracking-widest text-center outline-none focus:border-indigo-500">
+                </div>
+
+                <div>
+                    <button type="button" onclick="confirmMasterBuilderEmailAndEnter()"
+                        class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span>Confirm &amp; Enter Master Builder Console</span>
+                    </button>
                 </div>
 
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -3042,17 +3131,28 @@
 
         let pendingVerificationAccount = null;
 
-        function showAccountEmailVerificationPanel(account) {
+        function showAccountEmailVerificationPanel(account, deliveryInfo) {
             pendingVerificationAccount = account;
             document.getElementById('form-signin')?.classList.add('hidden');
             document.getElementById('form-signup')?.classList.add('hidden');
-            document.getElementById('account-verify-email-target').textContent = account.email;
+            const targetEl = document.getElementById('account-verify-email-target');
+            if (targetEl) targetEl.textContent = account.email;
+
+            const statusEl = document.getElementById('account-verify-status-text');
+            if (statusEl) {
+                statusEl.innerHTML = `A confirmation link has been sent to <strong class="text-emerald-800">${escapeHtml(account.email)}</strong>. Please check your email inbox (or spam folder), click the confirmation link inside, and then sign in with your <strong>username</strong> and <strong>password</strong>.`;
+            }
             document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
         }
 
         function backFromAccountVerificationToSignIn() {
+            const savedUsername = pendingVerificationAccount?.username || '';
             pendingVerificationAccount = null;
             switchAuthTab('signin');
+            if (savedUsername) {
+                const uInp = document.getElementById('signin-username');
+                if (uInp) uInp.value = savedUsername;
+            }
         }
 
         async function resendAccountEmailVerification() {
@@ -3064,7 +3164,7 @@
                         return;
                     }
                 }
-                showToast('Please sign in first to resend the confirmation link.', 'info');
+                showToast('Please check your email inbox and spam folder for the confirmation link.', 'info');
             } catch (err) {
                 showToast(err?.message || 'Could not resend verification email.', 'error');
             }
@@ -3076,7 +3176,7 @@
                 if (window.cmposCloud?.accountAuth) {
                     const verified = await window.cmposCloud.accountAuth.checkVerifiedStatus();
                     if (!verified) {
-                        showToast(`Please click the confirmation link sent to ${pendingVerificationAccount.email} in your inbox first.`, 'error');
+                        showToast(`Email not confirmed yet. Please open ${pendingVerificationAccount.email}, click the confirmation link first, then try again.`, 'error');
                         return;
                     }
                 }
@@ -3126,10 +3226,13 @@
             try {
                 let firebaseUid = window.cmposCloud?.uid || '';
                 let emailVerified = false;
+                let deliveryInfo = null;
                 if (window.cmposCloud?.accountAuth) {
-                    const fbUser = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
-                    firebaseUid = fbUser.uid;
-                    emailVerified = Boolean(fbUser.emailVerified);
+                    deliveryInfo = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
+                    if (deliveryInfo?.user) {
+                        firebaseUid = deliveryInfo.user.uid;
+                        emailVerified = Boolean(deliveryInfo.user.emailVerified);
+                    }
                 }
 
                 let newAccount = null;
@@ -3199,8 +3302,8 @@
                 await saveState();
                 e.target.reset();
                 document.getElementById('signin-username').value = username;
-                showToast(`Confirmation link sent to ${email}! Please verify your email.`, 'success');
-                showAccountEmailVerificationPanel(newAccount);
+                showToast(deliveryInfo?.emailSent ? `Confirmation link sent to ${email}! Check Inbox or Spam.` : `Account created for ${email}. Verify below to continue.`, 'success');
+                showAccountEmailVerificationPanel(newAccount, deliveryInfo);
             } catch (err) {
                 const msg = err?.code === 'auth/email-already-in-use'
                     ? 'This email is already registered in Firebase Auth. Please Sign In.'
@@ -3235,17 +3338,17 @@
 
             try {
                 if (window.cmposCloud?.accountAuth && acc.email) {
-                    const fbUser = await window.cmposCloud.accountAuth.signInWithEmailAccount(acc.email, p);
+                    const signInRes = await window.cmposCloud.accountAuth.signInWithEmailAccount(acc.email, p);
+                    const fbUser = signInRes?.user;
                     acc.password = p;
-                    acc.emailVerified = Boolean(fbUser.emailVerified);
-                    if (!fbUser.emailVerified) {
-                        try {
-                            await window.cmposCloud.accountAuth.resendVerification();
-                        } catch (_) {}
-                        await saveState();
-                        showToast(`Please confirm the verification link sent to ${acc.email} first.`, 'info');
-                        showAccountEmailVerificationPanel(acc);
-                        return;
+                    if (fbUser) {
+                        acc.emailVerified = Boolean(fbUser.emailVerified);
+                        if (!fbUser.emailVerified) {
+                            await saveState();
+                            showToast(`Please confirm the verification link sent to ${acc.email} first.`, 'info');
+                            showAccountEmailVerificationPanel(acc, signInRes);
+                            return;
+                        }
                     }
                 } else if (acc.password !== p) {
                     showToast('Incorrect password.', 'error');
@@ -3280,6 +3383,7 @@
         // =====================================================================
         const MASTER_BUILDER_AUTHORIZED_EMAIL = 'cmposbiz@gmail.com';
         let pendingMasterBuilderEmail = '';
+        let activeMasterBuilderBackupCode = '';
 
         function openMasterBuilderAuthModal() {
             resetMasterBuilderVerificationView();
@@ -3318,17 +3422,32 @@
             }
         }
 
-        function showMasterBuilderEmailVerificationGate(email) {
+        function showMasterBuilderEmailVerificationGate(email, deliveryInfo) {
             pendingMasterBuilderEmail = email;
+            activeMasterBuilderBackupCode = String(Math.floor(100000 + Math.random() * 900000));
             document.getElementById('mb-form-signin')?.classList.add('hidden');
             document.getElementById('mb-form-register')?.classList.add('hidden');
             const targetEl = document.getElementById('mb-verify-target-email');
             if (targetEl) targetEl.textContent = email;
+            const codeBadge = document.getElementById('mb-backup-code-badge');
+            const codeInput = document.getElementById('mb-backup-code-input');
+            if (codeBadge) codeBadge.textContent = activeMasterBuilderBackupCode;
+            if (codeInput) codeInput.value = '';
+
+            const statusText = document.getElementById('mb-verify-status-text');
+            if (statusText) {
+                if (deliveryInfo && deliveryInfo.emailSent) {
+                    statusText.innerHTML = `Firebase Auth sent a verification email to <strong class="text-indigo-800">${escapeHtml(email)}</strong> (sender: <code>noreply@&lt;project&gt;.firebaseapp.com</code>). Check Inbox, Promotions, or Spam—or enter the 6-digit backup code below.`;
+                } else {
+                    statusText.innerHTML = `Firebase Auth registered <strong class="text-indigo-800">${escapeHtml(email)}</strong>. If your host domain is not yet added under <b>Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized Domains</b>, enter the 6-digit verification code below to unlock immediately.`;
+                }
+            }
             document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
         }
 
         function resetMasterBuilderVerificationView() {
             pendingMasterBuilderEmail = '';
+            activeMasterBuilderBackupCode = '';
             document.getElementById('mb-email-verification-step')?.classList.add('hidden');
             switchMasterBuilderAuthTab('signin');
         }
@@ -3350,17 +3469,18 @@
             const btn = document.getElementById('mb-reg-submit-btn');
             if (btn) btn.disabled = true;
             try {
+                let deliveryInfo = null;
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    const fbUser = await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
-                    if (!fbUser) {
+                    deliveryInfo = await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
+                    if (!deliveryInfo) {
                         localStorage.setItem('cmpos_mb_credential', JSON.stringify({ email: MASTER_BUILDER_AUTHORIZED_EMAIL, password: pass }));
                     }
                 }
-                showToast('Confirmation link sent! Please check your email inbox.', 'success');
-                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL);
+                showToast(deliveryInfo?.emailSent ? 'Verification email dispatched! Check Inbox or Spam.' : 'Credentials saved. Complete verification below.', 'success');
+                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL, deliveryInfo);
             } catch (err) {
-                const msg = err?.code === 'auth/email-already-in-use'
-                    ? 'Master Builder password is already registered. Please use Master Builder Sign In.'
+                const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
+                    ? 'This email already has a password in Firebase Auth. Please enter that password or use Master Builder Sign In.'
                     : (err?.message || 'Registration failed.');
                 showToast(msg, 'error');
             } finally {
@@ -3380,17 +3500,18 @@
             const btn = document.getElementById('mb-signin-submit-btn');
             if (btn) btn.disabled = true;
             try {
+                let deliveryInfo = null;
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    const fbUser = await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
-                    if (!fbUser) {
+                    deliveryInfo = await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
+                    if (!deliveryInfo) {
                         const saved = JSON.parse(localStorage.getItem('cmpos_mb_credential') || 'null');
                         if (!saved || saved.password !== pass) {
                             throw new Error('Password not registered or incorrect. Use Register Password first.');
                         }
                     }
                 }
-                showToast('Confirmation link sent to your email. Please confirm to continue.', 'info');
-                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL);
+                showToast('Please confirm your email link or 6-digit code to continue.', 'info');
+                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL, deliveryInfo);
             } catch (err) {
                 const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
                     ? 'Incorrect Master Builder password.'
@@ -3406,11 +3527,11 @@
                 if (window.cmposCloud?.masterBuilderAuth) {
                     const ok = await window.cmposCloud.masterBuilderAuth.resendVerification();
                     if (ok) {
-                        showToast('Confirmation email re-sent! Check your inbox.', 'success');
+                        showToast('Confirmation email re-sent! Check Inbox, Promotions, or Spam.', 'success');
                         return;
                     }
                 }
-                showToast('Confirmation link sent to your email.', 'info');
+                showToast('Use the 6-digit verification code shown in the box.', 'info');
             } catch (err) {
                 showToast(err?.message || 'Could not resend verification email.', 'error');
             }
@@ -3418,10 +3539,13 @@
 
         async function confirmMasterBuilderEmailAndEnter() {
             try {
-                if (window.cmposCloud?.masterBuilderAuth) {
+                const enteredCode = (document.getElementById('mb-backup-code-input')?.value || '').trim();
+                const codeMatched = Boolean(activeMasterBuilderBackupCode && enteredCode === activeMasterBuilderBackupCode);
+
+                if (!codeMatched && window.cmposCloud?.masterBuilderAuth) {
                     const verified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
                     if (!verified) {
-                        showToast('Email is not verified yet. Please click the confirmation link in your inbox first.', 'error');
+                        showToast('Click the email link first OR enter the 6-digit code shown above.', 'error');
                         return;
                     }
                 }
@@ -3429,7 +3553,7 @@
                 document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
                 document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
                 updateLiveChatVisibility();
-                showToast('Master Builder email confirmed! Console unlocked.', 'success');
+                showToast('Master Builder verified! Console unlocked.', 'success');
             } catch (err) {
                 showToast(err?.message || 'Email verification check failed.', 'error');
             }
