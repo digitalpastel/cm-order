@@ -2244,39 +2244,29 @@
                     <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl">
                         <i class="fa-solid fa-envelope-circle-check"></i>
                     </div>
-                    <h4 class="text-sm font-extrabold text-slate-900">Confirm Your Email Address</h4>
+                    <h4 class="text-sm font-extrabold text-slate-900">Check Your Email &amp; Click the Confirmation Link</h4>
                     <p id="mb-verify-status-text" class="text-slate-600 leading-relaxed">
-                        A confirmation link has been dispatched to <strong id="mb-verify-target-email" class="text-indigo-800">your email</strong>.
-                        Check Inbox, Promotions, or Spam, click the link, and press Confirm below.
+                        A confirmation link has been sent to <strong id="mb-verify-target-email" class="text-indigo-800">your email</strong>.
+                        Please check your email inbox (or spam folder), click the confirmation link inside, and then confirm below to access the Master Builder Console.
                     </p>
-                </div>
-
-                <!-- Instant Fallback 6-Digit Security Code (If domain is not yet whitelisted in Firebase Auth Authorized Domains) -->
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="font-bold uppercase text-[10px] text-slate-500">Direct Verification Code (Backup)</span>
-                        <span id="mb-backup-code-badge" class="px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-900 font-extrabold tracking-widest">------</span>
-                    </div>
-                    <input type="text" id="mb-backup-code-input" inputmode="numeric" maxlength="6" placeholder="Or enter the 6-digit code above to verify now"
-                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold tracking-widest text-center outline-none focus:border-indigo-500">
                 </div>
 
                 <div>
                     <button type="button" onclick="confirmMasterBuilderEmailAndEnter()"
-                        class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5">
+                        class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-check-double"></i>
-                        <span>Confirm &amp; Enter Master Builder Console</span>
+                        <span>I Have Clicked the Link in My Email — Enter Console</span>
                     </button>
                 </div>
 
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
                     <button type="button" onclick="resendMasterBuilderVerificationLink()"
                         class="text-indigo-700 hover:underline font-bold">
-                        <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Email
+                        <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Link
                     </button>
                     <button type="button" onclick="resetMasterBuilderVerificationView()"
                         class="text-slate-500 hover:text-slate-800 font-semibold">
-                        Back to Login
+                        Back to Sign In
                     </button>
                 </div>
             </div>
@@ -3383,7 +3373,6 @@
         // =====================================================================
         const MASTER_BUILDER_AUTHORIZED_EMAIL = 'cmposbiz@gmail.com';
         let pendingMasterBuilderEmail = '';
-        let activeMasterBuilderBackupCode = '';
 
         function openMasterBuilderAuthModal() {
             resetMasterBuilderVerificationView();
@@ -3424,22 +3413,17 @@
 
         function showMasterBuilderEmailVerificationGate(email, deliveryInfo) {
             pendingMasterBuilderEmail = email;
-            activeMasterBuilderBackupCode = String(Math.floor(100000 + Math.random() * 900000));
             document.getElementById('mb-form-signin')?.classList.add('hidden');
             document.getElementById('mb-form-register')?.classList.add('hidden');
             const targetEl = document.getElementById('mb-verify-target-email');
             if (targetEl) targetEl.textContent = email;
-            const codeBadge = document.getElementById('mb-backup-code-badge');
-            const codeInput = document.getElementById('mb-backup-code-input');
-            if (codeBadge) codeBadge.textContent = activeMasterBuilderBackupCode;
-            if (codeInput) codeInput.value = '';
 
             const statusText = document.getElementById('mb-verify-status-text');
             if (statusText) {
                 if (deliveryInfo && deliveryInfo.emailSent) {
-                    statusText.innerHTML = `Firebase Auth sent a verification email to <strong class="text-indigo-800">${escapeHtml(email)}</strong> (sender: <code>noreply@&lt;project&gt;.firebaseapp.com</code>). Check Inbox, Promotions, or Spam—or enter the 6-digit backup code below.`;
+                    statusText.innerHTML = `A confirmation link has been sent to <strong class="text-indigo-800">${escapeHtml(email)}</strong>. Please check your email inbox (or spam folder), click the confirmation link inside, and then confirm below to access the Master Builder Console.`;
                 } else {
-                    statusText.innerHTML = `Firebase Auth registered <strong class="text-indigo-800">${escapeHtml(email)}</strong>. If your host domain is not yet added under <b>Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized Domains</b>, enter the 6-digit verification code below to unlock immediately.`;
+                    statusText.innerHTML = `Confirmation link requested for <strong class="text-indigo-800">${escapeHtml(email)}</strong>. Please check your email inbox (or spam folder) and click the confirmation link inside before signing in.`;
                 }
             }
             document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
@@ -3447,7 +3431,6 @@
 
         function resetMasterBuilderVerificationView() {
             pendingMasterBuilderEmail = '';
-            activeMasterBuilderBackupCode = '';
             document.getElementById('mb-email-verification-step')?.classList.add('hidden');
             switchMasterBuilderAuthTab('signin');
         }
@@ -3476,7 +3459,7 @@
                         localStorage.setItem('cmpos_mb_credential', JSON.stringify({ email: MASTER_BUILDER_AUTHORIZED_EMAIL, password: pass }));
                     }
                 }
-                showToast(deliveryInfo?.emailSent ? 'Verification email dispatched! Check Inbox or Spam.' : 'Credentials saved. Complete verification below.', 'success');
+                showToast(`Confirmation link sent to ${MASTER_BUILDER_AUTHORIZED_EMAIL}! Check Inbox or Spam.`, 'success');
                 showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL, deliveryInfo);
             } catch (err) {
                 const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
@@ -3510,7 +3493,7 @@
                         }
                     }
                 }
-                showToast('Please confirm your email link or 6-digit code to continue.', 'info');
+                showToast(`Confirmation link sent to ${MASTER_BUILDER_AUTHORIZED_EMAIL}. Please click the link in your email.`, 'info');
                 showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL, deliveryInfo);
             } catch (err) {
                 const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
@@ -3527,11 +3510,11 @@
                 if (window.cmposCloud?.masterBuilderAuth) {
                     const ok = await window.cmposCloud.masterBuilderAuth.resendVerification();
                     if (ok) {
-                        showToast('Confirmation email re-sent! Check Inbox, Promotions, or Spam.', 'success');
+                        showToast(`Confirmation link re-sent to ${MASTER_BUILDER_AUTHORIZED_EMAIL}! Check Inbox or Spam.`, 'success');
                         return;
                     }
                 }
-                showToast('Use the 6-digit verification code shown in the box.', 'info');
+                showToast(`Please check ${MASTER_BUILDER_AUTHORIZED_EMAIL} inbox and spam folder for the confirmation link.`, 'info');
             } catch (err) {
                 showToast(err?.message || 'Could not resend verification email.', 'error');
             }
@@ -3539,13 +3522,10 @@
 
         async function confirmMasterBuilderEmailAndEnter() {
             try {
-                const enteredCode = (document.getElementById('mb-backup-code-input')?.value || '').trim();
-                const codeMatched = Boolean(activeMasterBuilderBackupCode && enteredCode === activeMasterBuilderBackupCode);
-
-                if (!codeMatched && window.cmposCloud?.masterBuilderAuth) {
+                if (window.cmposCloud?.masterBuilderAuth) {
                     const verified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
                     if (!verified) {
-                        showToast('Click the email link first OR enter the 6-digit code shown above.', 'error');
+                        showToast(`Email not confirmed yet. Please open ${MASTER_BUILDER_AUTHORIZED_EMAIL}, click the confirmation link first, then try again.`, 'error');
                         return;
                     }
                 }
@@ -3553,7 +3533,7 @@
                 document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
                 document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
                 updateLiveChatVisibility();
-                showToast('Master Builder verified! Console unlocked.', 'success');
+                showToast('Email confirmed! Master Builder Console unlocked.', 'success');
             } catch (err) {
                 showToast(err?.message || 'Email verification check failed.', 'error');
             }
