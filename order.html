@@ -2075,7 +2075,7 @@
             <form id="mb-form-signin" onsubmit="handleMasterBuilderSignIn(event)" class="p-6 space-y-4 text-xs">
                 <div>
                     <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Email *</label>
-                    <input type="email" id="mb-signin-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="Enter your email (Gmail, Yahoo, Outlook...)"
+                    <input type="email" id="mb-signin-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="Enter your email"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
                 </div>
                 <div>
@@ -2098,8 +2098,8 @@
             <!-- Step 1B: First-Time Master Builder Password Registration -->
             <form id="mb-form-register" onsubmit="handleMasterBuilderRegister(event)" class="hidden p-6 space-y-4 text-xs">
                 <div>
-                    <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Email (Gmail, Yahoo, Outlook...) *</label>
-                    <input type="email" id="mb-reg-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="Enter your email (Gmail, Yahoo, Outlook...)"
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Email *</label>
+                    <input type="email" id="mb-reg-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="Enter your email"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
                 </div>
                 <div>
@@ -3315,15 +3315,9 @@
             const pass = document.getElementById('mb-reg-password').value;
             const confirmPass = document.getElementById('mb-reg-password-confirm').value;
 
-            if (!email || !email.includes('@')) {
-                showToast('Please enter a valid email address (Gmail, Yahoo, Outlook, etc.).', 'error');
+            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
+                showToast('Only the single authorized Master Builder email can register here.', 'error');
                 return;
-            }
-            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL && !state.masterBuilderEmails?.includes(email)) {
-                if (MASTER_BUILDER_AUTHORIZED_EMAIL && email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
-                    showToast('Unauthorized Master Builder email address.', 'error');
-                    return;
-                }
             }
             if (pass !== confirmPass) {
                 showToast('Passwords do not match.', 'error');
@@ -3333,13 +3327,13 @@
             if (btn) btn.disabled = true;
             try {
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(email, pass);
+                    await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
                 }
-                showToast(`Confirmation link sent to ${email}! Please check your inbox.`, 'success');
-                showMasterBuilderEmailVerificationGate(email);
+                showToast('Confirmation link sent! Please check your email inbox.', 'success');
+                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL);
             } catch (err) {
                 const msg = err?.code === 'auth/email-already-in-use'
-                    ? 'This Master Builder email is already registered. Please use Master Builder Sign In.'
+                    ? 'Master Builder password is already registered. Please use Master Builder Sign In.'
                     : (err?.message || 'Registration failed.');
                 showToast(msg, 'error');
             } finally {
@@ -3352,22 +3346,18 @@
             const email = document.getElementById('mb-signin-email').value.trim().toLowerCase();
             const pass = document.getElementById('mb-signin-password').value;
 
-            if (!email || !email.includes('@')) {
-                showToast('Please enter a valid email address.', 'error');
-                return;
-            }
-            if (MASTER_BUILDER_AUTHORIZED_EMAIL && email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
-                showToast('Unauthorized Master Builder email address.', 'error');
+            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
+                showToast('Only the single authorized Master Builder email can sign in here.', 'error');
                 return;
             }
             const btn = document.getElementById('mb-signin-submit-btn');
             if (btn) btn.disabled = true;
             try {
                 if (window.cmposCloud?.masterBuilderAuth) {
-                    await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(email, pass);
+                    await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(MASTER_BUILDER_AUTHORIZED_EMAIL, pass);
                 }
-                showToast(`Confirmation link sent to ${email}. Please confirm to continue.`, 'info');
-                showMasterBuilderEmailVerificationGate(email);
+                showToast('Confirmation link sent to your email. Please confirm to continue.', 'info');
+                showMasterBuilderEmailVerificationGate(MASTER_BUILDER_AUTHORIZED_EMAIL);
             } catch (err) {
                 const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
                     ? 'Incorrect password. Make sure your password matches your registered email password.'
@@ -3390,7 +3380,7 @@
         }
 
         async function confirmMasterBuilderEmailAndEnter() {
-            if (!pendingMasterBuilderEmail || (MASTER_BUILDER_AUTHORIZED_EMAIL && pendingMasterBuilderEmail !== MASTER_BUILDER_AUTHORIZED_EMAIL)) {
+            if (pendingMasterBuilderEmail !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
                 showToast('Unauthorized Master Builder session.', 'error');
                 return;
             }
