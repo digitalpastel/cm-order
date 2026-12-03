@@ -147,6 +147,38 @@
                 window.cmposCloud.uid = user.uid;
 
                 let lastMbUser = null;
+                let lastAccountUser = null;
+
+                window.cmposCloud.accountAuth = {
+                    registerWithEmailVerification: async function (email, password) {
+                        const cred = await createUserWithEmailAndPassword(auth, email, password);
+                        lastAccountUser = cred.user;
+                        await sendEmailVerification(cred.user);
+                        return cred.user;
+                    },
+                    signInWithEmailAccount: async function (email, password) {
+                        const cred = await signInWithEmailAndPassword(auth, email, password);
+                        lastAccountUser = cred.user;
+                        await reload(cred.user);
+                        return cred.user;
+                    },
+                    resendVerification: async function () {
+                        const targetUser = lastAccountUser || auth.currentUser;
+                        if (targetUser && !targetUser.isAnonymous) {
+                            await sendEmailVerification(targetUser);
+                            return true;
+                        }
+                        return false;
+                    },
+                    checkVerifiedStatus: async function () {
+                        const targetUser = lastAccountUser || auth.currentUser;
+                        if (targetUser && !targetUser.isAnonymous) {
+                            await reload(targetUser);
+                            return Boolean(targetUser.emailVerified);
+                        }
+                        return false;
+                    }
+                };
 
                 window.cmposCloud.masterBuilderAuth = {
                     registerAndSendVerification: async function (email, password) {
@@ -411,14 +443,14 @@
             <form id="form-signin" onsubmit="handleAdminSignIn(event)" class="p-6 sm:p-8 space-y-5">
                 <div class="text-center mb-2">
                     <h2 data-i18n="welcomeBack" class="text-xl font-bold text-slate-900">Welcome Back</h2>
-                    <p data-i18n="signInSub" class="text-xs text-slate-500 mt-1">Sign in using your registered username and password</p>
+                    <p data-i18n="signInSub" class="text-xs text-slate-500 mt-1">Sign in using your registered username or email and password</p>
                 </div>
 
                 <div>
-                    <label data-i18n="username" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username</label>
+                    <label data-i18n="username" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username or Email</label>
                     <div class="relative">
                         <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400"><i class="fa-solid fa-user"></i></span>
-                        <input type="text" id="signin-username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Enter your registered username"
+                        <input type="text" id="signin-username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Enter your username or email (Gmail, Yahoo, Outlook...)"
                             class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm">
                     </div>
                 </div>
@@ -436,14 +468,14 @@
                     </div>
                 </div>
 
-                <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                <button type="submit" id="signin-submit-btn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
                     <span data-i18n="signInBtn">Sign In to Dashboard</span>
                     <i class="fa-solid fa-arrow-right-to-bracket"></i>
                 </button>
 
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center text-[11px] text-slate-600 flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-cloud text-emerald-600"></i>
-                    <span>Secured by Firebase Cloud Authentication &amp; Firestore Sync</span>
+                    <i class="fa-solid fa-envelope-circle-check text-emerald-600"></i>
+                    <span>Register with your Gmail, Yahoo, Outlook or custom email &amp; verify via confirmation link</span>
                 </div>
 
                 <!-- Small, Clean, Unframed, Underlined Text-Only Master Builder Link -->
@@ -454,6 +486,35 @@
                     </button>
                 </div>
             </form>
+
+            <!-- EMAIL CONFIRMATION VERIFICATION PANEL FOR ADMIN / COD RIDER / STAFF -->
+            <div id="account-email-verification-panel" class="hidden p-6 sm:p-8 space-y-4 text-xs">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-envelope-circle-check"></i>
+                    </div>
+                    <h3 class="text-base font-extrabold text-slate-900">Confirm Your Email Address</h3>
+                    <p class="text-slate-600 leading-relaxed">
+                        We sent a confirmation link to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong>.
+                        Please open your inbox (Gmail, Yahoo, Outlook, etc.) and click the verification link, then tap confirm below to enter your dashboard.
+                    </p>
+                </div>
+
+                <button type="button" onclick="confirmAccountEmailVerificationAndEnter()"
+                    class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-check-double"></i>
+                    <span>I Have Confirmed My Email — Enter Dashboard</span>
+                </button>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <button type="button" onclick="resendAccountEmailVerification()" class="text-emerald-700 hover:underline font-bold">
+                        <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Link
+                    </button>
+                    <button type="button" onclick="backFromAccountVerificationToSignIn()" class="text-slate-500 hover:text-slate-800 font-semibold">
+                        Back to Sign In
+                    </button>
+                </div>
+            </div>
 
             <!-- ADVANCED SIGN UP FORM (MERCHANT OR COD DELIVERY PARTNER) -->
             <form id="form-signup" onsubmit="handleAdminSignUp(event)" class="hidden p-6 sm:p-7 space-y-4 max-h-[82vh] overflow-y-auto">
@@ -645,30 +706,31 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Email Address *</label>
-                        <input type="email" id="signup-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="owner@business.com"
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Registered Email (Gmail, Yahoo, Outlook...) *</label>
+                        <input type="email" id="signup-email" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="you@gmail.com / @yahoo.com / @outlook.com"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Username *</label>
-                        <input type="text" id="signup-username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Unique username"
+                        <input type="text" id="signup-username" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Unique username for login"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password *</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password (Must Match Your Email Account Password) *</label>
                     <div class="relative">
-                        <input type="password" id="signup-password" required minlength="4" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" placeholder="Create a password"
+                        <input type="password" id="signup-password" required minlength="6" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" placeholder="Enter password (min 6 chars)"
                             class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm">
                         <button type="button" onclick="togglePasswordVisibility('signup-password', this)"
                             class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
                             <i class="fa-solid fa-eye"></i>
                         </button>
                     </div>
+                    <p class="text-[11px] text-slate-500 mt-1">A verification link will be sent to your registered email address upon sign up.</p>
                 </div>
 
-                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                <button type="submit" id="signup-submit-btn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
                     <span data-i18n="completeReg">Complete Registration</span>
                     <i class="fa-solid fa-user-check"></i>
                 </button>
@@ -2090,6 +2152,40 @@
         </div>
     </div>
 
+    <div id="modal-master-builder-console" class="hidden fixed inset-0 z-[105] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="font-extrabold text-base">Master Builder Release Console</h3>
+                    <p class="text-xs text-indigo-300">Push new version updates with cache-busting reload</p>
+                </div>
+                <button type="button" onclick="closeMasterBuilderConsoleModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 text-xs">
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">New Version Tag</label>
+                    <input type="text" id="mb-new-version-tag" value="v1.0.2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold">
+                </div>
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Release Notes (Shown on Global Top Banner)</label>
+                    <textarea id="mb-new-version-notes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 resize-none">COD Delivery Partner integration, Storefront Upgrades &amp; Email Verification!</textarea>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="broadcastNewVersionFromMasterBuilder()"
+                        class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md">
+                        <i class="fa-solid fa-rocket mr-1"></i> Publish New Version
+                    </button>
+                    <button type="button" onclick="clearBroadcastedVersion()"
+                        class="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">
+                        Clear Banner
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ===================================================================== -->
     <!-- 12. DELETE ACCOUNT & RESTORE ACCOUNT CONFIRMATION MODALS              -->
     <!-- ===================================================================== -->
@@ -2850,14 +2946,21 @@
 
         function switchAuthTab(tab) {
             const isSignIn = tab === 'signin';
-            document.getElementById('form-signin').classList.toggle('hidden', !isSignIn);
-            document.getElementById('form-signup').classList.toggle('hidden', isSignIn);
-            document.getElementById('tab-signin').className = isSignIn
-                ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
-                : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
-            document.getElementById('tab-signup').className = !isSignIn
-                ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
-                : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
+            document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+            document.getElementById('form-signin')?.classList.toggle('hidden', !isSignIn);
+            document.getElementById('form-signup')?.classList.toggle('hidden', isSignIn);
+            const tabIn = document.getElementById('tab-signin');
+            const tabUp = document.getElementById('tab-signup');
+            if (tabIn) {
+                tabIn.className = isSignIn
+                    ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
+                    : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
+            }
+            if (tabUp) {
+                tabUp.className = !isSignIn
+                    ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white'
+                    : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500';
+            }
             if (!isSignIn) populateIndustryAndRoleDropdowns();
         }
 
@@ -2871,17 +2974,16 @@
                         : 'py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1';
                 }
             });
-            document.getElementById('signup-admin-business-fields').classList.toggle('hidden', level !== 'ADMIN');
-            document.getElementById('signup-cod-partner-fields').classList.toggle('hidden', level !== 'COD_PARTNER');
-            document.getElementById('signup-staff-workat-field').classList.toggle('hidden', level !== 'STAFF');
+            document.getElementById('signup-admin-business-fields')?.classList.toggle('hidden', level !== 'ADMIN');
+            document.getElementById('signup-cod-partner-fields')?.classList.toggle('hidden', level !== 'COD_PARTNER');
+            document.getElementById('signup-staff-workat-field')?.classList.toggle('hidden', level !== 'STAFF');
 
             if (level === 'STAFF') {
                 const sel = document.getElementById('signup-work-at-select');
                 if (sel) {
-                    sel.innerHTML = state.admins
-                        .filter(a => a.roleType === 'ADMIN' && !a.isDeleted)
-                        .map(a => `<option value="${escapeHtml(a.businessName)}">${escapeHtml(a.businessName)}</option>`)
-                        .join('');
+                    sel.innerHTML = state.admins.filter(a => a.roleType === 'ADMIN' && !a.isDeleted).map(a =>
+                        `<option value="${escapeHtml(a.businessName)}">${escapeHtml(a.businessName)}</option>`
+                    ).join('');
                 }
             }
         }
@@ -2891,6 +2993,57 @@
             if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
         }
 
+        let pendingVerificationAccount = null;
+
+        function showAccountEmailVerificationPanel(account) {
+            pendingVerificationAccount = account;
+            document.getElementById('form-signin')?.classList.add('hidden');
+            document.getElementById('form-signup')?.classList.add('hidden');
+            document.getElementById('account-verify-email-target').textContent = account.email;
+            document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
+        }
+
+        function backFromAccountVerificationToSignIn() {
+            pendingVerificationAccount = null;
+            switchAuthTab('signin');
+        }
+
+        async function resendAccountEmailVerification() {
+            try {
+                if (window.cmposCloud?.accountAuth) {
+                    const ok = await window.cmposCloud.accountAuth.resendVerification();
+                    if (ok && pendingVerificationAccount) {
+                        showToast(`Confirmation link re-sent to ${pendingVerificationAccount.email}!`, 'success');
+                        return;
+                    }
+                }
+                showToast('Please sign in first to resend the confirmation link.', 'info');
+            } catch (err) {
+                showToast(err?.message || 'Could not resend verification email.', 'error');
+            }
+        }
+
+        async function confirmAccountEmailVerificationAndEnter() {
+            if (!pendingVerificationAccount) return;
+            try {
+                if (window.cmposCloud?.accountAuth) {
+                    const verified = await window.cmposCloud.accountAuth.checkVerifiedStatus();
+                    if (!verified) {
+                        showToast(`Please click the confirmation link sent to ${pendingVerificationAccount.email} in your inbox first.`, 'error');
+                        return;
+                    }
+                }
+                pendingVerificationAccount.emailVerified = true;
+                state.currentAdmin = pendingVerificationAccount;
+                pendingVerificationAccount = null;
+                await saveState();
+                document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+                showToast(`Email confirmed! Welcome, ${state.currentAdmin.username}!`, 'success');
+                showView('view-admin-dashboard');
+            } catch (err) {
+                showToast(err?.message || 'Verification check failed.', 'error');
+            }
+        }
         async function handleAdminSignUp(e) {
             e.preventDefault();
             if (window.cmposCloud && window.cmposCloud.ready && typeof window.cmposCloud.pull === 'function') {
@@ -2904,85 +3057,113 @@
             const level = state.signupAccessLevel || 'ADMIN';
 
             if (!username || !password || !email) {
-                showToast('Please fill in Email, Username and Password.', 'error');
+                showToast('Please fill in your Email, Username and Password.', 'error');
                 return;
             }
-
+            if (password.length < 6) {
+                showToast('Password must be at least 6 characters.', 'error');
+                return;
+            }
             if (state.admins.some(a => (a.username || '').trim().toLowerCase() === username.toLowerCase())) {
-                showToast('Username already exists.', 'error');
+                showToast('Username already exists. Please choose another username.', 'error');
+                return;
+            }
+            if (state.admins.some(a => (a.email || '').trim().toLowerCase() === email)) {
+                showToast('This email address is already registered. Please Sign In.', 'error');
                 return;
             }
 
-            if (level === 'COD_PARTNER') {
-                const company = document.getElementById('signup-cod-company').value.trim() || `${username} COD Delivery`;
-                const rate = parseFloat(document.getElementById('signup-cod-rate').value) || 8.00;
-                state.admins.push({
-                    storeId: `COD-${String(state.admins.length + 1).padStart(2, '0')}`,
-                    firebaseUid: window.cmposCloud?.uid || '',
-                    businessName: company,
-                    industry: 'Logistics & Delivery',
-                    industryName: 'COD Delivery Service',
-                    jobRole: 'COD Delivery',
-                    businessType: 'Services',
-                    roleType: 'COD_PARTNER',
-                    codDeliveryRate: rate,
-                    email,
-                    username,
-                    password
-                });
+            const submitBtn = document.getElementById('signup-submit-btn');
+            if (submitBtn) submitBtn.disabled = true;
+
+            try {
+                let firebaseUid = window.cmposCloud?.uid || '';
+                let emailVerified = false;
+                if (window.cmposCloud?.accountAuth) {
+                    const fbUser = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
+                    firebaseUid = fbUser.uid;
+                    emailVerified = Boolean(fbUser.emailVerified);
+                }
+
+                let newAccount = null;
+                if (level === 'COD_PARTNER') {
+                    const company = document.getElementById('signup-cod-company').value.trim() || `${username} COD Delivery`;
+                    const rate = parseFloat(document.getElementById('signup-cod-rate').value) || 8.00;
+                    newAccount = {
+                        storeId: `COD-${String(state.admins.length + 1).padStart(2, '0')}`,
+                        firebaseUid,
+                        businessName: company,
+                        industry: 'Logistics & Delivery',
+                        industryName: 'COD Delivery Service',
+                        jobRole: 'COD Delivery',
+                        businessType: 'Services',
+                        roleType: 'COD_PARTNER',
+                        codDeliveryRate: rate,
+                        email,
+                        emailVerified,
+                        username,
+                        password
+                    };
+                    state.admins.push(newAccount);
+                } else {
+                    const industry = document.getElementById('signup-industry').value;
+                    const industryName = document.getElementById('signup-industry-name').value.trim();
+                    const rawRole = document.getElementById('signup-job-role').value;
+                    const otherRole = document.getElementById('signup-other-role-input').value.trim();
+                    const jobRole = rawRole === 'Other' ? (otherRole || 'Other') : rawRole;
+                    const optionalBizName = document.getElementById('signup-business').value.trim();
+                    const businessName = level === 'STAFF'
+                        ? (document.getElementById('signup-work-at-select').value || '')
+                        : (optionalBizName || industryName || `${username}'s Store`);
+                    if (level === 'STAFF' && !businessName) {
+                        showToast('Please register a Merchant store first before adding Staff.', 'error');
+                        return;
+                    }
+                    const businessType = document.querySelector('input[name="signup-business-type"]:checked')?.value || 'F&B';
+                    const checkedMerchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(cb => cb.value);
+                    const merchantTypes = checkedMerchantTypes.length > 0 ? checkedMerchantTypes : ['Physical Merchant'];
+                    const checkedModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(cb => cb.value);
+                    const customMode = document.getElementById('signup-custom-service-mode')?.value.trim();
+                    if (customMode) checkedModes.push(customMode);
+                    const serviceModes = checkedModes.length > 0 ? checkedModes : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
+
+                    newAccount = {
+                        storeId: String(state.admins.length + 1).padStart(4, '0'),
+                        firebaseUid,
+                        businessName,
+                        industry,
+                        industryName,
+                        jobRole,
+                        businessType,
+                        merchantTypes,
+                        serviceModes,
+                        roleType: level,
+                        email,
+                        emailVerified,
+                        username,
+                        password
+                    };
+                    state.admins.push(newAccount);
+                    if (level === 'ADMIN') {
+                        state.roleForms[getStoreKey(businessName)] = getDefaultRoleFormTemplate(jobRole);
+                    }
+                }
+
                 await saveState();
-                showToast(`Registered COD Delivery Partner "${company}" (RM ${rate.toFixed(2)})!`, 'success');
                 e.target.reset();
-                switchAuthTab('signin');
                 document.getElementById('signin-username').value = username;
-                return;
+                showToast(`Confirmation link sent to ${email}! Please verify your email.`, 'success');
+                showAccountEmailVerificationPanel(newAccount);
+            } catch (err) {
+                const msg = err?.code === 'auth/email-already-in-use'
+                    ? 'This email is already registered in Firebase Auth. Please Sign In.'
+                    : (err?.code === 'auth/invalid-email'
+                        ? 'Please enter a valid email address (e.g. Gmail, Yahoo, Outlook).'
+                        : (err?.message || 'Registration failed.'));
+                showToast(msg, 'error');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
-
-            const industry = document.getElementById('signup-industry').value;
-            const industryName = document.getElementById('signup-industry-name').value.trim();
-            const rawRole = document.getElementById('signup-job-role').value;
-            const otherRole = document.getElementById('signup-other-role-input').value.trim();
-            const jobRole = rawRole === 'Other' ? (otherRole || 'Other') : rawRole;
-            const optionalBizName = document.getElementById('signup-business').value.trim();
-            const businessName = level === 'STAFF'
-                ? (document.getElementById('signup-work-at-select').value || '')
-                : (optionalBizName || industryName || `${username}'s Store`);
-            if (level === 'STAFF' && !businessName) {
-                showToast('Please register a Merchant store first before adding Staff.', 'error');
-                return;
-            }
-            const businessType = document.querySelector('input[name="signup-business-type"]:checked')?.value || 'F&B';
-            const checkedMerchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(cb => cb.value);
-            const merchantTypes = checkedMerchantTypes.length > 0 ? checkedMerchantTypes : ['Physical Merchant'];
-            const checkedModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(cb => cb.value);
-            const customMode = document.getElementById('signup-custom-service-mode')?.value.trim();
-            if (customMode) checkedModes.push(customMode);
-            const serviceModes = checkedModes.length > 0 ? checkedModes : ['Dine In', 'Walk In', 'Booking', 'Reading', 'Takeaway', 'COD Delivery', 'Email', 'Link'];
-
-            const newAdmin = {
-                storeId: String(state.admins.length + 1).padStart(4, '0'),
-                firebaseUid: window.cmposCloud?.uid || '',
-                businessName,
-                industry,
-                industryName,
-                jobRole,
-                businessType,
-                merchantTypes,
-                serviceModes,
-                roleType: level,
-                email,
-                username,
-                password
-            };
-            state.admins.push(newAdmin);
-            if (level === 'ADMIN') {
-                state.roleForms[getStoreKey(businessName)] = getDefaultRoleFormTemplate(jobRole);
-            }
-            await saveState();
-            showToast(`Registered ${businessName} to Firebase Cloud!`, 'success');
-            e.target.reset();
-            switchAuthTab('signin');
-            document.getElementById('signin-username').value = username;
         }
 
         async function handleAdminSignIn(e) {
@@ -2992,45 +3173,82 @@
                     await window.cmposCloud.pull();
                 } catch (_) {}
             }
-            const u = document.getElementById('signin-username').value.trim().toLowerCase();
+            const identifier = document.getElementById('signin-username').value.trim().toLowerCase();
             const p = document.getElementById('signin-password').value;
-            const acc = state.admins.find(a => ((a.username || '').trim().toLowerCase() === u || (a.email || '').trim().toLowerCase() === u) && a.password === p);
+            const acc = state.admins.find(a =>
+                ((a.username || '').trim().toLowerCase() === identifier || (a.email || '').trim().toLowerCase() === identifier)
+            );
             if (!acc) {
-                showToast('Account not found or incorrect password. Please Sign Up first.', 'error');
+                showToast('Account not found. Please Sign Up with your email, username & password first.', 'error');
                 return;
             }
-            if (acc.isDeleted) {
-                pendingRestoreAccount = acc;
-                document.getElementById('restore-account-name-label').textContent = `${acc.businessName} (${acc.username})`;
-                document.getElementById('modal-confirm-restore-account').classList.remove('hidden');
-                return;
+
+            const btn = document.getElementById('signin-submit-btn');
+            if (btn) btn.disabled = true;
+
+            try {
+                if (window.cmposCloud?.accountAuth && acc.email) {
+                    const fbUser = await window.cmposCloud.accountAuth.signInWithEmailAccount(acc.email, p);
+                    acc.password = p;
+                    acc.emailVerified = Boolean(fbUser.emailVerified);
+                    if (!fbUser.emailVerified) {
+                        try {
+                            await window.cmposCloud.accountAuth.resendVerification();
+                        } catch (_) {}
+                        await saveState();
+                        showToast(`Please confirm the verification link sent to ${acc.email} first.`, 'info');
+                        showAccountEmailVerificationPanel(acc);
+                        return;
+                    }
+                } else if (acc.password !== p) {
+                    showToast('Incorrect password.', 'error');
+                    return;
+                }
+
+                if (acc.isDeleted) {
+                    pendingRestoreAccount = acc;
+                    document.getElementById('restore-account-name-label').textContent = `${acc.businessName} (${acc.username})`;
+                    document.getElementById('modal-confirm-restore-account').classList.remove('hidden');
+                    return;
+                }
+
+                state.currentAdmin = acc;
+                state.isMasterBuilderSession = false;
+                state.isAdminPreviewingGuest = false;
+                await saveState();
+                showToast(`Welcome back, ${acc.username}!`, 'success');
+                showView('view-admin-dashboard');
+            } catch (err) {
+                const msg = (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential')
+                    ? 'Incorrect password. Make sure your password matches your registered email password.'
+                    : (err?.message || 'Sign in failed.');
+                showToast(msg, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
             }
-            state.currentAdmin = acc;
-            state.isMasterBuilderSession = false;
-            state.isAdminPreviewingGuest = false;
-            showToast(`Welcome back, ${acc.username}!`, 'success');
-            showView('view-admin-dashboard');
         }
 
-        // MASTER BUILDER SIGN IN & CACHE-BUSTING 3-STAGE UPDATE FLOW (NO CHAT WIDGET FOR MASTER BUILDER)
-        const AUTHORIZED_MASTER_BUILDER_EMAIL = 'cmposbiz@gmail.com';
-        let pendingMasterBuilderUser = null;
-        let mbEmailLinkClickedConfirmed = false;
+        // =====================================================================
+        // MASTER BUILDER AUTH, EMAIL VERIFICATION & 3-STAGE UPDATE BANNER
+        // =====================================================================
+        const MASTER_BUILDER_AUTHORIZED_EMAIL = 'cmposbiz@gmail.com';
+        let pendingMasterBuilderEmail = '';
 
         function openMasterBuilderAuthModal() {
-            state.isMasterBuilderSession = true;
-            pendingMasterBuilderUser = null;
-            mbEmailLinkClickedConfirmed = false;
             resetMasterBuilderVerificationView();
             switchMasterBuilderAuthTab('signin');
-            document.getElementById('modal-master-builder-auth').classList.remove('hidden');
+            document.getElementById('modal-master-builder-auth')?.classList.remove('hidden');
             updateLiveChatVisibility();
         }
 
         function closeMasterBuilderAuthModal() {
+            document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
+            updateLiveChatVisibility();
+        }
+
+        function closeMasterBuilderConsoleModal() {
             state.isMasterBuilderSession = false;
-            pendingMasterBuilderUser = null;
-            document.getElementById('modal-master-builder-auth').classList.add('hidden');
+            document.getElementById('modal-master-builder-console')?.classList.add('hidden');
             updateLiveChatVisibility();
         }
 
@@ -3039,25 +3257,33 @@
             document.getElementById('mb-email-verification-step')?.classList.add('hidden');
             document.getElementById('mb-form-signin')?.classList.toggle('hidden', !isSignIn);
             document.getElementById('mb-form-register')?.classList.toggle('hidden', isSignIn);
-            document.getElementById('mb-tab-signin').className = isSignIn
-                ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
-                : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
-            document.getElementById('mb-tab-register').className = !isSignIn
-                ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
-                : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+            const tIn = document.getElementById('mb-tab-signin');
+            const tReg = document.getElementById('mb-tab-register');
+            if (tIn) {
+                tIn.className = isSignIn
+                    ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
+                    : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+            }
+            if (tReg) {
+                tReg.className = !isSignIn
+                    ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
+                    : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+            }
+        }
+
+        function showMasterBuilderEmailVerificationGate(email) {
+            pendingMasterBuilderEmail = email;
+            document.getElementById('mb-form-signin')?.classList.add('hidden');
+            document.getElementById('mb-form-register')?.classList.add('hidden');
+            const targetEl = document.getElementById('mb-verify-target-email');
+            if (targetEl) targetEl.textContent = email;
+            document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
         }
 
         function resetMasterBuilderVerificationView() {
+            pendingMasterBuilderEmail = '';
             document.getElementById('mb-email-verification-step')?.classList.add('hidden');
-            document.getElementById('mb-form-signin')?.classList.remove('hidden');
-            document.getElementById('mb-form-register')?.classList.add('hidden');
-        }
-
-        function showMasterBuilderEmailConfirmationStep(email) {
-            document.getElementById('mb-form-signin')?.classList.add('hidden');
-            document.getElementById('mb-form-register')?.classList.add('hidden');
-            document.getElementById('mb-verify-target-email').textContent = email;
-            document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
+            switchMasterBuilderAuthTab('signin');
         }
 
         async function handleMasterBuilderRegister(e) {
@@ -3066,30 +3292,24 @@
             const pass = document.getElementById('mb-reg-password').value;
             const confirmPass = document.getElementById('mb-reg-password-confirm').value;
 
-            if (email !== AUTHORIZED_MASTER_BUILDER_EMAIL) {
-                showToast('Only cmposbiz@gmail.com is authorized as Master Builder.', 'error');
+            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
+                showToast('Unauthorized email address.', 'error');
                 return;
             }
             if (pass !== confirmPass) {
                 showToast('Passwords do not match.', 'error');
                 return;
             }
-
             const btn = document.getElementById('mb-reg-submit-btn');
             if (btn) btn.disabled = true;
             try {
-                const user = await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(email, pass);
-                pendingMasterBuilderUser = user;
-                showToast(`Confirmation link sent to ${email}! Please verify your email.`, 'success');
-                showMasterBuilderEmailConfirmationStep(email);
-            } catch (err) {
-                const msg = err?.code === 'auth/email-already-in-use'
-                    ? 'cmposbiz@gmail.com is already registered. Please use Master Builder Sign In.'
-                    : (err?.message || 'Registration failed.');
-                showToast(msg, 'error');
-                if (err?.code === 'auth/email-already-in-use') {
-                    switchMasterBuilderAuthTab('signin');
+                if (window.cmposCloud?.masterBuilderAuth) {
+                    await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(email, pass);
                 }
+                showToast('Confirmation link sent to your email!', 'success');
+                showMasterBuilderEmailVerificationGate(email);
+            } catch (err) {
+                showToast(err?.message || 'Registration failed.', 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -3100,25 +3320,20 @@
             const email = document.getElementById('mb-signin-email').value.trim().toLowerCase();
             const pass = document.getElementById('mb-signin-password').value;
 
-            if (email !== AUTHORIZED_MASTER_BUILDER_EMAIL) {
-                showToast('Access denied. Only cmposbiz@gmail.com can sign in here.', 'error');
+            if (email !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
+                showToast('Unauthorized email address.', 'error');
                 return;
             }
-
             const btn = document.getElementById('mb-signin-submit-btn');
             if (btn) btn.disabled = true;
             try {
-                const user = await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(email, pass);
-                pendingMasterBuilderUser = user;
-                showToast(`Confirmation email sent to ${email}. Please confirm your email address to continue.`, 'info');
-                showMasterBuilderEmailConfirmationStep(email);
+                if (window.cmposCloud?.masterBuilderAuth) {
+                    await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(email, pass);
+                }
+                showToast('Confirmation link sent to your email. Please confirm to continue.', 'info');
+                showMasterBuilderEmailVerificationGate(email);
             } catch (err) {
-                const msg = err?.code === 'auth/user-not-found'
-                    ? 'Account not registered yet. Switch to "Register Password" first.'
-                    : (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential'
-                        ? 'Incorrect Master Builder password.'
-                        : (err?.message || 'Sign-in failed.'));
-                showToast(msg, 'error');
+                showToast(err?.message || 'Sign in failed.', 'error');
             } finally {
                 if (btn) btn.disabled = false;
             }
@@ -3126,49 +3341,51 @@
 
         async function resendMasterBuilderVerificationLink() {
             try {
-                const sent = await window.cmposCloud.masterBuilderAuth.resendVerification();
-                if (sent) {
-                    showToast(`Confirmation link re-sent to ${AUTHORIZED_MASTER_BUILDER_EMAIL}!`, 'success');
-                } else {
-                    showToast('Please sign in first to send the confirmation link.', 'error');
+                if (window.cmposCloud?.masterBuilderAuth) {
+                    await window.cmposCloud.masterBuilderAuth.resendVerification();
+                    showToast('Confirmation link resent to your email!', 'success');
                 }
             } catch (err) {
-                showToast(err?.message || 'Could not resend confirmation email right now.', 'error');
+                showToast(err?.message || 'Could not resend confirmation link.', 'error');
             }
         }
 
         async function confirmMasterBuilderEmailAndEnter() {
+            if (pendingMasterBuilderEmail !== MASTER_BUILDER_AUTHORIZED_EMAIL) {
+                showToast('Unauthorized Master Builder session.', 'error');
+                return;
+            }
             try {
-                const isVerified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
-                if (!isVerified) {
-                    showToast(`Email (${AUTHORIZED_MASTER_BUILDER_EMAIL}) is not verified yet. Please click the confirmation link in your email inbox first.`, 'error');
-                    return;
+                if (window.cmposCloud?.masterBuilderAuth) {
+                    const isVerified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
+                    if (!isVerified) {
+                        showToast('Please click the confirmation link sent to your email inbox first.', 'error');
+                        return;
+                    }
                 }
                 state.isMasterBuilderSession = true;
-                document.getElementById('modal-master-builder-auth').classList.add('hidden');
-                document.getElementById('modal-master-builder-console').classList.remove('hidden');
+                document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
+                document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
                 updateLiveChatVisibility();
                 showToast('Email confirmed! Welcome to Master Builder Console.', 'success');
             } catch (err) {
-                showToast(err?.message || 'Verification check failed.', 'error');
+                showToast(err?.message || 'Email verification failed.', 'error');
             }
         }
 
-        function broadcastNewVersionFromMasterBuilder() {
+        async function broadcastNewVersionFromMasterBuilder() {
             const ver = document.getElementById('mb-new-version-tag').value.trim() || 'v1.0.2';
             const notes = document.getElementById('mb-new-version-notes').value.trim() || 'New features & improvements ready!';
             state.systemUpdate = { available: true, version: ver, notes };
-            state.isMasterBuilderSession = false;
-            saveState();
+            await saveState();
             renderGlobalUpdateBanner();
-            document.getElementById('modal-master-builder-console').classList.add('hidden');
-            updateLiveChatVisibility();
+            closeMasterBuilderConsoleModal();
             showToast(`Published ${ver} update banner to all users!`, 'success');
         }
 
-        function clearBroadcastedVersion() {
+        async function clearBroadcastedVersion() {
             state.systemUpdate = { available: false, version: state.appVersion, notes: '' };
-            saveState();
+            await saveState();
             renderGlobalUpdateBanner();
             showToast('Update banner cleared', 'info');
         }
@@ -3183,17 +3400,19 @@
                 return;
             }
             banner.classList.remove('hidden');
-            document.getElementById('upd-banner-version').textContent = state.systemUpdate.version || 'v1.0.2';
-            document.getElementById('upd-banner-notes').textContent = state.systemUpdate.notes || '';
-            document.getElementById('upd-stage-prompt').classList.remove('hidden');
-            document.getElementById('upd-stage-installing').classList.add('hidden');
-            document.getElementById('upd-stage-restart').classList.add('hidden');
+            const verEl = document.getElementById('upd-banner-version');
+            const notesEl = document.getElementById('upd-banner-notes');
+            if (verEl) verEl.textContent = state.systemUpdate.version || 'v1.0.2';
+            if (notesEl) notesEl.textContent = state.systemUpdate.notes || '';
+            document.getElementById('upd-stage-prompt')?.classList.remove('hidden');
+            document.getElementById('upd-stage-installing')?.classList.add('hidden');
+            document.getElementById('upd-stage-restart')?.classList.add('hidden');
         }
         window.renderGlobalUpdateBanner = renderGlobalUpdateBanner;
 
         function startSystemUpdateInstall() {
-            document.getElementById('upd-stage-prompt').classList.add('hidden');
-            document.getElementById('upd-stage-installing').classList.remove('hidden');
+            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
+            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
             let pct = 0;
             const bar = document.getElementById('upd-progress-bar');
             const pctLbl = document.getElementById('upd-progress-pct');
@@ -3204,17 +3423,17 @@
                 if (pctLbl) pctLbl.textContent = `${pct}%`;
                 if (pct >= 100) {
                     clearInterval(timer);
-                    document.getElementById('upd-stage-installing').classList.add('hidden');
-                    document.getElementById('upd-stage-restart').classList.remove('hidden');
+                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
+                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
                 }
             }, 220);
         }
 
-        function completeSystemUpdateRestart() {
+        async function completeSystemUpdateRestart() {
             const nextVer = state.systemUpdate?.version || 'v1.0.2';
             state.appVersion = nextVer;
             state.systemUpdate.available = false;
-            saveState();
+            await saveState();
             renderGlobalUpdateBanner();
             try {
                 const url = new URL(window.location.href);
