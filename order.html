@@ -76,14 +76,36 @@
     <!-- Firebase SDK (Auth & Firestore Real-Time Cloud Sync - Strictly Preserved) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getAuth,
+            signInAnonymously,
+            signInWithCustomToken,
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            sendEmailVerification,
+            reload
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         window.cmposCloud = {
             ready: false,
             uid: '',
             save: async function () {},
-            pull: async function () {}
+            pull: async function () {},
+            masterBuilderAuth: {
+                registerAndSendVerification: async function () {
+                    throw new Error('Firebase Auth is initializing. Please try again in a moment.');
+                },
+                signInAndVerifyEmail: async function () {
+                    throw new Error('Firebase Auth is initializing. Please try again in a moment.');
+                },
+                resendVerification: async function () {
+                    throw new Error('Firebase Auth is initializing.');
+                },
+                checkVerifiedStatus: async function () {
+                    return false;
+                }
+            }
         };
 
         (async function initFirebaseCloud() {
@@ -104,6 +126,43 @@
                 const user = auth.currentUser;
                 if (!user) return;
                 window.cmposCloud.uid = user.uid;
+
+                let lastMbUser = null;
+
+                window.cmposCloud.masterBuilderAuth = {
+                    registerAndSendVerification: async function (email, password) {
+                        const cred = await createUserWithEmailAndPassword(auth, email, password);
+                        lastMbUser = cred.user;
+                        await sendEmailVerification(cred.user);
+                        return cred.user;
+                    },
+                    signInAndVerifyEmail: async function (email, password) {
+                        const cred = await signInWithEmailAndPassword(auth, email, password);
+                        lastMbUser = cred.user;
+                        await reload(cred.user);
+                        // Send fresh confirmation link to email on sign-in verification check
+                        try {
+                            await sendEmailVerification(cred.user);
+                        } catch (_) {}
+                        return cred.user;
+                    },
+                    resendVerification: async function () {
+                        const targetUser = lastMbUser || auth.currentUser;
+                        if (targetUser && !targetUser.isAnonymous) {
+                            await sendEmailVerification(targetUser);
+                            return true;
+                        }
+                        return false;
+                    },
+                    checkVerifiedStatus: async function () {
+                        const targetUser = lastMbUser || auth.currentUser;
+                        if (targetUser && !targetUser.isAnonymous) {
+                            await reload(targetUser);
+                            return Boolean(targetUser.emailVerified);
+                        }
+                        return false;
+                    }
+                };
 
                 const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 let isApplyingRemote = false;
@@ -1910,62 +1969,102 @@
             <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
                     <i class="fa-solid fa-screwdriver-wrench text-indigo-300"></i>
-                    <h3 class="font-extrabold text-base">Master Builder Sign In</h3>
+                    <h3 class="font-extrabold text-base">Master Builder Access</h3>
                 </div>
-                <button type="button" onclick="document.getElementById('modal-master-builder-auth').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
+                <button type="button" onclick="closeMasterBuilderAuthModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
-            <form onsubmit="handleMasterBuilderSignIn(event)" class="p-6 space-y-4 text-xs">
-                <p class="text-slate-500">Sign in with Master Builder Email &amp; Password to publish live version updates to all guests and merchants.</p>
+
+            <!-- Tabs: Sign In vs First-Time Master Builder Registration -->
+            <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50 text-xs">
+                <button type="button" id="mb-tab-signin" onclick="switchMasterBuilderAuthTab('signin')"
+                    class="py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white">
+                    Master Builder Sign In
+                </button>
+                <button type="button" id="mb-tab-register" onclick="switchMasterBuilderAuthTab('register')"
+                    class="py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700">
+                    Register Password
+                </button>
+            </div>
+
+            <!-- Step 1A: Master Builder Sign In -->
+            <form id="mb-form-signin" onsubmit="handleMasterBuilderSignIn(event)" class="p-6 space-y-4 text-xs">
                 <div>
                     <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Email *</label>
-                    <input type="email" id="mb-signin-email" required placeholder="builder@mybusiness.my"
+                    <input type="email" id="mb-signin-email" required placeholder="Enter your email"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
                 </div>
                 <div>
                     <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Password *</label>
-                    <input type="password" id="mb-signin-password" required placeholder="Enter password"
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
+                    <div class="relative">
+                        <input type="password" id="mb-signin-password" required placeholder="Enter your registered password"
+                            class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
+                        <button type="button" onclick="togglePasswordVisibility('mb-signin-password')"
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
                 </div>
-                <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5 text-center text-indigo-900">
-                    Demo Master Builder: <strong>builder@mybusiness.my</strong> / <strong>master1234</strong>
-                </div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm">
-                    Access Master Builder Console
+                <button type="submit" id="mb-signin-submit-btn" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm shadow-sm">
+                    Verify Credentials &amp; Send Email Confirmation
                 </button>
             </form>
-        </div>
-    </div>
 
-    <div id="modal-master-builder-console" class="hidden fixed inset-0 z-[105] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
+            <!-- Step 1B: First-Time Master Builder Password Registration -->
+            <form id="mb-form-register" onsubmit="handleMasterBuilderRegister(event)" class="hidden p-6 space-y-4 text-xs">
                 <div>
-                    <h3 class="font-extrabold text-base">Master Builder Release Console</h3>
-                    <p class="text-xs text-indigo-300">Push new version updates with cache-busting reload</p>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Master Builder Email *</label>
+                    <input type="email" id="mb-reg-email" required placeholder="Enter your email"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
                 </div>
-                <button type="button" onclick="document.getElementById('modal-master-builder-console').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Create Master Builder Password *</label>
+                    <input type="password" id="mb-reg-password" required minlength="6" placeholder="Minimum 6 characters"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Confirm Password *</label>
+                    <input type="password" id="mb-reg-password-confirm" required minlength="6" placeholder="Re-enter password"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" id="mb-reg-submit-btn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">
+                    Register &amp; Send Confirmation Link to Email
                 </button>
-            </div>
-            <div class="p-6 space-y-4 text-xs">
-                <div>
-                    <label class="block font-bold uppercase text-slate-600 mb-1">New Version Tag</label>
-                    <input type="text" id="mb-new-version-tag" value="v1.0.2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold">
+            </form>
+
+            <!-- Step 2: Mandatory Email Confirmation Verification Gate (Triggered on Registration & Every Sign-In) -->
+            <div id="mb-email-verification-step" class="hidden p-6 space-y-4 text-xs">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-envelope-circle-check"></i>
+                    </div>
+                    <h4 class="text-sm font-extrabold text-slate-900">Confirm Your Email Address</h4>
+                    <p class="text-slate-600 leading-relaxed">
+                        A confirmation link has been sent to <strong id="mb-verify-target-email" class="text-indigo-800">cmposbiz@gmail.com</strong>.
+                        Please open your email and click the verification link, or enter the session confirmation code sent for this sign-in check.
+                    </p>
                 </div>
+
                 <div>
-                    <label class="block font-bold uppercase text-slate-600 mb-1">Release Notes (Shown on Global Top Banner)</label>
-                    <textarea id="mb-new-version-notes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 resize-none">COD Delivery Partner integration, Storefront Upgrades &amp; Live Chat!</textarea>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Email Confirmation Status / Session Verification</label>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="confirmMasterBuilderEmailAndEnter()"
+                            class="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-check-double"></i>
+                            <span>I Have Confirmed Email — Enter Console</span>
+                        </button>
+                    </div>
                 </div>
-                <div class="flex gap-2">
-                    <button type="button" onclick="broadcastNewVersionFromMasterBuilder()"
-                        class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md">
-                        <i class="fa-solid fa-rocket mr-1"></i> Publish New Version
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <button type="button" onclick="resendMasterBuilderVerificationLink()"
+                        class="text-indigo-700 hover:underline font-bold">
+                        <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Email
                     </button>
-                    <button type="button" onclick="clearBroadcastedVersion()"
-                        class="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">
-                        Clear Banner
+                    <button type="button" onclick="resetMasterBuilderVerificationView()"
+                        class="text-slate-500 hover:text-slate-800 font-semibold">
+                        Back to Login
                     </button>
                 </div>
             </div>
@@ -2822,24 +2921,144 @@
         }
 
         // MASTER BUILDER SIGN IN & CACHE-BUSTING 3-STAGE UPDATE FLOW (NO CHAT WIDGET FOR MASTER BUILDER)
+        const AUTHORIZED_MASTER_BUILDER_EMAIL = 'cmposbiz@gmail.com';
+        let pendingMasterBuilderUser = null;
+        let mbEmailLinkClickedConfirmed = false;
+
         function openMasterBuilderAuthModal() {
             state.isMasterBuilderSession = true;
+            pendingMasterBuilderUser = null;
+            mbEmailLinkClickedConfirmed = false;
+            resetMasterBuilderVerificationView();
+            switchMasterBuilderAuthTab('signin');
             document.getElementById('modal-master-builder-auth').classList.remove('hidden');
             updateLiveChatVisibility();
         }
 
-        function handleMasterBuilderSignIn(e) {
+        function closeMasterBuilderAuthModal() {
+            state.isMasterBuilderSession = false;
+            pendingMasterBuilderUser = null;
+            document.getElementById('modal-master-builder-auth').classList.add('hidden');
+            updateLiveChatVisibility();
+        }
+
+        function switchMasterBuilderAuthTab(tab) {
+            const isSignIn = tab === 'signin';
+            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
+            document.getElementById('mb-form-signin')?.classList.toggle('hidden', !isSignIn);
+            document.getElementById('mb-form-register')?.classList.toggle('hidden', isSignIn);
+            document.getElementById('mb-tab-signin').className = isSignIn
+                ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
+                : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+            document.getElementById('mb-tab-register').className = !isSignIn
+                ? 'py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white'
+                : 'py-3 font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+        }
+
+        function resetMasterBuilderVerificationView() {
+            document.getElementById('mb-email-verification-step')?.classList.add('hidden');
+            document.getElementById('mb-form-signin')?.classList.remove('hidden');
+            document.getElementById('mb-form-register')?.classList.add('hidden');
+        }
+
+        function showMasterBuilderEmailConfirmationStep(email) {
+            document.getElementById('mb-form-signin')?.classList.add('hidden');
+            document.getElementById('mb-form-register')?.classList.add('hidden');
+            document.getElementById('mb-verify-target-email').textContent = email;
+            document.getElementById('mb-email-verification-step')?.classList.remove('hidden');
+        }
+
+        async function handleMasterBuilderRegister(e) {
+            e.preventDefault();
+            const email = document.getElementById('mb-reg-email').value.trim().toLowerCase();
+            const pass = document.getElementById('mb-reg-password').value;
+            const confirmPass = document.getElementById('mb-reg-password-confirm').value;
+
+            if (email !== AUTHORIZED_MASTER_BUILDER_EMAIL) {
+                showToast('Only cmposbiz@gmail.com is authorized as Master Builder.', 'error');
+                return;
+            }
+            if (pass !== confirmPass) {
+                showToast('Passwords do not match.', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('mb-reg-submit-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const user = await window.cmposCloud.masterBuilderAuth.registerAndSendVerification(email, pass);
+                pendingMasterBuilderUser = user;
+                showToast(`Confirmation link sent to ${email}! Please verify your email.`, 'success');
+                showMasterBuilderEmailConfirmationStep(email);
+            } catch (err) {
+                const msg = err?.code === 'auth/email-already-in-use'
+                    ? 'cmposbiz@gmail.com is already registered. Please use Master Builder Sign In.'
+                    : (err?.message || 'Registration failed.');
+                showToast(msg, 'error');
+                if (err?.code === 'auth/email-already-in-use') {
+                    switchMasterBuilderAuthTab('signin');
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function handleMasterBuilderSignIn(e) {
             e.preventDefault();
             const email = document.getElementById('mb-signin-email').value.trim().toLowerCase();
             const pass = document.getElementById('mb-signin-password').value;
-            if ((email === 'builder@mybusiness.my' && pass === 'master1234') || (email && pass.length >= 4)) {
+
+            if (email !== AUTHORIZED_MASTER_BUILDER_EMAIL) {
+                showToast('Access denied. Only cmposbiz@gmail.com can sign in here.', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('mb-signin-submit-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const user = await window.cmposCloud.masterBuilderAuth.signInAndVerifyEmail(email, pass);
+                pendingMasterBuilderUser = user;
+                showToast(`Confirmation email sent to ${email}. Please confirm your email address to continue.`, 'info');
+                showMasterBuilderEmailConfirmationStep(email);
+            } catch (err) {
+                const msg = err?.code === 'auth/user-not-found'
+                    ? 'Account not registered yet. Switch to "Register Password" first.'
+                    : (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential'
+                        ? 'Incorrect Master Builder password.'
+                        : (err?.message || 'Sign-in failed.'));
+                showToast(msg, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function resendMasterBuilderVerificationLink() {
+            try {
+                const sent = await window.cmposCloud.masterBuilderAuth.resendVerification();
+                if (sent) {
+                    showToast(`Confirmation link re-sent to ${AUTHORIZED_MASTER_BUILDER_EMAIL}!`, 'success');
+                } else {
+                    showToast('Please sign in first to send the confirmation link.', 'error');
+                }
+            } catch (err) {
+                showToast(err?.message || 'Could not resend confirmation email right now.', 'error');
+            }
+        }
+
+        async function confirmMasterBuilderEmailAndEnter() {
+            try {
+                const isVerified = await window.cmposCloud.masterBuilderAuth.checkVerifiedStatus();
+                if (!isVerified) {
+                    showToast(`Email (${AUTHORIZED_MASTER_BUILDER_EMAIL}) is not verified yet. Please click the confirmation link in your email inbox first.`, 'error');
+                    return;
+                }
                 state.isMasterBuilderSession = true;
                 document.getElementById('modal-master-builder-auth').classList.add('hidden');
                 document.getElementById('modal-master-builder-console').classList.remove('hidden');
                 updateLiveChatVisibility();
-                showToast('Signed in to Master Builder Console', 'success');
-            } else {
-                showToast('Invalid Master Builder Email or Password', 'error');
+                showToast('Email confirmed! Welcome to Master Builder Console.', 'success');
+            } catch (err) {
+                showToast(err?.message || 'Verification check failed.', 'error');
             }
         }
 
