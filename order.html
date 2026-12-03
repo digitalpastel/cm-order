@@ -958,18 +958,20 @@
         <!-- STEP 1: CLEAN UNIFIED MERCHANT STOREFRONT PROFILE, PORTFOLIO & ORDER SETUP -->
         <section id="guest-order-setup-section" class="hidden flex-1 max-w-4xl w-full mx-auto px-4 py-6 sm:py-8 space-y-5">
             <div id="guest-full-merchant-profile-card" class="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-pop-in">
-                <div id="guest-store-cover-banner" class="relative w-full aspect-[820/312] max-h-56 bg-gradient-to-r from-slate-900 via-emerald-900 to-slate-800 bg-cover bg-center">
+                <!-- Cover Banner (z-0 so profile logo sits cleanly in front of cover) -->
+                <div id="guest-store-cover-banner" class="relative z-0 w-full aspect-[820/312] max-h-56 bg-gradient-to-r from-slate-900 via-emerald-900 to-slate-800 bg-cover bg-center">
                     <button type="button" onclick="backToGuestMerchantDirectory()"
-                        class="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs">
+                        class="absolute top-3 left-3 z-10 px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs">
                         <i class="fa-solid fa-arrow-left"></i> <span data-i18n="allMerchants">All Merchants</span>
                     </button>
                 </div>
 
-                <div class="px-5 sm:px-7 pb-6">
-                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-10 sm:-mt-12 mb-5">
+                <!-- Profile / Logo Row Elevated in Front of Cover Photo (relative z-20) -->
+                <div class="relative z-20 px-5 sm:px-7 pb-6">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14 mb-5">
                         <div class="flex items-end gap-4">
                             <img id="guest-store-profile-logo" src="" alt="Logo"
-                                class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-white shadow-lg bg-white shrink-0">
+                                class="relative z-30 w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-white shadow-xl bg-white shrink-0">
                             <div class="pb-1">
                                 <h2 id="guest-setup-merchant-heading" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">Merchant Name</h2>
                                 <p id="guest-store-industry-role-meta" class="text-xs font-semibold text-slate-500 mt-0.5">Verified Merchant</p>
@@ -1409,7 +1411,7 @@
                     </button>
 
                     <button type="button" onclick="openAdminCreateReceiptModal()"
-                        class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5">
+                        class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
                         <i class="fa-solid fa-file-invoice"></i> <span>Create Receipt</span>
                     </button>
 
@@ -1446,6 +1448,28 @@
                     <div id="stat-total-revenue" class="text-2xl font-extrabold text-slate-900 mt-1">RM 0.00</div>
                 </div>
             </div>
+
+            <!-- ===================================================================== -->
+            <!-- MERCHANT / STAFF / COD ORDERS & RECEIPTS SECTION (RIGHT BELOW KPIs)   -->
+            <!-- ===================================================================== -->
+            <section id="merchant-orders-receipts-section" class="space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div class="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                        <button onclick="setAdminFilter('ALL')" id="filter-btn-ALL" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">All Orders</button>
+                        <button onclick="setAdminFilter('PENDING')" id="filter-btn-PENDING" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Pending Payment</button>
+                        <button onclick="setAdminFilter('COMPLETED')" id="filter-btn-COMPLETED" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Paid &amp; Completed</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="openAdminCreateReceiptModal()"
+                            class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                            <i class="fa-solid fa-plus"></i> <span>Create Guest / COD Receipt</span>
+                        </button>
+                        <span class="hidden sm:inline text-xs text-slate-500">Click <b>View &amp; Print Receipt</b> on any order</span>
+                    </div>
+                </div>
+
+                <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+            </section>
 
             <!-- ===================================================================== -->
             <!-- COD DELIVERY PARTNER PORTAL SECTION (ONLY WHEN LOGGED IN AS COD RIDER) -->
@@ -1595,7 +1619,7 @@
                         </div>
                         <div>
                             <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Profile Picture / Business Logo</h2>
-                            <p class="text-xs text-slate-500">Shown on Guest Merchant Directory, Storefront Header &amp; Receipts</p>
+                            <p class="text-xs text-slate-500">Shown in front of your Storefront Cover Photo, Guest Directory &amp; Receipts</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-wrap">
@@ -1721,18 +1745,6 @@
                 </div>
                 <div id="admin-role-form-fields-editor" class="space-y-2.5"></div>
             </section>
-
-            <!-- Filter Tabs & Orders Grid -->
-            <div class="flex items-center justify-between flex-wrap gap-3">
-                <div class="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200">
-                    <button onclick="setAdminFilter('ALL')" id="filter-btn-ALL" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">All Orders</button>
-                    <button onclick="setAdminFilter('PENDING')" id="filter-btn-PENDING" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Pending Payment</button>
-                    <button onclick="setAdminFilter('COMPLETED')" id="filter-btn-COMPLETED" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Paid &amp; Completed</button>
-                </div>
-                <span class="text-xs text-slate-500">Click any order's <b>View &amp; Print Receipt</b> to see itemized COD Delivery &amp; print</span>
-            </div>
-
-            <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
         </main>
 
         <!-- MOBILE BOTTOM NAVIGATION BAR -->
@@ -1759,7 +1771,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 6. + ADD PRODUCT CATALOG MANAGER MODAL                                -->
+    <!-- 6. + ADD PRODUCT CATALOG MANAGER MODAL (WITH BARCODE & SCANNER)       -->
     <!-- ===================================================================== -->
     <div id="modal-admin-products-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
@@ -1770,7 +1782,7 @@
                     </div>
                     <div>
                         <h3 class="font-extrabold text-base sm:text-lg">Products, Menu &amp; Services Catalog</h3>
-                        <p class="text-xs text-slate-300">Add, edit, and publish items live to your storefront</p>
+                        <p class="text-xs text-slate-300">Add, scan barcode, edit, and publish items live to your storefront</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -1790,15 +1802,35 @@
                         <input type="text" id="pm-prod-variant" placeholder="Variations (e.g. Size S, M, L / Colour)" class="px-3 py-2 rounded-xl border bg-white">
                         <input type="text" id="pm-prod-category" placeholder="Category (e.g. Signature, Services)" class="px-3 py-2 rounded-xl border bg-white">
                     </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        <div class="flex gap-1">
-                            <input type="text" id="pm-sku-input" placeholder="SKU" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
-                            <button type="button" onclick="generatePmProductSku()" class="px-2.5 rounded-xl bg-slate-900 text-white font-bold">Gen</button>
+
+                    <!-- Barcode + Scanner Button & SKU Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="flex gap-1.5">
+                            <div class="relative flex-1">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                                    <i class="fa-solid fa-barcode"></i>
+                                </span>
+                                <input type="text" id="pm-barcode-input" placeholder="Barcode (EAN / UPC / QR)"
+                                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
+                            </div>
+                            <button type="button" onclick="openBarcodeScannerModal('pm-barcode-input')"
+                                class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold flex items-center gap-1.5 shrink-0 shadow-2xs">
+                                <i class="fa-solid fa-camera"></i>
+                                <span>Scanner</span>
+                            </button>
                         </div>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="pm-sku-input" placeholder="SKU Code" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            <button type="button" onclick="generatePmProductSku()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shrink-0">Gen SKU</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2.5">
                         <input type="number" id="pm-prod-qty" value="20" min="0" placeholder="Stock Qty" class="px-3 py-2 rounded-xl border bg-white font-bold">
                         <input type="number" id="pm-prod-cost" step="0.01" min="0" placeholder="Cost Price (RM)" class="px-3 py-2 rounded-xl border bg-white">
                         <input type="number" id="pm-prod-sell-price" required step="0.01" min="0.01" placeholder="Sell Price (RM) *" class="px-3 py-2 rounded-xl border border-emerald-400 bg-white font-extrabold text-emerald-700">
                     </div>
+
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                         <label for="pm-image-file" class="sm:col-span-4 cursor-pointer px-3 py-2 rounded-xl bg-white border border-slate-300 font-bold flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-image text-emerald-600"></i>
@@ -1812,11 +1844,12 @@
                     </div>
                 </form>
 
-                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead class="bg-slate-100 border-b text-[10.5px] font-extrabold uppercase text-slate-700">
                             <tr>
                                 <th class="py-3 px-4">Product &amp; Variation</th>
+                                <th class="py-3 px-3">Barcode</th>
                                 <th class="py-3 px-3">SKU</th>
                                 <th class="py-3 px-3 text-center">Qty</th>
                                 <th class="py-3 px-3 text-right">Cost</th>
@@ -1828,6 +1861,180 @@
                     </table>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6B. BARCODE CAMERA & MANUAL SCANNER MODAL                             -->
+    <!-- ===================================================================== -->
+    <div id="modal-barcode-scanner" class="hidden fixed inset-0 z-[115] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="bg-indigo-950 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-barcode text-indigo-300 text-lg"></i>
+                    <div>
+                        <h3 class="font-extrabold text-sm sm:text-base">Barcode Scanner</h3>
+                        <p class="text-[11px] text-indigo-200">Scan product barcode with camera or USB/Bluetooth scanner</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeBarcodeScannerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 text-xs">
+                <div class="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center border border-slate-800">
+                    <video id="barcode-scanner-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                    <div id="barcode-scanner-overlay-msg" class="absolute inset-0 flex flex-col items-center justify-center text-center p-4 bg-slate-950/70 text-white">
+                        <i class="fa-solid fa-camera text-2xl text-indigo-400 mb-2"></i>
+                        <p class="font-bold">Point camera at barcode or enter/scan below</p>
+                    </div>
+                    <div class="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 h-0.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]"></div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block font-bold uppercase text-slate-600">Scanned / Manual Barcode Number</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="barcode-scanner-manual-input" placeholder="Scan or type barcode digits..."
+                            onkeydown="if(event.key==='Enter'){event.preventDefault(); applyScannedBarcodeValue();}"
+                            class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-slate-900 outline-none focus:border-indigo-500">
+                        <button type="button" onclick="generateRandomBarcodeForTest()"
+                            class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold shrink-0">
+                            Auto-Gen
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="closeBarcodeScannerModal()"
+                        class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">
+                        Cancel
+                    </button>
+                    <button type="button" onclick="applyScannedBarcodeValue()"
+                        class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
+                        Use Barcode
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6C. ADMIN / STAFF / COD CREATE RECEIPT FOR WALK-IN / PHONE-LESS GUEST -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-create-receipt" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-file-invoice-dollar"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base sm:text-lg">Create Receipt (Walk-In Guest / Phone-less / COD)</h3>
+                        <p class="text-xs text-slate-300">Help guests without a phone place an order — saves directly into All Orders</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminCreateReceiptModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleSubmitAdminCreatedReceipt(event)" class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
+                <!-- Guest & Order Mode Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">Guest Name / Table No *</label>
+                        <input type="text" id="cr-guest-name" required placeholder="e.g. Walk-in Guest / Table 5"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">Order / Service Mode *</label>
+                        <select id="cr-order-type" onchange="handleCreateReceiptOrderTypeChange()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
+                            <option value="Walk In">Walk In (No Phone Guest)</option>
+                            <option value="Dine In">Dine In</option>
+                            <option value="Takeaway">Takeaway</option>
+                            <option value="COD Delivery">COD Delivery</option>
+                            <option value="Booking">Booking</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">Payment Status *</label>
+                        <select id="cr-payment-status"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
+                            <option value="PENDING">Pending Payment (Unpaid)</option>
+                            <option value="COMPLETED">Paid &amp; Completed</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Optional Guest Phone / COD Delivery Address -->
+                <div id="cr-cod-details-box" class="hidden bg-lime-50 border border-lime-300 rounded-2xl p-3.5 space-y-2">
+                    <div class="font-extrabold text-slate-900 flex items-center justify-between">
+                        <span><i class="fa-solid fa-motorcycle text-emerald-700 mr-1"></i> COD Delivery Details</span>
+                        <span id="cr-cod-fee-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px]">Fee: RM 0.00</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="tel" id="cr-guest-phone" placeholder="Guest Phone / WhatsApp (Optional)"
+                            class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        <input type="text" id="cr-guest-address" placeholder="COD Delivery Address *"
+                            class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                    </div>
+                </div>
+
+                <!-- Quick Add From Store Catalog or Barcode -->
+                <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+                    <div class="font-extrabold text-emerald-950">Add Items to Guest Receipt</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <select id="cr-catalog-select" class="sm:col-span-7 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            <option value="">-- Select Product / Menu Item --</option>
+                        </select>
+                        <input type="number" id="cr-catalog-qty" value="1" min="1" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
+                        <button type="button" onclick="addCatalogItemToCreateReceipt()"
+                            class="sm:col-span-3 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold">
+                            + Add Item
+                        </button>
+                    </div>
+
+                    <!-- Custom / Manual Item Entry for Walk-In Guest -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 border-t border-emerald-200/70">
+                        <input type="text" id="cr-custom-item-name" placeholder="Or custom item name..."
+                            class="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        <input type="number" id="cr-custom-item-price" step="0.01" min="0" placeholder="Price (RM)"
+                            class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                        <button type="button" onclick="addCustomItemToCreateReceipt()"
+                            class="sm:col-span-3 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
+                            + Custom Item
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Receipt Line Items Preview -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <div class="bg-slate-100 px-4 py-2 font-extrabold text-slate-700 flex justify-between">
+                        <span>Receipt Items</span>
+                        <span id="cr-items-count-label">0 item(s)</span>
+                    </div>
+                    <div id="cr-items-list" class="divide-y divide-slate-100 max-h-48 overflow-y-auto bg-white"></div>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+                    <div>
+                        <div class="text-[11px] font-bold text-slate-500 uppercase">Receipt Grand Total</div>
+                        <div id="cr-grand-total-display" class="text-xl font-extrabold text-slate-900">RM 0.00</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeAdminCreateReceiptModal()"
+                            class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                            class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center gap-2">
+                            <i class="fa-solid fa-check-circle"></i>
+                            <span>Generate &amp; Save Receipt</span>
+                        </button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -2432,7 +2639,6 @@
 
     <!-- ===================================================================== -->
     <!-- 13. SCOPED LIVE CHAT WIDGET (ONLY GUEST <-> SELECTED MERCHANT / COD)   -->
-    <!-- Hidden on Landing, Auth, Master Builder & Guest Directory until selected -->
     <!-- ===================================================================== -->
     <div id="cmpos-chat-widget" class="hidden fixed bottom-16 md:bottom-5 right-4 z-[90]">
         <button type="button" onclick="toggleChatWidget()"
@@ -2733,6 +2939,8 @@
             [
                 'modal-receipt',
                 'modal-admin-products-manager',
+                'modal-barcode-scanner',
+                'modal-admin-create-receipt',
                 'modal-dynamic-role-booking',
                 'modal-store-decoration',
                 'modal-edit-store',
@@ -3634,7 +3842,7 @@
             if (logoImg) {
                 logoImg.src = logo;
                 logoImg.style.borderColor = dec.frameColor || '#ffffff';
-                logoImg.className = `w-24 h-24 sm:w-28 sm:h-28 ${dec.frameShape === 'CIRCLE' ? 'rounded-full' : 'rounded-3xl'} object-cover border-4 shadow-lg bg-white shrink-0`;
+                logoImg.className = `relative z-30 w-24 h-24 sm:w-28 sm:h-28 ${dec.frameShape === 'CIRCLE' ? 'rounded-full' : 'rounded-3xl'} object-cover border-4 shadow-xl bg-white shrink-0`;
             }
 
             const metaEl = document.getElementById('guest-store-industry-role-meta');
@@ -4877,7 +5085,7 @@
             }
         }
 
-        // ADMIN & COD PARTNER ORDERS GRID
+        // ADMIN, STAFF & COD PARTNER ORDERS GRID
         function setAdminFilter(f) {
             state.adminFilter = f;
             ['ALL', 'PENDING', 'COMPLETED'].forEach(k => {
@@ -4904,19 +5112,22 @@
 
             const filtered = myOrders.filter(o => state.adminFilter === 'ALL' || o.status === state.adminFilter);
             if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No orders yet for ${escapeHtml(state.currentAdmin.businessName)}.</div>`;
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 text-xs text-slate-500">No orders yet for ${escapeHtml(state.currentAdmin.businessName)}. Click <b>Create Guest / COD Receipt</b> above to create one!</div>`;
                 return;
             }
 
             grid.innerHTML = filtered.map(o => `
                 <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</span>
-                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(o.orderNumber)}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                             ${o.status === 'COMPLETED' ? 'Paid' : 'Unpaid'}
                         </span>
                     </div>
-                    <div class="text-xs text-slate-600">${escapeHtml(o.identifierValue)} • ${escapeHtml(o.orderType)}</div>
+                    <div class="flex items-center justify-between text-xs text-slate-600">
+                        <span class="font-bold text-slate-800">${escapeHtml(o.identifierValue)} • ${escapeHtml(o.orderType)}</span>
+                        ${o.createdByStaff ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">By: ${escapeHtml(o.createdByStaff)}</span>` : ''}
+                    </div>
                     ${o.guestEmail ? `<div class="text-[11px] text-slate-500">Email: ${escapeHtml(o.guestEmail)}</div>` : ''}
                     ${o.codDelivery ? `
                         <div class="text-[11px] bg-lime-50 border border-lime-200 rounded-xl px-2.5 py-1.5 font-bold text-slate-800">
@@ -4924,12 +5135,27 @@
                         </div>
                     ` : ''}
                     <div class="text-sm font-extrabold text-slate-900">Grand Total: RM ${Number(o.total).toFixed(2)}</div>
-                    <button type="button" onclick="openReceiptModalByNo('${escapeHtml(o.orderNumber)}')"
-                        class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                        <i class="fa-solid fa-receipt mr-1"></i> View &amp; Print Receipt
-                    </button>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="openReceiptModalByNo('${escapeHtml(o.orderNumber)}')"
+                            class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-receipt"></i> <span>View &amp; Print</span>
+                        </button>
+                        <button type="button" onclick="quickToggleOrderPaidStatus('${escapeHtml(o.orderNumber)}')"
+                            class="py-2.5 px-3 rounded-xl ${o.status === 'COMPLETED' ? 'bg-amber-100 hover:bg-amber-200 text-amber-900' : 'bg-emerald-600 hover:bg-emerald-500 text-white'} text-xs font-extrabold">
+                            ${o.status === 'COMPLETED' ? 'Mark Unpaid' : 'Mark Paid'}
+                        </button>
+                    </div>
                 </div>
             `).join('');
+        }
+
+        function quickToggleOrderPaidStatus(no) {
+            const o = state.orders.find(x => x.orderNumber === no);
+            if (!o) return;
+            o.status = o.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
+            saveState();
+            renderAdminDashboard();
+            showToast(`Order ${o.orderNumber} marked as ${o.status === 'COMPLETED' ? 'Paid & Completed' : 'Pending Payment'}`, 'success');
         }
 
         function openReceiptModalByNo(no) {
@@ -4937,8 +5163,14 @@
             if (o) openReceiptModal(o);
         }
 
-        // + ADD PRODUCT MODAL
+        // ---------------------------------------------------------------------
+        // + ADD PRODUCT MODAL & BARCODE SCANNER
+        // ---------------------------------------------------------------------
         let pmPendingImg = '';
+        let barcodeTargetInputId = 'pm-barcode-input';
+        let activeScannerStream = null;
+        let activeScannerLoop = null;
+
         function openAdminProductsManagerModal() {
             renderPmProductsTable();
             document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
@@ -4960,12 +5192,95 @@
             r.onload = ev => { pmPendingImg = ev.target.result; };
             r.readAsDataURL(f);
         }
+
+        function openBarcodeScannerModal(targetId) {
+            barcodeTargetInputId = targetId || 'pm-barcode-input';
+            const currentVal = document.getElementById(barcodeTargetInputId)?.value || '';
+            const manualInp = document.getElementById('barcode-scanner-manual-input');
+            if (manualInp) {
+                manualInp.value = currentVal;
+                setTimeout(() => manualInp.focus(), 100);
+            }
+            document.getElementById('modal-barcode-scanner')?.classList.remove('hidden');
+            startCameraBarcodeDetection();
+        }
+
+        function closeBarcodeScannerModal() {
+            stopCameraBarcodeDetection();
+            document.getElementById('modal-barcode-scanner')?.classList.add('hidden');
+        }
+
+        async function startCameraBarcodeDetection() {
+            const video = document.getElementById('barcode-scanner-video');
+            const overlay = document.getElementById('barcode-scanner-overlay-msg');
+            if (!video || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+            try {
+                activeScannerStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment' }
+                });
+                video.srcObject = activeScannerStream;
+                await video.play();
+                if (overlay) overlay.classList.add('hidden');
+
+                if ('BarcodeDetector' in window) {
+                    const detector = new window.BarcodeDetector({
+                        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
+                    });
+                    activeScannerLoop = setInterval(async () => {
+                        try {
+                            const codes = await detector.detect(video);
+                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                const code = codes[0].rawValue;
+                                const manualInp = document.getElementById('barcode-scanner-manual-input');
+                                if (manualInp) manualInp.value = code;
+                                applyScannedBarcodeValue();
+                            }
+                        } catch (_) {}
+                    }, 350);
+                }
+            } catch (_) {
+                if (overlay) overlay.classList.remove('hidden');
+            }
+        }
+
+        function stopCameraBarcodeDetection() {
+            if (activeScannerLoop) {
+                clearInterval(activeScannerLoop);
+                activeScannerLoop = null;
+            }
+            if (activeScannerStream) {
+                activeScannerStream.getTracks().forEach(t => t.stop());
+                activeScannerStream = null;
+            }
+            const video = document.getElementById('barcode-scanner-video');
+            if (video) video.srcObject = null;
+        }
+
+        function generateRandomBarcodeForTest() {
+            const randomEan13 = '955' + Math.floor(1000000000 + Math.random() * 9000000000);
+            const manualInp = document.getElementById('barcode-scanner-manual-input');
+            if (manualInp) manualInp.value = randomEan13;
+        }
+
+        function applyScannedBarcodeValue() {
+            const val = document.getElementById('barcode-scanner-manual-input')?.value.trim();
+            if (!val) {
+                showToast('Please scan or enter a barcode first.', 'error');
+                return;
+            }
+            const target = document.getElementById(barcodeTargetInputId);
+            if (target) target.value = val;
+            closeBarcodeScannerModal();
+            showToast(`Barcode ${val} captured!`, 'success');
+        }
+
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
             const name = document.getElementById('pm-prod-name').value.trim();
             const variant = document.getElementById('pm-prod-variant').value.trim();
             const category = document.getElementById('pm-prod-category').value.trim() || 'Featured';
+            const barcode = document.getElementById('pm-barcode-input').value.trim();
             const skuCode = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(1000 + Math.random() * 9000));
             const stockQty = parseInt(document.getElementById('pm-prod-qty').value, 10) || 0;
             const costPrice = parseFloat(document.getElementById('pm-prod-cost').value) || 0;
@@ -4974,22 +5289,29 @@
 
             const id = 'prod_' + Date.now();
             const biz = state.currentAdmin.businessName;
-            state.skuProducts.unshift({ id, businessName: biz, skuCode, name, variant, category, stockQty, costPrice, retailPrice, imageUrl });
-            state.menuItems.unshift({ id, businessName: biz, sku: skuCode, name, variant, category, price: retailPrice, imageUrl });
+            state.skuProducts.unshift({ id, businessName: biz, barcode, skuCode, name, variant, category, stockQty, costPrice, retailPrice, imageUrl });
+            state.menuItems.unshift({ id, businessName: biz, barcode, sku: skuCode, name, variant, category, price: retailPrice, imageUrl });
             pmPendingImg = '';
             e.target.reset();
+            document.getElementById('pm-image-file-label').textContent = 'Upload Photo';
             saveState();
             renderPmProductsTable();
             showToast(`Published "${name}" live to ${biz}!`, 'success');
         }
+
         function renderPmProductsTable() {
             const tbody = document.getElementById('pm-products-tbody');
             if (!tbody || !state.currentAdmin) return;
             const biz = (state.currentAdmin.businessName || '').toLowerCase();
             const list = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No products added yet. Fill the form above to publish live!</td></tr>`;
+                return;
+            }
             tbody.innerHTML = list.map(p => `
                 <tr>
                     <td class="py-3 px-4 font-bold">${escapeHtml(p.name)} ${p.variant ? `<span class="text-slate-400">(${escapeHtml(p.variant)})</span>` : ''}</td>
+                    <td class="py-3 px-3 font-mono text-[11px] text-indigo-700 font-bold">${p.barcode ? escapeHtml(p.barcode) : '-'}</td>
                     <td class="py-3 px-3">${escapeHtml(p.skuCode)}</td>
                     <td class="py-3 px-3 text-center">${p.stockQty}</td>
                     <td class="py-3 px-3 text-right">RM ${Number(p.costPrice).toFixed(2)}</td>
@@ -5000,11 +5322,232 @@
                 </tr>
             `).join('');
         }
+
         function deletePmProduct(id) {
             state.skuProducts = state.skuProducts.filter(p => p.id !== id);
             state.menuItems = state.menuItems.filter(m => m.id !== id);
             saveState();
             renderPmProductsTable();
+        }
+
+        // ---------------------------------------------------------------------
+        // CREATE RECEIPT MODAL (FOR WALK-IN PHONE-LESS GUESTS & COD DELIVERY)
+        // ---------------------------------------------------------------------
+        let createReceiptDraftItems = [];
+
+        function openAdminCreateReceiptModal() {
+            if (!state.currentAdmin) return;
+            createReceiptDraftItems = [];
+            document.getElementById('cr-guest-name').value = 'Walk-in Guest';
+            document.getElementById('cr-order-type').value = state.currentAdmin.roleType === 'COD_PARTNER' ? 'COD Delivery' : 'Walk In';
+            document.getElementById('cr-payment-status').value = 'PENDING';
+            document.getElementById('cr-guest-phone').value = '';
+            document.getElementById('cr-guest-address').value = '';
+            document.getElementById('cr-custom-item-name').value = '';
+            document.getElementById('cr-custom-item-price').value = '';
+
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const storeProducts = state.menuItems.filter(m => (m.businessName || '').toLowerCase() === biz);
+            const sel = document.getElementById('cr-catalog-select');
+            if (sel) {
+                sel.innerHTML = `<option value="">-- Select Product / Menu Item (${storeProducts.length}) --</option>` +
+                    storeProducts.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.variant ? ' (' + escapeHtml(p.variant) + ')' : ''}${p.barcode ? ' [' + escapeHtml(p.barcode) + ']' : ''} — RM ${Number(p.price).toFixed(2)}</option>`).join('');
+            }
+
+            handleCreateReceiptOrderTypeChange();
+            renderCreateReceiptDraftItems();
+            document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden');
+        }
+
+        function closeAdminCreateReceiptModal() {
+            document.getElementById('modal-admin-create-receipt')?.classList.add('hidden');
+        }
+
+        function handleCreateReceiptOrderTypeChange() {
+            const type = document.getElementById('cr-order-type')?.value || 'Walk In';
+            const isCod = type === 'COD Delivery';
+            const codBox = document.getElementById('cr-cod-details-box');
+            codBox?.classList.toggle('hidden', !isCod);
+            if (isCod && state.currentAdmin) {
+                const fee = state.currentAdmin.roleType === 'COD_PARTNER'
+                    ? Number(state.currentAdmin.codDeliveryRate || 0)
+                    : resolveActiveCodDeliveryDetails(state.currentAdmin.businessName).fee;
+                const badge = document.getElementById('cr-cod-fee-badge');
+                if (badge) badge.textContent = `COD Fee: RM ${fee.toFixed(2)}`;
+            }
+            renderCreateReceiptDraftItems();
+        }
+
+        function addCatalogItemToCreateReceipt() {
+            const prodId = document.getElementById('cr-catalog-select')?.value;
+            const qty = parseInt(document.getElementById('cr-catalog-qty')?.value, 10) || 1;
+            if (!prodId) {
+                showToast('Select a product or add a custom item below.', 'info');
+                return;
+            }
+            const prod = state.menuItems.find(m => m.id === prodId);
+            if (!prod) return;
+            const existing = createReceiptDraftItems.find(i => i.id === prod.id);
+            if (existing) {
+                existing.qty += qty;
+            } else {
+                createReceiptDraftItems.push({
+                    id: prod.id,
+                    name: prod.name,
+                    variant: prod.variant || '',
+                    qty,
+                    price: Number(prod.price)
+                });
+            }
+            document.getElementById('cr-catalog-qty').value = 1;
+            renderCreateReceiptDraftItems();
+        }
+
+        function addCustomItemToCreateReceipt() {
+            const nameInp = document.getElementById('cr-custom-item-name');
+            const priceInp = document.getElementById('cr-custom-item-price');
+            const name = nameInp?.value.trim();
+            const price = parseFloat(priceInp?.value);
+            if (!name || isNaN(price) || price < 0) {
+                showToast('Enter custom item name and valid RM price.', 'error');
+                return;
+            }
+            createReceiptDraftItems.push({
+                id: 'custom_' + Date.now(),
+                name,
+                variant: '',
+                qty: 1,
+                price
+            });
+            nameInp.value = '';
+            priceInp.value = '';
+            renderCreateReceiptDraftItems();
+        }
+
+        function removeCreateReceiptDraftItem(idx) {
+            createReceiptDraftItems.splice(idx, 1);
+            renderCreateReceiptDraftItems();
+        }
+
+        function renderCreateReceiptDraftItems() {
+            const listEl = document.getElementById('cr-items-list');
+            const countEl = document.getElementById('cr-items-count-label');
+            const totalEl = document.getElementById('cr-grand-total-display');
+            if (!listEl || !totalEl) return;
+
+            const type = document.getElementById('cr-order-type')?.value || 'Walk In';
+            const isCod = type === 'COD Delivery';
+            const codFee = (isCod && state.currentAdmin)
+                ? (state.currentAdmin.roleType === 'COD_PARTNER'
+                    ? Number(state.currentAdmin.codDeliveryRate || 0)
+                    : resolveActiveCodDeliveryDetails(state.currentAdmin.businessName).fee)
+                : 0;
+
+            const subTotal = createReceiptDraftItems.reduce((s, it) => s + it.price * it.qty, 0);
+            const grandTotal = subTotal + codFee;
+
+            if (countEl) countEl.textContent = `${createReceiptDraftItems.length} item(s)`;
+            totalEl.textContent = `RM ${grandTotal.toFixed(2)}`;
+
+            if (createReceiptDraftItems.length === 0) {
+                listEl.innerHTML = `<div class="py-6 text-center text-slate-400">No items added yet. Select a product or add a custom item above.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = createReceiptDraftItems.map((it, idx) => `
+                <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="font-bold text-slate-900">${escapeHtml(it.name)} ${it.variant ? `<span class="text-slate-400">(${escapeHtml(it.variant)})</span>` : ''}</div>
+                        <div class="text-[11px] text-slate-500">${it.qty} &times; RM ${it.price.toFixed(2)}</div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="font-extrabold text-slate-900">RM ${(it.price * it.qty).toFixed(2)}</span>
+                        <button type="button" onclick="removeCreateReceiptDraftItem(${idx})" class="text-rose-600 hover:text-rose-700">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function handleSubmitAdminCreatedReceipt(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            if (createReceiptDraftItems.length === 0) {
+                showToast('Please add at least one item to the receipt.', 'error');
+                return;
+            }
+
+            const guestName = document.getElementById('cr-guest-name').value.trim() || 'Walk-in Guest';
+            const orderType = document.getElementById('cr-order-type').value;
+            const status = document.getElementById('cr-payment-status').value;
+            const guestPhone = document.getElementById('cr-guest-phone').value.trim();
+            const guestAddress = document.getElementById('cr-guest-address').value.trim();
+
+            const now = new Date();
+            const orderNumber = `#POS_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${Math.floor(1000000000 + Math.random() * 9000000000)}`;
+            const items = createReceiptDraftItems.map(i => ({
+                name: i.name,
+                variant: i.variant || '',
+                qty: i.qty,
+                price: i.price
+            }));
+            const subTotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+
+            const isCod = orderType === 'COD Delivery';
+            let codDelivery = null;
+            let codFee = 0;
+            let targetStall = state.currentAdmin.businessName;
+
+            if (isCod) {
+                if (state.currentAdmin.roleType === 'COD_PARTNER') {
+                    codFee = Number(state.currentAdmin.codDeliveryRate || 0);
+                    codDelivery = {
+                        mode: 'HIRED_PARTNER',
+                        providerName: `${state.currentAdmin.businessName} (Registered COD Partner)`,
+                        partnerUsername: state.currentAdmin.username,
+                        fee: codFee,
+                        address: guestAddress || 'Walk-in / Phone COD Address',
+                        phone: guestPhone
+                    };
+                } else {
+                    const resolved = resolveActiveCodDeliveryDetails(state.currentAdmin.businessName);
+                    codFee = resolved.fee;
+                    codDelivery = {
+                        mode: resolved.mode,
+                        providerName: resolved.providerName,
+                        partnerUsername: resolved.partnerUsername,
+                        fee: codFee,
+                        address: guestAddress || 'Walk-in / Phone COD Address',
+                        phone: guestPhone
+                    };
+                }
+            }
+
+            const newOrder = {
+                orderNumber,
+                timestampText: `Receipt created on ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${now.toDateString()}.`,
+                targetStall,
+                createdByStaff: `${state.currentAdmin.username} (${state.currentAdmin.roleType})`,
+                identifierType: orderType === 'Dine In' ? 'TABLE' : 'NAME',
+                identifierValue: guestName,
+                guestEmail: '',
+                guestLink: '',
+                orderType,
+                codDelivery,
+                status,
+                items,
+                subTotal,
+                codFee,
+                total: subTotal + codFee
+            };
+
+            state.orders.unshift(newOrder);
+            saveState();
+            closeAdminCreateReceiptModal();
+            renderAdminDashboard();
+            openReceiptModal(newOrder);
+            showToast(`Receipt ${orderNumber} saved to ${status === 'COMPLETED' ? 'Paid & Completed' : 'Pending Payment'}!`, 'success');
         }
 
         // SCOPED LIVE CHAT WIDGET (ONLY GUEST <-> SELECTED MERCHANT / COD)
@@ -5064,29 +5607,10 @@
         function openAdminSupplierManagerModal() { showToast('Supplier Directory ready', 'info'); }
         function openAdminStoreManagerModal() { showToast('Multi-Branch Store Manager ready', 'info'); }
         function openAdminAddStaffModal() { showToast('Staff Registration ready', 'info'); }
-        function openAdminAddSaleModal() { showToast('Counter POS Sale ready', 'info'); }
+        function openAdminAddSaleModal() { openAdminCreateReceiptModal(); }
         function openAdminPaySalaryModal() { showToast('Staff Payroll Slips ready', 'info'); }
         function openAdminQuotationsModal() { showToast('Quotations Manager ready', 'info'); }
         function openAdminExpensesModal() { showToast('Store Expenses Logger ready', 'info'); }
-        function openAdminCreateReceiptModal() {
-            if (!state.currentAdmin) return;
-            const now = new Date();
-            const sampleOrder = {
-                orderNumber: `#QR_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${Math.floor(1000000000 + Math.random() * 9000000000)}`,
-                timestampText: `Your order has been accepted on ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${now.toDateString()}.`,
-                targetStall: state.currentAdmin.businessName,
-                identifierType: 'TABLE',
-                identifierValue: 'K15',
-                orderType: 'Dine In',
-                status: 'PENDING',
-                items: [
-                    { name: 'Custom Order Item', variant: '', qty: 1, price: 10.00 }
-                ],
-                subTotal: 10.00,
-                total: 10.00
-            };
-            openReceiptModal(sampleOrder);
-        }
 
         window.onload = function () {
             loadSavedState();
