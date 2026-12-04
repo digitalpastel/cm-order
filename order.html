@@ -2341,6 +2341,25 @@
                     </form>
                 </div>
             </div>
+
+            <!-- =============================================================== -->
+            <!-- VIEW C: SHELF LABELS (A4 LAYOUT TEMPLATES #1 TO #5)             -->
+            <!-- =============================================================== -->
+            <div id="product-shelf-labels-view" class="hidden p-3 sm:p-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                        <button type="button" onclick="closeProductShelfLabelsView()"
+                            class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
+                            <i class="fa-solid fa-chevron-left"></i>
+                            <span>Back</span>
+                        </button>
+                        <span class="text-slate-500 text-xs font-semibold">Choose an A4 Shelf Label layout below</span>
+                    </div>
+                    <div class="p-5 sm:p-6">
+                        <div id="shelf-labels-templates-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -5843,6 +5862,7 @@
         function openAdminProductsManagerModal() {
             pwState.page = 1;
             pwState.selectedIds.clear();
+            closeProductShelfLabelsView();
             closeProductEditorForm();
             renderPmProductsTable();
             document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
@@ -5886,7 +5906,9 @@
         function openProductEditorForm(prodId) {
             const listView = document.getElementById('product-workspace-list-view');
             const formView = document.getElementById('product-editor-form-view');
+            const labelsView = document.getElementById('product-shelf-labels-view');
             if (listView) listView.classList.add('hidden');
+            if (labelsView) labelsView.classList.add('hidden');
             if (formView) formView.classList.remove('hidden');
 
             openModifyDropdownIdx = null;
@@ -5935,8 +5957,153 @@
 
         function closeProductEditorForm() {
             document.getElementById('product-editor-form-view')?.classList.add('hidden');
+            document.getElementById('product-shelf-labels-view')?.classList.add('hidden');
             document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
             renderPmProductsTable();
+        }
+
+        function buildCompactShelfBarcodeSvg(codeVal) {
+            const val = String(codeVal || '2026392').trim();
+            const widths = [3, 1.5, 4.5, 3, 1.5, 4.5, 4.5, 1.5, 3, 3, 1.5, 1.5, 1.5, 6, 4.5, 3, 4.5, 1.5, 1.5, 1.5, 3, 3, 4.5, 1.5, 3];
+            let x = 0;
+            const bars = widths.map((w, idx) => {
+                const seed = val.charCodeAt(idx % val.length) || 48;
+                const barW = ((seed + idx) % 3 === 0) ? 4.5 : (((seed + idx) % 2 === 0) ? 3 : 1.5);
+                const rect = `<rect x="${x}" y="0" width="${barW}" height="26"></rect>`;
+                x += barW + (idx % 2 === 0 ? 1.5 : 3);
+                return rect;
+            }).join('');
+            return `
+                <div style="margin: 6px auto 0; text-align: center; width: 100%; max-width: 155px; overflow: hidden; box-sizing: border-box;">
+                    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.max(135, Math.ceil(x))} 26" preserveAspectRatio="xMidYMid meet" style="width: 100%; max-width: 100%; height: 26px; display: block; margin: 0 auto;">
+                        <desc>${escapeHtml(val)}</desc>
+                        <g fill="black" stroke="none">${bars}</g>
+                    </svg>
+                    <div style="font-size: 10px; font-weight: bold; letter-spacing: 1px; margin-top: 2px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(val)}</div>
+                </div>
+            `;
+        }
+
+        function openProductShelfLabelsView(prodId) {
+            const prod = state.skuProducts.find(p => p.id === prodId);
+            if (!prod) return;
+            document.getElementById('product-workspace-list-view')?.classList.add('hidden');
+            document.getElementById('product-editor-form-view')?.classList.add('hidden');
+            document.getElementById('product-shelf-labels-view')?.classList.remove('hidden');
+
+            const name = escapeHtml(prod.name || 'Product');
+            const skuText = prod.skuCode ? escapeHtml(prod.skuCode) : '';
+            const priceText = `RM ${Number(prod.retailPrice || 0).toFixed(2)}`;
+            const barcodeCode = prod.barcode || prod.skuCode || prod.id.replace(/\D/g, '').slice(-7) || '2026392';
+            const barcodeHtml = buildCompactShelfBarcodeSvg(barcodeCode);
+
+            const templates = [
+                {
+                    id: 1,
+                    cardHtml: `
+                        <div style="border: 2px dashed #ff0000; padding: 15px; width: 100%; max-width: 250px; text-align: center; font-family: Verdana, sans-serif; background-color: #f9f9f9; margin: 0 auto;">
+                            <p style="margin: 5px 0; font-size: 14px; color: #0f172a;">${name}</p>
+                            <p style="margin: 5px 0; font-size: 12px; color: #555;">SKU: ${skuText}</p>
+                            <p style="margin: 5px 0; font-size: 22px; font-weight: bold; color: #ff0000;">${priceText}</p>
+                            ${barcodeHtml}
+                        </div>
+                    `
+                },
+                {
+                    id: 2,
+                    cardHtml: `
+                        <div style="border: 1px solid #000; padding: 10px; width: 100%; max-width: 210px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 0 auto;">
+                            <h3 style="margin: 0; font-size: 16px; color: #0f172a;">${name}</h3>
+                            <p style="margin: 5px 0; font-size: 14px; color: #334155;">SKU: ${skuText}</p>
+                            <p style="margin: 5px 0; font-size: 20px; font-weight: bold; color: #0f172a;">${priceText}</p>
+                            ${barcodeHtml}
+                        </div>
+                    `
+                },
+                {
+                    id: 3,
+                    cardHtml: `
+                        <div style="border: 1px solid #008cba; padding: 10px; width: 100%; max-width: 250px; font-family: 'Segoe UI', sans-serif; background-color: #e6f7ff; color: #005f73; margin: 0 auto;">
+                            <h3 style="margin: 0; font-size: 16px; text-align: center;">${name}</h3>
+                            <p style="margin: 5px 0; font-size: 14px; text-align: center;">SKU: ${skuText}</p>
+                            <p style="margin: 5px 0; font-size: 22px; font-weight: bold; text-align: center;">${priceText}</p>
+                            ${barcodeHtml}
+                        </div>
+                    `
+                },
+                {
+                    id: 4,
+                    cardHtml: `
+                        <div style="border: 1px solid #000; padding: 18px; width: 100%; max-width: 280px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 0 auto;">
+                            <h3 style="margin: 0; font-size: 22px; font-weight: bold; color: #0f172a;">${name}</h3>
+                            <p style="margin: 8px 0; font-size: 16px; color: #334155;">SKU: ${skuText}</p>
+                            <p style="margin: 8px 0; font-size: 30px; font-weight: bold; color: #ff5722;">${priceText}</p>
+                            ${barcodeHtml}
+                        </div>
+                    `
+                },
+                {
+                    id: 5,
+                    cardHtml: `
+                        <div style="border: 1px solid #ddd; padding: 15px; width: 100%; max-width: 270px; text-align: center; font-family: 'Georgia', serif; background-color: #fdfdfd; margin: 0 auto;">
+                            <h3 style="margin: 0; font-size: 20px; color: #0f172a;">${name}</h3>
+                            <p style="margin: 5px 0; font-size: 14px; color: #475569;">SKU: ${skuText}</p>
+                            <p style="margin: 5px 0; font-size: 24px; font-weight: bold; color: #27ae60;">${priceText}</p>
+                            ${barcodeHtml}
+                        </div>
+                    `
+                }
+            ];
+
+            const grid = document.getElementById('shelf-labels-templates-grid');
+            if (!grid) return;
+            grid.innerHTML = templates.map(tpl => `
+                <div class="border border-slate-200 rounded-2xl p-4 text-center bg-slate-50/80 shadow-2xs flex flex-col justify-between gap-4">
+                    <div id="shelf-label-card-${tpl.id}" class="flex-1 flex items-center justify-center py-2">
+                        ${tpl.cardHtml}
+                    </div>
+                    <button type="button" onclick="printShelfLabelTemplate(${tpl.id})"
+                        class="w-full py-2 px-3 rounded-xl border border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-print"></i>
+                        <span>Print Template #${tpl.id}</span>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function closeProductShelfLabelsView() {
+            document.getElementById('product-shelf-labels-view')?.classList.add('hidden');
+            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
+        }
+
+        function printShelfLabelTemplate(templateId) {
+            const cardEl = document.getElementById(`shelf-label-card-${templateId}`);
+            if (!cardEl) return;
+            const win = window.open('', '_blank', 'width=820,height=650');
+            if (!win) {
+                showToast('Please allow pop-ups to print A4 Shelf Label sheet.', 'info');
+                return;
+            }
+            const labelHtml = cardEl.innerHTML;
+            const sheetItems = Array.from({ length: 12 }).map(() => `<div class="label-cell">${labelHtml}</div>`).join('');
+            win.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Print A4 Shelf Labels - Template #${templateId}</title>
+                    <style>
+                        @page { size: A4; margin: 10mm; }
+                        body { margin: 0; padding: 12px; font-family: Arial, sans-serif; }
+                        .a4-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: center; justify-items: center; }
+                        .label-cell { width: 100%; display: flex; justify-content: center; page-break-inside: avoid; }
+                    </style>
+                </head>
+                <body onload="window.print();">
+                    <div class="a4-grid">${sheetItems}</div>
+                </body>
+                </html>
+            `);
+            win.document.close();
         }
 
         function generatePmProductSku() {
@@ -6583,7 +6750,7 @@
                                     class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 font-bold text-[11px] inline-flex items-center gap-1">
                                     <i class="fa-solid fa-plus"></i> Add Purchase
                                 </button>
-                                <button type="button" onclick="showToast('Shelf label ready for ${escapeHtml(p.name).replace(/'/g, "\\'")} (RM ${Number(p.retailPrice || 0).toFixed(2)})', 'info')"
+                                <button type="button" onclick="openProductShelfLabelsView('${escapeHtml(p.id)}')"
                                     class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] inline-flex items-center gap-1">
                                     <i class="fa-solid fa-store"></i> Shelf Labels
                                 </button>
