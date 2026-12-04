@@ -12,7 +12,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- QRCode.js for Instant Shop Menu QR Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- JsBarcode for Real Scannable CODE128 / EAN-13 Product Stickers -->
+    <!-- JsBarcode for Real Scannable CODE128 Product Stickers -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.12.3/JsBarcode.all.min.js"></script>
     <!-- Html5-QRCode for Phone Camera Barcode & QR Scanning -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
@@ -6840,7 +6840,9 @@
         }
 
         function buildProductPriceStickerQrHtml(prod) {
-            const base = 'https://digitalpastel.github.io/cm-order/order.html';
+            const base = window.location.protocol.startsWith('http')
+                ? window.location.href.split('?')[0].split('#')[0]
+                : 'https://digitalpastel.github.io/cm-order/order.html';
             const shopSlug = slugifyShopName(prod.businessName || state.currentAdmin?.businessName || 'sweetopiashop');
             const code = prod.barcode || prod.skuCode || prod.id;
             const scanUrl = `${base}?${shopSlug}&barcode=${encodeURIComponent(code)}`;
@@ -6950,6 +6952,1386 @@
                     el.innerHTML = '';
                     new QRCode(el, { text: url, width: 72, height: 72 });
                 }
+            });
+        }
+
+        function closeProductShelfLabelsView() {
+            document.getElementById('product-shelf-labels-view')?.classList.add('hidden');
+            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
+        }
+
+        const paoState = {
+            productId: null,
+            productName: '',
+            periodLabel: 'Lifetime Sales',
+            fromDate: '',
+            toDate: '',
+            page: 1,
+            pageSize: 25
+        };
+
+        const allSalesState = {
+            periodLabel: 'Today',
+            fromDate: '',
+            toDate: '',
+            page: 1,
+            pageSize: 25
+        };
+
+        let activeSalesFilterTarget = 'PRODUCT_ORDERS';
+
+        function formatDateToDdMmYyyy(isoOrDate) {
+            if (!isoOrDate) return 'dd-mm-yyyy';
+            const str = String(isoOrDate).trim();
+            if (/^\d{2}-\d{2}-\d{4}$/.test(str)) return str;
+            const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (isoMatch) return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+            const d = new Date(isoOrDate);
+            if (isNaN(d.getTime())) return 'dd-mm-yyyy';
+            return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+        }
+
+        function parseDdMmYyyyToIso(val) {
+            const str = String(val || '').trim();
+            if (!str) return '';
+            const dmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+            if (dmy) {
+                return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+            }
+            const ymd = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+            if (ymd) {
+                return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+            }
+            return '';
+        }
+
+        function openAdminAllSalesModal() {
+            if (!state.currentAdmin) return;
+            allSalesState.periodLabel = 'Today';
+            allSalesState.fromDate = '';
+            allSalesState.toDate = '';
+            allSalesState.page = 1;
+            const searchInp = document.getElementById('all-sales-search-input');
+            if (searchInp) searchInp.value = '';
+            renderAllSalesWorkspace();
+            document.getElementById('modal-admin-all-sales')?.classList.remove('hidden');
+        }
+
+        function closeAdminAllSalesModal() {
+            document.getElementById('modal-admin-all-sales')?.classList.add('hidden');
+        }
+
+        function renderAllSalesWorkspace() {
+            if (!state.currentAdmin) return;
+            const bizName = state.currentAdmin.businessName || 'Store';
+            const biz = bizName.toLowerCase();
+
+            document.getElementById('all-sales-store-badge-name').textContent = bizName;
+            document.getElementById('all-sales-period-label').textContent = allSalesState.periodLabel;
+
+            const q = (document.getElementById('all-sales-search-input')?.value || '').trim().toLowerCase();
+
+            const matchedOrders = state.orders.filter(o => {
+                if ((o.targetStall || '').toLowerCase() !== biz) return false;
+                const ordDate = extractOrderDateIso(o);
+                if (allSalesState.fromDate && ordDate < allSalesState.fromDate) return false;
+                if (allSalesState.toDate && ordDate > allSalesState.toDate) return false;
+                if (q) {
+                    const matchNo = (o.orderNumber || '').toLowerCase().includes(q);
+                    const matchCust = (o.identifierValue || '').toLowerCase().includes(q);
+                    const matchProd = Array.isArray(o.items) && o.items.some(it => (it.name || '').toLowerCase().includes(q));
+                    if (!matchNo && !matchCust && !matchProd) return false;
+                }
+                return true;
+            });
+
+            if (allSalesState.fromDate || allSalesState.toDate) {
+                document.getElementById('all-sales-date-from').textContent = allSalesState.fromDate ? formatDateToDdMmYyyy(allSalesState.fromDate) : 'dd-mm-yyyy';
+                document.getElementById('all-sales-date-to').textContent = allSalesState.toDate ? formatDateToDdMmYyyy(allSalesState.toDate) : 'dd-mm-yyyy';
+            } else if (matchedOrders.length > 0) {
+                const dates = matchedOrders.map(extractOrderDateIso).sort();
+                document.getElementById('all-sales-date-from').textContent = formatDateToDdMmYyyy(dates[0]);
+                document.getElementById('all-sales-date-to').textContent = formatDateToDdMmYyyy(dates[dates.length - 1]);
+            } else {
+                document.getElementById('all-sales-date-from').textContent = 'dd-mm-yyyy';
+                document.getElementById('all-sales-date-to').textContent = 'dd-mm-yyyy';
+            }
+
+            document.getElementById('all-sales-sells-count').textContent = matchedOrders.length;
+
+            const totalRows = matchedOrders.length;
+            const totalPages = Math.max(1, Math.ceil(totalRows / allSalesState.pageSize));
+            if (allSalesState.page > totalPages) allSalesState.page = totalPages;
+            const startIdx = (allSalesState.page - 1) * allSalesState.pageSize;
+            const pageOrders = matchedOrders.slice(startIdx, startIdx + allSalesState.pageSize);
+
+            document.getElementById('all-sales-range-label').textContent = totalRows === 0
+                ? '0–0 of 0 sales'
+                : `${startIdx + 1}–${Math.min(startIdx + allSalesState.pageSize, totalRows)} of ${totalRows} sales`;
+            document.getElementById('all-sales-page-indicator').textContent = `${allSalesState.page} / ${totalPages}`;
+
+            const prevBtn = document.getElementById('all-sales-prev-btn');
+            const nextBtn = document.getElementById('all-sales-next-btn');
+            if (prevBtn) prevBtn.disabled = allSalesState.page <= 1;
+            if (nextBtn) nextBtn.disabled = allSalesState.page >= totalPages;
+
+            const tableWrap = document.getElementById('all-sales-table-wrap');
+            const emptyCard = document.getElementById('all-sales-empty-quote-card');
+            const tbody = document.getElementById('all-sales-tbody');
+
+            if (totalRows === 0) {
+                tableWrap?.classList.add('hidden');
+                emptyCard?.classList.remove('hidden');
+                return;
+            }
+
+            tableWrap?.classList.remove('hidden');
+            emptyCard?.classList.add('hidden');
+
+            if (tbody) {
+                tbody.innerHTML = pageOrders.map(o => {
+                    const itemsSummary = (o.items || []).map(it => `${it.name} × ${it.qty}`).join(', ');
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</td>
+                            <td class="py-3 px-4 font-semibold text-slate-700">${escapeHtml(o.identifierValue || 'Guest')} <span class="text-slate-400">(${escapeHtml(o.orderType || '')})</span></td>
+                            <td class="py-3 px-4 font-medium text-slate-700 max-w-xs truncate">${escapeHtml(itemsSummary || '-')}</td>
+                            <td class="py-3 px-4 text-right font-extrabold text-emerald-700">${Number(o.total || 0).toFixed(2)}</td>
+                            <td class="py-3 px-4 text-center">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                                    ${o.status === 'COMPLETED' ? 'Paid' : 'Unpaid'}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                <button type="button" onclick="openReceiptModalByNo('${escapeHtml(o.orderNumber)}')"
+                                    class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px]">
+                                    Receipt
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        function openProductAllOrdersView(prodId) {
+            const prod = state.skuProducts.find(p => p.id === prodId);
+            if (!prod) return;
+            paoState.productId = prod.id;
+            paoState.productName = prod.name || 'Product';
+            paoState.periodLabel = 'Lifetime Sales';
+            paoState.fromDate = '';
+            paoState.toDate = '';
+            paoState.page = 1;
+
+            document.getElementById('product-workspace-list-view')?.classList.add('hidden');
+            document.getElementById('product-editor-form-view')?.classList.add('hidden');
+            document.getElementById('product-shelf-labels-view')?.classList.add('hidden');
+            document.getElementById('product-all-orders-view')?.classList.remove('hidden');
+
+            const searchInp = document.getElementById('pao-search-input');
+            if (searchInp) searchInp.value = '';
+            renderProductAllOrdersTable();
+        }
+
+        function closeProductAllOrdersView() {
+            document.getElementById('product-all-orders-view')?.classList.add('hidden');
+            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
+        }
+
+        function openSalesDataFilterModal(target = 'PRODUCT_ORDERS') {
+            activeSalesFilterTarget = target;
+            const targetState = target === 'ALL_SALES' ? allSalesState : paoState;
+            const fromInp = document.getElementById('sales-filter-from');
+            const toInp = document.getElementById('sales-filter-to');
+            if (fromInp) fromInp.value = targetState.fromDate ? formatDateToDdMmYyyy(targetState.fromDate) : '';
+            if (toInp) toInp.value = targetState.toDate ? formatDateToDdMmYyyy(targetState.toDate) : '';
+            document.getElementById('modal-sales-date-filter')?.classList.remove('hidden');
+        }
+
+        function closeSalesDataFilterModal() {
+            document.getElementById('modal-sales-date-filter')?.classList.add('hidden');
+        }
+
+        function applySalesDatePreset(preset) {
+            const targetState = activeSalesFilterTarget === 'ALL_SALES' ? allSalesState : paoState;
+            const now = new Date();
+            const fmt = d => d.toISOString().slice(0, 10);
+            const todayStr = fmt(now);
+
+            if (preset === 'TODAY') {
+                targetState.fromDate = todayStr;
+                targetState.toDate = todayStr;
+                targetState.periodLabel = 'Today';
+            } else if (preset === 'YESTERDAY') {
+                const y = new Date(now);
+                y.setDate(now.getDate() - 1);
+                targetState.fromDate = fmt(y);
+                targetState.toDate = fmt(y);
+                targetState.periodLabel = 'Yesterday';
+            } else if (preset === 'LAST_7_DAYS') {
+                const d = new Date(now);
+                d.setDate(now.getDate() - 6);
+                targetState.fromDate = fmt(d);
+                targetState.toDate = todayStr;
+                targetState.periodLabel = 'Last 7 Days';
+            } else if (preset === 'LAST_30_DAYS') {
+                const d = new Date(now);
+                d.setDate(now.getDate() - 29);
+                targetState.fromDate = fmt(d);
+                targetState.toDate = todayStr;
+                targetState.periodLabel = 'Last 30 Days';
+            } else if (preset === 'CURRENT_MONTH') {
+                const first = new Date(now.getFullYear(), now.getMonth(), 1);
+                targetState.fromDate = fmt(first);
+                targetState.toDate = todayStr;
+                targetState.periodLabel = 'Current Month';
+            } else if (preset === 'PREVIOUS_MONTH') {
+                const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                const last = new Date(now.getFullYear(), now.getMonth(), 0);
+                targetState.fromDate = fmt(first);
+                targetState.toDate = fmt(last);
+                targetState.periodLabel = 'Previous Month';
+            } else if (preset === 'CURRENT_YEAR') {
+                const first = new Date(now.getFullYear(), 0, 1);
+                targetState.fromDate = fmt(first);
+                targetState.toDate = todayStr;
+                targetState.periodLabel = 'Current Year';
+            } else {
+                targetState.fromDate = '';
+                targetState.toDate = '';
+                targetState.periodLabel = 'Lifetime Sales';
+            }
+
+            targetState.page = 1;
+            closeSalesDataFilterModal();
+            if (activeSalesFilterTarget === 'ALL_SALES') {
+                renderAllSalesWorkspace();
+            } else {
+                renderProductAllOrdersTable();
+            }
+        }
+
+        function applySalesCustomDateRange(e) {
+            e.preventDefault();
+            const fromRaw = document.getElementById('sales-filter-from')?.value || '';
+            const toRaw = document.getElementById('sales-filter-to')?.value || '';
+            const fromIso = parseDdMmYyyyToIso(fromRaw);
+            const toIso = parseDdMmYyyyToIso(toRaw);
+            if (!fromIso || !toIso) {
+                showToast('Please enter valid dates in dd-mm-yyyy format.', 'error');
+                return;
+            }
+            const targetState = activeSalesFilterTarget === 'ALL_SALES' ? allSalesState : paoState;
+            targetState.fromDate = fromIso;
+            targetState.toDate = toIso;
+            targetState.periodLabel = `${formatDateToDdMmYyyy(fromIso)} to ${formatDateToDdMmYyyy(toIso)}`;
+            targetState.page = 1;
+            closeSalesDataFilterModal();
+            if (activeSalesFilterTarget === 'ALL_SALES') {
+                renderAllSalesWorkspace();
+            } else {
+                renderProductAllOrdersTable();
+            }
+        }
+
+        function extractOrderDateIso(order) {
+            const match = String(order.orderNumber || '').match(/_(\d{4})(\d{2})(\d{2})_/);
+            if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+            return new Date().toISOString().slice(0, 10);
+        }
+
+        function renderProductAllOrdersTable() {
+            if (!state.currentAdmin) return;
+            const bizName = state.currentAdmin.businessName || 'Store';
+            const biz = bizName.toLowerCase();
+            const targetProdName = (paoState.productName || '').toLowerCase();
+
+            document.getElementById('pao-store-badge-name').textContent = bizName;
+            document.getElementById('pao-product-title-badge').textContent = paoState.productName || 'Product';
+            document.getElementById('pao-period-label').textContent = paoState.periodLabel;
+
+            const q = (document.getElementById('pao-search-input')?.value || '').trim().toLowerCase();
+
+            const matchedOrders = state.orders.filter(o => {
+                if ((o.targetStall || '').toLowerCase() !== biz) return false;
+                const hasProd = Array.isArray(o.items) && o.items.some(it => (it.name || '').toLowerCase() === targetProdName);
+                if (!hasProd) return false;
+
+                const ordDate = extractOrderDateIso(o);
+                if (paoState.fromDate && ordDate < paoState.fromDate) return false;
+                if (paoState.toDate && ordDate > paoState.toDate) return false;
+
+                if (q) {
+                    const matchNo = (o.orderNumber || '').toLowerCase().includes(q);
+                    const matchCust = (o.identifierValue || '').toLowerCase().includes(q);
+                    const matchProd = o.items.some(it => (it.name || '').toLowerCase().includes(q));
+                    if (!matchNo && !matchCust && !matchProd) return false;
+                }
+                return true;
+            });
+
+            if (paoState.fromDate || paoState.toDate) {
+                document.getElementById('pao-date-from').textContent = paoState.fromDate ? formatDateToDdMmYyyy(paoState.fromDate) : 'dd-mm-yyyy';
+                document.getElementById('pao-date-to').textContent = paoState.toDate ? formatDateToDdMmYyyy(paoState.toDate) : 'dd-mm-yyyy';
+            } else if (matchedOrders.length > 0) {
+                const dates = matchedOrders.map(extractOrderDateIso).sort();
+                document.getElementById('pao-date-from').textContent = formatDateToDdMmYyyy(dates[0]);
+                document.getElementById('pao-date-to').textContent = formatDateToDdMmYyyy(dates[dates.length - 1]);
+            } else {
+                document.getElementById('pao-date-from').textContent = 'dd-mm-yyyy';
+                document.getElementById('pao-date-to').textContent = 'dd-mm-yyyy';
+            }
+
+            const totalSellsQty = matchedOrders.reduce((sum, o) => {
+                const prodQty = (o.items || [])
+                    .filter(it => (it.name || '').toLowerCase() === targetProdName)
+                    .reduce((s, it) => s + (Number(it.qty) || 0), 0);
+                return sum + prodQty;
+            }, 0);
+            document.getElementById('pao-sells-count').textContent = totalSellsQty;
+
+            const totalRows = matchedOrders.length;
+            const totalPages = Math.max(1, Math.ceil(totalRows / paoState.pageSize));
+            if (paoState.page > totalPages) paoState.page = totalPages;
+            const startIdx = (paoState.page - 1) * paoState.pageSize;
+            const pageOrders = matchedOrders.slice(startIdx, startIdx + paoState.pageSize);
+
+            document.getElementById('pao-range-label').textContent = totalRows === 0
+                ? '0–0 of 0 sales'
+                : `${startIdx + 1}–${Math.min(startIdx + paoState.pageSize, totalRows)} of ${totalRows} sales`;
+            document.getElementById('pao-page-indicator').textContent = `${paoState.page} / ${totalPages}`;
+
+            const prevBtn = document.getElementById('pao-prev-btn');
+            const nextBtn = document.getElementById('pao-next-btn');
+            if (prevBtn) prevBtn.disabled = paoState.page <= 1;
+            if (nextBtn) nextBtn.disabled = paoState.page >= totalPages;
+
+            const tableWrap = document.getElementById('pao-orders-table-wrap');
+            const emptyCard = document.getElementById('pao-empty-quote-card');
+            const tbody = document.getElementById('pao-orders-tbody');
+
+            if (totalRows === 0) {
+                tableWrap?.classList.add('hidden');
+                emptyCard?.classList.remove('hidden');
+                return;
+            }
+
+            tableWrap?.classList.remove('hidden');
+            emptyCard?.classList.add('hidden');
+
+            if (tbody) {
+                tbody.innerHTML = pageOrders.map(o => {
+                    const matchedItems = (o.items || []).filter(it => (it.name || '').toLowerCase() === targetProdName);
+                    const qtySum = matchedItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+                    const amtSum = matchedItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0);
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</td>
+                            <td class="py-3 px-4 font-semibold text-slate-700">${escapeHtml(o.identifierValue || 'Guest')} <span class="text-slate-400">(${escapeHtml(o.orderType || '')})</span></td>
+                            <td class="py-3 px-4 font-bold text-slate-800">${escapeHtml(paoState.productName)} &times; ${qtySum}</td>
+                            <td class="py-3 px-4 text-right font-extrabold text-emerald-700">${amtSum.toFixed(2)}</td>
+                            <td class="py-3 px-4 text-center">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                                    ${o.status === 'COMPLETED' ? 'Paid' : 'Unpaid'}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                <button type="button" onclick="openReceiptModalByNo('${escapeHtml(o.orderNumber)}')"
+                                    class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px]">
+                                    Receipt
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        function printShelfLabelTemplate(templateId) {
+            const cardEl = document.getElementById(`shelf-label-card-${templateId}`);
+            if (!cardEl) return;
+            const win = window.open('', '_blank', 'width=850,height=950');
+            if (!win) {
+                showToast('Please allow popups to print shelf labels.', 'error');
+                return;
+            }
+            const labelHtml = cardEl.innerHTML;
+            const repeatedCells = Array.from({ length: 12 }).map(() => `<div class="cell">${labelHtml}</div>`).join('');
+            win.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>A4 Shelf Labels - Template #${templateId}</title>
+                    <style>
+                        @page { size: A4 portrait; margin: 10mm; }
+                        body { margin: 0; padding: 12px; font-family: Arial, sans-serif; }
+                        .a4-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: center; justify-items: center; }
+                        .cell { page-break-inside: avoid; }
+                    </style>
+                </head>
+                <body onload="window.print();">
+                    <div class="a4-grid">${repeatedCells}</div>
+                </body>
+                </html>
+            `);
+            win.document.close();
+        }
+
+        function generatePmProductSku() {
+            const skuInp = document.getElementById('pm-sku-input');
+            if (skuInp) skuInp.value = 'SKU-' + Math.floor(10000 + Math.random() * 90000);
+        }
+
+        let peBarcodePreviewShown = false;
+
+        function handleBarcodeManualInput() {
+            const val = document.getElementById('pm-barcode-input')?.value.trim();
+            if (val) {
+                peBarcodePreviewShown = true;
+            }
+            renderProductBarcodePreview();
+        }
+
+        function generateAndPreviewProductBarcode() {
+            const inp = document.getElementById('pm-barcode-input');
+            if (!inp) return;
+            const currentVal = inp.value.trim();
+
+            if (currentVal && !peBarcodePreviewShown) {
+                peBarcodePreviewShown = true;
+                renderProductBarcodePreview();
+                return;
+            }
+
+            const code = String(Math.floor(1000000000000 + Math.random() * 9000000000000));
+            inp.value = code;
+            peBarcodePreviewShown = true;
+            renderProductBarcodePreview();
+            showToast(`Generated barcode ${code}`, 'success');
+        }
+
+        function renderProductBarcodePreview() {
+            const inp = document.getElementById('pm-barcode-input');
+            const previewArea = document.getElementById('pe-barcode-preview-area');
+            const genArea = document.getElementById('pe-generate-barcode-area');
+            const svgEl = document.getElementById('barcode-svg');
+            if (!inp || !previewArea || !svgEl) return;
+
+            const val = inp.value.trim();
+            if (!val) {
+                peBarcodePreviewShown = false;
+                previewArea.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
+                svgEl.innerHTML = '';
+                return;
+            }
+
+            previewArea.classList.remove('hidden');
+            if (genArea) genArea.classList.remove('hidden');
+
+            if (typeof JsBarcode === 'function') {
+                try {
+                    svgEl.removeAttribute('viewBox');
+                    JsBarcode('#barcode-svg', val, {
+                        format: 'CODE128',
+                        width: 2,
+                        height: 75,
+                        displayValue: true,
+                        fontSize: 16,
+                        margin: 12,
+                        background: '#ffffff',
+                        lineColor: '#000000'
+                    });
+                    return;
+                } catch (_) {}
+            }
+
+            svgEl.setAttribute('width', '266px');
+            svgEl.setAttribute('height', '142px');
+            svgEl.setAttribute('viewBox', '0 0 266 142');
+            svgEl.innerHTML = `
+                <rect x="0" y="0" width="266" height="142" style="fill:#ffffff;"></rect>
+                <text style="font: 20px monospace" text-anchor="middle" x="133" y="80">${escapeHtml(val)}</text>
+            `;
+        }
+
+        function downloadGeneratedBarcodePng() {
+            const svgEl = document.getElementById('barcode-svg');
+            const val = document.getElementById('pm-barcode-input')?.value.trim() || 'barcode';
+            if (!svgEl) return;
+            const serializer = new XMLSerializer();
+            const svgStr = serializer.serializeToString(svgEl);
+            const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.createElement('canvas');
+                canvas.width = svgEl.viewBox?.baseVal?.width || svgEl.getBBox?.().width || 266;
+                canvas.height = svgEl.viewBox?.baseVal?.height || svgEl.getBBox?.().height || 142;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                URL.revokeObjectURL(url);
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL('image/png');
+                a.download = `barcode_${val}.png`;
+                a.click();
+            };
+            img.src = url;
+        }
+
+        function handlePmImageFileChange(e) {
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            files.forEach(file => {
+                if (peDraftImages.length >= 10) return;
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    peDraftImages.push({ url: ev.target.result, rotation: 0 });
+                    renderPeImagesGallery();
+                };
+                reader.readAsDataURL(file);
+            });
+            e.target.value = '';
+        }
+
+        function addPeImageFromUrl() {
+            const urlInp = document.getElementById('pm-image-url');
+            const url = urlInp?.value.trim();
+            if (!url) return;
+            if (peDraftImages.length >= 10) {
+                showToast('Maximum 10 images allowed.', 'error');
+                return;
+            }
+            peDraftImages.push({ url, rotation: 0 });
+            urlInp.value = '';
+            renderPeImagesGallery();
+        }
+
+        function modifyPeImage(idx, op) {
+            if (op === 'main' && idx > 0) {
+                const [item] = peDraftImages.splice(idx, 1);
+                peDraftImages.unshift(item);
+            } else if (op === 'left' && idx > 0) {
+                [peDraftImages[idx - 1], peDraftImages[idx]] = [peDraftImages[idx], peDraftImages[idx - 1]];
+            } else if (op === 'right' && idx < peDraftImages.length - 1) {
+                [peDraftImages[idx + 1], peDraftImages[idx]] = [peDraftImages[idx], peDraftImages[idx + 1]];
+            } else if (op === 'rotateanticlockwise') {
+                peDraftImages[idx].rotation = ((peDraftImages[idx].rotation || 0) - 90) % 360;
+            } else if (op === 'rotateclockwise') {
+                peDraftImages[idx].rotation = ((peDraftImages[idx].rotation || 0) + 90) % 360;
+            } else if (op === 'remove') {
+                peDraftImages.splice(idx, 1);
+            }
+            openModifyDropdownIdx = null;
+            renderPeImagesGallery();
+        }
+
+        function renderPeImagesGallery() {
+            const gallery = document.getElementById('pe-images-gallery');
+            if (!gallery) return;
+            if (!peDraftImages.length) {
+                gallery.innerHTML = '';
+                return;
+            }
+            gallery.innerHTML = peDraftImages.map((img, idx) => `
+                <div class="relative w-32 bg-slate-50 border border-slate-200 rounded-2xl p-2 text-center shadow-2xs">
+                    <div class="relative w-full h-24 rounded-xl overflow-hidden bg-white border border-dashed border-slate-300 flex items-center justify-center">
+                        <img src="${escapeHtml(img.url)}" alt="Product"
+                            style="transform: rotate(${img.rotation || 0}deg);"
+                            class="w-full h-full object-cover transition-transform">
+                        ${idx === 0 ? `<span class="absolute bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">Main</span>` : ''}
+                    </div>
+                    <button type="button" onclick="openModifyDropdownIdx = openModifyDropdownIdx === ${idx} ? null : ${idx}; renderPeImagesGallery();"
+                        class="mt-2 w-full py-1 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-pencil"></i> Modify
+                    </button>
+                    ${openModifyDropdownIdx === idx ? `
+                        <div class="mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1 text-[11px] z-20 relative">
+                            <div class="font-bold text-slate-700 pb-0.5">Modify Image</div>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'main')" class="w-full py-1 rounded bg-emerald-600 text-white font-bold">Main</button>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="modifyPeImage(${idx}, 'left')" class="py-1 rounded border border-slate-300 hover:bg-slate-100 font-bold">&lsaquo; Left</button>
+                                <button type="button" onclick="modifyPeImage(${idx}, 'right')" class="py-1 rounded border border-slate-300 hover:bg-slate-100 font-bold">Right &rsaquo;</button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="modifyPeImage(${idx}, 'rotateanticlockwise')" class="py-1 rounded border border-slate-300 hover:bg-slate-100"><i class="fa-solid fa-rotate-left"></i></button>
+                                <button type="button" onclick="modifyPeImage(${idx}, 'rotateclockwise')" class="py-1 rounded border border-slate-300 hover:bg-slate-100"><i class="fa-solid fa-rotate-right"></i></button>
+                            </div>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'remove')" class="w-full py-1 rounded border border-rose-300 text-rose-600 hover:bg-rose-50 font-bold">&times; Remove</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
+        }
+
+        function findProductByBarcode(scannedCode, businessName = '') {
+            const clean = String(scannedCode || '').trim().toLowerCase();
+            if (!clean) return null;
+            const biz = String(businessName || state.currentAdmin?.businessName || state.targetStall || '').trim().toLowerCase();
+
+            const matchInStore = state.skuProducts.find(p => {
+                const sameStore = !biz || (p.businessName || '').toLowerCase() === biz;
+                const matchBarcode = (p.barcode || '').trim().toLowerCase() === clean;
+                const matchSku = (p.skuCode || '').trim().toLowerCase() === clean;
+                return sameStore && (matchBarcode || matchSku);
+            });
+            if (matchInStore) return matchInStore;
+
+            return state.skuProducts.find(p =>
+                (p.barcode || '').trim().toLowerCase() === clean ||
+                (p.skuCode || '').trim().toLowerCase() === clean
+            ) || null;
+        }
+
+        function showGuestScannedProductPrice(code, shopName = '') {
+            const clean = String(code || '').trim().toLowerCase();
+            if (!clean) return;
+            const targetShop = String(shopName || state.targetStall || '').trim().toLowerCase();
+
+            const prod = state.skuProducts.find(p => {
+                const sameShop = !targetShop || (p.businessName || '').toLowerCase() === targetShop;
+                const matchCode = (p.barcode || '').trim().toLowerCase() === clean || (p.skuCode || '').trim().toLowerCase() === clean;
+                return sameShop && matchCode;
+            }) || state.menuItems.find(m => {
+                const sameShop = !targetShop || (m.businessName || '').toLowerCase() === targetShop;
+                const matchCode = (m.barcode || '').trim().toLowerCase() === clean || (m.sku || '').trim().toLowerCase() === clean;
+                return sameShop && matchCode;
+            }) || findProductByBarcode(code, shopName);
+
+            if (!prod) {
+                showToast(`Product not found for code: ${code}`, 'error');
+                return;
+            }
+
+            const storeName = prod.businessName || shopName;
+            if (storeName && (!state.currentAdmin || state.isAdminPreviewingGuest)) {
+                showView('view-guest');
+                selectMerchantFromDirectory(storeName);
+                enterStoreCatalogWorkspace();
+            }
+
+            const price = Number(prod.storePrice ?? prod.retailPrice ?? prod.price ?? 0).toFixed(2);
+            const body = document.getElementById('guest-scanned-product-body');
+            if (body) {
+                body.innerHTML = `
+                    <img src="${escapeHtml(prod.imageUrl || 'https://placehold.co/240x240/10b981/ffffff?text=ITEM')}"
+                        alt="${escapeHtml(prod.name)}" class="w-32 h-32 rounded-2xl object-cover mx-auto border border-slate-200 shadow-xs">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase text-emerald-700">${escapeHtml(storeName)}</div>
+                        <h4 class="text-lg font-extrabold text-slate-900 mt-0.5">${escapeHtml(prod.name)}</h4>
+                        ${prod.variant ? `<div class="text-xs text-slate-500">${escapeHtml(prod.variant)}</div>` : ''}
+                        ${prod.barcode ? `<div class="text-[11px] font-mono text-slate-400 mt-0.5">Barcode: ${escapeHtml(prod.barcode)}</div>` : ''}
+                    </div>
+                    <div class="py-2.5 px-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+                        <div class="text-[10px] font-bold uppercase text-emerald-800">Selling Price</div>
+                        <div class="text-2xl font-black text-emerald-700">RM ${price}</div>
+                    </div>
+                    <button type="button" onclick="addToCart('${escapeHtml(prod.id)}'); document.getElementById('modal-guest-scanned-product').classList.add('hidden'); showToast('Added to cart!', 'success');"
+                        class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
+                        + Add to Cart
+                    </button>
+                `;
+                document.getElementById('modal-guest-scanned-product')?.classList.remove('hidden');
+            }
+        }
+
+        async function handleIncomingShopAndBarcodeUrl() {
+            try {
+                const urlParams = new URLSearchParams(window.location.search);
+                const keys = Array.from(urlParams.keys()).filter(k => k !== 'barcode' && k !== 'v');
+                const barcodeVal = urlParams.get('barcode') || '';
+                if (keys.length === 0 && !barcodeVal) return;
+
+                const rawShopSlug = keys.length > 0
+                    ? ((keys[0] === 'shop' ? urlParams.get('shop') : keys[0]) || '')
+                    : '';
+                const cleanSlug = slugifyShopName(rawShopSlug);
+
+                const matchedMerchant = rawShopSlug
+                    ? state.admins.find(a => !a.isDeleted && slugifyShopName(a.businessName) === cleanSlug)
+                    : null;
+
+                const targetShopName = matchedMerchant ? matchedMerchant.businessName : rawShopSlug;
+
+                if (targetShopName && (!state.currentAdmin || state.isAdminPreviewingGuest)) {
+                    state.isAdminPreviewingGuest = false;
+                    showView('view-guest');
+                    selectMerchantFromDirectory(targetShopName);
+                    enterStoreCatalogWorkspace();
+                }
+
+                if (barcodeVal) {
+                    if (state.currentAdmin && !state.isAdminPreviewingGuest && !targetShopName) {
+                        openBarcodeScannerModal('LOOKUP');
+                        const inp = document.getElementById('barcode-scanner-manual-input');
+                        if (inp) inp.value = barcodeVal;
+                        applyScannedBarcodeValue();
+                    } else {
+                        showGuestScannedProductPrice(barcodeVal, targetShopName);
+                    }
+                }
+            } catch (_) {}
+        }
+
+        function renderScannedProductResultCard(prod, rawCode) {
+            const box = document.getElementById('scanned-product-result-card');
+            if (!box) return;
+            box.classList.remove('hidden');
+
+            if (!prod) {
+                box.className = 'bg-rose-50 border border-rose-200 rounded-2xl p-3.5 space-y-2 text-rose-900';
+                box.innerHTML = `
+                    <div class="font-extrabold flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
+                        <span>No product matched barcode "${escapeHtml(rawCode)}"</span>
+                    </div>
+                    <p class="text-[11px] text-rose-700">Make sure the product was saved with this barcode in Products.</p>
+                `;
+                return;
+            }
+
+            box.className = 'bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3.5 space-y-3';
+            box.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <img src="${escapeHtml(prod.imageUrl || 'https://placehold.co/80x80/10b981/ffffff?text=PRD')}" alt="${escapeHtml(prod.name)}"
+                        class="w-14 h-14 rounded-2xl object-cover border border-emerald-200 bg-white shrink-0">
+                    <div class="flex-1 min-w-0">
+                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">${escapeHtml(prod.businessName || 'Product Found')}</div>
+                        <div class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(prod.name)}</div>
+                        <div class="text-[11px] text-slate-600">
+                            SKU: <strong>${escapeHtml(prod.skuCode || '-')}</strong> &bull;
+                            Barcode: <strong>${escapeHtml(prod.barcode || '-')}</strong> &bull;
+                            Stock: <strong>${prod.stockQty ?? 0}</strong>
+                        </div>
+                        <div class="text-sm font-extrabold text-emerald-700 mt-0.5">RM ${Number(prod.retailPrice || 0).toFixed(2)}</div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="closeBarcodeScannerModal(); openAdminProductsManagerModal(); openProductEditorForm('${escapeHtml(prod.id)}');"
+                        class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px]">
+                        View / Edit Product
+                    </button>
+                    <button type="button" onclick="addScannedProductToActiveContext('${escapeHtml(prod.id)}')"
+                        class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px]">
+                        + Add to Receipt / Cart
+                    </button>
+                </div>
+            `;
+        }
+
+        function addScannedProductToActiveContext(prodId) {
+            const prod = state.skuProducts.find(p => p.id === prodId);
+            if (!prod) return;
+
+            if (!document.getElementById('modal-admin-create-receipt')?.classList.contains('hidden')) {
+                const existing = createReceiptDraftItems.find(i => i.id === prod.id);
+                if (existing) existing.qty += 1;
+                else {
+                    createReceiptDraftItems.push({
+                        id: prod.id,
+                        name: prod.name,
+                        variant: prod.variant || '',
+                        qty: 1,
+                        price: Number(prod.storePrice ?? prod.retailPrice ?? 0)
+                    });
+                }
+                renderCreateReceiptDraftItems();
+                closeBarcodeScannerModal();
+                showToast(`Added ${prod.name} to receipt!`, 'success');
+                return;
+            }
+
+            if (state.currentAdmin && !state.isAdminPreviewingGuest) {
+                closeBarcodeScannerModal();
+                openAdminCreateReceiptModal();
+                createReceiptDraftItems.push({
+                    id: prod.id,
+                    name: prod.name,
+                    variant: prod.variant || '',
+                    qty: 1,
+                    price: Number(prod.storePrice ?? prod.retailPrice ?? 0)
+                });
+                renderCreateReceiptDraftItems();
+                showToast(`Added ${prod.name} to new receipt!`, 'success');
+                return;
+            }
+
+            const menuItem = state.menuItems.find(m => m.id === prod.id);
+            if (menuItem) {
+                addToCart(menuItem.id);
+                closeBarcodeScannerModal();
+                showToast(`Added ${prod.name} to cart!`, 'success');
+            }
+        }
+
+        function openBarcodeScannerModal(mode = 'LOOKUP', targetInputId = 'pm-barcode-input') {
+            barcodeScannerMode = mode;
+            barcodeTargetInputId = targetInputId;
+            const modal = document.getElementById('modal-barcode-scanner');
+            const inp = document.getElementById('barcode-scanner-manual-input');
+            const resBox = document.getElementById('scanned-product-result-card');
+            if (inp) inp.value = '';
+            if (resBox) {
+                resBox.classList.add('hidden');
+                resBox.innerHTML = '';
+            }
+            modal?.classList.remove('hidden');
+            startCameraBarcodeDetection();
+            setTimeout(() => inp?.focus(), 120);
+        }
+
+        function closeBarcodeScannerModal() {
+            stopCameraBarcodeDetection();
+            document.getElementById('modal-barcode-scanner')?.classList.add('hidden');
+        }
+
+        function startCameraBarcodeDetection() {
+            const readerEl = document.getElementById('barcode-camera-reader');
+            if (!readerEl) return;
+
+            if (typeof Html5Qrcode !== 'function') {
+                readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Type or scan barcode below with your scanner.</span>`;
+                return;
+            }
+
+            stopCameraBarcodeDetection();
+            readerEl.innerHTML = '';
+            try {
+                activeHtml5QrScanner = new Html5Qrcode('barcode-camera-reader');
+                activeHtml5QrScanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 250, height: 120 } },
+                    (decodedText) => {
+                        const inp = document.getElementById('barcode-scanner-manual-input');
+                        if (inp) inp.value = decodedText;
+                        applyScannedBarcodeValue();
+                    },
+                    () => {}
+                ).catch(() => {
+                    readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Camera unavailable — use hardware scanner or enter barcode number below.</span>`;
+                });
+            } catch (_) {
+                readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Enter or scan barcode number below.</span>`;
+            }
+        }
+
+        function stopCameraBarcodeDetection() {
+            if (activeHtml5QrScanner) {
+                try {
+                    activeHtml5QrScanner.stop().then(() => activeHtml5QrScanner.clear()).catch(() => {});
+                } catch (_) {}
+                activeHtml5QrScanner = null;
+            }
+            if (activeScannerLoop) {
+                clearInterval(activeScannerLoop);
+                activeScannerLoop = null;
+            }
+            if (activeScannerStream) {
+                activeScannerStream.getTracks().forEach(t => t.stop());
+                activeScannerStream = null;
+            }
+            const video = document.getElementById('barcode-scanner-video');
+            if (video) video.srcObject = null;
+        }
+
+        function generateRandomBarcodeForTest() {
+            const randomEan13 = '955' + Math.floor(1000000000 + Math.random() * 9000000000);
+            const manualInp = document.getElementById('barcode-scanner-manual-input');
+            if (manualInp) manualInp.value = randomEan13;
+        }
+
+        function applyScannedBarcodeValue() {
+            const val = document.getElementById('barcode-scanner-manual-input')?.value.trim();
+            if (!val) {
+                showToast('Please scan or enter a barcode first.', 'error');
+                return;
+            }
+
+            if (barcodeScannerMode === 'INPUT') {
+                const target = document.getElementById(barcodeTargetInputId);
+                if (target) target.value = val;
+                peBarcodePreviewShown = true;
+                renderProductBarcodePreview();
+                closeBarcodeScannerModal();
+                showToast(`Barcode ${val} captured!`, 'success');
+                return;
+            }
+
+            const prod = findProductByBarcode(val);
+            if (barcodeScannerMode === 'RECEIPT' && prod) {
+                addScannedProductToActiveContext(prod.id);
+                return;
+            }
+
+            stopCameraBarcodeDetection();
+            renderScannedProductResultCard(prod, val);
+            if (prod) {
+                showToast(`Found: ${prod.name} (RM ${Number(prod.retailPrice || 0).toFixed(2)})`, 'success');
+            } else {
+                showToast(`No product found for barcode: ${val}`, 'error');
+            }
+        }
+
+        // Hardware USB / Bluetooth Barcode Scanner Listener (Fast keystrokes + Enter)
+        (function attachHardwareBarcodeScannerListener() {
+            let scanBuffer = '';
+            let lastKeyTime = 0;
+
+            document.addEventListener('keydown', function (e) {
+                const activeEl = document.activeElement;
+                const activeTag = activeEl?.tagName?.toLowerCase();
+                const isTypingInInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+
+                const now = Date.now();
+                if (now - lastKeyTime > 80) {
+                    scanBuffer = '';
+                }
+                lastKeyTime = now;
+
+                if (e.key === 'Enter') {
+                    if (scanBuffer.length >= 4 && !isTypingInInput) {
+                        e.preventDefault();
+                        const scannedCode = scanBuffer.trim();
+                        scanBuffer = '';
+                        const prod = findProductByBarcode(scannedCode);
+                        if (!document.getElementById('modal-admin-create-receipt')?.classList.contains('hidden') && prod) {
+                            addScannedProductToActiveContext(prod.id);
+                        } else {
+                            openBarcodeScannerModal('LOOKUP');
+                            const inp = document.getElementById('barcode-scanner-manual-input');
+                            if (inp) inp.value = scannedCode;
+                            applyScannedBarcodeValue();
+                        }
+                    } else {
+                        scanBuffer = '';
+                    }
+                    return;
+                }
+
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    scanBuffer += e.key;
+                }
+            });
+        })();
+
+        function handleSaveAndPublishProduct(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+
+            const editingId = document.getElementById('pe-editing-id').value;
+            const name = document.getElementById('pm-prod-name').value.trim();
+            const quantityType = document.getElementById('pe-quantity-type').value || 'Set';
+            const skuCode = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(10000 + Math.random() * 90000));
+            const barcode = document.getElementById('pm-barcode-input').value.trim();
+            const expiryDate = document.getElementById('pe-expiry-date').value || '';
+            const stockQty = parseInt(document.getElementById('pm-prod-qty').value, 10) || 0;
+            const costPrice = parseFloat(document.getElementById('pm-prod-cost').value) || 0;
+            const retailPrice = parseFloat(document.getElementById('pm-prod-sell-price').value) || 0;
+            const commissionRate = document.getElementById('pe-commission-rate').value;
+            const limitNum = parseInt(document.getElementById('pe-limit-num').value, 10) || 5;
+            const category = document.getElementById('pm-prod-category').value.trim() || 'Not Applicable';
+            const variant = document.getElementById('pm-prod-variant').value.trim();
+            const notes = document.getElementById('pe-notes').value.trim();
+            const shortDesc = document.getElementById('pe-short-desc').value.trim();
+            const detailDesc = document.getElementById('pe-detail-desc').value.trim();
+            const storePriceInput = document.getElementById('pe-store-price').value;
+            const storePrice = storePriceInput !== '' ? (parseFloat(storePriceInput) || retailPrice) : retailPrice;
+
+            const mainImg = peDraftImages[0]?.url ||
+                `https://placehold.co/160x160/28a745/ffffff?text=${encodeURIComponent(name.slice(0, 3).toUpperCase())}`;
+
+            const biz = state.currentAdmin.businessName;
+            const id = editingId || ('prod_' + Date.now());
+            const existing = editingId ? state.skuProducts.find(p => p.id === editingId) : null;
+
+            const prodRecord = {
+                id,
+                businessName: biz,
+                barcode,
+                skuCode,
+                name,
+                quantityType,
+                variant,
+                category,
+                stockQty,
+                costPrice,
+                retailPrice,
+                storePrice,
+                commissionRate,
+                limitNum,
+                expiryDate,
+                showExpiry: existing ? existing.showExpiry !== false : true,
+                notes,
+                shortDesc,
+                detailDesc,
+                images: peDraftImages.length ? peDraftImages.map(i => ({ ...i })) : [{ url: mainImg, rotation: 0 }],
+                imageUrl: mainImg,
+                createdAt: existing?.createdAt || new Date().toISOString().slice(0, 10)
+            };
+
+            const menuRecord = {
+                id,
+                businessName: biz,
+                barcode,
+                sku: skuCode,
+                name,
+                variant,
+                category,
+                price: storePrice,
+                imageUrl: mainImg
+            };
+
+            if (editingId) {
+                const skuIdx = state.skuProducts.findIndex(p => p.id === editingId);
+                if (skuIdx !== -1) state.skuProducts[skuIdx] = prodRecord;
+                else state.skuProducts.unshift(prodRecord);
+
+                const menuIdx = state.menuItems.findIndex(m => m.id === editingId);
+                if (menuIdx !== -1) state.menuItems[menuIdx] = menuRecord;
+                else state.menuItems.unshift(menuRecord);
+            } else {
+                state.skuProducts.unshift(prodRecord);
+                state.menuItems.unshift(menuRecord);
+            }
+
+            saveState();
+            closeProductEditorForm();
+            showToast(editingId ? `Updated "${name}"!` : `Published "${name}" live to ${biz}!`, 'success');
+        }
+
+        function deleteEditingProductFromForm() {
+            const editingId = document.getElementById('pe-editing-id').value;
+            if (!editingId) return;
+            deletePmProduct(editingId);
+            closeProductEditorForm();
+            showToast('Product deleted', 'info');
+        }
+
+        function duplicatePmProduct(id) {
+            const orig = state.skuProducts.find(p => p.id === id);
+            if (!orig) return;
+            const copyId = 'prod_' + Date.now();
+            const copyName = `${orig.name} (Copy)`;
+            const copySku = (orig.skuCode || 'SKU') + '-COPY';
+            state.skuProducts.unshift({
+                ...orig,
+                id: copyId,
+                name: copyName,
+                skuCode: copySku,
+                createdAt: new Date().toISOString().slice(0, 10)
+            });
+            state.menuItems.unshift({
+                id: copyId,
+                businessName: orig.businessName,
+                barcode: orig.barcode || '',
+                sku: copySku,
+                name: copyName,
+                variant: orig.variant || '',
+                category: orig.category || 'Featured',
+                price: orig.storePrice ?? orig.retailPrice,
+                imageUrl: orig.imageUrl
+            });
+            saveState();
+            renderPmProductsTable();
+            showToast(`Duplicated "${orig.name}"`, 'success');
+        }
+
+        // ---------------------------------------------------------------------
+        // PURCHASES, ADD PURCHASE & SUPPLIER / DELIVERY ORDERS LOGIC
+        // ---------------------------------------------------------------------
+        const purState = {
+            sort: 'LATEST',
+            page: 1,
+            pageSize: 10,
+            openedFromProducts: false
+        };
+
+        const spoState = {
+            page: 1,
+            pageSize: 25
+        };
+
+        function openAdminPurchasesManagerModal() {
+            if (!state.currentAdmin) return;
+            purState.openedFromProducts = false;
+            purState.page = 1;
+            backToPurchasesListView();
+            document.getElementById('modal-admin-purchases-manager')?.classList.remove('hidden');
+        }
+
+        function closeAdminPurchasesManagerModal() {
+            document.getElementById('modal-admin-purchases-manager')?.classList.add('hidden');
+        }
+
+        function addPurchaseToPmProduct(id) {
+            if (!state.currentAdmin) return;
+            closeAdminProductsManagerModal();
+            purState.openedFromProducts = true;
+            document.getElementById('modal-admin-purchases-manager')?.classList.remove('hidden');
+            openAddPurchaseView(id);
+        }
+
+        function backToPurchasesListView() {
+            document.getElementById('purchase-entry-view')?.classList.add('hidden');
+            document.getElementById('supplier-orders-list-view')?.classList.add('hidden');
+            document.getElementById('supplier-order-editor-view')?.classList.add('hidden');
+            document.getElementById('purchases-list-view')?.classList.remove('hidden');
+            document.getElementById('purchases-modal-header-title').textContent = 'Purchases & Stock Receiving';
+            document.getElementById('purchases-modal-header-sub').textContent = 'Record purchases, update stock cost/sell prices & manage Supplier/Delivery Orders';
+            renderPurchasesTable();
+        }
+
+        function backFromPurchaseEntryView() {
+            if (purState.openedFromProducts) {
+                purState.openedFromProducts = false;
+                closeAdminPurchasesManagerModal();
+                openAdminProductsManagerModal();
+                return;
+            }
+            backToPurchasesListView();
+        }
+
+        function setPurchasesSort(sortKey) {
+            purState.sort = sortKey;
+            purState.page = 1;
+            document.querySelectorAll('[data-pur-sort]').forEach(btn => {
+                const active = btn.getAttribute('data-pur-sort') === sortKey;
+                const borderCls = btn.getAttribute('data-pur-sort') === 'LATEST' ? '' : ' border-l border-teal-600';
+                btn.className = active
+                    ? `px-3.5 py-2 bg-teal-600 text-white${borderCls}`
+                    : `px-3.5 py-2 bg-white hover:bg-teal-50 text-teal-700${borderCls}`;
+            });
+            renderPurchasesTable();
+        }
+
+        function formatRelativeDateLabel(isoDate) {
+            if (!isoDate) return 'Today';
+            const d = new Date(isoDate);
+            if (isNaN(d.getTime())) return isoDate;
+            const now = new Date();
+            const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
+            if (diffDays <= 0) return 'Today';
+            if (diffDays === 1) return '1 day ago';
+            if (diffDays < 30) return `${diffDays} days ago`;
+            const months = Math.floor(diffDays / 30);
+            if (months < 12) return `${months} month${months === 1 ? '' : 's'} ago`;
+            const years = Math.floor(months / 12);
+            return `${years} year${years === 1 ? '' : 's'} ago`;
+        }
+
+        function renderPurchasesTable() {
+            const tbody = document.getElementById('purchases-tbody');
+            if (!tbody || !state.currentAdmin) return;
+            const bizName = state.currentAdmin.businessName || 'Store';
+            const biz = bizName.toLowerCase();
+
+            const badgeEl = document.getElementById('pur-store-badge-name');
+            if (badgeEl) badgeEl.textContent = bizName;
+
+            const q = (document.getElementById('pur-search-input')?.value || '').trim().toLowerCase();
+            let items = (state.purchases || []).filter(p => {
+                if ((p.businessName || '').toLowerCase() !== biz) return false;
+                if (q) {
+                    const matchProd = (p.productName || '').toLowerCase().includes(q);
+                    const matchSup = (p.supplierName || '').toLowerCase().includes(q);
+                    if (!matchProd && !matchSup) return false;
+                }
+                return true;
+            });
+
+            items.sort((a, b) => {
+                if (purState.sort === 'AZ') return String(a.productName || '').localeCompare(String(b.productName || ''));
+                if (purState.sort === 'ZA') return String(b.productName || '').localeCompare(String(a.productName || ''));
+                if (purState.sort === 'STOCK') return (Number(b.quantity) || 0) - (Number(a.quantity) || 0);
+                return (b.createdAtTs || 0) - (a.createdAtTs || 0);
+            });
+
+            const totalItems = items.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / purState.pageSize));
+            if (purState.page > totalPages) purState.page = totalPages;
+            const startIdx = (purState.page - 1) * purState.pageSize;
+            const pageItems = items.slice(startIdx, startIdx + purState.pageSize);
+
+            const infoEl = document.getElementById('pur-pagination-info');
+            if (infoEl) {
+                infoEl.textContent = totalItems === 0
+                    ? 'Showing 0 to 0 of 0 entries'
+                    : `Showing ${startIdx + 1} to ${Math.min(startIdx + purState.pageSize, totalItems)} of ${totalItems} entries`;
+            }
+
+            const pagBtns = document.getElementById('pur-pagination-buttons');
+            if (pagBtns) {
+                let html = `<button type="button" ${purState.page <= 1 ? 'disabled' : `onclick="purState.page--; renderPurchasesTable();"`}
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 ${purState.page <= 1 ? 'text-slate-300 cursor-not-allowed' : 'hover:bg-slate-100 text-slate-700 font-semibold'}">Previous</button>`;
+                for (let pg = 1; pg <= totalPages; pg++) {
+                    html += `<button type="button" onclick="purState.page=${pg}; renderPurchasesTable();"
+                        class="px-2.5 py-1 rounded-lg border ${pg === purState.page ? 'bg-teal-600 border-teal-600 text-white font-bold' : 'border-slate-200 hover:bg-slate-100 text-slate-700'}">${pg}</button>`;
+                }
+                html += `<button type="button" ${purState.page >= totalPages ? 'disabled' : `onclick="purState.page++; renderPurchasesTable();"`}
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 ${purState.page >= totalPages ? 'text-slate-300 cursor-not-allowed' : 'hover:bg-slate-100 text-slate-700 font-semibold'}">Next</button>`;
+                pagBtns.innerHTML = html;
+            }
+
+            if (pageItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400">No purchase entries recorded yet. Click <b>+ Add Purchase</b> above to record stock received!</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = pageItems.map(p => {
+                const linkedProd = state.skuProducts.find(sp => sp.id === p.productId);
+                const imgUrl = p.imageUrl || linkedProd?.imageUrl || 'https://placehold.co/50x50/14b8a6/ffffff?text=PUR';
+                const currentStock = linkedProd ? (parseInt(linkedProd.stockQty, 10) || 0) : (parseInt(p.quantity, 10) || 0);
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3 px-3 text-center">
+                            <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(p.productName)}"
+                                class="w-12 h-12 rounded-full object-cover mx-auto border border-slate-200 shadow-2xs">
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="font-bold text-slate-900">${escapeHtml(p.productName)}</div>
+                            ${p.supplierName && p.supplierName !== 'Not Applicable' ? `<div class="text-[11px] text-slate-500">Supplier: ${escapeHtml(p.supplierName)}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-3 text-center font-extrabold ${currentStock <= 0 ? 'text-rose-600' : 'text-emerald-700'}">
+                            ${currentStock} <span class="text-[10px] font-normal text-slate-400">(+${p.quantity})</span>
+                        </td>
+                        <td class="py-3 px-3 text-right font-semibold text-slate-700">
+                            ${Number(p.costPrice || 0).toFixed(3).replace(/\.?0+$/, '') || '0'}
+                        </td>
+                        <td class="py-3 px-3 text-right font-extrabold text-slate-900">
+                            ${Number(p.sellPrice || 0).toFixed(2)}
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="text-slate-700 font-medium">${formatRelativeDateLabel(p.purchaseDate)}</div>
+                            <small class="text-sky-600 font-semibold">${escapeHtml(p.purchaseDate || '')}</small>
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="deletePurchaseEntry('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-trash"></i> Delete
+                                </button>
+                                <button type="button" onclick="editPurchaseEntry('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-pen-to-square"></i> Edit
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openAddPurchaseView(preselectedProdId, editingPurchase = null) {
+            if (!state.currentAdmin) return;
+            document.getElementById('purchases-list-view')?.classList.add('hidden');
+            document.getElementById('supplier-orders-list-view')?.classList.add('hidden');
+            document.getElementById('supplier-order-editor-view')?.classList.add('hidden');
+            document.getElementById('purchase-entry-view')?.classList.remove('hidden');
+
+            document.getElementById('purchases-modal-header-title').textContent = editingPurchase ? 'Edit Purchase Entry' : 'Add Purchase';
+            document.getElementById('purchases-modal-header-sub').textContent = 'Add multiple products here and save them together';
+            document.getElementById('pe-purchase-mode-title').textContent = editingPurchase ? 'Edit Purchase Entry' : 'Add Purchase Entry';
+            document.getElementById('editing-purchase-id').value = editingPurchase ? editingPurchase.id : '';
+
+            const supSel = document.getElementById('purchase-supplier-select');
+            if (supSel) {
+                const existingSuppliers = [...new Set([
+                    'Not Applicable',
+                    ...(state.purchases || []).map(p => p.supplierName).filter(Boolean),
+                    ...(state.supplierOrders || []).map(s => s.supplierName).filter(Boolean)
+                ])];
+                supSel.innerHTML = existingSuppliers.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+                supSel.value = editingPurchase?.supplierName || 'Not Applicable';
+            }
+
+            const dateInp = document.getElementById('purchase-entry-date');
+            if (dateInp) {
+                dateInp.value = editingPurchase?.purchaseDate || new Date().toISOString().slice(0, 10);
+            }
+
+            const body = document.getElementById('purchaseItemsBody');
+            if (body) body.innerHTML = '';
+
+            if (editingPurchase) {
+                appendPurchaseItemRow({
+                    productId: editingPurchase.productId,
+                    quantity: editingPurchase.quantity,
+                    costPrice: editingPurchase.costPrice,
+                    sellPrice: editingPurchase.sellPrice
+                });
+            } else {
+                const biz = (state.currentAdmin.businessName || '').toLowerCase();
+                const storeProds = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+                const selectedProd = preselectedProdId
+                    ? storeProds.find(p => p.id === preselectedProdId)
+                    : null;
+                appendPurchaseItemRow(selectedProd ? {
+                    productId: selectedProd.id,
+                    quantity: '',
+                    costPrice: Number(selectedProd.costPrice || 0).toFixed(2),
+                    sellPrice: Number(selectedProd.retailPrice || 0).toFixed(2)
+                } : null);
+            }
+        }
+
+        function appendPurchaseItemRow(prefill) {
+            if (!state.currentAdmin) return;
+            const body = document.getElementById('purchaseItemsBody');
+            if (!body) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const storeProds = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+
+            const row = document.createElement('div');
+            row.className = 'purchase-item-row p-3.5 md:px-4 md:py-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center';
+
+            const optionsHtml = `<option value="" data-cost="" data-sell="">Select product...</option>` +
+                storeProds.map(p => `<option value="${escapeHtml(p.id)}" data-cost="${Number(p.costPrice || 0).toFixed(2)}" data-sell="${Number(p.retailPrice || 0).toFixed(2)}" ${prefill?.productId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+
+            row.innerHTML = `
+                <div class="md:col-span-5 space-y-1.5">
+                    <input type="text" oninput="filterPurchaseRowProductSelect(this)" placeholder="Search product..."
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs outline-none focus:border-teal-500">
+                    <select required onchange="handlePurchaseRowProductSelect(this)"
+                        class="purchase-product-select w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-teal-500">
+                        ${optionsHtml}
+                    </select>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="md:hidden block text-[10px] font-bold text-slate-500 mb-0.5">Quantity</label>
+                    <input type="number" required step="1" min="1" value="${prefill?.quantity || ''}" placeholder="Quantity"
+                        class="purchase-quantity w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-slate-900 outline-none focus:border-teal-500">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="md:hidden block text-[10px] font-bold text-slate-500 mb-0.5">Product Cost</label>
+                    <input type="number" required step="0.01" min="0" value="${prefill?.costPrice ?? ''}" placeholder="Amount"
+                        class="purchase-cost w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 outline-none focus:border-teal-500">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="md:hidden block text-[10px] font-bold text-slate-500 mb-0.5">Sell Price</label>
+                    <input type="number" required step="0.01" min="0" value="${prefill?.sellPrice ?? ''}" placeholder="Amount"
+                        class="purchase-sell w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-emerald-700 outline-none focus:border-teal-500">
+                </div>
+                <div class="md:col-span-1 text-center">
+                    <button type="button" onclick="removePurchaseItemRow(this)" title="Remove"
+                        class="remove-purchase-item px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            body.appendChild(row);
+            syncPurchaseRowButtonsAndCount();
+        }
+
+        function filterPurchaseRowProductSelect(searchInp) {
+            const q = searchInp.value.trim().toLowerCase();
+            const sel = searchInp.parentElement?.querySelector('.purchase-product-select');
+            if (!sel) return;
+            Array.from(sel.options).forEach((opt, idx) => {
+                if (idx === 0) return;
+                opt.hidden = q && !opt.textContent.toLowerCase().includes(q);
             });
         }
 
@@ -7669,351 +9051,6 @@
             saveState();
             renderPmProductsTable();
         }
-
-        // ---------------------------------------------------------------------
-        // BARCODE SCANNER, HARDWARE SCANNER & PRODUCT INFO LOOKUP
-        // ---------------------------------------------------------------------
-        function showGuestScannedProductPrice(code, shopName = '') {
-            const clean = String(code || '').trim().toLowerCase();
-            if (!clean) return;
-            const targetShop = String(shopName || state.targetStall || '').trim().toLowerCase();
-
-            const prod = state.skuProducts.find(p => {
-                const sameShop = !targetShop || (p.businessName || '').toLowerCase() === targetShop;
-                const matchCode = (p.barcode || '').trim().toLowerCase() === clean || (p.skuCode || '').trim().toLowerCase() === clean;
-                return sameShop && matchCode;
-            }) || state.menuItems.find(m => {
-                const sameShop = !targetShop || (m.businessName || '').toLowerCase() === targetShop;
-                const matchCode = (m.barcode || '').trim().toLowerCase() === clean || (m.sku || '').trim().toLowerCase() === clean;
-                return sameShop && matchCode;
-            });
-
-            if (!prod) {
-                showToast(`Product not found for code: ${code}`, 'error');
-                return;
-            }
-
-            const storeName = prod.businessName || shopName;
-            if (storeName && (!state.currentAdmin || state.isAdminPreviewingGuest)) {
-                showView('view-guest');
-                selectMerchantFromDirectory(storeName);
-                enterStoreCatalogWorkspace();
-            }
-
-            const price = Number(prod.storePrice ?? prod.retailPrice ?? prod.price ?? 0).toFixed(2);
-            const body = document.getElementById('guest-scanned-product-body');
-            if (body) {
-                body.innerHTML = `
-                    <img src="${escapeHtml(prod.imageUrl || 'https://placehold.co/240x240/10b981/ffffff?text=ITEM')}"
-                        alt="${escapeHtml(prod.name)}" class="w-32 h-32 rounded-2xl object-cover mx-auto border border-slate-200 shadow-xs">
-                    <div>
-                        <div class="text-[11px] font-bold uppercase text-emerald-700">${escapeHtml(storeName)}</div>
-                        <h4 class="text-lg font-extrabold text-slate-900 mt-0.5">${escapeHtml(prod.name)}</h4>
-                        ${prod.variant ? `<div class="text-xs text-slate-500">${escapeHtml(prod.variant)}</div>` : ''}
-                        ${prod.barcode ? `<div class="text-[11px] font-mono text-slate-400 mt-0.5">Barcode: ${escapeHtml(prod.barcode)}</div>` : ''}
-                    </div>
-                    <div class="py-2.5 px-4 rounded-2xl bg-emerald-50 border border-emerald-200">
-                        <div class="text-[10px] font-bold uppercase text-emerald-800">Selling Price</div>
-                        <div class="text-2xl font-black text-emerald-700">RM ${price}</div>
-                    </div>
-                    <button type="button" onclick="addToCart('${escapeHtml(prod.id)}'); document.getElementById('modal-guest-scanned-product').classList.add('hidden'); showToast('Added to cart!', 'success');"
-                        class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
-                        + Add to Cart
-                    </button>
-                `;
-                document.getElementById('modal-guest-scanned-product')?.classList.remove('hidden');
-            }
-        }
-
-        async function handleIncomingShopAndBarcodeUrl() {
-            try {
-                const urlParams = new URLSearchParams(window.location.search);
-                const keys = Array.from(urlParams.keys()).filter(k => k !== 'barcode' && k !== 'v');
-                const barcodeVal = urlParams.get('barcode') || '';
-                if (keys.length === 0 && !barcodeVal) return;
-
-                const rawShopSlug = keys.length > 0
-                    ? ((keys[0] === 'shop' ? urlParams.get('shop') : keys[0]) || '')
-                    : '';
-                const cleanSlug = slugifyShopName(rawShopSlug);
-
-                const matchedMerchant = rawShopSlug
-                    ? state.admins.find(a => !a.isDeleted && slugifyShopName(a.businessName) === cleanSlug)
-                    : null;
-
-                const targetShopName = matchedMerchant ? matchedMerchant.businessName : rawShopSlug;
-                if (targetShopName) {
-                    state.isAdminPreviewingGuest = false;
-                    showView('view-guest');
-                    selectMerchantFromDirectory(targetShopName);
-                    enterStoreCatalogWorkspace();
-                }
-
-                if (barcodeVal) {
-                    showGuestScannedProductPrice(barcodeVal, targetShopName);
-                }
-            } catch (_) {}
-        }
-
-        function findProductByBarcode(scannedCode, businessName = '') {
-            const clean = String(scannedCode || '').trim().toLowerCase();
-            if (!clean) return null;
-            const biz = String(businessName || state.currentAdmin?.businessName || state.targetStall || '').trim().toLowerCase();
-
-            const matchInStore = state.skuProducts.find(p => {
-                const sameStore = !biz || (p.businessName || '').toLowerCase() === biz;
-                const matchBarcode = (p.barcode || '').trim().toLowerCase() === clean;
-                const matchSku = (p.skuCode || '').trim().toLowerCase() === clean;
-                return sameStore && (matchBarcode || matchSku);
-            });
-            if (matchInStore) return matchInStore;
-
-            return state.skuProducts.find(p =>
-                (p.barcode || '').trim().toLowerCase() === clean ||
-                (p.skuCode || '').trim().toLowerCase() === clean
-            ) || null;
-        }
-
-        function renderScannedProductResultCard(prod, rawCode) {
-            const box = document.getElementById('scanned-product-result-card');
-            if (!box) return;
-            box.classList.remove('hidden');
-
-            if (!prod) {
-                box.className = 'bg-rose-50 border border-rose-200 rounded-2xl p-3.5 space-y-2 text-rose-900';
-                box.innerHTML = `
-                    <div class="font-extrabold flex items-center gap-1.5">
-                        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
-                        <span>No product matched barcode "${escapeHtml(rawCode)}"</span>
-                    </div>
-                    <p class="text-[11px] text-rose-700">Make sure the product was saved with this barcode in Products.</p>
-                `;
-                return;
-            }
-
-            box.className = 'bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3.5 space-y-3';
-            box.innerHTML = `
-                <div class="flex items-center gap-3">
-                    <img src="${escapeHtml(prod.imageUrl || 'https://placehold.co/80x80/10b981/ffffff?text=PRD')}" alt="${escapeHtml(prod.name)}"
-                        class="w-14 h-14 rounded-2xl object-cover border border-emerald-200 bg-white shrink-0">
-                    <div class="flex-1 min-w-0">
-                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">${escapeHtml(prod.businessName || 'Product Found')}</div>
-                        <div class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(prod.name)}</div>
-                        <div class="text-[11px] text-slate-600">
-                            SKU: <strong>${escapeHtml(prod.skuCode || '-')}</strong> &bull;
-                            Barcode: <strong>${escapeHtml(prod.barcode || '-')}</strong> &bull;
-                            Stock: <strong>${prod.stockQty ?? 0}</strong>
-                        </div>
-                        <div class="text-sm font-extrabold text-emerald-700 mt-0.5">RM ${Number(prod.retailPrice || 0).toFixed(2)}</div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" onclick="closeBarcodeScannerModal(); openAdminProductsManagerModal(); openProductEditorForm('${escapeHtml(prod.id)}');"
-                        class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px]">
-                        View / Edit Product
-                    </button>
-                    <button type="button" onclick="addScannedProductToActiveContext('${escapeHtml(prod.id)}')"
-                        class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px]">
-                        + Add to Receipt / Cart
-                    </button>
-                </div>
-            `;
-        }
-
-        function addScannedProductToActiveContext(prodId) {
-            const prod = state.skuProducts.find(p => p.id === prodId);
-            if (!prod) return;
-
-            if (!document.getElementById('modal-admin-create-receipt')?.classList.contains('hidden')) {
-                const existing = createReceiptDraftItems.find(i => i.id === prod.id);
-                if (existing) existing.qty += 1;
-                else {
-                    createReceiptDraftItems.push({
-                        id: prod.id,
-                        name: prod.name,
-                        variant: prod.variant || '',
-                        qty: 1,
-                        price: Number(prod.storePrice ?? prod.retailPrice ?? 0)
-                    });
-                }
-                renderCreateReceiptDraftItems();
-                closeBarcodeScannerModal();
-                showToast(`Added ${prod.name} to receipt!`, 'success');
-                return;
-            }
-
-            if (state.currentAdmin && !state.isAdminPreviewingGuest) {
-                closeBarcodeScannerModal();
-                openAdminCreateReceiptModal();
-                createReceiptDraftItems.push({
-                    id: prod.id,
-                    name: prod.name,
-                    variant: prod.variant || '',
-                    qty: 1,
-                    price: Number(prod.storePrice ?? prod.retailPrice ?? 0)
-                });
-                renderCreateReceiptDraftItems();
-                showToast(`Added ${prod.name} to new receipt!`, 'success');
-                return;
-            }
-
-            const menuItem = state.menuItems.find(m => m.id === prod.id);
-            if (menuItem) {
-                addToCart(menuItem.id);
-                closeBarcodeScannerModal();
-                showToast(`Added ${prod.name} to cart!`, 'success');
-            }
-        }
-
-        function openBarcodeScannerModal(mode = 'LOOKUP', targetInputId = 'pm-barcode-input') {
-            barcodeScannerMode = mode;
-            barcodeTargetInputId = targetInputId;
-            const modal = document.getElementById('modal-barcode-scanner');
-            const inp = document.getElementById('barcode-scanner-manual-input');
-            const resBox = document.getElementById('scanned-product-result-card');
-            if (inp) inp.value = '';
-            if (resBox) {
-                resBox.classList.add('hidden');
-                resBox.innerHTML = '';
-            }
-            modal?.classList.remove('hidden');
-            startCameraBarcodeDetection();
-            setTimeout(() => inp?.focus(), 120);
-        }
-
-        function closeBarcodeScannerModal() {
-            stopCameraBarcodeDetection();
-            document.getElementById('modal-barcode-scanner')?.classList.add('hidden');
-        }
-
-        function startCameraBarcodeDetection() {
-            const readerEl = document.getElementById('barcode-camera-reader');
-            if (!readerEl) return;
-
-            if (typeof Html5Qrcode !== 'function') {
-                readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Type or scan barcode below with your scanner.</span>`;
-                return;
-            }
-
-            stopCameraBarcodeDetection();
-            readerEl.innerHTML = '';
-            try {
-                activeHtml5QrScanner = new Html5Qrcode('barcode-camera-reader');
-                activeHtml5QrScanner.start(
-                    { facingMode: 'environment' },
-                    { fps: 10, qrbox: { width: 250, height: 120 } },
-                    (decodedText) => {
-                        const inp = document.getElementById('barcode-scanner-manual-input');
-                        if (inp) inp.value = decodedText;
-                        applyScannedBarcodeValue();
-                    },
-                    () => {}
-                ).catch(() => {
-                    readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Camera unavailable — use hardware scanner or enter barcode number below.</span>`;
-                });
-            } catch (_) {
-                readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Enter or scan barcode number below.</span>`;
-            }
-        }
-
-        function stopCameraBarcodeDetection() {
-            if (activeHtml5QrScanner) {
-                try {
-                    activeHtml5QrScanner.stop().then(() => activeHtml5QrScanner.clear()).catch(() => {});
-                } catch (_) {}
-                activeHtml5QrScanner = null;
-            }
-            if (activeScannerLoop) {
-                clearInterval(activeScannerLoop);
-                activeScannerLoop = null;
-            }
-            if (activeScannerStream) {
-                activeScannerStream.getTracks().forEach(t => t.stop());
-                activeScannerStream = null;
-            }
-            const video = document.getElementById('barcode-scanner-video');
-            if (video) video.srcObject = null;
-        }
-
-        function generateRandomBarcodeForTest() {
-            const randomEan13 = '955' + Math.floor(1000000000 + Math.random() * 9000000000);
-            const manualInp = document.getElementById('barcode-scanner-manual-input');
-            if (manualInp) manualInp.value = randomEan13;
-        }
-
-        function applyScannedBarcodeValue() {
-            const val = document.getElementById('barcode-scanner-manual-input')?.value.trim();
-            if (!val) {
-                showToast('Please scan or enter a barcode first.', 'error');
-                return;
-            }
-
-            if (barcodeScannerMode === 'INPUT') {
-                const target = document.getElementById(barcodeTargetInputId);
-                if (target) target.value = val;
-                peBarcodePreviewShown = true;
-                renderProductBarcodePreview();
-                closeBarcodeScannerModal();
-                showToast(`Barcode ${val} captured!`, 'success');
-                return;
-            }
-
-            const prod = findProductByBarcode(val);
-            if (barcodeScannerMode === 'RECEIPT' && prod) {
-                addScannedProductToActiveContext(prod.id);
-                return;
-            }
-
-            stopCameraBarcodeDetection();
-            renderScannedProductResultCard(prod, val);
-            if (prod) {
-                showToast(`Found: ${prod.name} (RM ${Number(prod.retailPrice || 0).toFixed(2)})`, 'success');
-            } else {
-                showToast(`No product found for barcode: ${val}`, 'error');
-            }
-        }
-
-        // Hardware USB / Bluetooth Barcode Scanner Listener (Fast keystrokes + Enter)
-        (function attachHardwareBarcodeScannerListener() {
-            let scanBuffer = '';
-            let lastKeyTime = 0;
-
-            document.addEventListener('keydown', function (e) {
-                const activeEl = document.activeElement;
-                const activeTag = activeEl?.tagName?.toLowerCase();
-                const isTypingInInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
-
-                const now = Date.now();
-                if (now - lastKeyTime > 80) {
-                    scanBuffer = '';
-                }
-                lastKeyTime = now;
-
-                if (e.key === 'Enter') {
-                    if (scanBuffer.length >= 4 && !isTypingInInput) {
-                        e.preventDefault();
-                        const scannedCode = scanBuffer.trim();
-                        scanBuffer = '';
-                        const prod = findProductByBarcode(scannedCode);
-                        if (!document.getElementById('modal-admin-create-receipt')?.classList.contains('hidden') && prod) {
-                            addScannedProductToActiveContext(prod.id);
-                        } else {
-                            openBarcodeScannerModal('LOOKUP');
-                            const inp = document.getElementById('barcode-scanner-manual-input');
-                            if (inp) inp.value = scannedCode;
-                            applyScannedBarcodeValue();
-                        }
-                    } else {
-                        scanBuffer = '';
-                    }
-                    return;
-                }
-
-                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                    scanBuffer += e.key;
-                }
-            });
-        })();
 
         // ---------------------------------------------------------------------
         // CREATE RECEIPT MODAL (FOR WALK-IN PHONE-LESS GUESTS & COD DELIVERY)
