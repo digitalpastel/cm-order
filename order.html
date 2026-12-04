@@ -12,6 +12,10 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- QRCode.js for Instant Shop Menu QR Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- JsBarcode for Real Scannable CODE128 / EAN-13 Product Stickers -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.12.3/JsBarcode.all.min.js"></script>
+    <!-- Html5-QRCode for Phone Camera Barcode & QR Scanning -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
     <!-- Font Awesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Google Fonts: Inter -->
@@ -1625,6 +1629,10 @@
                         <button onclick="setAdminFilter('COMPLETED')" id="filter-btn-COMPLETED" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Paid &amp; Completed</button>
                     </div>
                     <div class="flex items-center gap-2">
+                        <button type="button" onclick="openBarcodeScannerModal('LOOKUP')"
+                            class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                            <i class="fa-solid fa-barcode"></i> <span>Scan Barcode</span>
+                        </button>
                         <button type="button" onclick="openAdminCreateReceiptModal()"
                             class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
                             <i class="fa-solid fa-plus"></i> <span>Create Guest / COD Receipt</span>
@@ -2012,8 +2020,14 @@
                                 </button>
                             </div>
 
-                            <!-- Right Actions: + Add Product & Tools & import -->
+                            <!-- Right Actions: Scan Barcode, + Add Product & Tools & import -->
                             <div class="flex items-center gap-2">
+                                <button type="button" onclick="openBarcodeScannerModal('LOOKUP')"
+                                    class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Scan Barcode</span>
+                                </button>
+
                                 <button type="button" onclick="openProductEditorForm(null)"
                                     class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
                                     <i class="fa-solid fa-plus"></i>
@@ -2215,11 +2229,16 @@
                                         </span>
                                     </div>
                                 </div>
-                                <div id="pe-generate-barcode-area" class="mt-1.5">
+                                <div id="pe-generate-barcode-area" class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <button type="button" onclick="generateAndPreviewProductBarcode()"
                                         class="px-2.5 py-1 rounded-lg border border-blue-500 text-blue-600 hover:bg-blue-50 font-bold text-[11px] inline-flex items-center gap-1.5">
                                         <i class="fa-solid fa-barcode"></i>
                                         <span>Generate Barcode</span>
+                                    </button>
+                                    <button type="button" onclick="openBarcodeScannerModal('INPUT', 'pm-barcode-input')"
+                                        class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold text-[11px] inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-camera"></i>
+                                        <span>Scan</span>
                                     </button>
                                 </div>
                             </div>
@@ -2497,6 +2516,49 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6B. BARCODE SCANNER & PRODUCT LOOKUP MODAL                            -->
+    <!-- ===================================================================== -->
+    <div id="modal-barcode-scanner" class="hidden fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-barcode"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-sm sm:text-base">Barcode Scanner</h3>
+                        <p class="text-[11px] text-slate-300">Scan sticker with camera or enter barcode number</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeBarcodeScannerModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-4 text-xs">
+                <div id="barcode-camera-reader" class="w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 min-h-[210px] flex items-center justify-center text-slate-400">
+                    <span class="px-4 text-center">Starting camera scanner...</span>
+                </div>
+
+                <div class="space-y-2">
+                    <label for="barcode-scanner-manual-input" class="block font-bold text-slate-700">Scanned / Manual Barcode Value</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="barcode-scanner-manual-input" placeholder="Scan or type barcode / SKU..."
+                            onkeydown="if(event.key==='Enter'){ event.preventDefault(); applyScannedBarcodeValue(); }"
+                            class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-sky-500">
+                        <button type="button" onclick="applyScannedBarcodeValue()"
+                            class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
+                            Find
+                        </button>
+                    </div>
+                </div>
+
+                <div id="scanned-product-result-card" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5"></div>
             </div>
         </div>
     </div>
@@ -3211,7 +3273,13 @@
 
                 <!-- Quick Add From Store Catalog or Barcode -->
                 <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
-                    <div class="font-extrabold text-emerald-950">Add Items to Guest Receipt</div>
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-emerald-950">Add Items to Guest Receipt</span>
+                        <button type="button" onclick="openBarcodeScannerModal('RECEIPT')"
+                            class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1">
+                            <i class="fa-solid fa-barcode"></i> <span>Scan Barcode</span>
+                        </button>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                         <select id="cr-catalog-select" class="sm:col-span-7 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
                             <option value="">-- Select Product / Menu Item --</option>
@@ -4212,6 +4280,8 @@
                     window.sessionStorage.removeItem('cmpos_current_admin_username');
                 }
             } catch (_) {}
+
+            stopCameraBarcodeDetection();
 
             ['view-landing', 'view-admin-auth', 'view-guest', 'view-admin-dashboard'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
@@ -6600,7 +6670,9 @@
 
         let peDraftImages = [];
         let openModifyDropdownIdx = null;
+        let barcodeScannerMode = 'LOOKUP';
         let barcodeTargetInputId = 'pm-barcode-input';
+        let activeHtml5QrScanner = null;
         let activeScannerStream = null;
         let activeScannerLoop = null;
 
@@ -6703,6 +6775,11 @@
             if (previewArea) previewArea.classList.add('hidden');
             if (svgEl) svgEl.innerHTML = '';
 
+            if (editingProd && editingProd.barcode) {
+                peBarcodePreviewShown = true;
+                renderProductBarcodePreview();
+            }
+
             renderPeImagesGallery();
         }
 
@@ -6715,22 +6792,30 @@
 
         function buildCompactShelfBarcodeSvg(codeVal) {
             const val = String(codeVal || '2026392').trim();
-            const widths = [3, 1.5, 4.5, 3, 1.5, 4.5, 4.5, 1.5, 3, 3, 1.5, 1.5, 1.5, 6, 4.5, 3, 4.5, 1.5, 1.5, 1.5, 3, 3, 4.5, 1.5, 3];
-            let x = 0;
-            const bars = widths.map((w, idx) => {
-                const seed = val.charCodeAt(idx % val.length) || 48;
-                const barW = ((seed + idx) % 3 === 0) ? 4.5 : (((seed + idx) % 2 === 0) ? 3 : 1.5);
-                const rect = `<rect x="${x}" y="0" width="${barW}" height="26"></rect>`;
-                x += barW + (idx % 2 === 0 ? 1.5 : 3);
-                return rect;
-            }).join('');
+            if (typeof JsBarcode === 'function') {
+                try {
+                    const tmpSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                    JsBarcode(tmpSvg, val, {
+                        format: 'CODE128',
+                        width: 1.5,
+                        height: 28,
+                        displayValue: true,
+                        fontSize: 10,
+                        margin: 4,
+                        background: '#ffffff',
+                        lineColor: '#000000'
+                    });
+                    tmpSvg.style.width = '100%';
+                    tmpSvg.style.maxWidth = '165px';
+                    tmpSvg.style.height = 'auto';
+                    tmpSvg.style.display = 'block';
+                    tmpSvg.style.margin = '6px auto 0';
+                    return `<div style="margin: 6px auto 0; text-align: center; width: 100%; max-width: 170px; overflow: hidden;">${tmpSvg.outerHTML}</div>`;
+                } catch (_) {}
+            }
             return `
-                <div style="margin: 6px auto 0; text-align: center; width: 100%; max-width: 155px; overflow: hidden; box-sizing: border-box;">
-                    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.max(135, Math.ceil(x))} 26" preserveAspectRatio="xMidYMid meet" style="width: 100%; max-width: 100%; height: 26px; display: block; margin: 0 auto;">
-                        <desc>${escapeHtml(val)}</desc>
-                        <g fill="black" stroke="none">${bars}</g>
-                    </svg>
-                    <div style="font-size: 10px; font-weight: bold; letter-spacing: 1px; margin-top: 2px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(val)}</div>
+                <div style="margin: 6px auto 0; text-align: center; font-size: 11px; font-weight: bold; letter-spacing: 1px;">
+                    ${escapeHtml(val)}
                 </div>
             `;
         }
@@ -7253,9 +7338,11 @@
         let peBarcodePreviewShown = false;
 
         function handleBarcodeManualInput() {
-            if (peBarcodePreviewShown) {
-                renderProductBarcodePreview();
+            const val = document.getElementById('pm-barcode-input')?.value.trim();
+            if (val) {
+                peBarcodePreviewShown = true;
             }
+            renderProductBarcodePreview();
         }
 
         function generateAndPreviewProductBarcode() {
@@ -7263,14 +7350,12 @@
             if (!inp) return;
             const currentVal = inp.value.trim();
 
-            // 1st click when editing an existing barcode: preview the current barcode first without changing it
             if (currentVal && !peBarcodePreviewShown) {
                 peBarcodePreviewShown = true;
                 renderProductBarcodePreview();
                 return;
             }
 
-            // 2nd+ click (or if input is empty): generate a new 13-digit barcode and preview its label
             const code = String(Math.floor(1000000000000 + Math.random() * 9000000000000));
             inp.value = code;
             peBarcodePreviewShown = true;
@@ -7297,30 +7382,29 @@
             previewArea.classList.remove('hidden');
             if (genArea) genArea.classList.remove('hidden');
 
-            const pattern = [4, 2, 6, 2, 6, 4, 8, 2, 2, 6, 4, 2, 4, 2, 6, 2, 4, 2, 4, 6, 2, 6, 2, 8, 6, 2, 4, 4, 4, 4, 4, 6, 2, 4];
-            let x = 0;
-            const barsHtml = pattern.map((baseW, idx) => {
-                const ch = val.charCodeAt(idx % val.length) || 48;
-                const w = idx < 3 || idx > pattern.length - 4
-                    ? baseW
-                    : (((ch + idx) % 3 === 0) ? 6 : (((ch + idx) % 2 === 0) ? 4 : 2));
-                const rect = `<rect x="${x}" y="0" width="${w}" height="100"></rect>`;
-                const gap = ((ch + idx) % 2 === 0) ? 2 : 4;
-                x += w + gap;
-                return rect;
-            }).join('');
+            if (typeof JsBarcode === 'function') {
+                try {
+                    svgEl.removeAttribute('viewBox');
+                    JsBarcode('#barcode-svg', val, {
+                        format: 'CODE128',
+                        width: 2,
+                        height: 75,
+                        displayValue: true,
+                        fontSize: 16,
+                        margin: 12,
+                        background: '#ffffff',
+                        lineColor: '#000000'
+                    });
+                    return;
+                } catch (_) {}
+            }
 
-            const totalW = Math.max(266, x + 20);
-            const centerX = Math.round((totalW - 20) / 2);
-            svgEl.setAttribute('width', `${totalW}px`);
+            svgEl.setAttribute('width', '266px');
             svgEl.setAttribute('height', '142px');
-            svgEl.setAttribute('viewBox', `0 0 ${totalW} 142`);
+            svgEl.setAttribute('viewBox', '0 0 266 142');
             svgEl.innerHTML = `
-                <rect x="0" y="0" width="${totalW}" height="142" style="fill:#ffffff;"></rect>
-                <g transform="translate(10, 10)" style="fill:#000000;">
-                    ${barsHtml}
-                    <text style="font: 20px monospace" text-anchor="middle" x="${centerX}" y="122">${escapeHtml(val)}</text>
-                </g>
+                <rect x="0" y="0" width="266" height="142" style="fill:#ffffff;"></rect>
+                <text style="font: 20px monospace" text-anchor="middle" x="133" y="80">${escapeHtml(val)}</text>
             `;
         }
 
@@ -7335,8 +7419,8 @@
             const img = new Image();
             img.onload = function () {
                 const canvas = document.createElement('canvas');
-                canvas.width = svgEl.viewBox?.baseVal?.width || 266;
-                canvas.height = svgEl.viewBox?.baseVal?.height || 142;
+                canvas.width = svgEl.viewBox?.baseVal?.width || svgEl.getBBox?.().width || 266;
+                canvas.height = svgEl.viewBox?.baseVal?.height || svgEl.getBBox?.().height || 142;
                 const ctx = canvas.getContext('2d');
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -7435,7 +7519,177 @@
             `).join('');
         }
 
+        // ---------------------------------------------------------------------
+        // BARCODE SCANNER, HARDWARE SCANNER & PRODUCT INFO LOOKUP
+        // ---------------------------------------------------------------------
+        function findProductByBarcode(scannedCode, businessName = '') {
+            const clean = String(scannedCode || '').trim().toLowerCase();
+            if (!clean) return null;
+            const biz = String(businessName || state.currentAdmin?.businessName || state.targetStall || '').trim().toLowerCase();
+
+            const matchInStore = state.skuProducts.find(p => {
+                const sameStore = !biz || (p.businessName || '').toLowerCase() === biz;
+                const matchBarcode = (p.barcode || '').trim().toLowerCase() === clean;
+                const matchSku = (p.skuCode || '').trim().toLowerCase() === clean;
+                return sameStore && (matchBarcode || matchSku);
+            });
+            if (matchInStore) return matchInStore;
+
+            return state.skuProducts.find(p =>
+                (p.barcode || '').trim().toLowerCase() === clean ||
+                (p.skuCode || '').trim().toLowerCase() === clean
+            ) || null;
+        }
+
+        function renderScannedProductResultCard(prod, rawCode) {
+            const box = document.getElementById('scanned-product-result-card');
+            if (!box) return;
+            box.classList.remove('hidden');
+
+            if (!prod) {
+                box.className = 'bg-rose-50 border border-rose-200 rounded-2xl p-3.5 space-y-2 text-rose-900';
+                box.innerHTML = `
+                    <div class="font-extrabold flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
+                        <span>No product matched barcode "${escapeHtml(rawCode)}"</span>
+                    </div>
+                    <p class="text-[11px] text-rose-700">Make sure the product was saved with this barcode in Products.</p>
+                `;
+                return;
+            }
+
+            box.className = 'bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3.5 space-y-3';
+            box.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <img src="${escapeHtml(prod.imageUrl || 'https://placehold.co/80x80/10b981/ffffff?text=PRD')}" alt="${escapeHtml(prod.name)}"
+                        class="w-14 h-14 rounded-2xl object-cover border border-emerald-200 bg-white shrink-0">
+                    <div class="flex-1 min-w-0">
+                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">${escapeHtml(prod.businessName || 'Product Found')}</div>
+                        <div class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(prod.name)}</div>
+                        <div class="text-[11px] text-slate-600">
+                            SKU: <strong>${escapeHtml(prod.skuCode || '-')}</strong> &bull;
+                            Barcode: <strong>${escapeHtml(prod.barcode || '-')}</strong> &bull;
+                            Stock: <strong>${prod.stockQty ?? 0}</strong>
+                        </div>
+                        <div class="text-sm font-extrabold text-emerald-700 mt-0.5">RM ${Number(prod.retailPrice || 0).toFixed(2)}</div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="closeBarcodeScannerModal(); openAdminProductsManagerModal(); openProductEditorForm('${escapeHtml(prod.id)}');"
+                        class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px]">
+                        View / Edit Product
+                    </button>
+                    <button type="button" onclick="addScannedProductToActiveContext('${escapeHtml(prod.id)}')"
+                        class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px]">
+                        + Add to Receipt / Cart
+                    </button>
+                </div>
+            `;
+        }
+
+        function addScannedProductToActiveContext(prodId) {
+            const prod = state.skuProducts.find(p => p.id === prodId);
+            if (!prod) return;
+
+            if (!document.getElementById('modal-admin-create-receipt')?.classList.contains('hidden')) {
+                const existing = createReceiptDraftItems.find(i => i.id === prod.id);
+                if (existing) existing.qty += 1;
+                else {
+                    createReceiptDraftItems.push({
+                        id: prod.id,
+                        name: prod.name,
+                        variant: prod.variant || '',
+                        qty: 1,
+                        price: Number(prod.storePrice ?? prod.retailPrice ?? 0)
+                    });
+                }
+                renderCreateReceiptDraftItems();
+                closeBarcodeScannerModal();
+                showToast(`Added ${prod.name} to receipt!`, 'success');
+                return;
+            }
+
+            if (state.currentAdmin && !state.isAdminPreviewingGuest) {
+                closeBarcodeScannerModal();
+                openAdminCreateReceiptModal();
+                createReceiptDraftItems.push({
+                    id: prod.id,
+                    name: prod.name,
+                    variant: prod.variant || '',
+                    qty: 1,
+                    price: Number(prod.storePrice ?? prod.retailPrice ?? 0)
+                });
+                renderCreateReceiptDraftItems();
+                showToast(`Added ${prod.name} to new receipt!`, 'success');
+                return;
+            }
+
+            const menuItem = state.menuItems.find(m => m.id === prod.id);
+            if (menuItem) {
+                addToCart(menuItem.id);
+                closeBarcodeScannerModal();
+                showToast(`Added ${prod.name} to cart!`, 'success');
+            }
+        }
+
+        function openBarcodeScannerModal(mode = 'LOOKUP', targetInputId = 'pm-barcode-input') {
+            barcodeScannerMode = mode;
+            barcodeTargetInputId = targetInputId;
+            const modal = document.getElementById('modal-barcode-scanner');
+            const inp = document.getElementById('barcode-scanner-manual-input');
+            const resBox = document.getElementById('scanned-product-result-card');
+            if (inp) inp.value = '';
+            if (resBox) {
+                resBox.classList.add('hidden');
+                resBox.innerHTML = '';
+            }
+            modal?.classList.remove('hidden');
+            startCameraBarcodeDetection();
+            setTimeout(() => inp?.focus(), 120);
+        }
+
+        function closeBarcodeScannerModal() {
+            stopCameraBarcodeDetection();
+            document.getElementById('modal-barcode-scanner')?.classList.add('hidden');
+        }
+
+        function startCameraBarcodeDetection() {
+            const readerEl = document.getElementById('barcode-camera-reader');
+            if (!readerEl) return;
+
+            if (typeof Html5Qrcode !== 'function') {
+                readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Type or scan barcode below with your scanner.</span>`;
+                return;
+            }
+
+            stopCameraBarcodeDetection();
+            readerEl.innerHTML = '';
+            try {
+                activeHtml5QrScanner = new Html5Qrcode('barcode-camera-reader');
+                activeHtml5QrScanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 250, height: 120 } },
+                    (decodedText) => {
+                        const inp = document.getElementById('barcode-scanner-manual-input');
+                        if (inp) inp.value = decodedText;
+                        applyScannedBarcodeValue();
+                    },
+                    () => {}
+                ).catch(() => {
+                    readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Camera unavailable — use hardware scanner or enter barcode number below.</span>`;
+                });
+            } catch (_) {
+                readerEl.innerHTML = `<span class="px-4 text-center text-xs text-slate-300">Enter or scan barcode number below.</span>`;
+            }
+        }
+
         function stopCameraBarcodeDetection() {
+            if (activeHtml5QrScanner) {
+                try {
+                    activeHtml5QrScanner.stop().then(() => activeHtml5QrScanner.clear()).catch(() => {});
+                } catch (_) {}
+                activeHtml5QrScanner = null;
+            }
             if (activeScannerLoop) {
                 clearInterval(activeScannerLoop);
                 activeScannerLoop = null;
@@ -7460,12 +7714,73 @@
                 showToast('Please scan or enter a barcode first.', 'error');
                 return;
             }
-            const target = document.getElementById(barcodeTargetInputId);
-            if (target) target.value = val;
-            renderProductBarcodePreview();
-            closeBarcodeScannerModal();
-            showToast(`Barcode ${val} captured!`, 'success');
+
+            if (barcodeScannerMode === 'INPUT') {
+                const target = document.getElementById(barcodeTargetInputId);
+                if (target) target.value = val;
+                peBarcodePreviewShown = true;
+                renderProductBarcodePreview();
+                closeBarcodeScannerModal();
+                showToast(`Barcode ${val} captured!`, 'success');
+                return;
+            }
+
+            const prod = findProductByBarcode(val);
+            if (barcodeScannerMode === 'RECEIPT' && prod) {
+                addScannedProductToActiveContext(prod.id);
+                return;
+            }
+
+            stopCameraBarcodeDetection();
+            renderScannedProductResultCard(prod, val);
+            if (prod) {
+                showToast(`Found: ${prod.name} (RM ${Number(prod.retailPrice || 0).toFixed(2)})`, 'success');
+            } else {
+                showToast(`No product found for barcode: ${val}`, 'error');
+            }
         }
+
+        // Hardware USB / Bluetooth Barcode Scanner Listener (Fast keystrokes + Enter)
+        (function attachHardwareBarcodeScannerListener() {
+            let scanBuffer = '';
+            let lastKeyTime = 0;
+
+            document.addEventListener('keydown', function (e) {
+                const activeEl = document.activeElement;
+                const activeTag = activeEl?.tagName?.toLowerCase();
+                const isTypingInInput = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+
+                const now = Date.now();
+                if (now - lastKeyTime > 80) {
+                    scanBuffer = '';
+                }
+                lastKeyTime = now;
+
+                if (e.key === 'Enter') {
+                    if (scanBuffer.length >= 4 && !isTypingInInput) {
+                        e.preventDefault();
+                        const scannedCode = scanBuffer.trim();
+                        scanBuffer = '';
+                        const prod = findProductByBarcode(scannedCode);
+                        if (!document.getElementById('modal-admin-create-receipt')?.classList.contains('hidden') && prod) {
+                            addScannedProductToActiveContext(prod.id);
+                        } else {
+                            openBarcodeScannerModal('LOOKUP');
+                            const inp = document.getElementById('barcode-scanner-manual-input');
+                            if (inp) inp.value = scannedCode;
+                            applyScannedBarcodeValue();
+                        }
+                    } else {
+                        scanBuffer = '';
+                    }
+                    return;
+                }
+
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    scanBuffer += e.key;
+                }
+            });
+        })();
 
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
@@ -8526,6 +8841,7 @@
                             <div class="font-bold text-slate-900">${escapeHtml(p.name)}</div>
                             ${p.variant ? `<div class="text-[11px] text-slate-500">${escapeHtml(p.variant)}</div>` : ''}
                             ${p.skuCode ? `<div class="text-[10px] text-slate-400 font-mono">SKU: ${escapeHtml(p.skuCode)}</div>` : ''}
+                            ${p.barcode ? `<div class="text-[10px] text-sky-700 font-mono">Barcode: ${escapeHtml(p.barcode)}</div>` : ''}
                         </td>
                         <td class="py-3 px-3 text-center font-extrabold ${qty <= 0 ? 'text-rose-600' : 'text-emerald-700'}">
                             ${qty}
@@ -8920,6 +9236,17 @@
                 showView('view-admin-auth');
             } else {
                 showView('view-landing');
+            }
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const barcodeParam = urlParams.get('barcode');
+            if (barcodeParam) {
+                setTimeout(() => {
+                    openBarcodeScannerModal('LOOKUP');
+                    const inp = document.getElementById('barcode-scanner-manual-input');
+                    if (inp) inp.value = barcodeParam;
+                    applyScannedBarcodeValue();
+                }, 350);
             }
 
             if (window.cmposCloud?.initPromise) {
