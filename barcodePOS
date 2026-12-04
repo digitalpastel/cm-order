@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPOS - Barcode & Price Database System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- JsBarcode for generating real scannable barcodes -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <!-- Html5-QRCode for camera barcode scanning -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tone.js for POS Beep Sound Effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 p-2 rounded-lg">
+                    <i data-lucide="scan-barcode" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg tracking-tight leading-none">SmartPOS <span class="text-indigo-400">Sync</span></h1>
+                    <p class="text-xs text-slate-400 mt-0.5">Barcode-to-Price Database & Scanner</p>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="flex space-x-1 sm:space-x-2 bg-slate-800 p-1 rounded-xl">
+                <button onclick="switchTab('pos')" id="tab-pos" class="tab-btn flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 text-white transition">
+                    <i data-lucide="shopping-cart" class="w-4 h-4"></i>
+                    <span>POS Checkout</span>
+                </button>
+                <button onclick="switchTab('database')" id="tab-database" class="tab-btn flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition">
+                    <i data-lucide="database" class="w-4 h-4"></i>
+                    <span>POS Database</span>
+                    <span id="db-count-badge" class="bg-slate-700 text-xs px-1.5 py-0.5 rounded-full ml-1">4</span>
+                </button>
+                <button onclick="switchTab('guide')" id="tab-guide" class="tab-btn flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white transition">
+                    <i data-lucide="book-open" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">How It Works</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Educational Banner (Explaining the user's core concept) -->
+    <div class="bg-indigo-50 border-b border-indigo-100">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-sm">
+            <div class="flex items-start sm:items-center space-x-2.5 text-indigo-950">
+                <i data-lucide="info" class="w-5 h-5 text-indigo-600 shrink-0 mt-0.5 sm:mt-0"></i>
+                <p>
+                    <strong>Why barcodes need a database:</strong> Barcodes only store an <em>ID number</em> (e.g., <code class="bg-indigo-100 px-1.5 py-0.5 rounded font-mono text-xs">89012345</code>), never the price directly. When you scan, this POS looks up the ID in the database below to fetch the price!
+                </p>
+            </div>
+            <button onclick="switchTab('database')" class="text-indigo-700 font-semibold hover:text-indigo-900 whitespace-nowrap underline text-xs sm:text-sm">
+                + Link New Barcode & Price &rarr;
+            </button>
+        </div>
+    </div>
+
+    <!-- Custom Toast / Notification Container (No alert() used) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- MAIN CONTENT AREA -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ========================================== -->
+        <!-- TAB 1: POS CHECKOUT & BARCODE SCANNER      -->
+        <!-- ========================================== -->
+        <section id="view-pos" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Column: Scanner & Quick Test Cards (7 cols) -->
+            <div class="lg:col-span-7 space-y-6">
+                
+                <!-- Scanner Input Box -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="scan" class="w-5 h-5 text-indigo-600"></i>
+                            Scan or Enter Barcode
+                        </h2>
+                        <button id="toggle-camera-btn" onclick="toggleCameraScanner()" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
+                            <i data-lucide="camera" class="w-4 h-4"></i>
+                            <span id="camera-btn-text">Open Camera Scanner</span>
+                        </button>
+                    </div>
+
+                    <!-- Camera Viewport (Hidden by default) -->
+                    <div id="camera-wrapper" class="hidden mb-4 overflow-hidden rounded-xl border-2 border-indigo-500 bg-black relative">
+                        <div id="reader" class="w-full"></div>
+                        <div class="bg-slate-900 text-white text-xs p-2.5 text-center flex items-center justify-between">
+                            <span>Point camera at any generated barcode below or on a product</span>
+                            <button onclick="toggleCameraScanner()" class="text-rose-400 hover:text-rose-300 font-semibold">Close</button>
+                        </div>
+                    </div>
+
+                    <!-- Manual / USB Hardware Scanner Input -->
+                    <form onsubmit="handleManualScan(event)" class="flex gap-2">
+                        <div class="relative flex-grow">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <i data-lucide="barcode" class="w-5 h-5 text-slate-400"></i>
+                            </div>
+                            <input 
+                                type="text" 
+                                id="barcode-input" 
+                                placeholder="Scan with USB scanner or type barcode ID (e.g., 1001)..." 
+                                class="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                                autocomplete="off"
+                            >
+                        </div>
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-5 py-3 rounded-xl transition shadow-sm flex items-center gap-2 shrink-0">
+                            <span>Scan</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+                    <p class="text-xs text-slate-500 mt-2">
+                        Tip: Physical USB/Bluetooth barcode scanners act like a keyboard and automatically submit when scanned here.
+                    </p>
+                </div>
+
+                <!-- Visual Barcode Shelf (Click to Simulate Scan OR Scan with Phone Camera!) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800">Linked Products & Scannable Barcodes</h3>
+                            <p class="text-xs text-slate-500">Click <strong>"Simulate Scan"</strong> on any item or point a camera scanner at the bars to fetch its linked price.</p>
+                        </div>
+                    </div>
+
+                    <!-- Product Barcode Cards Grid -->
+                    <div id="pos-barcode-shelf" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+                        <!-- Dynamically populated via JS -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right Column: Active POS Receipt / Cart (5 cols) -->
+            <div class="lg:col-span-5">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full sticky top-20">
+                    <!-- Receipt Header -->
+                    <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="receipt" class="w-5 h-5 text-emerald-600"></i>
+                                Current Register Receipt
+                            </h2>
+                            <p class="text-xs text-slate-400 font-mono mt-0.5" id="receipt-id">TXN #2026-8841</p>
+                        </div>
+                        <button onclick="clearCart()" class="text-xs text-rose-600 hover:text-rose-700 font-medium px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition">
+                            Clear All
+                        </button>
+                    </div>
+
+                    <!-- Last Scanned Item Highlight Banner -->
+                    <div id="last-scanned-banner" class="hidden bg-emerald-50 border-b border-emerald-100 px-5 py-3 flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span class="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                            <div>
+                                <p class="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Last Scanned Match</p>
+                                <p class="text-sm font-bold text-slate-900" id="last-scanned-name">-</p>
+                            </div>
+                        </div>
+                        <span class="font-mono font-bold text-lg text-emerald-700" id="last-scanned-price">$0.00</span>
+                    </div>
+
+                    <!-- Unlinked Barcode Alert Banner (When user scans a barcode NOT in database) -->
+                    <div id="unlinked-alert-banner" class="hidden bg-amber-50 border-b border-amber-200 px-5 py-3.5">
+                        <div class="flex items-start gap-2.5">
+                            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+                            <div class="flex-grow">
+                                <p class="text-sm font-bold text-amber-900">Barcode Not Linked to a Price!</p>
+                                <p class="text-xs text-amber-800 mt-0.5">
+                                    Scanned ID <code id="unlinked-code-display" class="font-mono font-bold bg-amber-100 px-1 rounded"></code> has no price in your POS database.
+                                </p>
+                                <button onclick="quickLinkUnlinkedBarcode()" class="mt-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                                    + Assign Price to This Barcode Now
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Scanned Cart Items List -->
+                    <div id="cart-items-container" class="p-5 flex-grow overflow-y-auto max-h-[380px] space-y-3">
+                        <!-- Empty State -->
+                        <div id="empty-cart-state" class="text-center py-12">
+                            <div class="bg-slate-100 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
+                                <i data-lucide="scan-line" class="w-6 h-6"></i>
+                            </div>
+                            <p class="text-sm font-medium text-slate-600">No items scanned yet</p>
+                            <p class="text-xs text-slate-400 mt-1">Scan a barcode to automatically pull its price</p>
+                        </div>
+                    </div>
+
+                    <!-- Totals & Checkout Footer -->
+                    <div class="p-5 bg-slate-50 rounded-b-2xl border-t border-slate-200 space-y-3">
+                        <div class="space-y-1.5 text-sm">
+                            <div class="flex justify-between text-slate-500">
+                                <span>Subtotal (<span id="cart-item-count">0</span> items)</span>
+                                <span class="font-mono" id="cart-subtotal">$0.00</span>
+                            </div>
+                            <div class="flex justify-between text-slate-500">
+                                <span>Tax (6%)</span>
+                                <span class="font-mono" id="cart-tax">$0.00</span>
+                            </div>
+                            <div class="flex justify-between text-lg font-bold text-slate-900 pt-2 border-t border-slate-200">
+                                <span>Total Due</span>
+                                <span class="font-mono text-indigo-600" id="cart-total">$0.00</span>
+                            </div>
+                        </div>
+
+                        <button onclick="completeCheckout()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                            <span>Complete Sale</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: POS DATABASE & BARCODE GENERATOR    -->
+        <!-- ========================================== -->
+        <section id="view-database" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Create & Link Product Form (5 cols) -->
+                <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-fit">
+                    <div class="flex items-center gap-2.5 mb-1">
+                        <div class="bg-indigo-100 text-indigo-600 p-2 rounded-lg">
+                            <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                        </div>
+                        <h2 class="text-lg font-bold text-slate-800">Link Barcode to Price</h2>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-5">
+                        Create a product entry in your POS database so scanning the barcode automatically retrieves its price.
+                    </p>
+
+                    <form onsubmit="saveProductToDatabase(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                                1. Barcode Number (ID) *
+                            </label>
+                            <div class="flex gap-2">
+                                <input 
+                                    type="text" 
+                                    id="new-barcode" 
+                                    required
+                                    placeholder="e.g., 8901005" 
+                                    oninput="updateLiveBarcodePreview()"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                >
+                                <button type="button" onclick="generateRandomBarcodeNumber()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-semibold whitespace-nowrap transition" title="Generate random barcode ID">
+                                    Auto ID
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                                2. Product Name *
+                            </label>
+                            <input 
+                                type="text" 
+                                id="new-name" 
+                                required
+                                placeholder="e.g., Iced Caramel Latte" 
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                            >
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                                    3. POS Price ($) *
+                                </label>
+                                <input 
+                                    type="number" 
+                                    id="new-price" 
+                                    step="0.01" 
+                                    min="0.01" 
+                                    required
+                                    placeholder="4.50" 
+                                    oninput="updateLiveBarcodePreview()"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                >
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                                    Category
+                                </label>
+                                <select id="new-category" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                    <option value="Beverages">Beverages</option>
+                                    <option value="Snacks">Snacks</option>
+                                    <option value="Electronics">Electronics</option>
+                                    <option value="General">General</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Live Generated Barcode Preview -->
+                        <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-center">
+                            <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Generated Scannable Barcode Preview</p>
+                            <div class="bg-white inline-block px-4 py-2 rounded-lg shadow-xs border border-slate-100">
+                                <svg id="live-barcode-svg" class="mx-auto"></svg>
+                                <p id="preview-label-text" class="text-xs font-semibold text-slate-700 mt-1">Price: $0.00 (Visual Label Only)</p>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-2">
+                                Notice: The black bars only encode the ID number. Saving below links that ID to your price in the POS!
+                            </p>
+                        </div>
+
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span>Save & Link Price to Barcode</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Database Table (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-800">Active POS Product Database</h2>
+                            <p class="text-xs text-slate-500">All barcodes below are linked to prices and ready to scan in POS Checkout.</p>
+                        </div>
+                        <button onclick="switchTab('pos')" class="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold text-xs px-3.5 py-2 rounded-xl transition self-start sm:self-auto">
+                            Go to POS Scanner &rarr;
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                    <th class="py-3.5 px-4">Barcode Visual</th>
+                                    <th class="py-3.5 px-4">Product Details</th>
+                                    <th class="py-3.5 px-4">Linked Price</th>
+                                    <th class="py-3.5 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="database-table-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- Populated dynamically via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 3: HOW IT WORKS (VISUAL EXPLANATION)   -->
+        <!-- ========================================== -->
+        <section id="view-guide" class="hidden max-w-4xl mx-auto space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+                <h2 class="text-2xl font-bold text-slate-900 mb-2">Why Online Barcode Generators Don't Set Prices</h2>
+                <p class="text-slate-600 text-sm leading-relaxed mb-6">
+                    A common misconception when creating barcodes for retail or inventory is thinking the price is stored inside the black and white stripes. Here is how retail POS systems actually work:
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <!-- Wrong Assumption Card -->
+                    <div class="bg-rose-50 border border-rose-200 rounded-xl p-5">
+                        <div class="flex items-center gap-2 text-rose-700 font-bold mb-2">
+                            <i data-lucide="x-circle" class="w-5 h-5"></i>
+                            <h3>What Free Generators Do</h3>
+                        </div>
+                        <p class="text-sm text-rose-900/80 leading-relaxed">
+                            When you use a free online barcode generator (like Orca Scan) and type <strong>"$19.99"</strong> into the text/label field, it only draws visual text underneath the bars for human eyes. The barcode scanner completely ignores that text and only reads the barcode ID number.
+                        </p>
+                    </div>
+
+                    <!-- Correct Solution Card -->
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-5">
+                        <div class="flex items-center gap-2 text-emerald-700 font-bold mb-2">
+                            <i data-lucide="check-circle" class="w-5 h-5"></i>
+                            <h3>How to Fix It (POS Linking)</h3>
+                        </div>
+                        <p class="text-sm text-emerald-900/80 leading-relaxed">
+                            Open your POS or inventory software (like the <strong>POS Database</strong> tab in this app), create a product entry, enter the price there, and assign your generated barcode number to that specific product.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Step by Step Flow Diagram -->
+                <div class="bg-slate-900 text-white rounded-xl p-6">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-indigo-400 mb-4">Real-Time Scan Workflow</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <div class="text-indigo-400 font-mono font-bold text-lg mb-1">Step 1: Scan</div>
+                            <p class="text-xs text-slate-300">Scanner reads bars and sends ID <code class="bg-slate-700 px-1 rounded">1001</code> to POS</p>
+                        </div>
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <div class="text-indigo-400 font-mono font-bold text-lg mb-1">Step 2: Lookup</div>
+                            <p class="text-xs text-slate-300">POS searches database for <code class="bg-slate-700 px-1 rounded">ID == 1001</code></p>
+                        </div>
+                        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                            <div class="text-emerald-400 font-mono font-bold text-lg mb-1">Step 3: Price!</div>
+                            <p class="text-xs text-slate-300">POS finds match & adds <strong>$3.50</strong> to receipt</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. INITIAL POS DATABASE STATE
+        // ==========================================
+        let posDatabase = [
+            { barcode: "1001", name: "Artisan Cold Brew Coffee", price: 4.50, category: "Beverages" },
+            { barcode: "1002", name: "Organic Matcha Green Tea", price: 5.25, category: "Beverages" },
+            { barcode: "1003", name: "Sea Salt Dark Chocolate", price: 3.75, category: "Snacks" },
+            { barcode: "1004", name: "Wireless USB Barcode Scanner", price: 49.99, category: "Electronics" }
+        ];
+
+        let cart = [];
+        let lastUnlinkedBarcode = "";
+        let html5QrcodeScanner = null;
+        let isCameraRunning = false;
+
+        // ==========================================
+        // 2. SOUND EFFECTS (Tone.js POS Beep)
+        // ==========================================
+        function playBeep(success = true) {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    const synth = new Tone.Synth().toDestination();
+                    if (success) {
+                        // Classic high-pitched POS scanner beep
+                        synth.triggerAttackRelease("C6", "0.08");
+                    } else {
+                        // Low error buzz for unlinked barcode
+                        synth.triggerAttackRelease("G2", "0.2");
+                    }
+                }
+            } catch (e) {
+                console.warn("Audio context blocked until user interaction");
+            }
+        }
+
+        // ==========================================
+        // 3. TAB NAVIGATION
+        // ==========================================
+        function switchTab(tabName) {
+            // Hide all views
+            document.getElementById('view-pos').classList.add('hidden');
+            document.getElementById('view-database').classList.add('hidden');
+            document.getElementById('view-guide').classList.add('hidden');
+
+            // Reset tab button styles
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'text-white');
+                btn.classList.add('text-slate-300');
+            });
+
+            // Activate selected tab
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.add('bg-indigo-600', 'text-white');
+            activeBtn.classList.remove('text-slate-300');
+
+            // Stop camera if navigating away from POS
+            if (tabName !== 'pos' && isCameraRunning) {
+                toggleCameraScanner();
+            }
+
+            if (tabName === 'database') {
+                updateLiveBarcodePreview();
+            }
+        }
+
+        // ==========================================
+        // 4. RENDER POS BARCODE SHELF & DATABASE TABLE
+        // ==========================================
+        function renderAll() {
+            document.getElementById('db-count-badge').textContent = posDatabase.length;
+            renderBarcodeShelf();
+            renderDatabaseTable();
+            renderCart();
+            lucide.createIcons();
+        }
+
+        function renderBarcodeShelf() {
+            const shelf = document.getElementById('pos-barcode-shelf');
+            shelf.innerHTML = '';
+
+            posDatabase.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = "border border-slate-200 rounded-xl p-4 bg-slate-50/70 hover:bg-white hover:shadow-md transition flex flex-col justify-between";
+                
+                const svgId = `shelf-barcode-${index}`;
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-start gap-2 mb-2">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">${item.category}</span>
+                            <h4 class="font-bold text-slate-800 text-sm mt-1">${item.name}</h4>
+                        </div>
+                        <span class="font-mono font-bold text-base text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
+                            $${item.price.toFixed(2)}
+                        </span>
+                    </div>
+                    
+                    <div class="bg-white border border-slate-200 rounded-lg p-2 my-2 flex flex-col items-center justify-center">
+                        <svg id="${svgId}" class="max-w-full h-14"></svg>
+                    </div>
+
+                    <button onclick="processScannedBarcode('${item.barcode}')" class="w-full mt-1 bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold py-2.5 px-3 rounded-lg transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+                        <span>Simulate Scan (${item.barcode})</span>
+                    </button>
+                `;
+                shelf.appendChild(card);
+
+                // Generate actual scannable barcode SVG
+                try {
+                    JsBarcode(`#${svgId}`, item.barcode, {
+                        format: "CODE128",
+                        width: 1.8,
+                        height: 40,
+                        displayValue: true,
+                        fontSize: 12,
+                        margin: 2
+                    });
+                } catch (err) {
+                    console.error("Barcode generation error:", err);
+                }
+            });
+        }
+
+        function renderDatabaseTable() {
+            const tbody = document.getElementById('database-table-body');
+            tbody.innerHTML = '';
+
+            posDatabase.forEach((item, index) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition";
+                const tableSvgId = `db-barcode-${index}`;
+
+                tr.innerHTML = `
+                    <td class="py-3 px-4">
+                        <div class="bg-white border border-slate-200 rounded-lg p-1.5 inline-block">
+                            <svg id="${tableSvgId}" class="h-10"></svg>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <p class="font-bold text-slate-800">${item.name}</p>
+                        <p class="text-xs text-slate-400">ID: <span class="font-mono">${item.barcode}</span> • ${item.category}</p>
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="font-mono font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">
+                            $${item.price.toFixed(2)}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-right">
+                        <button onclick="deleteProduct('${item.barcode}')" class="text-slate-400 hover:text-rose-600 p-2 rounded-lg hover:bg-rose-50 transition" title="Delete Product">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+
+                try {
+                    JsBarcode(`#${tableSvgId}`, item.barcode, {
+                        format: "CODE128",
+                        width: 1.4,
+                        height: 30,
+                        displayValue: true,
+                        fontSize: 11,
+                        margin: 0
+                    });
+                } catch (err) {}
+            });
+        }
+
+        // ==========================================
+        // 5. BARCODE SCANNING & PRICE LOOKUP LOGIC
+        // ==========================================
+        function handleManualScan(event) {
+            event.preventDefault();
+            const input = document.getElementById('barcode-input');
+            const code = input.value.trim();
+            if (!code) return;
+
+            processScannedBarcode(code);
+            input.value = '';
+            input.focus();
+        }
+
+        function processScannedBarcode(scannedCode) {
+            // Look up barcode in POS Database
+            const matchedProduct = posDatabase.find(p => p.barcode.toLowerCase() === scannedCode.toLowerCase());
+
+            const unlinkedBanner = document.getElementById('unlinked-alert-banner');
+            const lastScannedBanner = document.getElementById('last-scanned-banner');
+
+            if (matchedProduct) {
+                // SUCCESS: Barcode is linked to a price in the database!
+                playBeep(true);
+                unlinkedBanner.classList.add('hidden');
+                
+                // Show Last Scanned Banner
+                lastScannedBanner.classList.remove('hidden');
+                document.getElementById('last-scanned-name').textContent = `${matchedProduct.name} (#${matchedProduct.barcode})`;
+                document.getElementById('last-scanned-price').textContent = `$${matchedProduct.price.toFixed(2)}`;
+
+                // Add to cart or increment quantity
+                const existingCartItem = cart.find(c => c.barcode === matchedProduct.barcode);
+                if (existingCartItem) {
+                    existingCartItem.qty += 1;
+                } else {
+                    cart.push({ ...matchedProduct, qty: 1 });
+                }
+
+                renderCart();
+                showToast(`Scanned: ${matchedProduct.name} — $${matchedProduct.price.toFixed(2)}`, 'success');
+            } else {
+                // NOT FOUND: Barcode exists visually, but price isn't linked in POS database!
+                playBeep(false);
+                lastScannedBanner.classList.add('hidden');
+                lastUnlinkedBarcode = scannedCode;
+
+                document.getElementById('unlinked-code-display').textContent = scannedCode;
+                unlinkedBanner.classList.remove('hidden');
+
+                showToast(`Barcode "${scannedCode}" is not linked to any price!`, 'warning');
+            }
+        }
+
+        function quickLinkUnlinkedBarcode() {
+            switchTab('database');
+            const barcodeInput = document.getElementById('new-barcode');
+            barcodeInput.value = lastUnlinkedBarcode;
+            updateLiveBarcodePreview();
+            document.getElementById('new-name').focus();
+        }
+
+        // ==========================================
+        // 6. CAMERA BARCODE SCANNER (Html5-QRCode)
+        // ==========================================
+        function toggleCameraScanner() {
+            const wrapper = document.getElementById('camera-wrapper');
+            const btnText = document.getElementById('camera-btn-text');
+
+            if (!isCameraRunning) {
+                wrapper.classList.remove('hidden');
+                btnText.textContent = "Stop Camera";
+                isCameraRunning = true;
+
+                html5QrcodeScanner = new Html5Qrcode("reader");
+                const config = { fps: 10, qrbox: { width: 250, height: 120 } };
+
+                html5QrcodeScanner.start(
+                    { facingMode: "environment" },
+                    config,
+                    (decodedText) => {
+                        // Prevent rapid duplicate scans within 1.5 seconds
+                        if (window.lastScanTime && Date.now() - window.lastScanTime < 1500) return;
+                        window.lastScanTime = Date.now();
+                        processScannedBarcode(decodedText);
+                    },
+                    (errorMessage) => {
+                        // Ignore frame scan misses
+                    }
+                ).catch(err => {
+                    showToast("Camera access denied or unavailable on this device.", "warning");
+                    wrapper.classList.add('hidden');
+                    btnText.textContent = "Open Camera Scanner";
+                    isCameraRunning = false;
+                });
+            } else {
+                if (html5QrcodeScanner) {
+                    html5QrcodeScanner.stop().then(() => {
+                        html5QrcodeScanner.clear();
+                    }).catch(err => console.error(err));
+                }
+                wrapper.classList.add('hidden');
+                btnText.textContent = "Open Camera Scanner";
+                isCameraRunning = false;
+            }
+        }
+
+        // ==========================================
+        // 7. CART & CHECKOUT MANAGEMENT
+        // ==========================================
+        function renderCart() {
+            const container = document.getElementById('cart-items-container');
+            const emptyState = document.getElementById('empty-cart-state');
+
+            if (cart.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(emptyState);
+                emptyState.classList.remove('hidden');
+                updateTotals(0, 0);
+                return;
+            }
+
+            container.innerHTML = '';
+            let subtotal = 0;
+            let totalItems = 0;
+
+            cart.forEach((item, idx) => {
+                const lineTotal = item.price * item.qty;
+                subtotal += lineTotal;
+                totalItems += item.qty;
+
+                const row = document.createElement('div');
+                row.className = "flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100";
+                row.innerHTML = `
+                    <div class="pr-2">
+                        <p class="font-semibold text-sm text-slate-800 leading-tight">${item.name}</p>
+                        <p class="text-xs text-slate-400 font-mono mt-0.5">#${item.barcode} • $${item.price.toFixed(2)} each</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <div class="flex items-center bg-white border border-slate-200 rounded-lg">
+                            <button onclick="updateQty(${idx}, -1)" class="px-2 py-1 text-slate-500 hover:text-slate-800 font-bold text-xs">-</button>
+                            <span class="px-2 text-xs font-bold font-mono">${item.qty}</span>
+                            <button onclick="updateQty(${idx}, 1)" class="px-2 py-1 text-slate-500 hover:text-slate-800 font-bold text-xs">+</button>
+                        </div>
+                        <span class="font-mono font-bold text-sm text-slate-800 w-16 text-right">$${lineTotal.toFixed(2)}</span>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+
+            updateTotals(subtotal, totalItems);
+        }
+
+        function updateQty(index, delta) {
+            cart[index].qty += delta;
+            if (cart[index].qty <= 0) {
+                cart.splice(index, 1);
+            }
+            renderCart();
+        }
+
+        function updateTotals(subtotal, count) {
+            const tax = subtotal * 0.06;
+            const total = subtotal + tax;
+
+            document.getElementById('cart-item-count').textContent = count;
+            document.getElementById('cart-subtotal').textContent = `$${subtotal.toFixed(2)}`;
+            document.getElementById('cart-tax').textContent = `$${tax.toFixed(2)}`;
+            document.getElementById('cart-total').textContent = `$${total.toFixed(2)}`;
+        }
+
+        function clearCart() {
+            cart = [];
+            document.getElementById('last-scanned-banner').classList.add('hidden');
+            document.getElementById('unlinked-alert-banner').classList.add('hidden');
+            renderCart();
+        }
+
+        function completeCheckout() {
+            if (cart.length === 0) {
+                showToast("Scan at least one product before completing sale.", "warning");
+                return;
+            }
+            const totalText = document.getElementById('cart-total').textContent;
+            playBeep(true);
+            showToast(`Sale Completed! Total Paid: ${totalText}`, "success");
+            clearCart();
+            document.getElementById('receipt-id').textContent = `TXN #2026-${Math.floor(1000 + Math.random() * 9000)}`;
+        }
+
+        // ==========================================
+        // 8. DATABASE ADD / GENERATE / DELETE
+        // ==========================================
+        function generateRandomBarcodeNumber() {
+            const randomId = Math.floor(100000 + Math.random() * 900000).toString();
+            document.getElementById('new-barcode').value = randomId;
+            updateLiveBarcodePreview();
+        }
+
+        function updateLiveBarcodePreview() {
+            const code = document.getElementById('new-barcode').value.trim() || "123456";
+            const priceVal = parseFloat(document.getElementById('new-price').value) || 0;
+            
+            document.getElementById('preview-label-text').textContent = `Visual Label: $${priceVal.toFixed(2)} (Linked in DB)`;
+            
+            try {
+                JsBarcode("#live-barcode-svg", code, {
+                    format: "CODE128",
+                    width: 2,
+                    height: 45,
+                    displayValue: true,
+                    fontSize: 13
+                });
+            } catch (e) {}
+        }
+
+        function saveProductToDatabase(event) {
+            event.preventDefault();
+            const barcode = document.getElementById('new-barcode').value.trim();
+            const name = document.getElementById('new-name').value.trim();
+            const price = parseFloat(document.getElementById('new-price').value);
+            const category = document.getElementById('new-category').value;
+
+            if (!barcode || !name || isNaN(price) || price <= 0) {
+                showToast("Please enter valid product details and price.", "warning");
+                return;
+            }
+
+            // Check if barcode already exists -> update it
+            const existingIndex = posDatabase.findIndex(p => p.barcode === barcode);
+            if (existingIndex > -1) {
+                posDatabase[existingIndex] = { barcode, name, price, category };
+                showToast(`Updated price for barcode #${barcode} to $${price.toFixed(2)}`, "success");
+            } else {
+                posDatabase.unshift({ barcode, name, price, category });
+                showToast(`Linked barcode #${barcode} to ${name} ($${price.toFixed(2)})`, "success");
+            }
+
+            // Reset form
+            document.getElementById('new-barcode').value = '';
+            document.getElementById('new-name').value = '';
+            document.getElementById('new-price').value = '';
+            updateLiveBarcodePreview();
+            renderAll();
+        }
+
+        function deleteProduct(barcode) {
+            posDatabase = posDatabase.filter(p => p.barcode !== barcode);
+            renderAll();
+            showToast(`Removed barcode #${barcode} from POS database.`, "info");
+        }
+
+        // ==========================================
+        // 9. CUSTOM TOAST NOTIFICATION SYSTEM
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-slate-900 text-white border-l-4 border-emerald-500',
+                warning: 'bg-slate-900 text-white border-l-4 border-amber-500',
+                info: 'bg-slate-900 text-white border-l-4 border-indigo-500'
+            };
+
+            toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <span>${message}</span>
+                <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white text-xs font-bold">✕</button>
+            `;
+
+            container.appendChild(toast);
+
+            // Animate in
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Auto dismiss after 3.5 seconds
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Initialize App on Window Load
+        window.onload = function() {
+            renderAll();
+            updateLiveBarcodePreview();
+        };
+    </script>
+</body>
+</html>
