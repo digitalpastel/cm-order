@@ -3363,6 +3363,7 @@
         const state = {
             lang: 'en',
             appVersion: 'v1.0.1',
+            activeView: 'view-landing',
             admins: [],
             currentAdmin: null,
             menuItems: [],
@@ -3457,6 +3458,19 @@
         }
 
         function showView(viewId) {
+            state.activeView = viewId;
+            try {
+                window.sessionStorage.setItem('cmpos_active_view', viewId);
+                window.sessionStorage.setItem('cmpos_target_stall', state.targetStall || '');
+                window.sessionStorage.setItem('cmpos_guest_in_catalog', String(Boolean(state.guestDetailsConfirmed)));
+                window.sessionStorage.setItem('cmpos_admin_preview', String(Boolean(state.isAdminPreviewingGuest)));
+                if (state.currentAdmin) {
+                    window.sessionStorage.setItem('cmpos_current_admin_username', state.currentAdmin.username || '');
+                } else {
+                    window.sessionStorage.removeItem('cmpos_current_admin_username');
+                }
+            } catch (_) {}
+
             ['view-landing', 'view-admin-auth', 'view-guest', 'view-admin-dashboard'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
             });
@@ -4311,6 +4325,10 @@
         function handleAdminLogout() {
             state.currentAdmin = null;
             state.isAdminPreviewingGuest = false;
+            try {
+                window.sessionStorage.removeItem('cmpos_current_admin_username');
+                window.sessionStorage.removeItem('cmpos_admin_preview');
+            } catch (_) {}
             showView('view-landing');
         }
 
@@ -4340,6 +4358,10 @@
         function backToGuestMerchantDirectory() {
             state.targetStall = '';
             state.guestDetailsConfirmed = false;
+            try {
+                window.sessionStorage.setItem('cmpos_target_stall', '');
+                window.sessionStorage.setItem('cmpos_guest_in_catalog', 'false');
+            } catch (_) {}
             document.getElementById('guest-merchant-directory-section')?.classList.remove('hidden');
             document.getElementById('guest-order-setup-section')?.classList.add('hidden');
             document.getElementById('guest-menu-workspace')?.classList.add('hidden');
@@ -4392,6 +4414,9 @@
 
         function selectMerchantFromDirectory(merchantName) {
             state.targetStall = merchantName;
+            try {
+                window.sessionStorage.setItem('cmpos_target_stall', merchantName);
+            } catch (_) {}
             guestActivePortfolioSlide = 0;
             document.getElementById('guest-merchant-directory-section')?.classList.add('hidden');
             document.getElementById('guest-order-setup-section')?.classList.remove('hidden');
@@ -4654,6 +4679,9 @@
                 state.guestIdentifier = 'Guest Customer';
             }
             state.guestDetailsConfirmed = true;
+            try {
+                window.sessionStorage.setItem('cmpos_guest_in_catalog', 'true');
+            } catch (_) {}
             document.getElementById('guest-order-setup-section')?.classList.add('hidden');
             document.getElementById('guest-menu-workspace')?.classList.remove('hidden');
             document.getElementById('category-tabs')?.classList.remove('hidden');
@@ -6905,11 +6933,51 @@
             populateIndustryAndRoleDropdowns();
             renderGlobalUpdateBanner();
             renderChatMessages();
-            showView('view-landing');
+
+            let savedView = 'view-landing';
+            let savedStall = '';
+            let savedInCatalog = false;
+            let savedAdminPreview = false;
+            let savedAdminUser = '';
+            try {
+                savedView = window.sessionStorage.getItem('cmpos_active_view') || 'view-landing';
+                savedStall = window.sessionStorage.getItem('cmpos_target_stall') || '';
+                savedInCatalog = window.sessionStorage.getItem('cmpos_guest_in_catalog') === 'true';
+                savedAdminPreview = window.sessionStorage.getItem('cmpos_admin_preview') === 'true';
+                savedAdminUser = window.sessionStorage.getItem('cmpos_current_admin_username') || '';
+            } catch (_) {}
+
+            if (savedAdminUser) {
+                const foundAdmin = state.admins.find(a => (a.username || '').toLowerCase() === savedAdminUser.toLowerCase());
+                if (foundAdmin) state.currentAdmin = foundAdmin;
+            }
+            state.isAdminPreviewingGuest = savedAdminPreview;
+
+            if (savedView === 'view-admin-dashboard' && state.currentAdmin) {
+                showView('view-admin-dashboard');
+            } else if (savedView === 'view-guest') {
+                showView('view-guest');
+                if (savedStall) {
+                    selectMerchantFromDirectory(savedStall);
+                    if (savedInCatalog) enterStoreCatalogWorkspace();
+                }
+            } else if (savedView === 'view-admin-auth') {
+                showView('view-admin-auth');
+            } else {
+                showView('view-landing');
+            }
+
             if (window.cmposCloud?.initPromise) {
                 await window.cmposCloud.initPromise;
                 if (window.cmposCloud.pull) {
                     await window.cmposCloud.pull();
+                    if (savedAdminUser && !state.currentAdmin) {
+                        const syncedAdmin = state.admins.find(a => (a.username || '').toLowerCase() === savedAdminUser.toLowerCase());
+                        if (syncedAdmin) {
+                            state.currentAdmin = syncedAdmin;
+                            if (savedView === 'view-admin-dashboard') showView('view-admin-dashboard');
+                        }
+                    }
                 }
             }
         };
