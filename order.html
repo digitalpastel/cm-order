@@ -6589,19 +6589,19 @@
                 targetState.toDate = todayStr;
                 targetState.periodLabel = 'Last 30 Days';
             } else if (preset === 'CURRENT_MONTH') {
-                const start = new Date(now.getFullYear(), now.getMonth(), 1);
-                targetState.fromDate = fmt(start);
+                const first = new Date(now.getFullYear(), now.getMonth(), 1);
+                targetState.fromDate = fmt(first);
                 targetState.toDate = todayStr;
                 targetState.periodLabel = 'Current Month';
             } else if (preset === 'PREVIOUS_MONTH') {
-                const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                const end = new Date(now.getFullYear(), now.getMonth(), 0);
-                targetState.fromDate = fmt(start);
-                targetState.toDate = fmt(end);
+                const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                const last = new Date(now.getFullYear(), now.getMonth(), 0);
+                targetState.fromDate = fmt(first);
+                targetState.toDate = fmt(last);
                 targetState.periodLabel = 'Previous Month';
             } else if (preset === 'CURRENT_YEAR') {
-                const start = new Date(now.getFullYear(), 0, 1);
-                targetState.fromDate = fmt(start);
+                const first = new Date(now.getFullYear(), 0, 1);
+                targetState.fromDate = fmt(first);
                 targetState.toDate = todayStr;
                 targetState.periodLabel = 'Current Year';
             } else {
@@ -6609,30 +6609,37 @@
                 targetState.toDate = '';
                 targetState.periodLabel = 'Lifetime Sales';
             }
+
             targetState.page = 1;
             closeSalesDataFilterModal();
-            if (activeSalesFilterTarget === 'ALL_SALES') renderAllSalesWorkspace();
-            else renderProductAllOrdersTable();
+            if (activeSalesFilterTarget === 'ALL_SALES') {
+                renderAllSalesWorkspace();
+            } else {
+                renderProductAllOrdersTable();
+            }
         }
 
         function applySalesCustomDateRange(e) {
             e.preventDefault();
-            const targetState = activeSalesFilterTarget === 'ALL_SALES' ? allSalesState : paoState;
-            const rawFrom = document.getElementById('sales-filter-from')?.value || '';
-            const rawTo = document.getElementById('sales-filter-to')?.value || '';
-            const f = parseDdMmYyyyToIso(rawFrom);
-            const t = parseDdMmYyyyToIso(rawTo);
-            if (!f || !t) {
-                showToast('Please enter dates in dd-mm-yyyy format.', 'error');
+            const fromRaw = document.getElementById('sales-filter-from')?.value || '';
+            const toRaw = document.getElementById('sales-filter-to')?.value || '';
+            const fromIso = parseDdMmYyyyToIso(fromRaw);
+            const toIso = parseDdMmYyyyToIso(toRaw);
+            if (!fromIso || !toIso) {
+                showToast('Please enter valid dates in dd-mm-yyyy format.', 'error');
                 return;
             }
-            targetState.fromDate = f;
-            targetState.toDate = t;
-            targetState.periodLabel = `${formatDateToDdMmYyyy(f)} To ${formatDateToDdMmYyyy(t)}`;
+            const targetState = activeSalesFilterTarget === 'ALL_SALES' ? allSalesState : paoState;
+            targetState.fromDate = fromIso;
+            targetState.toDate = toIso;
+            targetState.periodLabel = `${formatDateToDdMmYyyy(fromIso)} to ${formatDateToDdMmYyyy(toIso)}`;
             targetState.page = 1;
             closeSalesDataFilterModal();
-            if (activeSalesFilterTarget === 'ALL_SALES') renderAllSalesWorkspace();
-            else renderProductAllOrdersTable();
+            if (activeSalesFilterTarget === 'ALL_SALES') {
+                renderAllSalesWorkspace();
+            } else {
+                renderProductAllOrdersTable();
+            }
         }
 
         function extractOrderDateIso(order) {
@@ -6645,17 +6652,17 @@
             if (!state.currentAdmin) return;
             const bizName = state.currentAdmin.businessName || 'Store';
             const biz = bizName.toLowerCase();
-            const targetProdLower = (paoState.productName || '').toLowerCase();
+            const targetProdName = (paoState.productName || '').toLowerCase();
 
             document.getElementById('pao-store-badge-name').textContent = bizName;
-            document.getElementById('pao-product-title-badge').textContent = paoState.productName;
+            document.getElementById('pao-product-title-badge').textContent = paoState.productName || 'Product';
             document.getElementById('pao-period-label').textContent = paoState.periodLabel;
 
             const q = (document.getElementById('pao-search-input')?.value || '').trim().toLowerCase();
 
             const matchedOrders = state.orders.filter(o => {
                 if ((o.targetStall || '').toLowerCase() !== biz) return false;
-                const hasProd = Array.isArray(o.items) && o.items.some(it => (it.name || '').toLowerCase() === targetProdLower);
+                const hasProd = Array.isArray(o.items) && o.items.some(it => (it.name || '').toLowerCase() === targetProdName);
                 if (!hasProd) return false;
 
                 const ordDate = extractOrderDateIso(o);
@@ -6683,13 +6690,13 @@
                 document.getElementById('pao-date-to').textContent = 'dd-mm-yyyy';
             }
 
-            const totalSells = matchedOrders.reduce((sum, o) => {
-                const qty = (o.items || []).filter(it => (it.name || '').toLowerCase() === targetProdLower)
+            const totalSellsQty = matchedOrders.reduce((sum, o) => {
+                const prodQty = (o.items || [])
+                    .filter(it => (it.name || '').toLowerCase() === targetProdName)
                     .reduce((s, it) => s + (Number(it.qty) || 0), 0);
-                return sum + qty;
+                return sum + prodQty;
             }, 0);
-
-            document.getElementById('pao-sells-count').textContent = totalSells;
+            document.getElementById('pao-sells-count').textContent = totalSellsQty;
 
             const totalRows = matchedOrders.length;
             const totalPages = Math.max(1, Math.ceil(totalRows / paoState.pageSize));
@@ -6722,9 +6729,9 @@
 
             if (tbody) {
                 tbody.innerHTML = pageOrders.map(o => {
-                    const matchedItems = (o.items || []).filter(it => (it.name || '').toLowerCase() === targetProdLower);
+                    const matchedItems = (o.items || []).filter(it => (it.name || '').toLowerCase() === targetProdName);
                     const qtySum = matchedItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
-                    const amtSum = matchedItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 0)), 0);
+                    const amtSum = matchedItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0);
                     return `
                         <tr class="hover:bg-slate-50">
                             <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</td>
@@ -6746,6 +6753,206 @@
                     `;
                 }).join('');
             }
+        }
+
+        function printShelfLabelTemplate(templateId) {
+            const cardEl = document.getElementById(`shelf-label-card-${templateId}`);
+            if (!cardEl) return;
+            const win = window.open('', '_blank', 'width=850,height=950');
+            if (!win) {
+                showToast('Please allow popups to print shelf labels.', 'error');
+                return;
+            }
+            const labelHtml = cardEl.innerHTML;
+            const repeatedCells = Array.from({ length: 12 }).map(() => `<div class="cell">${labelHtml}</div>`).join('');
+            win.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>A4 Shelf Labels - Template #${templateId}</title>
+                    <style>
+                        @page { size: A4 portrait; margin: 10mm; }
+                        body { margin: 0; padding: 12px; font-family: Arial, sans-serif; }
+                        .a4-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: center; justify-items: center; }
+                        .cell { page-break-inside: avoid; }
+                    </style>
+                </head>
+                <body onload="window.print();">
+                    <div class="a4-grid">${repeatedCells}</div>
+                </body>
+                </html>
+            `);
+            win.document.close();
+        }
+
+        function generatePmProductSku() {
+            const skuInp = document.getElementById('pm-sku-input');
+            if (skuInp) skuInp.value = 'SKU-' + Math.floor(10000 + Math.random() * 90000);
+        }
+
+        function generateAndPreviewProductBarcode() {
+            const inp = document.getElementById('pm-barcode-input');
+            if (!inp) return;
+            const code = String(Math.floor(1000000000000 + Math.random() * 9000000000000));
+            inp.value = code;
+            renderProductBarcodePreview();
+            showToast(`Generated barcode ${code}`, 'success');
+        }
+
+        function renderProductBarcodePreview() {
+            const inp = document.getElementById('pm-barcode-input');
+            const previewArea = document.getElementById('pe-barcode-preview-area');
+            const genArea = document.getElementById('pe-generate-barcode-area');
+            const svgEl = document.getElementById('barcode-svg');
+            if (!inp || !previewArea || !svgEl) return;
+
+            const val = inp.value.trim();
+            if (!val) {
+                previewArea.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
+                svgEl.innerHTML = '';
+                return;
+            }
+
+            previewArea.classList.remove('hidden');
+            if (genArea) genArea.classList.remove('hidden');
+
+            const pattern = [4, 2, 6, 2, 6, 4, 8, 2, 2, 6, 4, 2, 4, 2, 6, 2, 4, 2, 4, 6, 2, 6, 2, 8, 6, 2, 4, 4, 4, 4, 4, 6, 2, 4];
+            let x = 0;
+            const barsHtml = pattern.map((baseW, idx) => {
+                const ch = val.charCodeAt(idx % val.length) || 48;
+                const w = idx < 3 || idx > pattern.length - 4
+                    ? baseW
+                    : (((ch + idx) % 3 === 0) ? 6 : (((ch + idx) % 2 === 0) ? 4 : 2));
+                const rect = `<rect x="${x}" y="0" width="${w}" height="100"></rect>`;
+                const gap = ((ch + idx) % 2 === 0) ? 2 : 4;
+                x += w + gap;
+                return rect;
+            }).join('');
+
+            const totalW = Math.max(266, x + 20);
+            const centerX = Math.round((totalW - 20) / 2);
+            svgEl.setAttribute('width', `${totalW}px`);
+            svgEl.setAttribute('height', '142px');
+            svgEl.setAttribute('viewBox', `0 0 ${totalW} 142`);
+            svgEl.innerHTML = `
+                <rect x="0" y="0" width="${totalW}" height="142" style="fill:#ffffff;"></rect>
+                <g transform="translate(10, 10)" style="fill:#000000;">
+                    ${barsHtml}
+                    <text style="font: 20px monospace" text-anchor="middle" x="${centerX}" y="122">${escapeHtml(val)}</text>
+                </g>
+            `;
+        }
+
+        function downloadGeneratedBarcodePng() {
+            const svgEl = document.getElementById('barcode-svg');
+            const val = document.getElementById('pm-barcode-input')?.value.trim() || 'barcode';
+            if (!svgEl) return;
+            const serializer = new XMLSerializer();
+            const svgStr = serializer.serializeToString(svgEl);
+            const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.createElement('canvas');
+                canvas.width = svgEl.viewBox?.baseVal?.width || 266;
+                canvas.height = svgEl.viewBox?.baseVal?.height || 142;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                URL.revokeObjectURL(url);
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL('image/png');
+                a.download = `barcode_${val}.png`;
+                a.click();
+            };
+            img.src = url;
+        }
+
+        function handlePmImageFileChange(e) {
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            files.forEach(file => {
+                if (peDraftImages.length >= 10) return;
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    peDraftImages.push({ url: ev.target.result, rotation: 0 });
+                    renderPeImagesGallery();
+                };
+                reader.readAsDataURL(file);
+            });
+            e.target.value = '';
+        }
+
+        function addPeImageFromUrl() {
+            const urlInp = document.getElementById('pm-image-url');
+            const url = urlInp?.value.trim();
+            if (!url) return;
+            if (peDraftImages.length >= 10) {
+                showToast('Maximum 10 images allowed.', 'error');
+                return;
+            }
+            peDraftImages.push({ url, rotation: 0 });
+            urlInp.value = '';
+            renderPeImagesGallery();
+        }
+
+        function modifyPeImage(idx, op) {
+            if (op === 'main' && idx > 0) {
+                const [item] = peDraftImages.splice(idx, 1);
+                peDraftImages.unshift(item);
+            } else if (op === 'left' && idx > 0) {
+                [peDraftImages[idx - 1], peDraftImages[idx]] = [peDraftImages[idx], peDraftImages[idx - 1]];
+            } else if (op === 'right' && idx < peDraftImages.length - 1) {
+                [peDraftImages[idx + 1], peDraftImages[idx]] = [peDraftImages[idx], peDraftImages[idx + 1]];
+            } else if (op === 'rotateanticlockwise') {
+                peDraftImages[idx].rotation = ((peDraftImages[idx].rotation || 0) - 90) % 360;
+            } else if (op === 'rotateclockwise') {
+                peDraftImages[idx].rotation = ((peDraftImages[idx].rotation || 0) + 90) % 360;
+            } else if (op === 'remove') {
+                peDraftImages.splice(idx, 1);
+            }
+            openModifyDropdownIdx = null;
+            renderPeImagesGallery();
+        }
+
+        function renderPeImagesGallery() {
+            const gallery = document.getElementById('pe-images-gallery');
+            if (!gallery) return;
+            if (!peDraftImages.length) {
+                gallery.innerHTML = '';
+                return;
+            }
+            gallery.innerHTML = peDraftImages.map((img, idx) => `
+                <div class="relative w-32 bg-slate-50 border border-slate-200 rounded-2xl p-2 text-center shadow-2xs">
+                    <div class="relative w-full h-24 rounded-xl overflow-hidden bg-white border border-dashed border-slate-300 flex items-center justify-center">
+                        <img src="${escapeHtml(img.url)}" alt="Product"
+                            style="transform: rotate(${img.rotation || 0}deg);"
+                            class="w-full h-full object-cover transition-transform">
+                        ${idx === 0 ? `<span class="absolute bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">Main</span>` : ''}
+                    </div>
+                    <button type="button" onclick="openModifyDropdownIdx = openModifyDropdownIdx === ${idx} ? null : ${idx}; renderPeImagesGallery();"
+                        class="mt-2 w-full py-1 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-pencil"></i> Modify
+                    </button>
+                    ${openModifyDropdownIdx === idx ? `
+                        <div class="mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1 text-[11px] z-20 relative">
+                            <div class="font-bold text-slate-700 pb-0.5">Modify Image</div>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'main')" class="w-full py-1 rounded bg-emerald-600 text-white font-bold">Main</button>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="modifyPeImage(${idx}, 'left')" class="py-1 rounded border border-slate-300 hover:bg-slate-100 font-bold">&lsaquo; Left</button>
+                                <button type="button" onclick="modifyPeImage(${idx}, 'right')" class="py-1 rounded border border-slate-300 hover:bg-slate-100 font-bold">Right &rsaquo;</button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="modifyPeImage(${idx}, 'rotateanticlockwise')" class="py-1 rounded border border-slate-300 hover:bg-slate-100"><i class="fa-solid fa-rotate-left"></i></button>
+                                <button type="button" onclick="modifyPeImage(${idx}, 'rotateclockwise')" class="py-1 rounded border border-slate-300 hover:bg-slate-100"><i class="fa-solid fa-rotate-right"></i></button>
+                            </div>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'remove')" class="w-full py-1 rounded border border-rose-300 text-rose-600 hover:bg-rose-50 font-bold">&times; Remove</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
         }
 
         function stopCameraBarcodeDetection() {
@@ -7528,3 +7735,4 @@
     </script>
 </body>
 </html>
+    
