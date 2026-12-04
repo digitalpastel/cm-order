@@ -2199,13 +2199,18 @@
                                         <i class="fa-solid fa-camera"></i>
                                     </button>
                                 </div>
-                                <div id="pe-barcode-preview-area" class="hidden mt-2 p-2 bg-slate-50 border border-slate-200 rounded-xl text-center">
-                                    <div id="pe-barcode-visual" class="font-mono tracking-widest text-sm font-extrabold text-slate-900"></div>
-                                    <button type="button" onclick="downloadGeneratedBarcodePng()" class="text-[11px] font-bold text-blue-600 hover:underline mt-0.5">
-                                        <i class="fa-solid fa-download mr-1"></i> Download
-                                    </button>
+                                <div id="pe-barcode-preview-area" class="hidden mt-2">
+                                    <div class="inline-block bg-white border border-slate-200 rounded-xl p-1 shadow-2xs">
+                                        <svg id="barcode-svg" width="240" height="122" viewBox="0 0 266 142" xmlns="http://www.w3.org/2000/svg" class="max-w-full h-auto block"></svg>
+                                    </div>
+                                    <div class="mt-1">
+                                        <span onclick="downloadGeneratedBarcodePng()" class="cursor-pointer text-[12px] font-bold text-blue-600 hover:underline inline-flex items-center gap-1">
+                                            <i class="fa-solid fa-download"></i>
+                                            <span>Download</span>
+                                        </span>
+                                    </div>
                                 </div>
-                                <div class="mt-1.5">
+                                <div id="pe-generate-barcode-area" class="mt-1.5">
                                     <button type="button" onclick="generateAndPreviewProductBarcode()"
                                         class="px-2.5 py-1 rounded-lg border border-blue-500 text-blue-600 hover:bg-blue-50 font-bold text-[11px] inline-flex items-center gap-1.5">
                                         <i class="fa-solid fa-barcode"></i>
@@ -5919,10 +5924,83 @@
         }
 
         function generateAndPreviewProductBarcode() {
-            const code = '955' + Math.floor(1000000000 + Math.random() * 9000000000);
+            const code = String(Math.floor(1000000000000 + Math.random() * 9000000000000));
             document.getElementById('pm-barcode-input').value = code;
             renderProductBarcodePreview();
             showToast(`Barcode ${code} generated!`, 'success');
+        }
+
+        function renderProductBarcodePreview() {
+            const val = document.getElementById('pm-barcode-input')?.value.trim();
+            const area = document.getElementById('pe-barcode-preview-area');
+            const genArea = document.getElementById('pe-generate-barcode-area');
+            const svg = document.getElementById('barcode-svg');
+            if (!area || !svg) return;
+            if (!val) {
+                area.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
+                return;
+            }
+            area.classList.remove('hidden');
+            if (genArea) genArea.classList.add('hidden');
+
+            // Render crisp vector barcode bars + human-readable digits inside dedicated SVG view box
+            let rects = '';
+            let x = 0;
+            const guardBars = [4, 2, 6, 2, 6];
+            guardBars.forEach((w, idx) => {
+                if (idx % 2 === 0) rects += `<rect x="${x}" y="0" width="${w}" height="100"></rect>`;
+                x += w + 2;
+            });
+            for (let i = 0; i < val.length; i++) {
+                const code = val.charCodeAt(i);
+                const w1 = (code % 3 === 0) ? 6 : ((code % 2 === 0) ? 4 : 2);
+                const gap1 = ((code >> 1) % 2 === 0) ? 2 : 4;
+                const w2 = ((code >> 2) % 2 === 0) ? 4 : 2;
+                const gap2 = ((code >> 3) % 2 === 0) ? 2 : 4;
+                rects += `<rect x="${x}" y="0" width="${w1}" height="100"></rect>`;
+                x += w1 + gap1;
+                rects += `<rect x="${x}" y="0" width="${w2}" height="100"></rect>`;
+                x += w2 + gap2;
+            }
+            rects += `<rect x="${x}" y="0" width="4" height="100"></rect><rect x="${x + 6}" y="0" width="2" height="100"></rect><rect x="${x + 10}" y="0" width="4" height="100"></rect>`;
+            const totalBarsWidth = x + 14;
+            const viewW = Math.max(266, totalBarsWidth + 20);
+            const centerX = Math.floor(totalBarsWidth / 2);
+
+            svg.setAttribute('viewBox', `0 0 ${viewW} 142`);
+            svg.innerHTML = `
+                <rect x="0" y="0" width="${viewW}" height="142" style="fill:#ffffff;"></rect>
+                <g transform="translate(10, 10)" style="fill:#000000;">
+                    ${rects}
+                    <text style="font: 20px monospace" text-anchor="middle" x="${centerX}" y="122">${escapeHtml(val)}</text>
+                </g>
+            `;
+        }
+
+        function downloadGeneratedBarcodePng() {
+            const val = document.getElementById('pm-barcode-input')?.value.trim() || 'BARCODE';
+            const svg = document.getElementById('barcode-svg');
+            if (!svg) return;
+            const svgData = new XMLSerializer().serializeToString(svg);
+            const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width || 266;
+                canvas.height = img.height || 142;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                URL.revokeObjectURL(url);
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL('image/png');
+                a.download = `barcode_${val}.png`;
+                a.click();
+            };
+            img.src = url;
         }
 
         function renderProductBarcodePreview() {
