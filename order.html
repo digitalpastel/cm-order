@@ -96,7 +96,7 @@
     </style>
     <style id="dynamic-receipt-print-style"></style>
 
-    <!-- Firebase SDK v13.4.0 (Auth & Firestore Real-Time Cloud Sync for cmpos-95d95) -->
+    <!-- Firebase SDK v13.4.0 (Cross-Device Auth & Firestore Real-Time Cloud Sync for cmpos-95d95) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -109,7 +109,15 @@
             sendPasswordResetEmail,
             reload
         } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            getDocs,
+            collection,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
@@ -126,12 +134,31 @@
         let lastAccountUser = null;
         let lastMbUser = null;
         let isApplyingRemote = false;
+        let cloudDocRef = null;
+        let usersCollectionRef = null;
+
+        function mergeByKey(localArr, remoteArr, keyFn) {
+            const map = new Map();
+            (Array.isArray(localArr) ? localArr : []).forEach(item => {
+                if (item) map.set(keyFn(item), item);
+            });
+            (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+                if (item) {
+                    const k = keyFn(item);
+                    const prev = map.get(k);
+                    map.set(k, prev ? { ...prev, ...item } : item);
+                }
+            });
+            return Array.from(map.values());
+        }
 
         window.cmposCloud = {
             ready: false,
             hasFirebaseConfig: true,
             save: async function () {},
             pull: async function () {},
+            syncAccountRecord: async function () {},
+            lookupRemoteAccount: async function () { return null; },
             initPromise: null,
             accountAuth: null,
             masterBuilderAuth: null
@@ -156,34 +183,64 @@
                 db = getFirestore(app);
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
+                    try { await signInWithCustomToken(auth, __initial_auth_token); } catch (_) {}
                 } else if (!auth.currentUser) {
-                    try {
-                        await signInAnonymously(auth);
-                    } catch (_) {}
+                    try { await signInAnonymously(auth); } catch (_) {}
                 }
 
-                const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
 
                 const applyCloudPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
                     isApplyingRemote = true;
                     try {
-                        if (Array.isArray(data.admins)) window.state.admins = data.admins;
-                        if (Array.isArray(data.menuItems)) window.state.menuItems = data.menuItems;
-                        if (Array.isArray(data.skuProducts)) window.state.skuProducts = data.skuProducts;
-                        if (Array.isArray(data.orders)) window.state.orders = data.orders;
-                        if (Array.isArray(data.chatMessages)) window.state.chatMessages = data.chatMessages;
-                        if (data.roleForms && typeof data.roleForms === 'object') window.state.roleForms = data.roleForms;
-                        if (data.storeLogos && typeof data.storeLogos === 'object') window.state.storeLogos = data.storeLogos;
-                        if (data.storeDecorations && typeof data.storeDecorations === 'object') window.state.storeDecorations = data.storeDecorations;
-                        if (data.storeProfiles && typeof data.storeProfiles === 'object') window.state.storeProfiles = data.storeProfiles;
-                        if (data.portfolios && typeof data.portfolios === 'object') window.state.portfolios = data.portfolios;
-                        if (data.docCustomSubjects && typeof data.docCustomSubjects === 'object') window.state.docCustomSubjects = data.docCustomSubjects;
-                        if (data.codSettings && typeof data.codSettings === 'object') window.state.codSettings = data.codSettings;
+                        if (Array.isArray(data.admins)) {
+                            window.state.admins = mergeByKey(
+                                window.state.admins,
+                                data.admins,
+                                a => (a.username || a.email || '').toLowerCase()
+                            );
+                        }
+                        if (Array.isArray(data.menuItems)) {
+                            window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || (m.businessName + '_' + m.name));
+                        }
+                        if (Array.isArray(data.skuProducts)) {
+                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || p.skuCode);
+                        }
+                        if (Array.isArray(data.orders)) {
+                            window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
+                        }
+                        if (Array.isArray(data.chatMessages)) {
+                            window.state.chatMessages = data.chatMessages;
+                        }
+                        if (data.roleForms && typeof data.roleForms === 'object') {
+                            window.state.roleForms = { ...window.state.roleForms, ...data.roleForms };
+                        }
+                        if (data.storeLogos && typeof data.storeLogos === 'object') {
+                            window.state.storeLogos = { ...window.state.storeLogos, ...data.storeLogos };
+                        }
+                        if (data.storeDecorations && typeof data.storeDecorations === 'object') {
+                            window.state.storeDecorations = { ...window.state.storeDecorations, ...data.storeDecorations };
+                        }
+                        if (data.storeProfiles && typeof data.storeProfiles === 'object') {
+                            window.state.storeProfiles = { ...window.state.storeProfiles, ...data.storeProfiles };
+                        }
+                        if (data.portfolios && typeof data.portfolios === 'object') {
+                            window.state.portfolios = { ...window.state.portfolios, ...data.portfolios };
+                        }
+                        if (data.docCustomSubjects && typeof data.docCustomSubjects === 'object') {
+                            window.state.docCustomSubjects = { ...window.state.docCustomSubjects, ...data.docCustomSubjects };
+                        }
+                        if (data.codSettings && typeof data.codSettings === 'object') {
+                            window.state.codSettings = { ...window.state.codSettings, ...data.codSettings };
+                        }
                         if (data.systemUpdate && typeof data.systemUpdate === 'object') {
                             window.state.systemUpdate = data.systemUpdate;
                             if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
+                        }
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
                         }
                         if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
                         if (typeof window.renderGuestMerchantDirectory === 'function' && !document.getElementById('view-guest')?.classList.contains('hidden')) {
@@ -197,33 +254,117 @@
                     }
                 };
 
+                const pullAllAccountDocs = async () => {
+                    if (!usersCollectionRef || !window.state) return;
+                    try {
+                        const snap = await getDocs(usersCollectionRef);
+                        const remoteAccounts = [];
+                        snap.forEach(d => {
+                            if (d.exists()) remoteAccounts.push(d.data());
+                        });
+                        if (remoteAccounts.length > 0) {
+                            isApplyingRemote = true;
+                            try {
+                                window.state.admins = mergeByKey(
+                                    window.state.admins,
+                                    remoteAccounts,
+                                    a => (a.username || a.email || '').toLowerCase()
+                                );
+                                if (typeof window.persistLocalCacheOnly === 'function') {
+                                    window.persistLocalCacheOnly();
+                                }
+                            } finally {
+                                isApplyingRemote = false;
+                            }
+                        }
+                    } catch (_) {}
+                };
+
                 try {
                     const initialSnap = await getDoc(cloudDocRef);
                     if (initialSnap.exists()) {
                         applyCloudPayload(initialSnap.data());
                     }
+                    await pullAllAccountDocs();
 
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
-                    }, (err) => {
-                        console.warn('Firestore snapshot listener notice:', err);
-                    });
+                    }, () => {});
+
+                    onSnapshot(usersCollectionRef, (qs) => {
+                        const accs = [];
+                        qs.forEach(d => { if (d.exists()) accs.push(d.data()); });
+                        if (accs.length > 0 && window.state) {
+                            isApplyingRemote = true;
+                            try {
+                                window.state.admins = mergeByKey(
+                                    window.state.admins,
+                                    accs,
+                                    a => (a.username || a.email || '').toLowerCase()
+                                );
+                                if (typeof window.persistLocalCacheOnly === 'function') {
+                                    window.persistLocalCacheOnly();
+                                }
+                            } finally {
+                                isApplyingRemote = false;
+                            }
+                        }
+                    }, () => {});
                 } catch (fsErr) {
-                    console.warn('Firestore read notice:', fsErr);
+                    console.warn('Firestore initial sync notice:', fsErr);
                 }
 
                 window.cmposCloud.ready = true;
+
+                window.cmposCloud.syncAccountRecord = async function (accountObj) {
+                    if (!accountObj || !usersCollectionRef) return;
+                    try {
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        const docKey = (accountObj.username || accountObj.email || 'user_' + Date.now())
+                            .toLowerCase()
+                            .replace(/[^a-z0-9@._-]/g, '_');
+                        await setDoc(doc(usersCollectionRef, docKey), {
+                            ...accountObj,
+                            syncedAt: Date.now()
+                        }, { merge: true });
+                    } catch (e) {
+                        console.warn('Account doc sync notice:', e);
+                    }
+                };
+
+                window.cmposCloud.lookupRemoteAccount = async function (identifier) {
+                    if (!identifier) return null;
+                    await window.cmposCloud.pull();
+                    const idLower = identifier.trim().toLowerCase();
+                    return (window.state?.admins || []).find(a =>
+                        (a.username || '').toLowerCase() === idLower ||
+                        (a.email || '').toLowerCase() === idLower
+                    ) || null;
+                };
+
                 window.cmposCloud.pull = async function () {
                     try {
-                        const s = await getDoc(cloudDocRef);
-                        if (s.exists()) applyCloudPayload(s.data());
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        if (cloudDocRef) {
+                            const s = await getDoc(cloudDocRef);
+                            if (s.exists()) applyCloudPayload(s.data());
+                        }
+                        await pullAllAccountDocs();
                     } catch (_) {}
                 };
+
                 window.cmposCloud.save = async function () {
                     if (isApplyingRemote || !window.state) return;
                     try {
                         if (!auth?.currentUser) {
-                            await signInAnonymously(auth);
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        for (const acc of (window.state.admins || [])) {
+                            await window.cmposCloud.syncAccountRecord(acc);
                         }
                         const payload = {
                             admins: window.state.admins || [],
@@ -286,7 +427,11 @@
                     cred = await signInWithEmailAndPassword(auth, email, password);
                 } catch (err) {
                     if (err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential') {
-                        cred = await createUserWithEmailAndPassword(auth, email, password);
+                        try {
+                            cred = await createUserWithEmailAndPassword(auth, email, password);
+                        } catch (createErr) {
+                            throw err;
+                        }
                     } else {
                         throw err;
                     }
@@ -1337,15 +1482,22 @@
                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE
                             </span>
-                            <div id="admin-header-store-switcher-wrap" class="inline-flex items-center gap-1.5 bg-indigo-500/20 border border-indigo-400/30 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-200">
-                                <span id="admin-header-store-id-badge">Store ID: 0001</span>
-                                <span class="text-indigo-400/60">|</span>
-                                <select id="admin-header-store-switch-select" onchange="switchCurrentAdminStore(this.value)"
-                                    class="bg-transparent text-white font-extrabold outline-none cursor-pointer max-w-[160px] truncate">
-                                </select>
+                            <!-- White Rounded Store Switcher Pill -->
+                            <div id="admin-header-store-switcher-wrap" class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-xs">
+                                <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
+                                    <i class="fa-solid fa-store"></i>
+                                </span>
+                                <span class="text-slate-500 text-[12px] font-medium hidden sm:inline">You are viewing store</span>
+                                <span id="admin-header-store-badge-name" class="font-bold text-slate-900 text-[13px] max-w-[150px] truncate">Store</span>
+                                <span id="admin-header-store-id-badge" class="hidden">Store ID: 0001</span>
+                                <button type="button" onclick="openStoreSwitcherModal()"
+                                    class="ml-0.5 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-50/50 hover:bg-emerald-100/70 text-emerald-700 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                    <span>Switch</span>
+                                    <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                                </button>
                             </div>
                         </div>
-                        <p class="text-xs text-slate-400 mt-0.5">Logged in as <strong id="admin-display-name" class="text-white">Admin</strong></p>
+                        <p class="text-xs text-slate-400 mt-1">Logged in as <strong id="admin-display-name" class="text-white">Admin</strong></p>
                     </div>
                 </div>
 
@@ -1367,7 +1519,7 @@
 
                     <button type="button" id="nav-btn-add-products" onclick="openAdminProductsManagerModal()"
                         class="px-3 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-boxes-stacked"></i> <span>+ Add Product</span>
+                        <i class="fa-solid fa-boxes-stacked"></i> <span>Products</span>
                     </button>
 
                     <button type="button" id="nav-btn-cod-delivery" onclick="openCodDeliveryManagerModal()"
@@ -1771,94 +1923,425 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 6. + ADD PRODUCT CATALOG MANAGER MODAL (WITH BARCODE & SCANNER)       -->
+    <!-- 6. PRODUCTS WORKSPACE & + ADD / EDIT PRODUCT VIEW MODAL               -->
     <!-- ===================================================================== -->
-    <div id="modal-admin-products-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-orange-400 text-slate-950 flex items-center justify-center text-lg">
+    <div id="modal-admin-products-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
+            <!-- Top Dark Bar -->
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-orange-400 text-slate-950 flex items-center justify-center text-base">
                         <i class="fa-solid fa-boxes-stacked"></i>
                     </div>
                     <div>
-                        <h3 class="font-extrabold text-base sm:text-lg">Products, Menu &amp; Services Catalog</h3>
-                        <p class="text-xs text-slate-300">Add, scan barcode, edit, and publish items live to your storefront</p>
+                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">Products Workspace</h3>
+                        <p class="text-[11px] text-slate-300">Manage catalog, stock, barcodes, expiry dates &amp; variations</p>
                     </div>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="toggleAddProductFormDrawer()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
-                        + Add Product
-                    </button>
-                    <button type="button" onclick="closeAdminProductsManagerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
+                <button type="button" onclick="closeAdminProductsManagerModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- =============================================================== -->
+            <!-- VIEW A: PRODUCT DIRECTORY & WORKSPACE TABLE                     -->
+            <!-- =============================================================== -->
+            <div id="product-workspace-list-view" class="p-3 sm:p-5 space-y-4">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <!-- Controls Header -->
+                    <div class="p-4 sm:p-5 border-b border-slate-100 space-y-4">
+                        <!-- Top Row: Store Switcher Pill + Product Count -->
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-2xs">
+                                <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
+                                    <i class="fa-solid fa-store"></i>
+                                </span>
+                                <span class="text-slate-500 text-xs font-medium">You are viewing store</span>
+                                <span id="pw-store-badge-name" class="font-bold text-slate-900 text-[13px]">Store</span>
+                                <button type="button" onclick="openStoreSwitcherModal()"
+                                    class="ml-1 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-600 hover:text-white text-emerald-700 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                    <span>Switch</span>
+                                    <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                                </button>
+                            </div>
+                            <span id="pw-product-directory-count" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">0 products</span>
+                        </div>
+
+                        <!-- Browse & Action Controls Row -->
+                        <div class="flex flex-wrap items-center justify-between gap-2.5">
+                            <!-- Search, Per Page & Filters Toggle -->
+                            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+                                <label class="relative flex-1 min-w-[200px] max-w-sm">
+                                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 text-xs">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </span>
+                                    <input type="search" id="productWorkspaceSearch" oninput="pwState.page=1; renderPmProductsTable();"
+                                        placeholder="Search products, SKU or barcode"
+                                        class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs font-semibold outline-none focus:border-emerald-500">
+                                </label>
+
+                                <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+                                    <span>Per page</span>
+                                    <select id="productWorkspacePageSize" onchange="pwState.pageSize=parseInt(this.value,10); pwState.page=1; renderPmProductsTable();"
+                                        class="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer">
+                                        <option value="10" selected>10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                    </select>
+                                </label>
+
+                                <button type="button" onclick="togglePwFilterPanel()"
+                                    class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center gap-2 shadow-2xs">
+                                    <i class="fa-solid fa-sliders text-slate-600"></i>
+                                    <span>Filters &amp; Sort</span>
+                                    <i id="pw-filter-chevron" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
+                                </button>
+                            </div>
+
+                            <!-- Right Actions: + Add Product & Tools & import -->
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="openProductEditorForm(null)"
+                                    class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Add Product</span>
+                                </button>
+
+                                <div class="relative">
+                                    <button type="button" onclick="document.getElementById('pw-tools-popover').classList.toggle('hidden')"
+                                        class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs">
+                                        <span>Tools &amp; import</span>
+                                        <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                                    </button>
+                                    <div id="pw-tools-popover" class="hidden absolute right-0 mt-1.5 w-52 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs font-semibold">
+                                        <button type="button" onclick="document.getElementById('pw-tools-popover').classList.add('hidden'); promptAddQuickCategory();"
+                                            class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700">
+                                            <i class="fa-solid fa-folder-plus text-emerald-600 w-4"></i> Add Category
+                                        </button>
+                                        <button type="button" onclick="document.getElementById('pw-tools-popover').classList.add('hidden'); exportProductsCsv();"
+                                            class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700">
+                                            <i class="fa-solid fa-download text-blue-600 w-4"></i> Download as CSV/Excel
+                                        </button>
+                                        <button type="button" onclick="document.getElementById('pw-tools-popover').classList.add('hidden'); showToast('CSV Bulk Upload is available for Pro Members.', 'info');"
+                                            class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700">
+                                            <i class="fa-solid fa-upload text-amber-600 w-4"></i> Upload CSV
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Filters & Sort Panel -->
+                        <div id="pw-filter-panel" class="hidden pt-3 border-t border-slate-100">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs">
+                                <div class="space-y-1.5">
+                                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Status</div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button type="button" onclick="setPwSortFilter('ALL')" data-pw-filter="ALL"
+                                            class="px-3 py-1 rounded-lg font-bold bg-slate-900 text-white">All</button>
+                                        <button type="button" onclick="setPwSortFilter('IN_STOCK')" data-pw-filter="IN_STOCK"
+                                            class="px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700">In Stock</button>
+                                        <button type="button" onclick="setPwSortFilter('STOCK_OUT')" data-pw-filter="STOCK_OUT"
+                                            class="px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700">Stock Out</button>
+                                    </div>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Alerts</div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button type="button" onclick="setPwSortFilter('EXPIRED')" data-pw-filter="EXPIRED"
+                                            class="px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5">
+                                            <span>Expired</span>
+                                            <span id="pw-expired-badge-count" class="px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">0</span>
+                                        </button>
+                                        <button type="button" onclick="setPwSortFilter('EXPIRING_SOON')" data-pw-filter="EXPIRING_SOON"
+                                            class="px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5">
+                                            <span>Expiring Soon</span>
+                                            <span id="pw-soon-badge-count" class="hidden px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">0</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Sort by</div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button type="button" onclick="setPwSortBy('NAME')" data-pw-sort="NAME"
+                                            class="px-3 py-1 rounded-lg font-bold bg-emerald-600 text-white">A–Z Name</button>
+                                        <button type="button" onclick="setPwSortBy('SKU')" data-pw-sort="SKU"
+                                            class="px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700">SKU</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Table Region -->
+                    <div class="p-4 sm:p-5 space-y-3">
+                        <div id="deleteSelectedContainer" class="hidden">
+                            <button type="button" onclick="deleteSelectedPwProducts()"
+                                class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Delete Selected (<span id="selectedCount">0</span>)</span>
+                            </button>
+                        </div>
+
+                        <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                                    <tr>
+                                        <th class="py-3 px-3 w-10 text-center">
+                                            <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAllPwProducts(this.checked)" class="w-4 h-4 accent-emerald-600 cursor-pointer">
+                                        </th>
+                                        <th class="py-3 px-3 text-center">Product Image</th>
+                                        <th class="py-3 px-3">Product Name</th>
+                                        <th class="py-3 px-3 text-center">Quantity</th>
+                                        <th class="py-3 px-3 text-right">Cost</th>
+                                        <th class="py-3 px-3 text-right">Sell</th>
+                                        <th class="py-3 px-3">Date</th>
+                                        <th class="py-3 px-3 text-center">Expiry Date</th>
+                                        <th class="py-3 px-3">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pm-products-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+                            </table>
+                        </div>
+
+                        <!-- Pagination Footer -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600">
+                            <div id="pw-pagination-info" class="font-medium">Showing 0 to 0 of 0 entries</div>
+                            <div id="pw-pagination-buttons" class="inline-flex items-center gap-1"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
-                <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <input type="text" id="pm-prod-name" required placeholder="Product / Service Name *" class="px-3 py-2 rounded-xl border bg-white font-bold">
-                        <input type="text" id="pm-prod-variant" placeholder="Variations (e.g. Size S, M, L / Colour)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="text" id="pm-prod-category" placeholder="Category (e.g. Signature, Services)" class="px-3 py-2 rounded-xl border bg-white">
+            <!-- =============================================================== -->
+            <!-- VIEW B: ADD / EDIT PRODUCT FULL WORKSPACE FORM                  -->
+            <!-- =============================================================== -->
+            <div id="product-editor-form-view" class="hidden p-3 sm:p-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <!-- Top Teal Back Button Header -->
+                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <button type="button" onclick="closeProductEditorForm()"
+                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
+                            <i class="fa-solid fa-chevron-left"></i>
+                            <span>Back</span>
+                        </button>
+                        <span id="pe-form-mode-badge" class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Add New Product</span>
                     </div>
 
-                    <!-- Barcode + Scanner Button & SKU Row -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div class="flex gap-1.5">
-                            <div class="relative flex-1">
-                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
-                                    <i class="fa-solid fa-barcode"></i>
-                                </span>
-                                <input type="text" id="pm-barcode-input" placeholder="Barcode (EAN / UPC / QR)"
-                                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
+                    <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="p-5 sm:p-6 space-y-5 text-xs">
+                        <input type="hidden" id="pe-editing-id" value="">
+
+                        <!-- Row 1: Product Name & Quantity Type -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="pm-prod-name" class="block font-bold text-slate-700 mb-1">Product Name *</label>
+                                <textarea id="pm-prod-name" rows="2" required placeholder="Enter product name"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500"></textarea>
                             </div>
-                            <button type="button" onclick="openBarcodeScannerModal('pm-barcode-input')"
-                                class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold flex items-center gap-1.5 shrink-0 shadow-2xs">
-                                <i class="fa-solid fa-camera"></i>
-                                <span>Scanner</span>
+                            <div>
+                                <label for="pe-quantity-type" class="block font-bold text-slate-700 mb-1">Quantity Type *</label>
+                                <select id="pe-quantity-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                                    <option value="Bottle">Bottle</option>
+                                    <option value="Box">Box</option>
+                                    <option value="Case">Case</option>
+                                    <option value="Centimeter">Centimeter</option>
+                                    <option value="Dozen">Dozen</option>
+                                    <option value="Feet">Feet</option>
+                                    <option value="Gallon">Gallon</option>
+                                    <option value="Gram">Gram</option>
+                                    <option value="Hours">Hours</option>
+                                    <option value="Inch">Inch</option>
+                                    <option value="Kilogram">Kilogram</option>
+                                    <option value="Kilometer">Kilometer</option>
+                                    <option value="Litre">Litre</option>
+                                    <option value="m2">m2</option>
+                                    <option value="Meter">Meter</option>
+                                    <option value="Metric Ton">Metric Ton</option>
+                                    <option value="Microgram">Microgram</option>
+                                    <option value="Mile">Mile</option>
+                                    <option value="Miligram">Miligram</option>
+                                    <option value="MiliLitre">MiliLitre</option>
+                                    <option value="Milimeter">Milimeter</option>
+                                    <option value="Ounce">Ounce</option>
+                                    <option value="Pack">Pack</option>
+                                    <option value="Pair">Pair</option>
+                                    <option value="Piece">Piece</option>
+                                    <option value="Pound">Pound</option>
+                                    <option value="Roll">Roll</option>
+                                    <option value="Set" selected>Set</option>
+                                    <option value="Strip">Strip</option>
+                                    <option value="Ton">Ton</option>
+                                    <option value="Unit">Unit</option>
+                                    <option value="Yard">Yard</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Row 2: SKU, Barcode (with Generate Barcode & Scanner), Expiry Date -->
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="pm-sku-input" class="block font-bold text-slate-700 mb-1">SKU</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="pm-sku-input" placeholder="SKU"
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                                    <button type="button" onclick="generatePmProductSku()"
+                                        class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold shrink-0">Gen</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="pm-barcode-input" class="block font-bold text-slate-700 mb-1">Barcode</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="pm-barcode-input" oninput="renderProductBarcodePreview()" placeholder="Barcode"
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                                    <button type="button" onclick="openBarcodeScannerModal('pm-barcode-input')"
+                                        class="px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold shrink-0" title="Scan Barcode">
+                                        <i class="fa-solid fa-camera"></i>
+                                    </button>
+                                </div>
+                                <div id="pe-barcode-preview-area" class="hidden mt-2 p-2 bg-slate-50 border border-slate-200 rounded-xl text-center">
+                                    <div id="pe-barcode-visual" class="font-mono tracking-widest text-sm font-extrabold text-slate-900"></div>
+                                    <button type="button" onclick="downloadGeneratedBarcodePng()" class="text-[11px] font-bold text-blue-600 hover:underline mt-0.5">
+                                        <i class="fa-solid fa-download mr-1"></i> Download
+                                    </button>
+                                </div>
+                                <div class="mt-1.5">
+                                    <button type="button" onclick="generateAndPreviewProductBarcode()"
+                                        class="px-2.5 py-1 rounded-lg border border-blue-500 text-blue-600 hover:bg-blue-50 font-bold text-[11px] inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-barcode"></i>
+                                        <span>Generate Barcode</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="pe-expiry-date" class="block font-bold text-slate-700 mb-1">Expiry Date</label>
+                                <input type="date" id="pe-expiry-date"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                                <small class="text-slate-400 text-[11px] block mt-1">Leave blank if no expiration</small>
+                            </div>
+                        </div>
+
+                        <!-- Row 3: Quantity & Product Cost -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="pm-prod-qty" class="block font-bold text-slate-700 mb-1">Quantity *</label>
+                                <input type="number" id="pm-prod-qty" required value="0" min="0" placeholder="Quantity"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label for="pm-prod-cost" class="block font-bold text-slate-700 mb-1">Product Cost *</label>
+                                <input type="number" id="pm-prod-cost" required step="0.01" min="0" value="0.00" placeholder="Amount"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+
+                        <!-- Row 4: Sell Price, Commission Rate (%), Product Limit Number -->
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="pm-prod-sell-price" class="block font-bold text-slate-700 mb-1">Sell Price *</label>
+                                <input type="number" id="pm-prod-sell-price" required step="0.01" min="0" placeholder="Amount"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-emerald-700 outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label for="pe-commission-rate" class="block font-bold text-slate-700 mb-1">Commission Rate (%)</label>
+                                <input type="number" id="pe-commission-rate" step="0.01" min="0" max="100" placeholder="Staff default"
+                                    class="w-full max-w-[160px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                                <small class="text-slate-400 text-[11px] block mt-1">Leave blank for the staff member’s default rate. Enter 0 for no commission.</small>
+                            </div>
+                            <div>
+                                <label for="pe-limit-num" class="block font-bold text-slate-700 mb-1">Product Limit Number *</label>
+                                <input type="number" id="pe-limit-num" required value="5" min="0" placeholder="Product Limit Number"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+
+                        <!-- Row 5: Category, Variation & Notes -->
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="pm-prod-category" class="block font-bold text-slate-700 mb-1">Category *</label>
+                                <input type="text" id="pm-prod-category" list="pe-category-suggestions" value="Not Applicable" placeholder="Category"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                                <datalist id="pe-category-suggestions">
+                                    <option value="Not Applicable"></option>
+                                    <option value="Featured"></option>
+                                    <option value="Signature"></option>
+                                    <option value="Services"></option>
+                                </datalist>
+                            </div>
+                            <div>
+                                <label for="pm-prod-variant" class="block font-bold text-slate-700 mb-1">Variations (Optional)</label>
+                                <input type="text" id="pm-prod-variant" placeholder="e.g. Size S, M, L / Colour"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label for="pe-notes" class="block font-bold text-slate-700 mb-1">Notes</label>
+                                <textarea id="pe-notes" rows="1" placeholder="Notes"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Store Details Fieldset -->
+                        <fieldset class="border border-slate-300 rounded-2xl p-4 sm:p-5 space-y-4">
+                            <legend class="px-2 text-sm font-extrabold text-slate-800">Store Details</legend>
+
+                            <div>
+                                <label for="pe-short-desc" class="block font-bold text-slate-700 mb-1">Short Description</label>
+                                <textarea id="pe-short-desc" rows="2" placeholder="Short Description"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                            </div>
+
+                            <div>
+                                <label for="pe-detail-desc" class="block font-bold text-slate-700 mb-1">Detail Description</label>
+                                <textarea id="pe-detail-desc" rows="3" placeholder="Detail Description"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                            </div>
+
+                            <div>
+                                <label for="pe-store-price" class="block font-bold text-slate-700 mb-1">Store Price *</label>
+                                <input type="number" id="pe-store-price" step="0.01" min="0" placeholder="Amount"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
+                                <small class="text-sky-600 text-[11px] block mt-1">This will be visible to your store only</small>
+                            </div>
+
+                            <hr class="border-slate-200">
+
+                            <!-- Multi-Image Uploader with Main / Left / Right / Rotate / Remove -->
+                            <div class="space-y-3">
+                                <label class="block font-bold text-slate-700">
+                                    Upload Product Images (<span class="text-sky-600">800 X 800 Size is Recommended for a better view</span>)
+                                </label>
+
+                                <div id="pe-images-gallery" class="flex flex-wrap items-start gap-3"></div>
+
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <label for="pm-image-file" class="cursor-pointer px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold inline-flex items-center gap-2">
+                                        <i class="fa-solid fa-camera"></i>
+                                        <span id="pm-image-file-label">Add Image</span>
+                                    </label>
+                                    <input type="file" id="pm-image-file" accept="image/*" multiple onchange="handlePmImageFileChange(event)" class="hidden">
+                                    <input type="url" id="pm-image-url" placeholder="Or paste image URL & click Add URL..."
+                                        class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none">
+                                    <button type="button" onclick="addPeImageFromUrl()"
+                                        class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold">
+                                        Add URL
+                                    </button>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <!-- Submit & Delete Footer -->
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+                            <button type="submit" id="pe-submit-btn"
+                                class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm">
+                                Save &amp; Publish Product
+                            </button>
+                            <button type="button" id="pe-delete-btn" onclick="deleteEditingProductFromForm()"
+                                class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs">
+                                Delete
                             </button>
                         </div>
-                        <div class="flex gap-1.5">
-                            <input type="text" id="pm-sku-input" placeholder="SKU Code" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                            <button type="button" onclick="generatePmProductSku()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shrink-0">Gen SKU</button>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-2.5">
-                        <input type="number" id="pm-prod-qty" value="20" min="0" placeholder="Stock Qty" class="px-3 py-2 rounded-xl border bg-white font-bold">
-                        <input type="number" id="pm-prod-cost" step="0.01" min="0" placeholder="Cost Price (RM)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="number" id="pm-prod-sell-price" required step="0.01" min="0.01" placeholder="Sell Price (RM) *" class="px-3 py-2 rounded-xl border border-emerald-400 bg-white font-extrabold text-emerald-700">
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                        <label for="pm-image-file" class="sm:col-span-4 cursor-pointer px-3 py-2 rounded-xl bg-white border border-slate-300 font-bold flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-image text-emerald-600"></i>
-                            <span id="pm-image-file-label" class="truncate">Upload Photo</span>
-                        </label>
-                        <input type="file" id="pm-image-file" accept="image/*" onchange="handlePmImageFileChange(event)" class="hidden">
-                        <input type="url" id="pm-image-url" placeholder="Or paste product image URL..." class="sm:col-span-5 px-3 py-2 rounded-xl border bg-white">
-                        <button type="submit" class="sm:col-span-3 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
-                            Publish Live
-                        </button>
-                    </div>
-                </form>
-
-                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead class="bg-slate-100 border-b text-[10.5px] font-extrabold uppercase text-slate-700">
-                            <tr>
-                                <th class="py-3 px-4">Product &amp; Variation</th>
-                                <th class="py-3 px-3">Barcode</th>
-                                <th class="py-3 px-3">SKU</th>
-                                <th class="py-3 px-3 text-center">Qty</th>
-                                <th class="py-3 px-3 text-right">Cost</th>
-                                <th class="py-3 px-3 text-right">Sell Price</th>
-                                <th class="py-3 px-4 text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="pm-products-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
-                    </table>
+                    </form>
                 </div>
             </div>
         </div>
@@ -2638,6 +3121,43 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- 12B. SELECT STORE / SWITCH MERCHANT MODAL                             -->
+    <!-- ===================================================================== -->
+    <div id="modal-store-switcher" class="hidden fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-[20px] shadow-2xl overflow-hidden animate-pop-in">
+            <!-- Header -->
+            <div class="flex items-center justify-between px-6 py-5 bg-white border-b border-slate-100">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/15 to-emerald-600/20 text-emerald-600 flex items-center justify-center text-lg shrink-0">
+                        <i class="fa-solid fa-store"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-lg leading-tight tracking-tight">Select Store</h3>
+                        <p class="text-slate-500 text-xs mt-0.5">Choose which store location you want to work with</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeStoreSwitcherModal()"
+                    class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <!-- Store Cards Grid Body -->
+            <div class="p-6 bg-white max-h-[60vh] overflow-y-auto">
+                <div id="store-switcher-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+            </div>
+
+            <!-- Footer -->
+            <div class="flex justify-end px-6 py-3.5 bg-slate-50 border-t border-slate-100">
+                <button type="button" onclick="closeStoreSwitcherModal()"
+                    class="px-5 py-2 rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold text-xs shadow-2xs transition-colors">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- 13. SCOPED LIVE CHAT WIDGET (ONLY GUEST <-> SELECTED MERCHANT / COD)   -->
     <!-- ===================================================================== -->
     <div id="cmpos-chat-widget" class="hidden fixed bottom-16 md:bottom-5 right-4 z-[90]">
@@ -2949,6 +3469,7 @@
                 'modal-master-builder-console',
                 'modal-confirm-delete-account',
                 'modal-confirm-restore-account',
+                'modal-store-switcher',
                 'mobile-cart-drawer'
             ].forEach(modalId => {
                 document.getElementById(modalId)?.classList.add('hidden');
@@ -3119,7 +3640,7 @@
             } catch (_) {}
         }
 
-        function saveState() {
+        function persistLocalCacheOnly() {
             safeStorageSet(STORAGE_KEY, JSON.stringify({
                 appVersion: state.appVersion,
                 admins: state.admins,
@@ -3136,8 +3657,18 @@
                 codSettings: state.codSettings,
                 systemUpdate: state.systemUpdate
             }));
-            if (window.cmposCloud && window.cmposCloud.ready) {
-                window.cmposCloud.save();
+        }
+        window.persistLocalCacheOnly = persistLocalCacheOnly;
+
+        async function saveState() {
+            persistLocalCacheOnly();
+            if (window.cmposCloud) {
+                if (window.cmposCloud.initPromise) {
+                    await window.cmposCloud.initPromise;
+                }
+                if (typeof window.cmposCloud.save === 'function') {
+                    await window.cmposCloud.save();
+                }
             }
         }
 
@@ -3343,6 +3874,7 @@
             const level = state.signupAccessLevel || 'ADMIN';
 
             if (!username || !email || !password) return;
+            if (window.cmposCloud?.initPromise) await window.cmposCloud.initPromise;
             if (window.cmposCloud?.pull) await window.cmposCloud.pull();
 
             if (state.admins.some(a => (a.username || '').toLowerCase() === username.toLowerCase())) {
@@ -3418,7 +3950,10 @@
                 }
 
                 state.admins.push(newAccount);
-                saveState();
+                if (window.cmposCloud?.syncAccountRecord) {
+                    await window.cmposCloud.syncAccountRecord(newAccount);
+                }
+                await saveState();
                 e.target.reset();
 
                 pendingVerificationAccount = newAccount;
@@ -3445,11 +3980,44 @@
             if (btn) btn.disabled = true;
 
             try {
+                if (window.cmposCloud?.initPromise) await window.cmposCloud.initPromise;
                 if (window.cmposCloud?.pull) await window.cmposCloud.pull();
-                const acc = state.admins.find(a =>
+
+                let acc = state.admins.find(a =>
                     ((a.username || '').toLowerCase() === identifier || (a.email || '').toLowerCase() === identifier) &&
                     a.password === password
                 );
+
+                if (!acc && window.cmposCloud?.lookupRemoteAccount) {
+                    const remoteAcc = await window.cmposCloud.lookupRemoteAccount(identifier);
+                    if (remoteAcc && remoteAcc.password === password) {
+                        acc = remoteAcc;
+                    }
+                }
+
+                if (!acc && identifier.includes('@') && window.cmposCloud?.accountAuth?.signInWithEmailAccount) {
+                    try {
+                        const fbUser = await window.cmposCloud.accountAuth.signInWithEmailAccount(identifier, password);
+                        if (fbUser) {
+                            const fallbackName = identifier.split('@')[0];
+                            acc = {
+                                storeId: String(state.admins.length + 1).padStart(4, '0'),
+                                businessName: `${fallbackName}'s Store`,
+                                industry: 'Business & Information',
+                                industryName: 'Store',
+                                jobRole: 'Ownership',
+                                businessType: 'F&B',
+                                roleType: 'ADMIN',
+                                email: identifier,
+                                username: fallbackName,
+                                password,
+                                emailVerified: Boolean(fbUser.emailVerified)
+                            };
+                            state.admins.push(acc);
+                            await saveState();
+                        }
+                    } catch (_) {}
+                }
 
                 if (!acc) {
                     showToast('Invalid username/email or password.', 'error');
@@ -3458,7 +4026,7 @@
 
                 if (window.cmposCloud?.accountAuth?.signInWithEmailAccount && acc.email) {
                     const res = await window.cmposCloud.accountAuth.signInWithEmailAccount(acc.email, password);
-                    if (res && res.emailVerified === false) {
+                    if (res && res.emailVerified === false && !acc.emailVerified) {
                         pendingVerificationAccount = acc;
                         document.getElementById('form-signin')?.classList.add('hidden');
                         document.getElementById('account-verify-email-target').textContent = acc.email;
@@ -3478,7 +4046,7 @@
 
                 state.currentAdmin = acc;
                 state.isAdminPreviewingGuest = false;
-                saveState();
+                await saveState();
                 showToast(`Welcome back, ${acc.username}!`, 'success');
                 showView('view-admin-dashboard');
             } catch (err) {
@@ -3502,7 +4070,7 @@
                     return;
                 }
                 pendingVerificationAccount.emailVerified = true;
-                saveState();
+                await saveState();
                 const username = pendingVerificationAccount.username;
                 pendingVerificationAccount = null;
                 switchAuthTab('signin');
@@ -4482,8 +5050,79 @@
         }
 
         // ---------------------------------------------------------------------
-        // ADMIN & COD DELIVERY PARTNER DASHBOARD
+        // STORE SWITCHER MODAL & ADMIN / COD DELIVERY PARTNER DASHBOARD
         // ---------------------------------------------------------------------
+        function openStoreSwitcherModal() {
+            renderStoreSwitcherModalCards();
+            document.getElementById('modal-store-switcher')?.classList.remove('hidden');
+        }
+
+        function closeStoreSwitcherModal() {
+            document.getElementById('modal-store-switcher')?.classList.add('hidden');
+        }
+
+        function renderStoreSwitcherModalCards() {
+            const grid = document.getElementById('store-switcher-cards-grid');
+            if (!grid || !state.currentAdmin) return;
+            const stores = state.admins.filter(a => !a.isDeleted && (a.roleType === 'ADMIN' || a.username === state.currentAdmin.username));
+            grid.innerHTML = stores.map(acc => {
+                const isActive = acc.username === state.currentAdmin.username;
+                const safeUser = escapeHtml(acc.username).replace(/'/g, "\\'");
+                if (isActive) {
+                    return `
+                        <button type="button" onclick="selectStoreFromSwitcherModal('${safeUser}', this)"
+                            class="w-full text-left rounded-[14px] p-4 min-h-[84px] flex items-center gap-3 bg-gradient-to-br from-emerald-500 to-emerald-600 border border-emerald-600 shadow-lg shadow-emerald-500/30 transition-all">
+                            <div class="w-10 h-10 rounded-[10px] bg-white/25 text-white flex items-center justify-center text-base shrink-0">
+                                <i class="fa-solid fa-store"></i>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-white font-bold text-sm leading-snug truncate">${escapeHtml(acc.businessName)}</div>
+                                <div class="sw-status-pill text-white/90 text-xs font-semibold mt-0.5 flex items-center gap-1">
+                                    <i class="fa-solid fa-circle-check"></i> Currently Active
+                                </div>
+                            </div>
+                            <div class="w-6 h-6 rounded-full bg-white/30 text-white flex items-center justify-center text-xs shrink-0">
+                                <i class="fa-solid fa-check"></i>
+                            </div>
+                        </button>
+                    `;
+                }
+                return `
+                    <button type="button" onclick="selectStoreFromSwitcherModal('${safeUser}', this)"
+                        class="group w-full text-left rounded-[14px] p-4 min-h-[84px] flex items-center gap-3 bg-white hover:border-emerald-500 border-[1.5px] border-slate-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-500/15 transition-all">
+                        <div class="w-10 h-10 rounded-[10px] bg-emerald-500/10 group-hover:bg-emerald-500 text-emerald-600 group-hover:text-white flex items-center justify-center text-base shrink-0 transition-colors">
+                            <i class="fa-solid fa-store"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-slate-800 font-semibold text-sm leading-snug truncate">${escapeHtml(acc.businessName)}</div>
+                            <div class="sw-status-pill text-slate-500 text-xs font-medium mt-0.5">Click to switch</div>
+                        </div>
+                        <div class="text-slate-300 group-hover:text-emerald-500 group-hover:translate-x-1 transition-all text-sm shrink-0">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectStoreFromSwitcherModal(username, btnEl) {
+            if (btnEl) {
+                btnEl.style.opacity = '0.75';
+                btnEl.style.transform = 'scale(0.98)';
+                const pill = btnEl.querySelector('.sw-status-pill');
+                if (pill) {
+                    pill.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Switching...';
+                }
+            }
+            setTimeout(() => {
+                switchCurrentAdminStore(username);
+                closeStoreSwitcherModal();
+                if (!document.getElementById('modal-admin-products-manager')?.classList.contains('hidden')) {
+                    renderPmProductsTable();
+                }
+            }, 140);
+        }
+
         function renderAdminDashboard() {
             if (!state.currentAdmin) return;
             const isCodPartner = state.currentAdmin.roleType === 'COD_PARTNER';
@@ -4492,19 +5131,14 @@
             document.getElementById('admin-business-title').textContent = biz;
             document.getElementById('admin-display-name').textContent = `${state.currentAdmin.username} (${state.currentAdmin.jobRole})`;
             document.getElementById('admin-header-store-id-badge').textContent = `Store ID: ${state.currentAdmin.storeId || '0001'}`;
+            const headerBadgeName = document.getElementById('admin-header-store-badge-name');
+            if (headerBadgeName) headerBadgeName.textContent = biz;
 
             document.getElementById('cod-partner-self-rate-section')?.classList.toggle('hidden', !isCodPartner);
             document.getElementById('merchant-cod-delivery-section')?.classList.toggle('hidden', isCodPartner);
             document.getElementById('admin-qr-generator-section')?.classList.toggle('hidden', isCodPartner);
             document.getElementById('admin-portfolio-manager-section')?.classList.toggle('hidden', isCodPartner);
             document.getElementById('admin-role-form-section')?.classList.toggle('hidden', isCodPartner);
-
-            const sel = document.getElementById('admin-header-store-switch-select');
-            if (sel) {
-                sel.innerHTML = state.admins.filter(a => a.roleType === 'ADMIN').map(a =>
-                    `<option value="${escapeHtml(a.username)}" class="text-slate-900" ${a.username === state.currentAdmin.username ? 'selected' : ''}>${escapeHtml(a.businessName)}</option>`
-                ).join('');
-            }
 
             if (isCodPartner) {
                 document.getElementById('cod-partner-own-name').value = state.currentAdmin.businessName || '';
@@ -4525,6 +5159,7 @@
             if (!target) return;
             state.currentAdmin = target;
             renderAdminDashboard();
+            showToast(`Switched active store to ${target.businessName}`, 'success');
         }
 
         function saveCodPartnerOwnRate() {
@@ -5164,33 +5799,253 @@
         }
 
         // ---------------------------------------------------------------------
-        // + ADD PRODUCT MODAL & BARCODE SCANNER
+        // PRODUCTS WORKSPACE & ADD/EDIT PRODUCT FORM LOGIC
         // ---------------------------------------------------------------------
-        let pmPendingImg = '';
+        const pwState = {
+            filter: 'ALL',
+            sortBy: 'NAME',
+            page: 1,
+            pageSize: 10,
+            selectedIds: new Set()
+        };
+
+        let peDraftImages = [];
+        let openModifyDropdownIdx = null;
         let barcodeTargetInputId = 'pm-barcode-input';
         let activeScannerStream = null;
         let activeScannerLoop = null;
 
         function openAdminProductsManagerModal() {
+            pwState.page = 1;
+            pwState.selectedIds.clear();
+            closeProductEditorForm();
             renderPmProductsTable();
             document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
         }
+
         function closeAdminProductsManagerModal() {
             document.getElementById('modal-admin-products-manager')?.classList.add('hidden');
         }
-        function toggleAddProductFormDrawer() {
-            document.getElementById('pm-add-product-form')?.classList.toggle('hidden');
+
+        function togglePwFilterPanel() {
+            const panel = document.getElementById('pw-filter-panel');
+            const chev = document.getElementById('pw-filter-chevron');
+            if (!panel) return;
+            panel.classList.toggle('hidden');
+            if (chev) chev.style.transform = panel.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)';
         }
+
+        function setPwSortFilter(f) {
+            pwState.filter = f;
+            pwState.page = 1;
+            document.querySelectorAll('[data-pw-filter]').forEach(btn => {
+                const active = btn.getAttribute('data-pw-filter') === f;
+                btn.className = active
+                    ? 'px-3 py-1 rounded-lg font-bold bg-slate-900 text-white inline-flex items-center gap-1.5'
+                    : 'px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5';
+            });
+            renderPmProductsTable();
+        }
+
+        function setPwSortBy(s) {
+            pwState.sortBy = s;
+            document.querySelectorAll('[data-pw-sort]').forEach(btn => {
+                const active = btn.getAttribute('data-pw-sort') === s;
+                btn.className = active
+                    ? 'px-3 py-1 rounded-lg font-bold bg-emerald-600 text-white'
+                    : 'px-3 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-700';
+            });
+            renderPmProductsTable();
+        }
+
+        function openProductEditorForm(prodId) {
+            const listView = document.getElementById('product-workspace-list-view');
+            const formView = document.getElementById('product-editor-form-view');
+            if (listView) listView.classList.add('hidden');
+            if (formView) formView.classList.remove('hidden');
+
+            openModifyDropdownIdx = null;
+            const form = document.getElementById('pm-add-product-form');
+            if (form) form.reset();
+
+            const editingProd = prodId ? state.skuProducts.find(p => p.id === prodId) : null;
+            document.getElementById('pe-editing-id').value = editingProd ? editingProd.id : '';
+            document.getElementById('pe-form-mode-badge').textContent = editingProd ? `Edit Product • ${editingProd.name}` : 'Add New Product';
+            document.getElementById('pe-submit-btn').textContent = editingProd ? 'Update' : 'Save & Publish Product';
+            document.getElementById('pe-delete-btn').classList.toggle('hidden', !editingProd);
+
+            if (editingProd) {
+                document.getElementById('pm-prod-name').value = editingProd.name || '';
+                document.getElementById('pe-quantity-type').value = editingProd.quantityType || 'Set';
+                document.getElementById('pm-sku-input').value = editingProd.skuCode || '';
+                document.getElementById('pm-barcode-input').value = editingProd.barcode || '';
+                document.getElementById('pe-expiry-date').value = editingProd.expiryDate || '';
+                document.getElementById('pm-prod-qty').value = editingProd.stockQty ?? 0;
+                document.getElementById('pm-prod-cost').value = Number(editingProd.costPrice || 0).toFixed(2);
+                document.getElementById('pm-prod-sell-price').value = Number(editingProd.retailPrice || 0).toFixed(2);
+                document.getElementById('pe-commission-rate').value = editingProd.commissionRate ?? '';
+                document.getElementById('pe-limit-num').value = editingProd.limitNum ?? 5;
+                document.getElementById('pm-prod-category').value = editingProd.category || 'Not Applicable';
+                document.getElementById('pm-prod-variant').value = editingProd.variant || '';
+                document.getElementById('pe-notes').value = editingProd.notes || '';
+                document.getElementById('pe-short-desc').value = editingProd.shortDesc || '';
+                document.getElementById('pe-detail-desc').value = editingProd.detailDesc || '';
+                document.getElementById('pe-store-price').value = Number(editingProd.storePrice ?? editingProd.retailPrice ?? 0).toFixed(2);
+
+                peDraftImages = Array.isArray(editingProd.images) && editingProd.images.length
+                    ? editingProd.images.map(img => ({ ...img }))
+                    : (editingProd.imageUrl ? [{ url: editingProd.imageUrl, rotation: 0 }] : []);
+            } else {
+                document.getElementById('pe-quantity-type').value = 'Set';
+                document.getElementById('pm-prod-qty').value = '0';
+                document.getElementById('pm-prod-cost').value = '0.00';
+                document.getElementById('pe-limit-num').value = '5';
+                document.getElementById('pm-prod-category').value = 'Not Applicable';
+                peDraftImages = [];
+            }
+
+            renderProductBarcodePreview();
+            renderPeImagesGallery();
+        }
+
+        function closeProductEditorForm() {
+            document.getElementById('product-editor-form-view')?.classList.add('hidden');
+            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
+            renderPmProductsTable();
+        }
+
         function generatePmProductSku() {
-            document.getElementById('pm-sku-input').value = 'SKU-' + Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('pm-sku-input').value = 'SKU-' + Math.floor(10000 + Math.random() * 90000);
         }
+
+        function generateAndPreviewProductBarcode() {
+            const code = '955' + Math.floor(1000000000 + Math.random() * 9000000000);
+            document.getElementById('pm-barcode-input').value = code;
+            renderProductBarcodePreview();
+            showToast(`Barcode ${code} generated!`, 'success');
+        }
+
+        function renderProductBarcodePreview() {
+            const val = document.getElementById('pm-barcode-input')?.value.trim();
+            const area = document.getElementById('pe-barcode-preview-area');
+            const vis = document.getElementById('pe-barcode-visual');
+            if (!area || !vis) return;
+            if (!val) {
+                area.classList.add('hidden');
+                return;
+            }
+            area.classList.remove('hidden');
+            vis.textContent = `|||| ||| || |||| ${val} ||||`;
+        }
+
+        function downloadGeneratedBarcodePng() {
+            const val = document.getElementById('pm-barcode-input')?.value.trim() || 'BARCODE';
+            const canvas = document.createElement('canvas');
+            canvas.width = 320;
+            canvas.height = 110;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0f172a';
+            for (let i = 0; i < 48; i++) {
+                if ((val.charCodeAt(i % val.length) + i) % 2 === 0) {
+                    ctx.fillRect(24 + i * 5.6, 14, i % 3 === 0 ? 3.5 : 2, 64);
+                }
+            }
+            ctx.font = 'bold 14px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(val, 160, 96);
+            const a = document.createElement('a');
+            a.href = canvas.toDataURL('image/png');
+            a.download = `barcode_${val}.png`;
+            a.click();
+        }
+
         function handlePmImageFileChange(e) {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            document.getElementById('pm-image-file-label').textContent = f.name;
-            const r = new FileReader();
-            r.onload = ev => { pmPendingImg = ev.target.result; };
-            r.readAsDataURL(f);
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            files.forEach(f => {
+                if (peDraftImages.length >= 10) return;
+                const r = new FileReader();
+                r.onload = ev => {
+                    peDraftImages.push({ url: ev.target.result, rotation: 0 });
+                    renderPeImagesGallery();
+                };
+                r.readAsDataURL(f);
+            });
+            e.target.value = '';
+        }
+
+        function addPeImageFromUrl() {
+            const inp = document.getElementById('pm-image-url');
+            const url = inp?.value.trim();
+            if (!url) return;
+            if (peDraftImages.length >= 10) {
+                showToast('Maximum 10 images allowed.', 'error');
+                return;
+            }
+            peDraftImages.push({ url, rotation: 0 });
+            inp.value = '';
+            renderPeImagesGallery();
+        }
+
+        function modifyPeImage(idx, op) {
+            if (op === 'main' && idx > 0) {
+                const [picked] = peDraftImages.splice(idx, 1);
+                peDraftImages.unshift(picked);
+            } else if (op === 'left' && idx > 0) {
+                [peDraftImages[idx - 1], peDraftImages[idx]] = [peDraftImages[idx], peDraftImages[idx - 1]];
+            } else if (op === 'right' && idx < peDraftImages.length - 1) {
+                [peDraftImages[idx + 1], peDraftImages[idx]] = [peDraftImages[idx], peDraftImages[idx + 1]];
+            } else if (op === 'rotateanticlockwise') {
+                peDraftImages[idx].rotation = ((peDraftImages[idx].rotation || 0) - 90 + 360) % 360;
+            } else if (op === 'rotateclockwise') {
+                peDraftImages[idx].rotation = ((peDraftImages[idx].rotation || 0) + 90) % 360;
+            } else if (op === 'remove') {
+                peDraftImages.splice(idx, 1);
+            }
+            openModifyDropdownIdx = null;
+            renderPeImagesGallery();
+        }
+
+        function renderPeImagesGallery() {
+            const gal = document.getElementById('pe-images-gallery');
+            if (!gal) return;
+            if (peDraftImages.length === 0) {
+                gal.innerHTML = `<div class="w-36 h-36 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-slate-400 text-[11px] text-center p-2">
+                    <i class="fa-solid fa-camera text-xl mb-1"></i>
+                    <span>No images uploaded</span>
+                </div>`;
+                return;
+            }
+            gal.innerHTML = peDraftImages.map((img, idx) => `
+                <div class="relative w-36 bg-slate-50 border border-slate-200 rounded-2xl p-2 flex flex-col items-center gap-2">
+                    <div class="relative w-full h-28 rounded-xl overflow-hidden bg-white border border-slate-100 flex items-center justify-center">
+                        <img src="${escapeHtml(img.url)}" style="transform: rotate(${img.rotation || 0}deg);" class="w-full h-full object-cover transition-transform">
+                        ${idx === 0 ? `<span class="absolute bottom-1.5 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold shadow-xs">Main</span>` : ''}
+                    </div>
+                    <button type="button" onclick="openModifyDropdownIdx = openModifyDropdownIdx === ${idx} ? null : ${idx}; renderPeImagesGallery();"
+                        class="w-full py-1 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-pencil text-[10px]"></i>
+                        <span>Modify</span>
+                    </button>
+                    ${openModifyDropdownIdx === idx ? `
+                        <div class="absolute top-full left-0 mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-xl p-2 z-30 space-y-1.5 text-[11px]">
+                            <div class="text-center font-bold text-slate-700">Modify Image</div>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'main')" class="w-full py-1 rounded-lg bg-emerald-600 text-white font-bold">Main</button>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="modifyPeImage(${idx}, 'left')" class="py-1 rounded-lg border border-slate-300 font-semibold"><i class="fa-solid fa-angle-left"></i> Left</button>
+                                <button type="button" onclick="modifyPeImage(${idx}, 'right')" class="py-1 rounded-lg border border-slate-300 font-semibold">Right <i class="fa-solid fa-angle-right"></i></button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="modifyPeImage(${idx}, 'rotateanticlockwise')" class="py-1 rounded-lg border border-slate-300"><i class="fa-solid fa-rotate-left"></i></button>
+                                <button type="button" onclick="modifyPeImage(${idx}, 'rotateclockwise')" class="py-1 rounded-lg border border-slate-300"><i class="fa-solid fa-rotate-right"></i></button>
+                            </div>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'remove')" class="w-full py-1 rounded-lg border border-rose-300 text-rose-600 font-bold"><i class="fa-solid fa-xmark mr-1"></i> Remove</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
         }
 
         function openBarcodeScannerModal(targetId) {
@@ -5270,6 +6125,7 @@
             }
             const target = document.getElementById(barcodeTargetInputId);
             if (target) target.value = val;
+            renderProductBarcodePreview();
             closeBarcodeScannerModal();
             showToast(`Barcode ${val} captured!`, 'success');
         }
@@ -5277,55 +6133,409 @@
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
+
+            const editingId = document.getElementById('pe-editing-id').value;
             const name = document.getElementById('pm-prod-name').value.trim();
-            const variant = document.getElementById('pm-prod-variant').value.trim();
-            const category = document.getElementById('pm-prod-category').value.trim() || 'Featured';
+            const quantityType = document.getElementById('pe-quantity-type').value || 'Set';
+            const skuCode = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(10000 + Math.random() * 90000));
             const barcode = document.getElementById('pm-barcode-input').value.trim();
-            const skuCode = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(1000 + Math.random() * 9000));
+            const expiryDate = document.getElementById('pe-expiry-date').value || '';
             const stockQty = parseInt(document.getElementById('pm-prod-qty').value, 10) || 0;
             const costPrice = parseFloat(document.getElementById('pm-prod-cost').value) || 0;
             const retailPrice = parseFloat(document.getElementById('pm-prod-sell-price').value) || 0;
-            const imageUrl = pmPendingImg || document.getElementById('pm-image-url').value.trim() || `https://placehold.co/300x300/10b981/ffffff?text=${encodeURIComponent(name.slice(0, 12))}`;
+            const commissionRate = document.getElementById('pe-commission-rate').value;
+            const limitNum = parseInt(document.getElementById('pe-limit-num').value, 10) || 5;
+            const category = document.getElementById('pm-prod-category').value.trim() || 'Not Applicable';
+            const variant = document.getElementById('pm-prod-variant').value.trim();
+            const notes = document.getElementById('pe-notes').value.trim();
+            const shortDesc = document.getElementById('pe-short-desc').value.trim();
+            const detailDesc = document.getElementById('pe-detail-desc').value.trim();
+            const storePriceInput = document.getElementById('pe-store-price').value;
+            const storePrice = storePriceInput !== '' ? (parseFloat(storePriceInput) || retailPrice) : retailPrice;
 
-            const id = 'prod_' + Date.now();
+            const mainImg = peDraftImages[0]?.url ||
+                `https://placehold.co/160x160/28a745/ffffff?text=${encodeURIComponent(name.slice(0, 3).toUpperCase())}`;
+
             const biz = state.currentAdmin.businessName;
-            state.skuProducts.unshift({ id, businessName: biz, barcode, skuCode, name, variant, category, stockQty, costPrice, retailPrice, imageUrl });
-            state.menuItems.unshift({ id, businessName: biz, barcode, sku: skuCode, name, variant, category, price: retailPrice, imageUrl });
-            pmPendingImg = '';
-            e.target.reset();
-            document.getElementById('pm-image-file-label').textContent = 'Upload Photo';
+            const id = editingId || ('prod_' + Date.now());
+            const existing = editingId ? state.skuProducts.find(p => p.id === editingId) : null;
+
+            const prodRecord = {
+                id,
+                businessName: biz,
+                barcode,
+                skuCode,
+                name,
+                quantityType,
+                variant,
+                category,
+                stockQty,
+                costPrice,
+                retailPrice,
+                storePrice,
+                commissionRate,
+                limitNum,
+                expiryDate,
+                showExpiry: existing ? existing.showExpiry !== false : true,
+                notes,
+                shortDesc,
+                detailDesc,
+                images: peDraftImages.length ? peDraftImages.map(i => ({ ...i })) : [{ url: mainImg, rotation: 0 }],
+                imageUrl: mainImg,
+                createdAt: existing?.createdAt || new Date().toISOString().slice(0, 10)
+            };
+
+            const menuRecord = {
+                id,
+                businessName: biz,
+                barcode,
+                sku: skuCode,
+                name,
+                variant,
+                category,
+                price: storePrice,
+                imageUrl: mainImg
+            };
+
+            if (editingId) {
+                const skuIdx = state.skuProducts.findIndex(p => p.id === editingId);
+                if (skuIdx !== -1) state.skuProducts[skuIdx] = prodRecord;
+                else state.skuProducts.unshift(prodRecord);
+
+                const menuIdx = state.menuItems.findIndex(m => m.id === editingId);
+                if (menuIdx !== -1) state.menuItems[menuIdx] = menuRecord;
+                else state.menuItems.unshift(menuRecord);
+            } else {
+                state.skuProducts.unshift(prodRecord);
+                state.menuItems.unshift(menuRecord);
+            }
+
+            saveState();
+            closeProductEditorForm();
+            showToast(editingId ? `Updated "${name}"!` : `Published "${name}" live to ${biz}!`, 'success');
+        }
+
+        function deleteEditingProductFromForm() {
+            const editingId = document.getElementById('pe-editing-id').value;
+            if (!editingId) return;
+            deletePmProduct(editingId);
+            closeProductEditorForm();
+            showToast('Product deleted', 'info');
+        }
+
+        function duplicatePmProduct(id) {
+            const orig = state.skuProducts.find(p => p.id === id);
+            if (!orig) return;
+            const copyId = 'prod_' + Date.now();
+            const copyName = `${orig.name} (Copy)`;
+            const copySku = (orig.skuCode || 'SKU') + '-COPY';
+            state.skuProducts.unshift({
+                ...orig,
+                id: copyId,
+                name: copyName,
+                skuCode: copySku,
+                createdAt: new Date().toISOString().slice(0, 10)
+            });
+            state.menuItems.unshift({
+                id: copyId,
+                businessName: orig.businessName,
+                barcode: orig.barcode || '',
+                sku: copySku,
+                name: copyName,
+                variant: orig.variant || '',
+                category: orig.category || 'Featured',
+                price: orig.storePrice ?? orig.retailPrice,
+                imageUrl: orig.imageUrl
+            });
             saveState();
             renderPmProductsTable();
-            showToast(`Published "${name}" live to ${biz}!`, 'success');
+            showToast(`Duplicated "${orig.name}"`, 'success');
+        }
+
+        function addPurchaseToPmProduct(id) {
+            const prod = state.skuProducts.find(p => p.id === id);
+            if (!prod) return;
+            prod.stockQty = (parseInt(prod.stockQty, 10) || 0) + 10;
+            saveState();
+            renderPmProductsTable();
+            showToast(`+10 purchase stock added to "${prod.name}" (Now ${prod.stockQty})`, 'success');
+        }
+
+        function toggleProductExpiryVisibility(id, checked) {
+            const prod = state.skuProducts.find(p => p.id === id);
+            if (!prod) return;
+            prod.showExpiry = checked;
+            saveState();
+            renderPmProductsTable();
+        }
+
+        function togglePwRowSelect(id, checked) {
+            if (checked) pwState.selectedIds.add(id);
+            else pwState.selectedIds.delete(id);
+            updatePwBulkDeleteBar();
+        }
+
+        function toggleSelectAllPwProducts(checked) {
+            const checkboxes = document.querySelectorAll('.pw-row-checkbox');
+            checkboxes.forEach(cb => {
+                cb.checked = checked;
+                const id = cb.getAttribute('data-prod-id');
+                if (checked) pwState.selectedIds.add(id);
+                else pwState.selectedIds.delete(id);
+            });
+            updatePwBulkDeleteBar();
+        }
+
+        function updatePwBulkDeleteBar() {
+            const box = document.getElementById('deleteSelectedContainer');
+            const countEl = document.getElementById('selectedCount');
+            if (countEl) countEl.textContent = pwState.selectedIds.size;
+            if (box) box.classList.toggle('hidden', pwState.selectedIds.size === 0);
+        }
+
+        function deleteSelectedPwProducts() {
+            if (pwState.selectedIds.size === 0) return;
+            const ids = new Set(pwState.selectedIds);
+            state.skuProducts = state.skuProducts.filter(p => !ids.has(p.id));
+            state.menuItems = state.menuItems.filter(m => !ids.has(m.id));
+            pwState.selectedIds.clear();
+            saveState();
+            renderPmProductsTable();
+            showToast('Selected products deleted', 'info');
+        }
+
+        function getExpiryStatusInfo(expiryDateStr) {
+            if (!expiryDateStr) return { status: 'NONE', label: 'No Expiry' };
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const exp = new Date(expiryDateStr);
+            if (isNaN(exp.getTime())) return { status: 'VALID', label: expiryDateStr };
+            const diffDays = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) return { status: 'EXPIRED', label: expiryDateStr };
+            if (diffDays <= 30) return { status: 'SOON', label: expiryDateStr };
+            return { status: 'VALID', label: expiryDateStr };
+        }
+
+        function promptAddQuickCategory() {
+            openProductEditorForm(null);
+            setTimeout(() => document.getElementById('pm-prod-category')?.focus(), 100);
+        }
+
+        function exportProductsCsv() {
+            if (!state.currentAdmin) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const list = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+            const rows = [
+                ['Product Name', 'SKU', 'Barcode', 'Quantity', 'Cost', 'Sell', 'Expiry Date'].join(','),
+                ...list.map(p => [
+                    `"${String(p.name || '').replace(/"/g, '""')}"`,
+                    `"${p.skuCode || ''}"`,
+                    `"${p.barcode || ''}"`,
+                    p.stockQty ?? 0,
+                    Number(p.costPrice || 0).toFixed(2),
+                    Number(p.retailPrice || 0).toFixed(2),
+                    `"${p.expiryDate || ''}"`
+                ].join(','))
+            ].join('\n');
+            const blob = new Blob([rows], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${slugifyShopName(state.currentAdmin.businessName)}_products.csv`;
+            a.click();
+            showToast('Products exported as CSV!', 'success');
         }
 
         function renderPmProductsTable() {
             const tbody = document.getElementById('pm-products-tbody');
             if (!tbody || !state.currentAdmin) return;
-            const biz = (state.currentAdmin.businessName || '').toLowerCase();
-            const list = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
-            if (list.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">No products added yet. Fill the form above to publish live!</td></tr>`;
+
+            const bizName = state.currentAdmin.businessName || 'Store';
+            const badgeEl = document.getElementById('pw-store-badge-name');
+            if (badgeEl) badgeEl.textContent = bizName;
+
+            const biz = bizName.toLowerCase();
+            const allStoreProducts = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+
+            const countBadge = document.getElementById('pw-product-directory-count');
+            if (countBadge) countBadge.textContent = `${allStoreProducts.length} product${allStoreProducts.length === 1 ? '' : 's'}`;
+
+            // Update alert counts
+            const expiredCount = allStoreProducts.filter(p => getExpiryStatusInfo(p.expiryDate).status === 'EXPIRED').length;
+            const soonCount = allStoreProducts.filter(p => getExpiryStatusInfo(p.expiryDate).status === 'SOON').length;
+            const expBadge = document.getElementById('pw-expired-badge-count');
+            const soonBadge = document.getElementById('pw-soon-badge-count');
+            if (expBadge) expBadge.textContent = expiredCount;
+            if (soonBadge) {
+                soonBadge.textContent = soonCount;
+                soonBadge.classList.toggle('hidden', soonCount === 0);
+            }
+
+            // Search & Filter
+            const query = (document.getElementById('productWorkspaceSearch')?.value || '').trim().toLowerCase();
+            let filtered = allStoreProducts.filter(p => {
+                if (query) {
+                    const matchName = (p.name || '').toLowerCase().includes(query);
+                    const matchSku = (p.skuCode || '').toLowerCase().includes(query);
+                    const matchBarcode = (p.barcode || '').toLowerCase().includes(query);
+                    if (!matchName && !matchSku && !matchBarcode) return false;
+                }
+                const qty = parseInt(p.stockQty, 10) || 0;
+                const expStatus = getExpiryStatusInfo(p.expiryDate).status;
+                if (pwState.filter === 'IN_STOCK' && qty <= 0) return false;
+                if (pwState.filter === 'STOCK_OUT' && qty > 0) return false;
+                if (pwState.filter === 'EXPIRED' && expStatus !== 'EXPIRED') return false;
+                if (pwState.filter === 'EXPIRING_SOON' && expStatus !== 'SOON') return false;
+                return true;
+            });
+
+            // Sort
+            filtered.sort((a, b) => {
+                if (pwState.sortBy === 'SKU') {
+                    return String(a.skuCode || '').localeCompare(String(b.skuCode || ''));
+                }
+                return String(a.name || '').localeCompare(String(b.name || ''));
+            });
+
+            // Pagination
+            const totalItems = filtered.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / pwState.pageSize));
+            if (pwState.page > totalPages) pwState.page = totalPages;
+            const startIdx = (pwState.page - 1) * pwState.pageSize;
+            const pageItems = filtered.slice(startIdx, startIdx + pwState.pageSize);
+
+            const infoEl = document.getElementById('pw-pagination-info');
+            if (infoEl) {
+                infoEl.textContent = totalItems === 0
+                    ? 'Showing 0 to 0 of 0 entries'
+                    : `Showing ${startIdx + 1} to ${Math.min(startIdx + pwState.pageSize, totalItems)} of ${totalItems} entries`;
+            }
+
+            const pagBtns = document.getElementById('pw-pagination-buttons');
+            if (pagBtns) {
+                let btnsHtml = `<button type="button" ${pwState.page <= 1 ? 'disabled' : `onclick="pwState.page--; renderPmProductsTable();"`}
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 ${pwState.page <= 1 ? 'text-slate-300 cursor-not-allowed' : 'hover:bg-slate-100 text-slate-700 font-semibold'}">Previous</button>`;
+                for (let pg = 1; pg <= totalPages; pg++) {
+                    btnsHtml += `<button type="button" onclick="pwState.page=${pg}; renderPmProductsTable();"
+                        class="px-2.5 py-1 rounded-lg border ${pg === pwState.page ? 'bg-blue-600 border-blue-600 text-white font-bold' : 'border-slate-200 hover:bg-slate-100 text-slate-700'}">${pg}</button>`;
+                }
+                btnsHtml += `<button type="button" ${pwState.page >= totalPages ? 'disabled' : `onclick="pwState.page++; renderPmProductsTable();"`}
+                    class="px-2.5 py-1 rounded-lg border border-slate-200 ${pwState.page >= totalPages ? 'text-slate-300 cursor-not-allowed' : 'hover:bg-slate-100 text-slate-700 font-semibold'}">Next</button>`;
+                pagBtns.innerHTML = btnsHtml;
+            }
+
+            updatePwBulkDeleteBar();
+
+            if (pageItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">No products found. Click <b>+ Add Product</b> to add your first product!</td></tr>`;
                 return;
             }
-            tbody.innerHTML = list.map(p => `
-                <tr>
-                    <td class="py-3 px-4 font-bold">${escapeHtml(p.name)} ${p.variant ? `<span class="text-slate-400">(${escapeHtml(p.variant)})</span>` : ''}</td>
-                    <td class="py-3 px-3 font-mono text-[11px] text-indigo-700 font-bold">${p.barcode ? escapeHtml(p.barcode) : '-'}</td>
-                    <td class="py-3 px-3">${escapeHtml(p.skuCode)}</td>
-                    <td class="py-3 px-3 text-center">${p.stockQty}</td>
-                    <td class="py-3 px-3 text-right">RM ${Number(p.costPrice).toFixed(2)}</td>
-                    <td class="py-3 px-3 text-right font-bold text-emerald-700">RM ${Number(p.retailPrice).toFixed(2)}</td>
-                    <td class="py-3 px-4 text-center">
-                        <button type="button" onclick="deletePmProduct('${p.id}')" class="text-rose-600 font-bold"><i class="fa-solid fa-trash-can"></i></button>
-                    </td>
-                </tr>
-            `).join('');
+
+            tbody.innerHTML = pageItems.map(p => {
+                const qty = parseInt(p.stockQty, 10) || 0;
+                const expInfo = getExpiryStatusInfo(p.expiryDate);
+                const showExp = p.showExpiry !== false;
+                const isChecked = pwState.selectedIds.has(p.id);
+                const createdDate = p.createdAt || new Date().toISOString().slice(0, 10);
+
+                let expBadgeHtml = `<span class="text-slate-400 text-[11px]">No Expiry</span>`;
+                if (p.expiryDate) {
+                    if (!showExp) {
+                        expBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-dashed border-slate-300 text-[11px]"><i class="fa-solid fa-eye-slash text-[10px]"></i> Hidden</span>`;
+                    } else if (expInfo.status === 'EXPIRED') {
+                        expBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold text-[11px]"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(expInfo.label)}</span>`;
+                    } else if (expInfo.status === 'SOON') {
+                        expBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]"><i class="fa-solid fa-clock"></i> ${escapeHtml(expInfo.label)}</span>`;
+                    } else {
+                        expBadgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">${escapeHtml(expInfo.label)}</span>`;
+                    }
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3 px-3 text-center">
+                            <input type="checkbox" data-prod-id="${escapeHtml(p.id)}" ${isChecked ? 'checked' : ''}
+                                onchange="togglePwRowSelect('${escapeHtml(p.id)}', this.checked)"
+                                class="pw-row-checkbox w-4 h-4 accent-emerald-600 cursor-pointer">
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            <img src="${escapeHtml(p.imageUrl || 'https://placehold.co/50x50/28a745/ffffff?text=PRD')}" alt="${escapeHtml(p.name)}"
+                                class="w-12 h-12 rounded-full object-cover mx-auto border border-slate-200 shadow-2xs">
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="font-bold text-slate-900">${escapeHtml(p.name)}</div>
+                            ${p.variant ? `<div class="text-[11px] text-slate-500">${escapeHtml(p.variant)}</div>` : ''}
+                            ${p.skuCode ? `<div class="text-[10px] text-slate-400 font-mono">SKU: ${escapeHtml(p.skuCode)}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-3 text-center font-extrabold ${qty <= 0 ? 'text-rose-600' : 'text-emerald-700'}">
+                            ${qty}
+                        </td>
+                        <td class="py-3 px-3 text-right font-semibold text-slate-700">
+                            ${Number(p.costPrice || 0).toFixed(2)}
+                        </td>
+                        <td class="py-3 px-3 text-right font-extrabold text-slate-900">
+                            ${Number(p.retailPrice || 0).toFixed(2)}
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="text-slate-700 font-medium">Added</div>
+                            <small class="text-sky-600 font-semibold">${escapeHtml(createdDate)}</small>
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            <div class="inline-flex items-center justify-center gap-2">
+                                ${expBadgeHtml}
+                                ${p.expiryDate ? `
+                                    <label class="relative inline-flex items-center cursor-pointer" title="Toggle expiry tracking">
+                                        <input type="checkbox" ${showExp ? 'checked' : ''} onchange="toggleProductExpiryVisibility('${escapeHtml(p.id)}', this.checked)" class="sr-only peer">
+                                        <div class="w-8 h-4 bg-slate-200 peer-checked:bg-emerald-500 rounded-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
+                                    </label>
+                                ` : ''}
+                            </div>
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="flex flex-wrap gap-1.5 min-w-[210px]">
+                                <!-- Edit / Duplicate Group -->
+                                <button type="button" onclick="openProductEditorForm('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-pen-to-square"></i> Edit
+                                </button>
+                                <button type="button" onclick="duplicatePmProduct('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-copy"></i> Duplicate
+                                </button>
+
+                                <!-- Orders / Variations / Delete Group -->
+                                <button type="button" onclick="closeAdminProductsManagerModal(); showToast('Filtered orders for ${escapeHtml(p.name).replace(/'/g, "\\'")}', 'info');"
+                                    class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-dollar-sign"></i> All Orders
+                                </button>
+                                <button type="button" onclick="openProductEditorForm('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-box"></i> Variations
+                                </button>
+                                <button type="button" onclick="deletePmProduct('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-trash"></i> Delete
+                                </button>
+
+                                <!-- Add Purchase / Shelf Labels Group -->
+                                <button type="button" onclick="addPurchaseToPmProduct('${escapeHtml(p.id)}')"
+                                    class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-plus"></i> Add Purchase
+                                </button>
+                                <button type="button" onclick="showToast('Shelf label ready for ${escapeHtml(p.name).replace(/'/g, "\\'")} (RM ${Number(p.retailPrice || 0).toFixed(2)})', 'info')"
+                                    class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-store"></i> Shelf Labels
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         function deletePmProduct(id) {
             state.skuProducts = state.skuProducts.filter(p => p.id !== id);
             state.menuItems = state.menuItems.filter(m => m.id !== id);
+            pwState.selectedIds.delete(id);
             saveState();
             renderPmProductsTable();
         }
@@ -5612,12 +6822,18 @@
         function openAdminQuotationsModal() { showToast('Quotations Manager ready', 'info'); }
         function openAdminExpensesModal() { showToast('Store Expenses Logger ready', 'info'); }
 
-        window.onload = function () {
+        window.onload = async function () {
             loadSavedState();
             populateIndustryAndRoleDropdowns();
             renderGlobalUpdateBanner();
             renderChatMessages();
             showView('view-landing');
+            if (window.cmposCloud?.initPromise) {
+                await window.cmposCloud.initPromise;
+                if (window.cmposCloud.pull) {
+                    await window.cmposCloud.pull();
+                }
+            }
         };
     </script>
 </body>
