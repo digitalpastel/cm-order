@@ -1684,7 +1684,7 @@
 
                     <button type="button" id="nav-btn-edit-store" onclick="openEditStoreModal()"
                         class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-store"></i> <span>Store</span>
+                        <i class="fa-solid fa-pen-to-square"></i> <span>Edit Store</span>
                     </button>
 
                     <button type="button" id="nav-btn-add-products" onclick="openAdminProductsManagerModal()"
@@ -1893,6 +1893,51 @@
                                 <span id="merchant-hired-cod-locked-fee">RM 8.00</span>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- CUSTOMER QR MENU & STORE LINK GENERATOR -->
+            <section id="admin-qr-generator-section" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-col md:flex-row items-center justify-between gap-5">
+                    <div class="space-y-2.5 flex-1 w-full">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Customer QR Menu &amp; Store Link</h2>
+                            <span id="admin-shop-slug-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">?shop</span>
+                        </div>
+                        <p class="text-xs text-slate-500">
+                            Customers can scan this QR code or open your direct link to view <strong id="admin-qr-shop-name" class="text-slate-800">your store</strong> and place orders directly.
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+                            <div class="sm:col-span-8">
+                                <input type="text" id="admin-shop-menu-url" readonly
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800 outline-none">
+                            </div>
+                            <div class="sm:col-span-4 flex items-center gap-1.5">
+                                <button type="button" onclick="copyAdminShopMenuLink()"
+                                    class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                                    <i class="fa-regular fa-copy"></i> Copy Link
+                                </button>
+                                <button type="button" onclick="previewStoreAsGuestFromAdmin()"
+                                    class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+                                    Open
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <button type="button" onclick="downloadAdminShopQrPng()"
+                                class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
+                                <i class="fa-solid fa-qrcode"></i> Download QR Code (PNG)
+                            </button>
+                            <button type="button" onclick="resetAdminShopLinkDefault()"
+                                class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+                                Refresh QR
+                            </button>
+                        </div>
+                    </div>
+                    <div class="shrink-0 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center">
+                        <div id="admin-shop-qrcode" class="bg-white p-2 rounded-xl shadow-xs flex items-center justify-center min-w-[136px] min-h-[136px]"></div>
+                        <span id="admin-qr-caption" class="mt-2 text-[11px] font-extrabold text-slate-800 max-w-[150px] truncate">Scan for Store</span>
                     </div>
                 </div>
             </section>
@@ -2524,301 +2569,9 @@
                         <i class="fa-solid fa-file-invoice-dollar"></i>
                     </div>
                     <div>
-                        <h3 class="font-extrabold text-base sm:text-lg">Create Receipt (Walk-In Guest / Phone-less / COD)</h3>
-                        <p class="text-xs text-slate-300">Help guests without a phone place an order — saves directly into All Orders</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeAdminCreateReceiptModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <form onsubmit="handleSubmitAdminCreatedReceipt(event)" class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-                    <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">Guest Name / Table No *</label>
-                        <input type="text" id="cr-guest-name" required placeholder="e.g. Walk-in Guest / Table 5"
-                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">Order / Service Mode *</label>
-                        <select id="cr-order-type" onchange="handleCreateReceiptOrderTypeChange()"
-                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
-                            <option value="Walk In">Walk In (No Phone Guest)</option>
-                            <option value="Dine In">Dine In</option>
-                            <option value="Takeaway">Takeaway</option>
-                            <option value="COD Delivery">COD Delivery</option>
-                            <option value="Booking">Booking</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">Payment Status *</label>
-                        <select id="cr-payment-status"
-                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
-                            <option value="PENDING">Pending Payment (Unpaid)</option>
-                            <option value="COMPLETED">Paid &amp; Completed</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div id="cr-cod-details-box" class="hidden bg-lime-50 border border-lime-300 rounded-2xl p-3.5 space-y-2">
-                    <div class="font-extrabold text-slate-900 flex items-center justify-between">
-                        <span><i class="fa-solid fa-motorcycle text-emerald-700 mr-1"></i> COD Delivery Details</span>
-                        <span id="cr-cod-fee-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px]">Fee: RM 0.00</span>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input type="tel" id="cr-guest-phone" placeholder="Guest Phone / WhatsApp (Optional)"
-                            class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                        <input type="text" id="cr-guest-address" placeholder="COD Delivery Address *"
-                            class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                    </div>
-                </div>
-
-                <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="font-extrabold text-emerald-950">Add Items to Guest Receipt</span>
-                        <button type="button" onclick="openBarcodeScannerModal('RECEIPT')"
-                            class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1">
-                            <i class="fa-solid fa-barcode"></i> <span>Scan Barcode</span>
-                        </button>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        <select id="cr-catalog-select" class="sm:col-span-7 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                            <option value="">-- Select Product / Menu Item --</option>
-                        </select>
-                        <input type="number" id="cr-catalog-qty" value="1" min="1" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
-                        <button type="button" onclick="addCatalogItemToCreateReceipt()"
-                            class="sm:col-span-3 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold">
-                            + Add Item
-                        </button>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 border-t border-emerald-200/70">
-                        <input type="text" id="cr-custom-item-name" placeholder="Or custom item name..."
-                            class="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                        <input type="number" id="cr-custom-item-price" step="0.01" min="0" placeholder="Price (RM)"
-                            class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                        <button type="button" onclick="addCustomItemToCreateReceipt()"
-                            class="sm:col-span-3 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
-                            + Custom Item
-                        </button>
-                    </div>
-                </div>
-
-                <div class="border border-slate-200 rounded-2xl overflow-hidden">
-                    <div class="bg-slate-100 px-4 py-2 font-extrabold text-slate-700 flex justify-between">
-                        <span>Receipt Items</span>
-                        <span id="cr-items-count-label">0 item(s)</span>
-                    </div>
-                    <div id="cr-items-list" class="divide-y divide-slate-100 max-h-48 overflow-y-auto bg-white"></div>
-                </div>
-
-                <div class="flex items-center justify-between pt-2 border-t border-slate-200">
-                    <div>
-                        <div class="text-[11px] font-bold text-slate-500 uppercase">Receipt Grand Total</div>
-                        <div id="cr-grand-total-display" class="text-xl font-extrabold text-slate-900">RM 0.00</div>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="closeAdminCreateReceiptModal()"
-                            class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">
-                            Cancel
-                        </button>
-                        <button type="submit"
-                            class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center gap-2">
-                            <i class="fa-solid fa-check-circle"></i>
-                            <span>Generate &amp; Save Receipt</span>
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 9. STORE & EDIT STORE MODAL (QR MENU, BRANDING, PORTFOLIO & SETTINGS) -->
-    <!-- ===================================================================== -->
-    <div id="modal-edit-store" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-sky-500 text-white flex items-center justify-center text-lg">
-                        <i class="fa-solid fa-store"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-extrabold text-base sm:text-lg">Store — Edit Store, QR Menu, Branding &amp; Portfolio</h3>
-                        <p class="text-xs text-slate-300">Manage your store profile, customer QR menu link, logo, social media, payment QR &amp; portfolio</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeEditStoreModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="bg-slate-50 border-b border-slate-200 px-6 py-2.5 flex items-center justify-between">
-                <div class="inline-flex items-center gap-2 text-xs font-extrabold text-sky-800">
-                    <i class="fa-solid fa-pen-to-square"></i>
-                    <span>Edit Store</span>
-                </div>
-                <button type="button" onclick="previewStoreAsGuestFromAdmin()"
-                    class="px-3 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1">
-                    <i class="fa-solid fa-eye"></i> <span>Preview Live Store</span>
-                </button>
-            </div>
-
-            <form onsubmit="handleSaveEditStore(event)" class="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto text-xs">
-                <!-- CUSTOMER QR MENU & STORE LINK GENERATOR INSIDE STORE / EDIT STORE -->
-                <section id="admin-qr-generator-section" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5">
-                    <div class="flex flex-col md:flex-row items-center justify-between gap-5">
-                        <div class="space-y-2.5 flex-1 w-full">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Customer QR Menu &amp; Store Link</h2>
-                                <span id="admin-shop-slug-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">?shop</span>
-                            </div>
-                            <p class="text-xs text-slate-500">
-                                Customers can scan this QR code or open your direct link to view <strong id="admin-qr-shop-name" class="text-slate-800">your store</strong> and place orders directly.
-                            </p>
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
-                                <div class="sm:col-span-8">
-                                    <input type="text" id="admin-shop-menu-url" readonly
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800 outline-none">
-                                </div>
-                                <div class="sm:col-span-4 flex items-center gap-1.5">
-                                    <button type="button" onclick="copyAdminShopMenuLink()"
-                                        class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
-                                        <i class="fa-regular fa-copy"></i> Copy Link
-                                    </button>
-                                    <button type="button" onclick="previewStoreAsGuestFromAdmin()"
-                                        class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
-                                        Open
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2 pt-1">
-                                <button type="button" onclick="downloadAdminShopQrPng()"
-                                    class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
-                                    <i class="fa-solid fa-qrcode"></i> Download QR Code (PNG)
-                                </button>
-                                <button type="button" onclick="resetAdminShopLinkDefault()"
-                                    class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
-                                    Refresh QR
-                                </button>
-                            </div>
-                        </div>
-                        <div class="shrink-0 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center">
-                            <div id="admin-shop-qrcode" class="bg-white p-2 rounded-xl shadow-xs flex items-center justify-center min-w-[136px] min-h-[136px]"></div>
-                            <span id="admin-qr-caption" class="mt-2 text-[11px] font-extrabold text-slate-800 max-w-[150px] truncate">Scan for Store</span>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- COD Partner Rate Block -->
-                <div id="es-cod-partner-section" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
-                    <div class="font-extrabold text-amber-950">
-                        <i class="fa-solid fa-motorcycle mr-1"></i> Registered COD Delivery Partner Details
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Rider / Courier Company Name *</label>
-                            <input type="text" id="es-cod-company" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Your COD Delivery Rate (RM) *</label>
-                            <input type="number" step="0.50" min="0" id="es-cod-rate" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-extrabold text-emerald-700">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Business Info -->
-                <div id="es-merchant-reg-section" class="space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Business Name / Branch Name / Store Name</label>
-                            <input type="text" id="es-business-name" required placeholder="e.g., Kedai Runcit Pak Ali"
-                                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Industry *</label>
-                            <select id="es-industry" onchange="handleEditStoreIndustryChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Your Industry Name *</label>
-                            <input type="text" id="es-industry-name" placeholder="e.g., Restaurant, Bank, Hospital"
-                                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Role / Position *</label>
-                            <select id="es-job-role-select" onchange="handleEditStoreRoleChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
-                            <input type="text" id="es-job-role-custom" placeholder="Specify your custom role..."
-                                class="hidden mt-1.5 w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/50 font-bold">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Account Email & Username -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Registered Account Email *</label>
-                        <input type="email" id="es-account-email" required placeholder="owner@business.com"
-                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Registered Username *</label>
-                        <input type="text" id="es-account-username" required placeholder="Username"
-                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                    </div>
-                </div>
-
-                <!-- Social Media & Direct Contacts -->
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                    <div class="font-extrabold uppercase text-slate-700">Social Media &amp; Direct Contacts</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <input type="url" id="es-social-fb" placeholder="Facebook Link (https://facebook.com/...)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="url" id="es-social-ig" placeholder="Instagram Link (https://instagram.com/...)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="url" id="es-social-threads" placeholder="Threads Link (https://threads.net/...)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="text" id="es-social-whatsapp" placeholder="WhatsApp Number or Link (e.g. 60123456789)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="email" id="es-social-email" placeholder="Email Address (e.g. hello@store.com)" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="url" id="es-social-website" placeholder="Website Link (https://...)" class="px-3 py-2 rounded-xl border bg-white">
-                    </div>
-                </div>
-
-                <!-- About Us -->
-                <div>
-                    <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">About Us</label>
-                    <textarea id="es-about-us" rows="2" placeholder="Tell guests about your business, specialties & story..."
-                        class="w-full px-3 py-2 rounded-xl border border-slate-300 resize-none"></textarea>
-                </div>
-
-                <!-- Payment Terms & Merchant QR Payment Photo Upload -->
-                <div class="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 space-y-3">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Payment Terms</label>
-                        <textarea id="es-payment-terms" rows="2" placeholder="e.g. Scan Merchant QR Payment & show receipt / Pay at counter..."
-                            class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white resize-none"></textarea>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Default Payment Type</label>
-                            <select id="es-default-payment-type" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold">
-                                <option value="DuitNow QR Payment">DuitNow QR Payment</option>
-                                <option value="Touch 'n Go eWallet">Touch 'n Go eWallet</option>
-                                <option value="Cash">Cash</option>
-                                <option value="Pay at Counter">Pay at Counter</option>
-                                <option value="Bank Transfer">Bank Transfer</option>
-                                <option value="ShopeePay">ShopeePay</option>
-                                <option value="GrabPay">GrabPay</option>
-                                <option value="Online Banking (FPX)">Online Banking (FPX)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Optional Payment / Bank Link</label>
-                            <input type="text" id="es-payment-ref-link" placeholder="e.g. Maybank 512345678901 or payment URL"
-                                class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Upload QR Code / Bank Account Image (Customers Scan This to Pay &amp; Get AI Voice Receipt)</label>
+                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Upload QR Code / Bank Account Image</label>
                         <input type="file" accept="image/*" onchange="handleEditStorePaymentQrUpload(event)" class="text-[11px] w-full">
-                        <div id="es-payment-qr-preview-box" class="hidden pt-2 flex items-center gap-3">
+                        <div id="es-payment-qr-preview-box" class="hidden pt-1 flex items-center gap-3">
                             <img id="es-payment-qr-preview-img" src="" alt="Merchant QR" class="w-20 h-20 rounded-xl object-contain border border-amber-300 bg-white p-1">
                             <button type="button" onclick="pendingPaymentQrUrl=''; document.getElementById('es-payment-qr-preview-box').classList.add('hidden');"
                                 class="text-[11px] font-bold text-rose-600 hover:underline">Remove QR Photo</button>
@@ -5776,12 +5529,6 @@
             const isCod = state.currentAdmin.roleType === 'COD_PARTNER';
             document.getElementById('es-cod-partner-section')?.classList.toggle('hidden', !isCod);
             document.getElementById('es-merchant-reg-section')?.classList.toggle('hidden', isCod);
-            document.getElementById('admin-qr-generator-section')?.classList.toggle('hidden', isCod);
-            document.getElementById('admin-portfolio-manager-section')?.classList.toggle('hidden', isCod);
-
-            if (!isCod) {
-                renderAdminShopQrSection();
-            }
 
             if (isCod) {
                 document.getElementById('es-cod-company').value = state.currentAdmin.businessName || '';
