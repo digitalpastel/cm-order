@@ -1333,101 +1333,42 @@
                     </div>
                 </div>
 
-                <!-- Step 2: Confirm Paid Amount & Generate Receipt + AI Robot Voice -->
+                <!-- Step 2: Enter Amount Paid & Confirm with AI Robot Voice -->
                 <form onsubmit="confirmGuestQrPaymentAndSpeakReceipt(event)" class="space-y-3">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-[10px] font-extrabold uppercase text-slate-600 mb-1">Amount Paid (RM) *</label>
-                            <input type="number" id="qrpay-paid-amount" step="0.01" min="0.01" required
-                                class="w-full px-3.5 py-2.5 rounded-xl border-2 border-emerald-500 bg-white text-base font-black text-emerald-700 outline-none">
+                            <label for="qrpay-customer-name" class="block font-bold text-slate-700 mb-1">Your Name / Table *</label>
+                            <input type="text" id="qrpay-customer-name" required placeholder="e.g. Guest Customer"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-extrabold uppercase text-slate-600 mb-1">Customer Name / Table *</label>
-                            <input type="text" id="qrpay-customer-name" required placeholder="Your Name / Table"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold outline-none">
+                            <label for="qrpay-paid-amount" class="block font-bold text-slate-700 mb-1">Amount Paid (RM) *</label>
+                            <input type="number" step="0.01" min="0.01" id="qrpay-paid-amount" required placeholder="0.00"
+                                class="w-full px-3.5 py-2.5 rounded-xl border-2 border-emerald-500 bg-white font-black text-base text-emerald-700 outline-none">
                         </div>
                     </div>
 
-                    <!-- AI Robot Voice Preview Box -->
-                    <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 flex items-center justify-between gap-3">
+                    <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
-                            <div id="ai-robot-avatar-icon" class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-lg shrink-0 shadow-xs">
+                            <div id="ai-robot-avatar-icon" class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-base shrink-0">
                                 <i class="fa-solid fa-robot"></i>
                             </div>
-                            <div>
-                                <div class="font-extrabold text-indigo-950">AI Robot Device Voice Confirmation</div>
-                                <div class="text-[11px] text-indigo-800">Automatically speaks the exact RM amount paid once confirmed</div>
+                            <div class="text-[11px] text-indigo-950 leading-snug">
+                                <strong>AI Robot Voice Reader</strong> will announce the exact RM amount paid on this device.
                             </div>
                         </div>
                         <button type="button" onclick="testAiRobotVoiceAnnouncement()"
-                            class="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-extrabold text-[11px] shrink-0">
+                            class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shrink-0">
                             <i class="fa-solid fa-volume-high mr-1"></i> Test Voice
                         </button>
                     </div>
 
                     <button type="submit"
                         class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-check-circle"></i>
-                        <span>Confirm QR Payment &amp; Issue Receipt</span>
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>Confirm QR Payment &amp; Hear AI Receipt</span>
                     </button>
                 </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 3B. CART HISTORY VIEW                                                 -->
-    <!-- ===================================================================== -->
-    <div id="view-cart-history" class="hidden fixed inset-0 z-40 bg-white flex flex-col overflow-hidden">
-        <div class="gold-banner px-4 pt-4 pb-5 shadow-sm">
-            <div class="max-w-lg mx-auto">
-                <div class="relative flex items-center justify-center mb-4">
-                    <button onclick="closeCartHistoryView()" class="absolute left-0 w-9 h-9 rounded-full hover:bg-black/10 flex items-center justify-center text-slate-900">
-                        <i class="fa-solid fa-chevron-left text-lg"></i>
-                    </button>
-                    <h1 data-i18n="cartHistory" class="text-xl font-medium text-slate-900 tracking-tight">Cart History</h1>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" id="ch-btn-dinein" onclick="setCartHistoryOrderType('Dine In')" data-i18n="dineIn"
-                        class="py-2 rounded-full text-sm font-semibold bg-white text-slate-900 shadow-sm">Dine In</button>
-                    <button type="button" id="ch-btn-takeaway" onclick="setCartHistoryOrderType('Takeaway')" data-i18n="takeaway"
-                        class="py-2 rounded-full text-sm font-medium text-slate-900 hover:bg-white/30">Take Away</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="border-b border-slate-200 bg-white">
-            <div class="max-w-lg mx-auto px-4 py-3 grid grid-cols-12 items-center text-[13.5px] font-semibold text-slate-900">
-                <div class="col-span-2"></div>
-                <div data-i18n="nameCol" class="col-span-4 text-left">Name</div>
-                <div data-i18n="qtyCol" class="col-span-3 text-center">Qty</div>
-                <div data-i18n="amountCol" class="col-span-3 text-right">Amount</div>
-            </div>
-        </div>
-
-        <div class="flex-1 overflow-y-auto bg-white">
-            <div id="cart-history-items-list" class="max-w-lg mx-auto divide-y divide-slate-100"></div>
-        </div>
-
-        <div class="border-t border-slate-200 bg-white px-4 py-3.5 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
-            <div class="max-w-lg mx-auto space-y-3">
-                <div class="relative flex items-center border border-slate-300 rounded-xl px-3.5 py-2.5 bg-white">
-                    <input type="text" id="cart-history-remarks" oninput="state.cartRemarks = this.value" placeholder="Remarks:"
-                        class="w-full pr-8 text-sm text-slate-800 placeholder-slate-400 outline-none bg-transparent">
-                    <i class="fa-solid fa-pen text-slate-500 text-xs"></i>
-                </div>
-
-                <div class="flex items-center justify-between gap-3">
-                    <div>
-                        <div data-i18n="grandTotal" class="text-[11px] font-semibold text-slate-500 uppercase">Grand Total</div>
-                        <div id="cart-history-total" class="text-lg font-extrabold text-slate-900">RM 0.00</div>
-                    </div>
-                    <button onclick="proceedFromCartHistory()" class="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-md flex items-center gap-2">
-                        <span data-i18n="confirmCheckout">Confirm &amp; Checkout</span>
-                        <i class="fa-solid fa-arrow-right"></i>
-                    </button>
-                </div>
             </div>
         </div>
     </div>
@@ -2665,18 +2606,25 @@
     <!-- POS CHECKOUT WORKSPACE MODAL -->
     <div id="modal-pos-checkout-workspace" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
         <div class="bg-slate-100 w-full max-w-7xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-indigo-500 text-white flex items-center justify-center">
-                        <i class="fa-solid fa-cash-register text-lg"></i>
+            <div class="bg-slate-900 text-white px-5 py-3.5 relative">
+                <!-- X Close Always Fixed at Top-Right Corner -->
+                <button type="button" onclick="closePosCheckoutWorkspaceModal()" aria-label="Close POS Checkout"
+                    class="absolute top-3.5 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center transition-colors z-10">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pr-12">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-500 text-white flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-cash-register text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-extrabold text-sm sm:text-base leading-tight">POS Checkout &amp; Barcode Scanner</h3>
+                            <p id="pos-ws-store-label" class="text-[11px] text-slate-300">Scan barcodes to pull linked prices automatically</p>
+                        </div>
                     </div>
-                    <div>
-                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">POS Checkout &amp; Barcode Scanner</h3>
-                        <p id="pos-ws-store-label" class="text-[11px] text-slate-300">Scan barcodes to pull linked prices automatically</p>
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 flex-wrap">
-                    <div class="inline-flex items-center bg-white/10 p-1 rounded-2xl border border-white/15">
+
+                    <div class="inline-flex items-center bg-white/10 p-1 rounded-2xl border border-white/15 self-start md:self-auto">
                         <button type="button" id="pos-tab-btn-pos" onclick="switchPosWorkspaceTab('pos')"
                             class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-xs flex items-center gap-1.5">
                             <i class="fa-solid fa-barcode"></i> <span>POS Checkout</span>
@@ -2689,469 +2637,6 @@
                             class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5">
                             <i class="fa-solid fa-circle-question"></i> <span>How It Works</span>
                         </button>
-                    </div>
-                    <button type="button" onclick="closePosCheckoutWorkspaceModal()"
-                        class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
-            </div>
-
-            <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-                <!-- TAB 1: POS CHECKOUT -->
-                <section id="view-pos" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div class="lg:col-span-7 space-y-6">
-                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                                <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                                    <i class="fa-solid fa-expand text-indigo-600"></i> Scan or Enter Barcode
-                                </h2>
-                                <button id="toggle-camera-btn" type="button" onclick="togglePosCameraScanner()"
-                                    class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-sm">
-                                    <i class="fa-solid fa-camera"></i>
-                                    <span id="camera-btn-text">Open Camera Scanner</span>
-                                </button>
-                            </div>
-
-                            <div id="camera-wrapper" class="hidden mb-4 overflow-hidden rounded-xl border-2 border-indigo-500 bg-black relative">
-                                <div id="reader" class="w-full"></div>
-                                <div class="bg-slate-900 text-white text-xs p-2.5 text-center flex items-center justify-between">
-                                    <span>Point camera at any generated barcode below or on a product</span>
-                                    <button type="button" onclick="togglePosCameraScanner()" class="text-rose-400 hover:text-rose-300 font-semibold">Close</button>
-                                </div>
-                            </div>
-
-                            <form onsubmit="handleManualScan(event)" class="flex gap-2">
-                                <div class="relative flex-grow">
-                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                                        <i class="fa-solid fa-barcode"></i>
-                                    </div>
-                                    <input type="text" id="barcode-input" placeholder="Scan with USB scanner or type barcode ID..."
-                                        class="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm focus:ring-2 focus:ring-indigo-500 outline-none" autocomplete="off">
-                                </div>
-                                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-5 py-3 rounded-xl transition shadow-sm flex items-center gap-2 shrink-0">
-                                    <span>Scan</span>
-                                    <i class="fa-solid fa-arrow-right"></i>
-                                </button>
-                            </form>
-                        </div>
-
-                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                            <h3 class="text-base font-bold text-slate-800">Linked Products &amp; Scannable Barcodes</h3>
-                            <p class="text-xs text-slate-500">Click <strong>"Simulate Scan"</strong> on any item or scan with camera to pull its price.</p>
-                            <div id="pos-barcode-shelf" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4"></div>
-                        </div>
-                    </div>
-
-                    <div class="lg:col-span-5">
-                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full">
-                            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-                                <div>
-                                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                                        <i class="fa-solid fa-receipt text-emerald-600"></i> Current Register Receipt
-                                    </h2>
-                                    <p class="text-xs text-slate-400 font-mono mt-0.5" id="receipt-id">TXN #2026-8841</p>
-                                </div>
-                                <button type="button" onclick="clearPosRegisterCart()" class="text-xs text-rose-600 hover:text-rose-700 font-medium px-2.5 py-1.5 rounded-lg hover:bg-rose-50">
-                                    Clear All
-                                </button>
-                            </div>
-
-                            <div id="last-scanned-banner" class="hidden bg-emerald-50 border-b border-emerald-100 px-5 py-3 flex items-center justify-between">
-                                <div>
-                                    <p class="text-xs font-semibold text-emerald-800 uppercase">Last Scanned Match</p>
-                                    <p class="text-sm font-bold text-slate-900" id="last-scanned-name">-</p>
-                                </div>
-                                <span class="font-mono font-bold text-lg text-emerald-700" id="last-scanned-price">RM 0.00</span>
-                            </div>
-
-                            <div id="unlinked-alert-banner" class="hidden bg-amber-50 border-b border-amber-200 px-5 py-3.5">
-                                <p class="text-sm font-bold text-amber-900">Barcode Not Linked to a Price!</p>
-                                <p class="text-xs text-amber-800 mt-0.5">Scanned ID <code id="unlinked-code-display" class="font-mono font-bold bg-amber-100 px-1 rounded"></code> has no price.</p>
-                                <button type="button" onclick="quickLinkUnlinkedBarcode()" class="mt-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
-                                    + Assign Price to This Barcode Now
-                                </button>
-                            </div>
-
-                            <div id="cart-items-container" class="p-5 flex-grow overflow-y-auto max-h-[340px] space-y-3"></div>
-
-                            <div class="p-5 bg-slate-50 rounded-b-2xl border-t border-slate-200 space-y-3">
-                                <div class="grid grid-cols-2 gap-2 text-xs">
-                                    <input type="text" id="pos-checkout-customer" value="Walk-in Customer" placeholder="Customer Name"
-                                        class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none">
-                                    <select id="pos-checkout-pay-method" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none">
-                                        <option value="Cash">Cash</option>
-                                        <option value="Merchant QR Payment (AI Voice)">Merchant QR Payment (AI Voice)</option>
-                                        <option value="DuitNow QR Payment">DuitNow QR Payment</option>
-                                        <option value="Card / eWallet">Card / eWallet</option>
-                                    </select>
-                                </div>
-                                <div class="space-y-1.5 text-sm">
-                                    <div class="flex justify-between text-slate-500">
-                                        <span>Subtotal (<span id="cart-item-count">0</span> items)</span>
-                                        <span class="font-mono" id="cart-subtotal">RM 0.00</span>
-                                    </div>
-                                    <div class="flex justify-between text-slate-500">
-                                        <span>Tax (0%)</span>
-                                        <span class="font-mono" id="cart-tax">RM 0.00</span>
-                                    </div>
-                                    <div class="flex justify-between text-lg font-bold text-slate-900 pt-2 border-t border-slate-200">
-                                        <span>Total Due</span>
-                                        <span class="font-mono text-indigo-600" id="cart-total">RM 0.00</span>
-                                    </div>
-                                </div>
-                                <button type="button" onclick="completePosRegisterCheckout()"
-                                    class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
-                                    <i class="fa-solid fa-circle-check"></i>
-                                    <span>Complete Sale</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- TAB 2: POS DATABASE -->
-                <section id="view-database" class="space-y-6 hidden">
-                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-fit">
-                            <h2 class="text-lg font-bold text-slate-800 mb-1">Link Barcode to Price</h2>
-                            <p class="text-xs text-slate-500 mb-4">Assign a barcode number to your product and price.</p>
-                            <form onsubmit="saveProductToPosDatabase(event)" class="space-y-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">1. Barcode Number (ID) *</label>
-                                    <div class="flex gap-2">
-                                        <input type="text" id="new-barcode" required placeholder="e.g., 8901005" oninput="updateLiveBarcodePreview()"
-                                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm outline-none">
-                                        <button type="button" onclick="generateRandomBarcodeNumber()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-semibold whitespace-nowrap">Auto ID</button>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">2. Product Name *</label>
-                                    <input type="text" id="new-name" required placeholder="e.g., Iced Caramel Latte"
-                                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none">
-                                </div>
-                                <div class="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">3. POS Price (RM) *</label>
-                                        <input type="number" id="new-price" step="0.01" min="0.01" required placeholder="4.50" oninput="updateLiveBarcodePreview()"
-                                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm outline-none">
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Category</label>
-                                        <select id="new-category" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none">
-                                            <option value="Beverages">Beverages</option>
-                                            <option value="Snacks">Snacks</option>
-                                            <option value="Electronics">Electronics</option>
-                                            <option value="General">General</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-center">
-                                    <div class="bg-white inline-block px-4 py-2 rounded-lg border border-slate-100">
-                                        <svg id="live-barcode-svg" class="mx-auto"></svg>
-                                        <p id="preview-label-text" class="text-xs font-semibold text-slate-700 mt-1">Visual Label: RM 0.00 (Linked in DB)</p>
-                                    </div>
-                                </div>
-                                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl shadow-sm">
-                                    Save &amp; Link Price to Barcode
-                                </button>
-                            </form>
-                        </div>
-
-                        <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
-                            <div class="p-6 border-b border-slate-100 flex items-center justify-between">
-                                <h2 class="text-lg font-bold text-slate-800">Active POS Product Database</h2>
-                                <button type="button" onclick="switchPosWorkspaceTab('pos')" class="bg-emerald-50 text-emerald-700 font-semibold text-xs px-3.5 py-2 rounded-xl">
-                                    Go to POS Scanner &rarr;
-                                </button>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
-                                            <th class="py-3.5 px-4">Barcode Visual</th>
-                                            <th class="py-3.5 px-4">Product Details</th>
-                                            <th class="py-3.5 px-4">Linked Price</th>
-                                            <th class="py-3.5 px-4 text-right">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="database-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- TAB 3: HOW IT WORKS -->
-                <section id="view-guide" class="max-w-4xl mx-auto space-y-6 hidden">
-                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
-                        <h2 class="text-2xl font-bold text-slate-900 mb-2">How POS Barcode Linking &amp; Merchant QR Pay Work</h2>
-                        <p class="text-slate-600 text-sm leading-relaxed mb-6">
-                            Barcodes store your product ID so scanning pulls the exact linked price from your POS database. For customer self-checkout, upload your Merchant QR Payment photo inside <b>Store &rarr; Edit Store</b>—when customers scan it and confirm payment, a receipt is generated and the device AI Robot speaks the paid amount aloud.
-                        </p>
-                    </div>
-                </section>
-            </main>
-        </div>
-    </div>
-
-    <!-- STORE / EDIT STORE MODAL -->
-    <div id="modal-edit-store" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-sky-500 text-white flex items-center justify-center text-lg">
-                        <i class="fa-solid fa-store"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-extrabold text-base sm:text-lg">Store &mdash; Edit Store Profile, QR Payment &amp; Branding</h3>
-                        <p class="text-xs text-slate-300">Manage store info, Merchant QR Payment photo, Customer QR Menu, Logo &amp; Portfolio</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeEditStoreModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <form onsubmit="handleSaveEditStore(event)" class="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
-                <div id="es-cod-partner-section" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
-                    <div class="font-extrabold text-amber-950">Registered COD Delivery Partner Details</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Rider / Courier Company Name *</label>
-                            <input type="text" id="es-cod-company" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Your COD Delivery Rate (RM) *</label>
-                            <input type="number" step="0.50" min="0" id="es-cod-rate" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-extrabold text-emerald-700">
-                        </div>
-                    </div>
-                </div>
-
-                <div id="es-merchant-reg-section" class="space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Business Name / Store Name</label>
-                            <input type="text" id="es-business-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Industry *</label>
-                            <select id="es-industry" onchange="handleEditStoreIndustryChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Your Industry Name *</label>
-                            <input type="text" id="es-industry-name" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Role / Position *</label>
-                            <select id="es-job-role-select" onchange="handleEditStoreRoleChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Registered Account Email *</label>
-                        <input type="email" id="es-account-email" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Registered Username *</label>
-                        <input type="text" id="es-account-username" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                    </div>
-                </div>
-
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                    <div class="font-extrabold uppercase text-slate-700">Social Media &amp; Direct Contacts</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <input type="url" id="es-social-fb" placeholder="Facebook Link" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="url" id="es-social-ig" placeholder="Instagram Link" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="url" id="es-social-threads" placeholder="Threads Link" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="text" id="es-social-whatsapp" placeholder="WhatsApp Number" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="email" id="es-social-email" placeholder="Email Address" class="px-3 py-2 rounded-xl border bg-white">
-                        <input type="url" id="es-social-website" placeholder="Website Link" class="px-3 py-2 rounded-xl border bg-white">
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">About Us</label>
-                    <textarea id="es-about-us" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 resize-none"></textarea>
-                </div>
-
-                <!-- Merchant QR Payment Photo Upload & Payment Terms -->
-                <div class="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 space-y-3">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Payment Terms</label>
-                        <textarea id="es-payment-terms" rows="2" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white resize-none"></textarea>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Default Payment Type</label>
-                            <select id="es-default-payment-type" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold">
-                                <option value="DuitNow QR Payment">DuitNow QR Payment</option>
-                                <option value="Cash">Cash</option>
-                                <option value="Pay at Counter">Pay at Counter</option>
-                                <option value="Bank Transfer">Bank Transfer</option>
-                                <option value="Touch 'n Go eWallet">Touch 'n Go eWallet</option>
-                                <option value="GrabPay">GrabPay</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Optional Payment / Bank Link</label>
-                            <input type="text" id="es-payment-ref-link" placeholder="e.g. Maybank 512345678901"
-                                class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Upload QR Code / Merchant QR Payment Photo (For Customers to Scan &amp; Pay)</label>
-                        <input type="file" accept="image/*" onchange="handleEditStorePaymentQrUpload(event)" class="text-[11px] w-full">
-                        <div id="es-payment-qr-preview-box" class="hidden pt-2 flex items-center gap-3">
-                            <img id="es-payment-qr-preview-img" src="" alt="Merchant QR" class="w-20 h-20 rounded-xl object-contain border border-amber-300 bg-white p-1">
-                            <button type="button" onclick="pendingPaymentQrUrl=''; document.getElementById('es-payment-qr-preview-box').classList.add('hidden');"
-                                class="text-[11px] font-bold text-rose-600 hover:underline">Remove QR Photo</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Profile Picture / Logo & Custom Subjects -->
-                <section id="admin-branding-subjects-section" class="bg-white rounded-3xl border border-indigo-200 shadow-sm p-4 space-y-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3.5">
-                            <div id="admin-profile-logo-preview" class="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-400 overflow-hidden shrink-0"><i class="fa-solid fa-store text-lg"></i></div>
-                            <div>
-                                <h2 class="text-sm font-extrabold text-slate-900">Profile Picture / Business Logo</h2>
-                                <p class="text-xs text-slate-500">Shown on Storefront, Receipts &amp; Quotations</p>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <label for="admin-profile-logo-input" class="cursor-pointer px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
-                                <i class="fa-solid fa-upload"></i> <span>Upload Profile / Logo</span>
-                            </label>
-                            <input type="file" id="admin-profile-logo-input" accept="image/*" onchange="handleAdminProfileLogoUpload(event)" class="hidden">
-                            <button type="button" onclick="removeAdminProfileLogo()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Remove</button>
-                        </div>
-                    </div>
-                    <div class="space-y-2.5">
-                        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-600">+ Add / Edit Custom Subjects (SSM, Email, Hotline, Address)</div>
-                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                            <input type="text" id="doc-custom-subject-label" placeholder="Subject Label" class="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
-                            <input type="text" id="doc-custom-subject-value" placeholder="Value" class="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-xs">
-                            <button type="button" onclick="saveDocCustomSubject()" class="sm:col-span-2 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Save</button>
-                        </div>
-                        <div id="doc-custom-subjects-list" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
-                    </div>
-                </section>
-
-                <!-- Portfolio Showcase Manager -->
-                <section id="admin-portfolio-manager-section" class="bg-white rounded-3xl border border-purple-200 shadow-sm p-4 space-y-4">
-                    <div class="font-extrabold text-sm text-slate-900">Portfolio &amp; Work Showcase Manager</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-purple-50/50 border border-purple-200 rounded-2xl p-3.5">
-                        <div class="sm:col-span-3">
-                            <input type="text" id="pf-item-title" placeholder="Title" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
-                        </div>
-                        <div class="sm:col-span-3">
-                            <label for="pf-item-file" class="cursor-pointer w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold flex items-center justify-center gap-1.5">
-                                <span id="pf-item-file-label" class="truncate">Upload JPG / PNG</span>
-                            </label>
-                            <input type="file" id="pf-item-file" accept="image/*" onchange="handlePortfolioFileSelect(event)" class="hidden">
-                        </div>
-                        <div class="sm:col-span-4">
-                            <input type="url" id="pf-item-url" placeholder="Or paste image URL..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <button type="button" onclick="handleAddPortfolioItem(event)" class="w-full py-2 px-3 rounded-xl bg-purple-600 text-white text-xs font-extrabold">+ Add Item</button>
-                        </div>
-                    </div>
-                    <div id="admin-portfolio-items-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
-                </section>
-
-                <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
-                    <button type="button" onclick="closeEditStoreModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 font-bold">Cancel</button>
-                    <button type="submit" class="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold">Save Store Settings</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- STORE DECORATION MODAL -->
-    <div id="modal-store-decoration" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Store Decoration &amp; Frame Designer</h3>
-                <button type="button" onclick="closeStoreDecorationModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-6 space-y-4 text-xs">
-                <div class="grid grid-cols-2 gap-3">
-                    <button type="button" onclick="setStoreFrameShape('ROUNDED')" class="p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 font-extrabold">Square Rounded Corner Frame</button>
-                    <button type="button" onclick="setStoreFrameShape('CIRCLE')" class="p-3 rounded-2xl border border-slate-300 bg-white font-bold">Round / Circle Product Frame</button>
-                </div>
-                <div class="grid grid-cols-3 gap-3">
-                    <div><label class="block font-bold mb-1">Store Colour</label><input type="color" id="dec-store-color" value="#10b981" oninput="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl"></div>
-                    <div><label class="block font-bold mb-1">Frame Colour</label><input type="color" id="dec-frame-color" value="#ffffff" oninput="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl"></div>
-                    <div><label class="block font-bold mb-1">Button Colour</label><input type="color" id="dec-button-color" value="#0f172a" oninput="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl"></div>
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div><label class="block font-bold mb-1">Cover Photo</label><input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'coverUrl')" class="w-full"></div>
-                    <div><label class="block font-bold mb-1">Promo Banner</label><input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'discountBannerUrl')" class="w-full"></div>
-                </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeStoreDecorationModal()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold">Cancel</button>
-                    <button type="button" onclick="saveStoreDecorationSettings()" class="px-6 py-2 rounded-xl bg-pink-600 text-white font-extrabold">Save Decoration</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- PRODUCTS & CATEGORY MANAGEMENT WORKSPACE MODAL -->
-    <div id="modal-admin-products-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-orange-400 text-slate-950 flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></div>
-                    <div>
-                        <h3 class="font-extrabold text-sm sm:text-base">Products &amp; Category Workspace</h3>
-                        <p class="text-[11px] text-slate-300">Manage products, barcodes, stock &amp; categories</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeAdminProductsManagerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <!-- VIEW A: PRODUCT LIST -->
-            <div id="product-workspace-list-view" class="p-4 sm:p-5 space-y-4">
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <span class="text-xs font-bold text-slate-500">Store:</span>
-                            <span id="pw-store-badge-name" class="font-extrabold text-sm text-slate-900">Store</span>
-                            <span id="pw-product-directory-count" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-xs font-bold">0 products</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" onclick="openProductCategoryManagementView()"
-                                class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
-                                <i class="fa-solid fa-tags"></i> <span>Category</span>
-                            </button>
-                            <button type="button" onclick="openProductEditorForm(null)"
-                                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
-                                <i class="fa-solid fa-plus"></i> <span>Add Product</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                        <table class="w-full text-left border-collapse text-xs">
-                            <thead class="bg-slate-50 border-b border-slate-200 font-extrabold uppercase text-slate-600">
-                                <tr>
-                                    <th class="py-3 px-3 text-center"><input type="checkbox"></th>
-                                    <th class="py-3 px-3 text-center">Image</th>
-                                    <th class="py-3 px-3">Product Name</th>
-                                    <th class="py-3 px-3 text-center">Qty</th>
-                                    <th class="py-3 px-3 text-right">Cost</th>
-                                    <th class="py-3 px-3 text-right">Sell</th>
-                                    <th class="py-3 px-3">Date</th>
-                                    <th class="py-3 px-3 text-center">Expiry</th>
-                                    <th class="py-3 px-3">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="pm-products-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
-                        </table>
                     </div>
                 </div>
             </div>
@@ -3287,136 +2772,167 @@
                 <button type="button" onclick="closeAdminQuotationsModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-4 sm:p-5 space-y-4 text-xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <button type="button" onclick="openCreateQuotationForm()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-violet-50 text-slate-900 border border-slate-200 font-extrabold shadow-2xs inline-flex items-center gap-2">
-                        <i class="fa-solid fa-plus text-violet-600"></i> <span>Create Quotation</span>
-                    </button>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onclick="shareQuotationViaDeviceApps()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold inline-flex items-center gap-1.5">
-                            <i class="fa-solid fa-share-nodes"></i> <span>Print / Share Link</span>
+                <!-- FULL CREATE QUOTATION VIEW (CUSTOMER, PRODUCTS, SUMMARY & SAVE PILL) -->
+                <div id="create-quotation-workspace-view" class="hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <button type="button" onclick="closeCreateQuotationForm()"
+                            class="px-4 py-2 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-chevron-left"></i>
+                            <span>Back to Quotations</span>
                         </button>
-                        <button type="button" onclick="downloadQuotationFile('PDF')" class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-extrabold">PDF</button>
-                        <button type="button" onclick="downloadQuotationFile('PNG')" class="px-2.5 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 font-extrabold">PNG</button>
-                        <button type="button" onclick="downloadQuotationFile('JPG')" class="px-2.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-extrabold">JPG</button>
-                        <button type="button" onclick="downloadQuotationFile('EXCEL')" class="px-2.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold">Excel</button>
-                        <button type="button" onclick="downloadQuotationFile('WORD')" class="px-2.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-extrabold">Word</button>
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Create Quotation</span>
                     </div>
+
+                    <form id="create-quotation-form" onsubmit="handleSaveQuotation(event)" class="space-y-4">
+                        <!-- 1. Customer Section (Green Indicator) -->
+                        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
+                            <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Customer</span>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div>
+                                    <label for="qt-customer-select" class="block font-bold text-slate-700 mb-1">Customer *</label>
+                                    <select id="qt-customer-select" onchange="handleQtCustomerSelectChange(this.value)"
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                                        <option value="">Select Customer</option>
+                                        <option value="__NEW__">+ Type New Customer Name...</option>
+                                    </select>
+                                    <input type="text" id="qt-customer-input" placeholder="Enter customer name..."
+                                        class="hidden mt-2 w-full px-3.5 py-2 rounded-xl border border-emerald-400 bg-emerald-50/40 font-bold text-slate-900 outline-none">
+                                </div>
+
+                                <div>
+                                    <label for="qt-number-input" class="block font-bold text-slate-700 mb-1">Quotation Number</label>
+                                    <input type="text" id="qt-number-input" readonly
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 font-mono font-bold outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3.5">
+                                <div>
+                                    <label for="qt-date-input" class="block font-bold text-slate-700 mb-1">Quotation Date</label>
+                                    <input type="date" id="qt-date-input" required
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                                </div>
+                                <div>
+                                    <label for="qt-expiry-input" class="block font-bold text-slate-700 mb-1">Expiry Date</label>
+                                    <input type="date" id="qt-expiry-input" required
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="qt-notes-input" class="block font-bold text-slate-700 mb-1">Notes</label>
+                                <textarea id="qt-notes-input" rows="3" placeholder="Enter quotation terms or notes..."
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:border-emerald-500 resize"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- 2. Products Section (Orange-Red Indicator) -->
+                        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
+                            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+                                    <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">PRODUCTS</span>
+                                </div>
+                                <button type="button" onclick="appendQuotationProductRow()"
+                                    class="px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-all">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Add Product</span>
+                                </button>
+                            </div>
+
+                            <div id="qt-products-rows-list" class="space-y-2.5"></div>
+                        </div>
+
+                        <!-- 3. Summary Section (Purple/Blue Indicator) -->
+                        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3">
+                            <div class="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Summary</span>
+                            </div>
+
+                            <div class="space-y-3 text-xs">
+                                <div class="flex items-center justify-between py-1">
+                                    <span class="font-semibold text-slate-600">Subtotal</span>
+                                    <span class="font-extrabold text-slate-900">RM<span id="qt-summary-subtotal">0.00</span></span>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="qt-tax-percent" class="font-semibold text-slate-600">Tax (%)</label>
+                                    <input type="number" id="qt-tax-percent" min="0" step="0.01" value="0" oninput="recalcQuotationSummary()"
+                                        class="w-28 px-3 py-2 rounded-xl border border-slate-300 bg-white text-right font-bold text-slate-900 outline-none focus:border-indigo-500">
+                                </div>
+
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="qt-discount-val" class="font-semibold text-slate-600">Discount</label>
+                                    <div class="flex items-center gap-1.5">
+                                        <input type="number" id="qt-discount-val" min="0" step="0.01" value="0" oninput="recalcQuotationSummary()"
+                                            class="w-24 px-3 py-2 rounded-xl border border-slate-300 bg-white text-right font-bold text-slate-900 outline-none focus:border-indigo-500">
+                                        <select id="qt-discount-type" onchange="recalcQuotationSummary()"
+                                            class="px-2.5 py-2 rounded-xl border border-slate-300 bg-slate-50 font-extrabold text-slate-800 outline-none">
+                                            <option value="PERCENT" selected>%</option>
+                                            <option value="FLAT">RM</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="qt-shipping-val" class="font-semibold text-slate-600">Shipping</label>
+                                    <div class="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden w-32">
+                                        <span class="px-2.5 py-2 bg-slate-100 text-slate-600 font-extrabold border-r border-slate-200">RM</span>
+                                        <input type="number" id="qt-shipping-val" min="0" step="0.01" value="0" oninput="recalcQuotationSummary()"
+                                            class="w-full px-2.5 py-2 text-right font-bold text-slate-900 outline-none">
+                                    </div>
+                                </div>
+
+                                <div class="pt-3 border-t border-slate-200 flex items-center justify-between text-base font-black text-slate-900">
+                                    <span>Total</span>
+                                    <span class="text-slate-950">RM<span id="qt-summary-total">0.00</span></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. Centered Bright Green Pill Save Button -->
+                        <div class="pt-2 pb-4 flex justify-center">
+                            <button type="submit"
+                                class="px-14 py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-extrabold text-sm shadow-lg shadow-emerald-500/25 transition-all">
+                                Save
+                            </button>
+                        </div>
+                    </form>
                 </div>
 
-                <form id="create-quotation-form" onsubmit="handleSaveQuotation(event)" class="hidden bg-white rounded-2xl border border-violet-200 p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                    <div class="sm:col-span-3"><label class="block font-bold mb-1">Customer *</label><input type="text" id="qt-customer-input" required class="w-full px-3 py-2 rounded-xl border font-bold"></div>
-                    <div class="sm:col-span-4"><label class="block font-bold mb-1">Items / Scope *</label><input type="text" id="qt-item-input" required class="w-full px-3 py-2 rounded-xl border"></div>
-                    <div class="sm:col-span-2"><label class="block font-bold mb-1">Amount (RM) *</label><input type="number" step="0.01" id="qt-amount-input" required class="w-full px-3 py-2 rounded-xl border font-bold"></div>
-                    <div class="sm:col-span-2"><label class="block font-bold mb-1">Status</label><select id="qt-status-input" class="w-full px-2.5 py-2 rounded-xl border bg-white font-bold"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
-                    <div class="sm:col-span-1"><button type="submit" class="w-full py-2 rounded-xl bg-violet-600 text-white font-extrabold">Save</button></div>
-                </form>
-
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-                    <input type="text" id="searchInput" oninput="renderQuotationsWorkspace()" placeholder="Search quotations by number, customer, or amount" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <select id="statusFilter" onchange="renderQuotationsWorkspace()" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
-                        <select id="dateRangeFilter" onchange="handleQuotationDateRangeChange(this.value)" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Time</option><option value="today">Today</option><option value="custom">Custom Range</option></select>
-                        <select id="customerFilter" onchange="renderQuotationsWorkspace()" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Customers</option></select>
+                <!-- QUOTATIONS MAIN LIST VIEW -->
+                <div id="quotations-main-list-view" class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <button type="button" onclick="openCreateQuotationForm()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-violet-50 text-slate-900 border border-slate-200 font-extrabold shadow-2xs inline-flex items-center gap-2">
+                            <i class="fa-solid fa-plus text-violet-600"></i> <span>Create Quotation</span>
+                        </button>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="shareQuotationViaDeviceApps()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-share-nodes"></i> <span>Print / Share Link</span>
+                            </button>
+                            <button type="button" onclick="downloadQuotationFile('PDF')" class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-extrabold">PDF</button>
+                            <button type="button" onclick="downloadQuotationFile('PNG')" class="px-2.5 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 font-extrabold">PNG</button>
+                            <button type="button" onclick="downloadQuotationFile('JPG')" class="px-2.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-extrabold">JPG</button>
+                            <button type="button" onclick="downloadQuotationFile('EXCEL')" class="px-2.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold">Excel</button>
+                            <button type="button" onclick="downloadQuotationFile('WORD')" class="px-2.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-extrabold">Word</button>
+                        </div>
                     </div>
-                </div>
 
-                <div id="quotations-list-container"></div>
-            </div>
-        </div>
-    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                        <input type="text" id="searchInput" oninput="renderQuotationsWorkspace()" placeholder="Search quotations by number, customer, or amount" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <select id="statusFilter" onchange="renderQuotationsWorkspace()" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
+                            <select id="dateRangeFilter" onchange="handleQuotationDateRangeChange(this.value)" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Time</option><option value="today">Today</option><option value="custom">Custom Range</option></select>
+                            <select id="customerFilter" onchange="renderQuotationsWorkspace()" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Customers</option></select>
+                        </div>
+                    </div>
 
-    <!-- EXPENSES MODAL -->
-    <div id="modal-admin-expenses" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Expenses &amp; Expense Categories</h3>
-                <button type="button" onclick="closeAdminExpensesModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 bg-white space-y-4 text-xs">
-                <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="toggleExpenseSubForm('ADD_EXPENSE')" class="px-4 py-2 rounded-xl bg-teal-600 text-white font-extrabold">+ Add Expense</button>
-                    <button type="button" onclick="toggleExpenseSubForm('ADD_CATEGORY')" class="px-4 py-2 rounded-xl bg-orange-500 text-white font-extrabold">+ Add Category</button>
-                    <button type="button" onclick="toggleExpenseSubForm('ALL_CATEGORY')" class="px-4 py-2 rounded-xl bg-purple-600 text-white font-extrabold">All Category</button>
-                    <span id="exp-store-badge-name" class="ml-auto font-extrabold text-slate-700">Store</span>
-                </div>
-                <form id="exp-add-form" onsubmit="handleSaveExpenseRecord(event)" class="hidden bg-teal-50/60 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                    <input type="text" id="exp-name-input" required placeholder="Expense Name *" class="sm:col-span-3 px-3 py-2 rounded-xl border bg-white font-bold">
-                    <input type="number" step="0.01" id="exp-cost-input" required placeholder="Cost (RM) *" class="sm:col-span-2 px-3 py-2 rounded-xl border bg-white font-bold">
-                    <select id="exp-category-select" class="sm:col-span-2 px-3 py-2 rounded-xl border bg-white font-bold"></select>
-                    <input type="text" id="exp-detail-input" placeholder="Detail" class="sm:col-span-3 px-3 py-2 rounded-xl border bg-white">
-                    <button type="submit" class="sm:col-span-2 py-2 rounded-xl bg-teal-600 text-white font-extrabold">Save</button>
-                </form>
-                <form id="exp-add-cat-form" onsubmit="handleSaveExpenseCategory(event)" class="hidden bg-orange-50/60 border border-orange-200 rounded-2xl p-4 flex gap-2">
-                    <input type="text" id="exp-new-cat-name" required placeholder="Category Name *" class="flex-1 px-3 py-2 rounded-xl border bg-white font-bold">
-                    <button type="submit" class="px-5 py-2 rounded-xl bg-orange-500 text-white font-extrabold">Save Category</button>
-                </form>
-                <div id="exp-all-cats-box" class="hidden bg-purple-50/60 border border-purple-200 rounded-2xl p-4"><div id="exp-cats-pills" class="flex flex-wrap gap-2"></div></div>
-                <table class="w-full text-left border-collapse border border-slate-200">
-                    <thead class="bg-slate-50 border-b"><tr><th class="py-3 px-4">Expense Name</th><th class="py-3 px-4">Cost</th><th class="py-3 px-4">Detail</th><th class="py-3 px-4">Category</th><th class="py-3 px-4">Date</th><th class="py-3 px-4 text-right">Actions</th></tr></thead>
-                    <tbody id="expenses-tbody" class="divide-y"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- + ADD STORE & + ADD NEW STAFF & PAY SALARY MODALS -->
-    <div id="modal-admin-store-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-indigo-950 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">+ Add New Store / Branch</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-store-manager').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleAddNewBranchStore(event)" class="p-5 space-y-3 text-xs">
-                <div><label class="block font-bold mb-1">New Store / Branch Name *</label><input type="text" id="new-branch-store-name" required placeholder="e.g. Sweetopia Lens - Shah Alam" class="w-full px-3.5 py-2.5 rounded-xl border font-bold"></div>
-                <div><label class="block font-bold mb-1">Branch Username (For Switching) *</label><input type="text" id="new-branch-username" required placeholder="e.g. sweetopia_sa" class="w-full px-3.5 py-2.5 rounded-xl border font-bold"></div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold">Create &amp; Switch to New Store</button>
-            </form>
-        </div>
-    </div>
-
-    <div id="modal-admin-add-staff" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">+ Add New Staff Account</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-add-staff').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleCreateStaffFromAdmin(event)" class="p-5 space-y-3 text-xs">
-                <div><label class="block font-bold mb-1">Staff Username *</label><input type="text" id="staff-new-username" required class="w-full px-3.5 py-2.5 rounded-xl border font-bold"></div>
-                <div><label class="block font-bold mb-1">Staff Email *</label><input type="email" id="staff-new-email" required class="w-full px-3.5 py-2.5 rounded-xl border"></div>
-                <div><label class="block font-bold mb-1">Staff Password *</label><input type="password" id="staff-new-password" required minlength="6" class="w-full px-3.5 py-2.5 rounded-xl border"></div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold">Register Staff for This Store</button>
-            </form>
-        </div>
-    </div>
-
-    <div id="modal-admin-pay-salary" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-teal-950 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Pay Staff Salary &amp; Generate Slip</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-pay-salary').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handlePaySalarySubmit(event)" class="p-5 space-y-3 text-xs">
-                <div><label class="block font-bold mb-1">Staff Name *</label><input type="text" id="salary-staff-name" required placeholder="e.g. Siti Nurhaliza" class="w-full px-3.5 py-2.5 rounded-xl border font-bold"></div>
-                <div><label class="block font-bold mb-1">Salary Amount (RM) *</label><input type="number" step="0.01" id="salary-amount" required placeholder="1800.00" class="w-full px-3.5 py-2.5 rounded-xl border font-extrabold text-emerald-700"></div>
-                <div><label class="block font-bold mb-1">Month / Notes</label><input type="text" id="salary-notes" value="Monthly Salary" class="w-full px-3.5 py-2.5 rounded-xl border"></div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold">Record Salary &amp; Issue Slip</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- BARCODE SCANNER & SALES DATE FILTER MODALS -->
-    <div id="modal-barcode-scanner" class="hidden fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-sm">Barcode Scanner</h3>
-                <button type="button" onclick="closeBarcodeScannerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 space-y-3 text-xs">
-                <div class="flex gap-2">
-                    <input type="text" id="barcode-scanner-manual-input" placeholder="Scan or type barcode / SKU..."
-                        onkeydown="if(event.key==='Enter'){ event.preventDefault(); applyScannedBarcodeValue(); }"
-                        class="flex-1 px-3.5 py-2.5 rounded-xl border font-bold">
-                    <button type="button" onclick="applyScannedBarcodeValue()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">Find</button>
+                    <div id="quotations-list-container"></div>
                 </div>
             </div>
         </div>
@@ -7335,8 +6851,18 @@
         }
 
         // QUOTATIONS WORKSPACE
+        let qtDraftItems = [];
+
         function openAdminQuotationsModal() {
             if (!state.currentAdmin) return;
+            const logoBox = document.getElementById('qt-header-merchant-logo');
+            const logoUrl = state.storeLogos[getStoreKey(state.currentAdmin.businessName)];
+            if (logoBox) {
+                logoBox.innerHTML = logoUrl
+                    ? `<img src="${escapeHtml(logoUrl)}" class="w-full h-full object-cover">`
+                    : `<i class="fa-solid fa-file-contract"></i>`;
+            }
+            closeCreateQuotationForm();
             renderQuotationsWorkspace();
             document.getElementById('modal-admin-quotations')?.classList.remove('hidden');
         }
@@ -7344,11 +6870,141 @@
             document.getElementById('modal-admin-quotations')?.classList.add('hidden');
         }
         function openCreateQuotationForm() {
-            const form = document.getElementById('create-quotation-form');
-            if (form) {
-                form.classList.remove('hidden');
-                document.getElementById('qt-customer-input')?.focus();
+            if (!state.currentAdmin) return;
+            document.getElementById('quotations-main-list-view')?.classList.add('hidden');
+            document.getElementById('create-quotation-workspace-view')?.classList.remove('hidden');
+
+            const now = new Date();
+            const ymd = now.toISOString().slice(0, 10);
+            const expDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+            const qtNo = `QT-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}${String(Math.floor(1000 + Math.random() * 9000))}`;
+
+            document.getElementById('qt-number-input').value = qtNo;
+            document.getElementById('qt-date-input').value = ymd;
+            document.getElementById('qt-expiry-input').value = expDate;
+            document.getElementById('qt-notes-input').value = '';
+            document.getElementById('qt-tax-percent').value = '0';
+            document.getElementById('qt-discount-val').value = '0';
+            document.getElementById('qt-discount-type').value = 'PERCENT';
+            document.getElementById('qt-shipping-val').value = '0';
+
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const existingCusts = [...new Set([
+                ...(state.quotations || []).filter(q => (q.businessName || '').toLowerCase() === biz).map(q => q.customer),
+                ...(state.orders || []).filter(o => (o.targetStall || '').toLowerCase() === biz).map(o => o.identifierValue)
+            ].filter(Boolean))];
+
+            const custSel = document.getElementById('qt-customer-select');
+            const custInp = document.getElementById('qt-customer-input');
+            if (custSel) {
+                custSel.innerHTML = `<option value="">Select Customer</option>` +
+                    existingCusts.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
+                    `<option value="__NEW__">+ Type New Customer Name...</option>`;
+                custSel.value = '';
             }
+            if (custInp) {
+                custInp.value = '';
+                custInp.classList.add('hidden');
+            }
+
+            qtDraftItems = [];
+            renderQuotationProductRows();
+            recalcQuotationSummary();
+        }
+        function closeCreateQuotationForm() {
+            document.getElementById('create-quotation-workspace-view')?.classList.add('hidden');
+            document.getElementById('quotations-main-list-view')?.classList.remove('hidden');
+        }
+        function handleQtCustomerSelectChange(val) {
+            const custInp = document.getElementById('qt-customer-input');
+            if (!custInp) return;
+            if (val === '__NEW__') {
+                custInp.classList.remove('hidden');
+                custInp.value = '';
+                custInp.focus();
+            } else {
+                custInp.classList.add('hidden');
+                custInp.value = val;
+            }
+        }
+        function appendQuotationProductRow() {
+            if (!state.currentAdmin) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const prods = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+            const firstProd = prods[0];
+            qtDraftItems.push({
+                productId: firstProd ? firstProd.id : '',
+                name: firstProd ? firstProd.name : '',
+                qty: 1,
+                price: firstProd ? Number(firstProd.retailPrice || 0) : 0
+            });
+            renderQuotationProductRows();
+            recalcQuotationSummary();
+        }
+        function handleQtRowProductChange(idx, prodId) {
+            const prod = state.skuProducts.find(p => p.id === prodId);
+            if (!qtDraftItems[idx]) return;
+            qtDraftItems[idx].productId = prodId;
+            if (prod) {
+                qtDraftItems[idx].name = prod.name;
+                qtDraftItems[idx].price = Number(prod.retailPrice || 0);
+            }
+            renderQuotationProductRows();
+            recalcQuotationSummary();
+        }
+        function renderQuotationProductRows() {
+            const list = document.getElementById('qt-products-rows-list');
+            if (!list || !state.currentAdmin) return;
+            if (qtDraftItems.length === 0) {
+                list.innerHTML = `<div class="text-center py-4 text-[11px] text-slate-400">Tap <b>+ Add Product</b> above to add items to this quotation.</div>`;
+                return;
+            }
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const prods = state.skuProducts.filter(p => (p.businessName || '').toLowerCase() === biz);
+
+            list.innerHTML = qtDraftItems.map((row, idx) => `
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="flex items-center gap-2">
+                        <select onchange="handleQtRowProductChange(${idx}, this.value)"
+                            class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none">
+                            <option value="">-- Custom / Select Product --</option>
+                            ${prods.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === row.productId ? 'selected' : ''}>${escapeHtml(p.name)} (RM ${Number(p.retailPrice || 0).toFixed(2)})</option>`).join('')}
+                        </select>
+                        <button type="button" onclick="qtDraftItems.splice(${idx},1); renderQuotationProductRows(); recalcQuotationSummary();"
+                            class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-12 gap-2 items-center">
+                        <input type="text" value="${escapeHtml(row.name)}" placeholder="Item description"
+                            oninput="qtDraftItems[${idx}].name=this.value"
+                            class="col-span-6 px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-semibold">
+                        <input type="number" min="1" value="${row.qty}" placeholder="Qty"
+                            oninput="qtDraftItems[${idx}].qty=Math.max(1, parseInt(this.value,10)||1); recalcQuotationSummary();"
+                            class="col-span-3 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-center font-bold">
+                        <input type="number" min="0" step="0.01" value="${row.price}" placeholder="Price"
+                            oninput="qtDraftItems[${idx}].price=parseFloat(this.value)||0; recalcQuotationSummary();"
+                            class="col-span-3 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-right font-extrabold text-emerald-700">
+                    </div>
+                </div>
+            `).join('');
+        }
+        function recalcQuotationSummary() {
+            const subTotal = qtDraftItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+            const taxPct = parseFloat(document.getElementById('qt-tax-percent')?.value) || 0;
+            const discRaw = parseFloat(document.getElementById('qt-discount-val')?.value) || 0;
+            const discType = document.getElementById('qt-discount-type')?.value || 'PERCENT';
+            const shipping = parseFloat(document.getElementById('qt-shipping-val')?.value) || 0;
+
+            const discountVal = discType === 'PERCENT' ? (subTotal * discRaw / 100) : discRaw;
+            const afterDiscount = Math.max(0, subTotal - discountVal);
+            const taxVal = afterDiscount * (taxPct / 100);
+            const total = afterDiscount + taxVal + shipping;
+
+            const subEl = document.getElementById('qt-summary-subtotal');
+            const totEl = document.getElementById('qt-summary-total');
+            if (subEl) subEl.textContent = subTotal.toFixed(2);
+            if (totEl) totEl.textContent = total.toFixed(2);
         }
         function handleQuotationDateRangeChange(val) {
             document.getElementById('qt-custom-date-range')?.classList.toggle('hidden', val !== 'custom');
@@ -7369,28 +7025,36 @@
         function handleSaveQuotation(e) {
             e.preventDefault();
             if (!state.currentAdmin) return;
-            const customer = document.getElementById('qt-customer-input')?.value.trim();
-            const itemDesc = document.getElementById('qt-item-input')?.value.trim();
-            const amount = parseFloat(document.getElementById('qt-amount-input')?.value) || 0;
-            const status = document.getElementById('qt-status-input')?.value || 'pending';
-            if (!customer || !itemDesc) return;
+            const selVal = document.getElementById('qt-customer-select')?.value || '';
+            const typedVal = document.getElementById('qt-customer-input')?.value.trim() || '';
+            const customer = (selVal === '__NEW__' ? typedVal : (selVal || typedVal)) || 'Walk-in Customer';
+            const quoteNumber = document.getElementById('qt-number-input')?.value.trim() || `QT-${Date.now()}`;
+            const date = document.getElementById('qt-date-input')?.value || new Date().toISOString().slice(0, 10);
+            const expiryDate = document.getElementById('qt-expiry-input')?.value || '';
+            const notes = document.getElementById('qt-notes-input')?.value.trim() || '';
+            const amount = parseFloat(document.getElementById('qt-summary-total')?.textContent) || 0;
+            const itemDesc = qtDraftItems.length
+                ? qtDraftItems.map(i => `${i.name || 'Item'} x${i.qty}`).join(', ')
+                : (notes || 'Quotation Items');
+
             if (!Array.isArray(state.quotations)) state.quotations = [];
-            const quoteNumber = `QT-${new Date().getFullYear()}${String(Math.floor(1000 + Math.random() * 9000))}`;
             state.quotations.unshift({
                 id: 'qt_' + Date.now(),
                 quoteNumber,
                 businessName: state.currentAdmin.businessName,
                 customer,
                 itemDesc,
+                items: qtDraftItems.map(i => ({ ...i })),
+                notes,
                 amount,
-                status,
-                date: new Date().toISOString().slice(0, 10)
+                status: 'pending',
+                date,
+                expiryDate
             });
-            e.target.reset();
-            document.getElementById('create-quotation-form')?.classList.add('hidden');
             saveState();
+            closeCreateQuotationForm();
             renderQuotationsWorkspace();
-            showToast(`Quotation ${quoteNumber} created!`, 'success');
+            showToast(`Quotation ${quoteNumber} saved!`, 'success');
         }
         function renderQuotationsWorkspace() {
             const container = document.getElementById('quotations-list-container');
