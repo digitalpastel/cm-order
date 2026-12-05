@@ -224,6 +224,24 @@
                         if (Array.isArray(data.supplierOrders)) {
                             window.state.supplierOrders = mergeByKey(window.state.supplierOrders, data.supplierOrders, s => s.id || s.orderNumber);
                         }
+                        if (Array.isArray(data.suppliers)) {
+                            window.state.suppliers = mergeByKey(window.state.suppliers, data.suppliers, s => s.id || s.name);
+                        }
+                        if (Array.isArray(data.productCategories)) {
+                            window.state.productCategories = mergeByKey(window.state.productCategories, data.productCategories, c => c.id || c.name);
+                        }
+                        if (Array.isArray(data.quotations)) {
+                            window.state.quotations = mergeByKey(window.state.quotations, data.quotations, q => q.id || q.quoteNumber);
+                        }
+                        if (Array.isArray(data.expenses)) {
+                            window.state.expenses = mergeByKey(window.state.expenses, data.expenses, e => e.id);
+                        }
+                        if (Array.isArray(data.expenseCategories)) {
+                            window.state.expenseCategories = data.expenseCategories;
+                        }
+                        if (Array.isArray(data.incomes)) {
+                            window.state.incomes = mergeByKey(window.state.incomes, data.incomes, i => i.id);
+                        }
                         if (Array.isArray(data.orders)) {
                             window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
                         }
@@ -388,6 +406,12 @@
                             skuProducts: window.state.skuProducts || [],
                             purchases: window.state.purchases || [],
                             supplierOrders: window.state.supplierOrders || [],
+                            suppliers: window.state.suppliers || [],
+                            productCategories: window.state.productCategories || [],
+                            quotations: window.state.quotations || [],
+                            expenses: window.state.expenses || [],
+                            expenseCategories: window.state.expenseCategories || [],
+                            incomes: window.state.incomes || [],
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
                             roleForms: window.state.roleForms || {},
@@ -1641,10 +1665,11 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    <!-- NEW: POS CHECKOUT TOP NAV BUTTON -->
+                    <!-- POS CHECKOUT TOP NAV BUTTON WITH CASH-REGISTER SVG ICON -->
                     <button type="button" id="nav-btn-pos-checkout" onclick="openPosCheckoutWorkspaceModal()"
                         class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm ring-1 ring-white/20">
-                        <i class="fa-solid fa-barcode"></i> <span>POS Checkout</span>
+                        <svg class="w-4 h-4 shrink-0" aria-hidden="true" focusable="false" viewBox="0 0 512 512" fill="currentColor"><path d="M288 0C305.7 0 320 14.33 320 32V96C320 113.7 305.7 128 288 128H208V160H424.1C456.6 160 483.5 183.1 488.2 214.4L510.9 364.1C511.6 368.8 512 373.6 512 378.4V448C512 483.3 483.3 512 448 512H64C28.65 512 0 483.3 0 448V378.4C0 373.6 .3622 368.8 1.083 364.1L23.76 214.4C28.5 183.1 55.39 160 87.03 160H143.1V128H63.1C46.33 128 31.1 113.7 31.1 96V32C31.1 14.33 46.33 0 63.1 0L288 0zM96 48C87.16 48 80 55.16 80 64C80 72.84 87.16 80 96 80H256C264.8 80 272 72.84 272 64C272 55.16 264.8 48 256 48H96zM80 448H432C440.8 448 448 440.8 448 432C448 423.2 440.8 416 432 416H80C71.16 416 64 423.2 64 432C64 440.8 71.16 448 80 448zM112 216C98.75 216 88 226.7 88 240C88 253.3 98.75 264 112 264C125.3 264 136 253.3 136 240C136 226.7 125.3 216 112 216zM208 264C221.3 264 232 253.3 232 240C232 226.7 221.3 216 208 216C194.7 216 184 226.7 184 240C184 253.3 194.7 264 208 264zM160 296C146.7 296 136 306.7 136 320C136 333.3 146.7 344 160 344C173.3 344 184 333.3 184 320C184 306.7 173.3 296 160 296zM304 264C317.3 264 328 253.3 328 240C328 226.7 317.3 216 304 216C290.7 216 280 226.7 280 240C280 253.3 290.7 264 304 264zM256 296C242.7 296 232 306.7 232 320C232 333.3 242.7 344 256 344C269.3 344 280 333.3 280 320C280 306.7 269.3 296 256 296zM400 264C413.3 264 424 253.3 424 240C424 226.7 413.3 216 400 216C386.7 216 376 226.7 376 240C376 253.3 386.7 264 400 264zM352 296C338.7 296 328 306.7 328 320C328 333.3 338.7 344 352 344C365.3 344 376 333.3 376 320C376 306.7 365.3 296 352 296z"></path></svg>
+                        <span>POS Checkout</span>
                     </button>
 
                     <button type="button" id="nav-btn-view-merchant" onclick="previewStoreAsGuestFromAdmin()"
@@ -1677,9 +1702,10 @@
                         <i class="fa-solid fa-motorcycle"></i> <span>COD Delivery</span>
                     </button>
 
-                    <button type="button" id="nav-btn-add-supplier" onclick="openAdminSupplierManagerModal()"
-                        class="hidden md:flex px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-truck-field"></i> <span>+ Add Supplier</span>
+                    <!-- CHANGED: + Add Supplier -> Supplier -->
+                    <button type="button" id="nav-btn-supplier" onclick="openAdminSupplierManagerModal()"
+                        class="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                        <i class="fa-solid fa-truck-field"></i> <span>Supplier</span>
                     </button>
 
                     <button type="button" id="nav-btn-add-store" onclick="openAdminStoreManagerModal()"
@@ -1692,9 +1718,10 @@
                         <i class="fa-solid fa-user-plus"></i> <span>+ Add New Staff</span>
                     </button>
 
-                    <button type="button" id="nav-btn-add-sale" onclick="openAdminAllSalesModal()"
-                        class="hidden md:flex px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-chart-line"></i> <span>All Sales</span>
+                    <!-- SALES BUTTON ABOVE NAV (OPENS SALES / ALL SALES WORKSPACE) -->
+                    <button type="button" id="nav-btn-sales" onclick="openAdminAllSalesModal()"
+                        class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                        <i class="fa-solid fa-chart-line"></i> <span>Sales</span>
                     </button>
 
                     <button type="button" id="nav-btn-pay-salary" onclick="openAdminPaySalaryModal()"
@@ -1708,8 +1735,14 @@
                     </button>
 
                     <button type="button" id="nav-btn-expenses" onclick="openAdminExpensesModal()"
-                        class="hidden md:flex px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold items-center gap-1.5 shadow-xs">
+                        class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
                         <i class="fa-solid fa-wallet"></i> <span>Expenses</span>
+                    </button>
+
+                    <!-- NEW: INCOME BUTTON ABOVE NAV -->
+                    <button type="button" id="nav-btn-income" onclick="openAdminIncomeModal()"
+                        class="px-3 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                        <i class="fa-solid fa-coins"></i> <span>Income</span>
                     </button>
 
                     <button type="button" onclick="openAdminCreateReceiptModal()"
@@ -2516,6 +2549,13 @@
                                     <span>Scan Barcode</span>
                                 </button>
 
+                                <!-- NEW: CATEGORY BUTTON INSIDE PRODUCTS -->
+                                <button type="button" onclick="openProductCategoryManagementView()"
+                                    class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
+                                    <i class="fa-solid fa-tags"></i>
+                                    <span>Category</span>
+                                </button>
+
                                 <button type="button" onclick="openProductEditorForm(null)"
                                     class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
                                     <i class="fa-solid fa-plus"></i>
@@ -2950,369 +2990,97 @@
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
 
-    <!-- ===================================================================== -->
-    <!-- 6B. BARCODE SCANNER & PRODUCT LOOKUP MODAL                            -->
-    <!-- ===================================================================== -->
-    <div id="modal-barcode-scanner" class="hidden fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center">
-                        <i class="fa-solid fa-barcode"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-extrabold text-sm sm:text-base">Barcode Scanner</h3>
-                        <p class="text-[11px] text-slate-300">Scan sticker with camera or enter barcode number</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeBarcodeScannerModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="p-5 space-y-4 text-xs">
-                <div id="barcode-camera-reader" class="w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 min-h-[210px] flex items-center justify-center text-slate-400">
-                    <span class="px-4 text-center">Starting camera scanner...</span>
-                </div>
-
-                <div class="space-y-2">
-                    <label for="barcode-scanner-manual-input" class="block font-bold text-slate-700">Scanned / Manual Barcode Value</label>
-                    <div class="flex gap-2">
-                        <input type="text" id="barcode-scanner-manual-input" placeholder="Scan or type barcode / SKU..."
-                            onkeydown="if(event.key==='Enter'){ event.preventDefault(); applyScannedBarcodeValue(); }"
-                            class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-sky-500">
-                        <button type="button" onclick="applyScannedBarcodeValue()"
-                            class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
-                            Find
-                        </button>
-                    </div>
-                </div>
-
-                <div id="scanned-product-result-card" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 6F. PURCHASES, ADD PURCHASE & SUPPLIER / DELIVERY ORDERS MODAL        -->
-    <!-- ===================================================================== -->
-    <div id="modal-admin-purchases-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-teal-400 text-slate-950 flex items-center justify-center text-base">
-                        <i class="fa-solid fa-cart-flatbed"></i>
-                    </div>
-                    <div>
-                        <h3 id="purchases-modal-header-title" class="font-extrabold text-sm sm:text-base leading-tight">Purchases &amp; Stock Receiving</h3>
-                        <p id="purchases-modal-header-sub" class="text-[11px] text-slate-300">Record purchases, update stock cost/sell prices &amp; manage Supplier/Delivery Orders</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeAdminPurchasesManagerModal()" aria-label="Close"
-                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div id="purchases-list-view" class="p-3 sm:p-5">
+            <!-- VIEW E: CATEGORY MANAGEMENT INSIDE PRODUCTS -->
+            <div id="product-category-management-view" class="hidden p-3 sm:p-5">
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <!-- Control Panel Header -->
                     <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" onclick="openAddPurchaseView(null)"
-                                class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                                <i class="fa-solid fa-plus"></i>
-                                <span>Add Purchase</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="closeProductCategoryManagementView()"
+                                class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-chevron-left"></i>
+                                <span>Back</span>
                             </button>
-                            <button type="button" onclick="openSupplierOrdersView()"
+                            <button type="button" onclick="openAddProductCategoryFormModal()"
                                 class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                                <i class="fa-solid fa-truck"></i>
-                                <span>Supplier/Delivery Orders</span>
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Add Category</span>
                             </button>
                         </div>
 
-                        <div class="inline-flex items-center rounded-xl overflow-hidden border border-teal-600 text-xs font-bold">
-                            <button type="button" onclick="setPurchasesSort('LATEST')" data-pur-sort="LATEST"
-                                class="px-3.5 py-2 bg-teal-600 text-white">Latest</button>
-                            <button type="button" onclick="setPurchasesSort('AZ')" data-pur-sort="AZ"
-                                class="px-3.5 py-2 bg-white hover:bg-teal-50 text-teal-700 border-l border-teal-600">A-Z</button>
-                            <button type="button" onclick="setPurchasesSort('ZA')" data-pur-sort="ZA"
-                                class="px-3.5 py-2 bg-white hover:bg-teal-50 text-teal-700 border-l border-teal-600">Z-A</button>
-                            <button type="button" onclick="setPurchasesSort('STOCK')" data-pur-sort="STOCK"
-                                class="px-3.5 py-2 bg-white hover:bg-teal-50 text-teal-700 border-l border-teal-600">Stock</button>
-                        </div>
-                    </div>
-
-                    <div class="p-5 space-y-4">
-                        <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
-                            <label class="inline-flex items-center gap-1.5 font-semibold text-slate-600">
-                                <span>Show</span>
-                                <select id="pur-page-size" onchange="purState.pageSize=parseInt(this.value,10); purState.page=1; renderPurchasesTable();"
-                                    class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white font-extrabold text-slate-900 outline-none">
-                                    <option value="10" selected>10</option>
-                                    <option value="25">25</option>
-                                    <option value="50">50</option>
-                                </select>
-                                <span>entries</span>
-                            </label>
-
-                            <label class="inline-flex items-center gap-2 font-semibold text-slate-600">
-                                <span>Search:</span>
-                                <input type="search" id="pur-search-input" oninput="purState.page=1; renderPurchasesTable();"
-                                    placeholder="Product or supplier..."
-                                    class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold outline-none focus:border-teal-500">
-                            </label>
-                        </div>
-
-                        <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                            <table class="w-full text-left border-collapse text-xs">
-                                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
-                                    <tr>
-                                        <th class="py-3 px-3 text-center">Product Image</th>
-                                        <th class="py-3 px-3">Product Name</th>
-                                        <th class="py-3 px-3 text-center">Quantity</th>
-                                        <th class="py-3 px-3 text-right">Cost</th>
-                                        <th class="py-3 px-3 text-right">Sell</th>
-                                        <th class="py-3 px-3">Purchase</th>
-                                        <th class="py-3 px-3">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="purchases-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
-                            </table>
-                        </div>
-
-                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600">
-                            <div id="pur-pagination-info" class="font-medium">Showing 0 to 0 of 0 entries</div>
-                            <div id="pur-pagination-buttons" class="inline-flex items-center gap-1"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div id="purchase-entry-view" class="hidden p-3 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                        <button type="button" onclick="backFromPurchaseEntryView()"
-                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                            <i class="fa-solid fa-chevron-left"></i>
-                            <span>Back</span>
-                        </button>
-                        <span id="pe-purchase-mode-title" class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Add Purchase Entry</span>
-                    </div>
-
-                    <form id="purchaseForm" onsubmit="handleSavePurchaseEntry(event)" class="p-5 sm:p-6 space-y-5 text-xs">
-                        <input type="hidden" id="editing-purchase-id" value="">
-
-                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                            <div class="md:col-span-5">
-                                <label for="purchase-supplier-select" class="block font-bold text-slate-700 mb-1">Supplier</label>
-                                <select id="purchase-supplier-select"
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-teal-500">
-                                    <option value="Not Applicable">Not Applicable</option>
-                                </select>
-                            </div>
-                            <div class="md:col-span-4">
-                                <label for="purchase-entry-date" class="block font-bold text-slate-700 mb-1">Purchase Date</label>
-                                <input type="date" id="purchase-entry-date" required
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-teal-500">
-                            </div>
-                            <div class="md:col-span-3">
-                                <button type="button" onclick="appendPurchaseItemRow(null)"
-                                    class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs">
-                                    <i class="fa-solid fa-plus"></i>
-                                    <span>Add Product</span>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <!-- Cards / Table View Toggle -->
+                            <div class="inline-flex items-center bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
+                                <button type="button" id="btnCardView" onclick="setProductCategoryViewMode('CARDS')"
+                                    class="px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-table-cells-large"></i>
+                                    <span>Cards</span>
+                                </button>
+                                <button type="button" id="btnTableView" onclick="setProductCategoryViewMode('TABLE')"
+                                    class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-list"></i>
+                                    <span>Table</span>
                                 </button>
                             </div>
-                        </div>
 
-                        <div class="border border-slate-200 rounded-2xl overflow-hidden">
-                            <div class="hidden md:grid md:grid-cols-12 gap-2 bg-slate-100 px-4 py-2.5 font-extrabold text-slate-700 border-b border-slate-200">
-                                <div class="col-span-5">Product</div>
-                                <div class="col-span-2">Quantity</div>
-                                <div class="col-span-2">Product Cost</div>
-                                <div class="col-span-2">Sell Price</div>
-                                <div class="col-span-1 text-center">Remove</div>
+                            <!-- Search Categories -->
+                            <div class="relative">
+                                <input type="text" id="categorySearch" oninput="renderProductCategoriesView()"
+                                    placeholder="Search categories..."
+                                    class="pl-3.5 pr-8 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-blue-500">
+                                <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute right-3 top-1/2 -translate-y-1/2"></i>
                             </div>
-                            <div id="purchaseItemsBody" class="divide-y divide-slate-100 bg-white"></div>
                         </div>
-
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-slate-600">
-                            <small>Add multiple products here and save them together.</small>
-                            <strong class="text-slate-900">Total Items: <span id="purchaseItemCount">1</span></strong>
-                        </div>
-
-                        <div class="pt-2 border-t border-slate-200">
-                            <button type="submit"
-                                class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm">
-                                Save
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            <div id="supplier-orders-list-view" class="hidden p-3 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                        <span class="font-bold text-xs text-slate-700">Supplier / Delivery Orders</span>
-                        <button type="button" onclick="backToPurchasesListView()"
-                            class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5">
-                            <i class="fa-solid fa-arrow-left"></i>
-                            <span>All Purchases</span>
-                        </button>
                     </div>
 
-                    <div class="p-5 space-y-4">
-                        <div class="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-slate-50 to-emerald-50/50 border border-slate-200 rounded-2xl p-4">
-                            <div class="flex flex-wrap items-center gap-5">
-                                <div>
-                                    <div class="text-[11px] font-semibold text-slate-500">Today's orders</div>
-                                    <strong id="spo-today-count" class="text-lg font-extrabold text-slate-900">0</strong>
-                                </div>
-                                <div class="border-l border-slate-200 pl-5">
-                                    <div class="text-[11px] font-semibold text-slate-500">Total order value</div>
-                                    <strong id="spo-today-amount" class="text-lg font-extrabold text-emerald-700">RM 0.00</strong>
-                                </div>
-                            </div>
-
-                            <button type="button" onclick="openCreateSupplierOrderEditor()"
-                                class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-sm">
-                                <i class="fa-solid fa-plus"></i>
-                                <span>Create Supplier Order</span>
+                    <div class="p-5 sm:p-6 space-y-4">
+                        <!-- Store Switcher Pill -->
+                        <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-2xs">
+                            <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
+                                <i class="fa-solid fa-store"></i>
+                            </span>
+                            <span class="text-slate-500 text-xs font-medium">You are viewing store</span>
+                            <span id="cat-store-badge-name" class="font-bold text-slate-900 text-[13px]">Store</span>
+                            <button type="button" onclick="openStoreSwitcherModal()"
+                                class="ml-1 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-600 hover:text-white text-emerald-700 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                <span>Switch</span>
+                                <i class="fa-solid fa-chevron-down text-[9px]"></i>
                             </button>
                         </div>
 
-                        <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                            <table class="w-full text-left border-collapse text-xs">
-                                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
-                                    <tr>
-                                        <th class="py-3 px-3">Order</th>
-                                        <th class="py-3 px-3">Supplier</th>
-                                        <th class="py-3 px-3">Date</th>
-                                        <th class="py-3 px-3 text-right">Total</th>
-                                        <th class="py-3 px-3 text-center">Status</th>
-                                        <th class="py-3 px-3 text-center">Payment</th>
-                                        <th class="py-3 px-3 text-right">Paid / Remaining</th>
-                                        <th class="py-3 px-3 text-center">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="spo-orders-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
-                            </table>
-                        </div>
+                        <!-- Inline Add Category Form -->
+                        <form id="inline-add-category-form" onsubmit="handleSaveProductCategory(event)" class="hidden bg-blue-50/70 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-end gap-3 text-xs">
+                            <div class="flex-1 min-w-[200px]">
+                                <label class="block font-bold text-slate-700 mb-1">Category Name *</label>
+                                <input type="text" id="new-product-category-name" required placeholder="e.g. Contact Lens, Beverages, Skincare"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-blue-500">
+                            </div>
+                            <div class="flex-1 min-w-[200px]">
+                                <label class="block font-bold text-slate-700 mb-1">Description (Optional)</label>
+                                <input type="text" id="new-product-category-desc" placeholder="Short category note..."
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-blue-500">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Save Category</button>
+                                <button type="button" onclick="document.getElementById('inline-add-category-form').classList.add('hidden')"
+                                    class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold">Cancel</button>
+                            </div>
+                        </form>
+
+                        <!-- Card View Container -->
+                        <div id="cardView" class="view-container"></div>
+
+                        <!-- Table View Container -->
+                        <div id="tableView" class="view-container hidden"></div>
                     </div>
-                </div>
-            </div>
-
-            <div id="supplier-order-editor-view" class="hidden p-3 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                        <button type="button" onclick="openSupplierOrdersView()"
-                            class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold inline-flex items-center gap-2">
-                            <i class="fa-solid fa-chevron-left"></i>
-                            <span>Back to Supplier Orders</span>
-                        </button>
-                    </div>
-
-                    <form id="spo-editor-form" onsubmit="handleSaveSupplierOrder(event, 'sent')" class="p-5 sm:p-6 space-y-5 text-xs">
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                            <div>
-                                <label for="spo-supplier-input" class="block font-bold text-slate-700 mb-1">Supplier *</label>
-                                <input type="text" id="spo-supplier-input" required placeholder="Search supplier name"
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none">
-                            </div>
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">Order number</label>
-                                <input type="text" value="Generated when saved" readonly
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 font-semibold outline-none">
-                            </div>
-                            <div>
-                                <label for="spo-order-date" class="block font-bold text-slate-700 mb-1">Order date *</label>
-                                <input type="date" id="spo-order-date" required
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none">
-                            </div>
-                        </div>
-
-                        <div class="flex items-center justify-between pt-1">
-                            <h4 class="text-sm font-extrabold text-slate-900">Products</h4>
-                            <button type="button" onclick="appendSpoItemRow()"
-                                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
-                                <i class="fa-solid fa-plus"></i>
-                                <span>Add Product</span>
-                            </button>
-                        </div>
-
-                        <div id="spo-item-list" class="divide-y divide-slate-100 bg-white border border-slate-200 rounded-2xl overflow-hidden"></div>
-
-                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 max-w-md ml-auto space-y-2.5">
-                            <div class="flex items-center justify-between text-slate-700">
-                                <span>Subtotal:</span>
-                                <span>RM <strong id="spo-subtotal" class="text-slate-900">0.00</strong></span>
-                            </div>
-                            <div class="flex items-center justify-between gap-3">
-                                <label for="spo-shipping" class="text-slate-700 font-semibold">Shipping Cost:</label>
-                                <input type="number" id="spo-shipping" min="0" step="0.01" value="0.00" oninput="recalcSupplierOrderSummary()"
-                                    class="w-28 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-right font-extrabold text-slate-900">
-                            </div>
-                            <div class="flex items-center justify-between pt-2 border-t border-slate-200 text-sm font-extrabold text-slate-900">
-                                <span>Total:</span>
-                                <span class="text-emerald-700">RM <strong id="spo-total">0.00</strong></span>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-200">
-                            <button type="button" onclick="handleSaveSupplierOrder(event, 'draft')"
-                                class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xs">
-                                Save as Draft
-                            </button>
-                            <button type="submit"
-                                class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold shadow-xs">
-                                Save &amp; Send
-                            </button>
-                        </div>
-                    </form>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 6D. SALES DATA DATE FILTER MODAL                                      -->
-    <!-- ===================================================================== -->
-    <div id="modal-sales-date-filter" class="hidden fixed inset-0 z-[115] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
-                <h5 class="font-extrabold text-base text-slate-900">Sales Data</h5>
-                <button type="button" onclick="closeSalesDataFilterModal()" aria-label="Close"
-                    class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
-            </div>
-
-            <div class="p-5 space-y-4 text-xs max-h-[78vh] overflow-y-auto">
-                <div class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white">
-                    <button type="button" onclick="applySalesDatePreset('TODAY')" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 font-semibold text-slate-800">Today</button>
-                    <button type="button" onclick="applySalesDatePreset('YESTERDAY')" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 font-semibold text-slate-800">Yesterday</button>
-                    <button type="button" onclick="applySalesDatePreset('LAST_7_DAYS')" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 font-semibold text-slate-800">Last 7 Days</button>
-                    <button type="button" onclick="applySalesDatePreset('LAST_30_DAYS')" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 font-semibold text-slate-800">Last 30 Days</button>
-                    <button type="button" onclick="applySalesDatePreset('CURRENT_MONTH')" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 font-semibold text-slate-800">Current Month</button>
-                    <button type="button" onclick="applySalesDatePreset('LIFETIME')" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 font-semibold text-slate-800">Lifetime Sales</button>
-                </div>
-
-                <form onsubmit="applySalesCustomDateRange(event)" class="space-y-3">
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <input type="text" id="sales-filter-from" required placeholder="dd-mm-yyyy" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                        <input type="text" id="sales-filter-to" required placeholder="dd-mm-yyyy" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-                    </div>
-                    <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-xs">Search</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 6E. ALL SALES WORKSPACE MODAL                                         -->
+    <!-- 6F. ALL SALES WORKSPACE MODAL (OPENS ONLY WHEN CLICKING "SALES")      -->
     <!-- ===================================================================== -->
     <div id="modal-admin-all-sales" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
         <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
@@ -3322,7 +3090,7 @@
                         <i class="fa-solid fa-chart-line"></i>
                     </div>
                     <div>
-                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">All Sales Workspace</h3>
+                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">All Sales</h3>
                         <p class="text-[11px] text-slate-300">Track store sales, filter date ranges &amp; add new sales</p>
                     </div>
                 </div>
@@ -3352,6 +3120,53 @@
                     </div>
 
                     <div class="p-5 sm:p-6 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-2xs">
+                                <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
+                                    <i class="fa-solid fa-store"></i>
+                                </span>
+                                <span class="text-slate-500 text-xs font-medium">You are viewing store</span>
+                                <span id="all-sales-store-badge-name" class="font-bold text-slate-900 text-[13px]">Store</span>
+                                <button type="button" onclick="openStoreSwitcherModal()"
+                                    class="ml-1 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-600 hover:text-white text-emerald-700 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                    <span>Switch</span>
+                                    <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                                <input type="search" id="all-sales-search-input" oninput="allSalesState.page=1; renderAllSalesWorkspace();"
+                                    placeholder="Search order, product or customer"
+                                    class="flex-1 min-w-[200px] max-w-xs px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold outline-none focus:border-emerald-500">
+                                <button type="button" onclick="allSalesState.page=1; renderAllSalesWorkspace();"
+                                    class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold">
+                                    Search
+                                </button>
+                                <label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+                                    <span>Per page</span>
+                                    <select id="all-sales-page-size" onchange="allSalesState.pageSize=parseInt(this.value,10); allSalesState.page=1; renderAllSalesWorkspace();"
+                                        class="bg-transparent font-extrabold text-slate-900 outline-none cursor-pointer">
+                                        <option value="25" selected>25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                    </select>
+                                </label>
+                            </div>
+
+                            <div class="inline-flex items-center gap-2 text-slate-600 font-semibold">
+                                <span id="all-sales-range-label">0–0 of 0 sales</span>
+                                <div class="inline-flex items-center gap-1">
+                                    <button type="button" id="all-sales-prev-btn" onclick="if(allSalesState.page>1){allSalesState.page--; renderAllSalesWorkspace();}"
+                                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 font-bold">&lsaquo;</button>
+                                    <span id="all-sales-page-indicator" class="px-2">1 / 1</span>
+                                    <button type="button" id="all-sales-next-btn" onclick="allSalesState.page++; renderAllSalesWorkspace();"
+                                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 font-bold">&rsaquo;</button>
+                                </div>
+                            </div>
+                        </div>
+
                         <div id="all-sales-table-wrap" class="hidden border border-slate-200 rounded-2xl overflow-x-auto">
                             <table class="w-full text-left border-collapse text-xs">
                                 <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
@@ -3370,9 +3185,453 @@
 
                         <div id="all-sales-empty-quote-card" class="bg-sky-50 border border-sky-200 rounded-2xl p-5 sm:p-6 text-sky-950 space-y-3">
                             <h4 class="font-extrabold text-base text-sky-900">Quote of the Day!</h4>
-                            <p class="text-sm italic text-sky-900 leading-relaxed">“I never dreamed about success. I worked for it.” – Estée Lauder</p>
+                            <p class="text-sm italic text-sky-900 leading-relaxed">“If you really look closely, most overnight successes took a long time.” – Steve Jobs <i class="fa-solid fa-face-smile ml-1"></i></p>
+                            <hr class="border-sky-200">
                             <p class="text-xs">No Data for <strong id="all-sales-period-label">Today</strong>.</p>
+                            <p class="text-xs text-sky-800">Click below or above icon to see your previous sales</p>
+                            <div class="pt-1 flex justify-center">
+                                <button type="button" onclick="openSalesDataFilterModal('ALL_SALES')"
+                                    class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-xs">
+                                    <i class="fa-solid fa-table"></i>
+                                    <span>Previous Sales</span>
+                                </button>
+                            </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6G. SUPPLIER DIRECTORY & SHIMMER LOADING WORKSPACE MODAL              -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-supplier-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="bg-slate-100 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center text-base">
+                        <i class="fa-solid fa-truck-field"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">Supplier Directory</h3>
+                        <p class="text-[11px] text-slate-300">Manage registered suppliers &amp; vendor contacts</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminSupplierManagerModal()" aria-label="Close"
+                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-6 space-y-4 text-xs">
+                <!-- Shimmer Skeleton Preloader -->
+                <div id="supplier-shimmer-skeleton" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3" role="status" aria-label="Loading page">
+                    <div class="grid grid-cols-12 gap-3 items-center animate-pulse">
+                        <div class="col-span-2 sm:col-span-1"><div class="w-10 h-10 rounded-full bg-slate-200"></div></div>
+                        <div class="col-span-5 sm:col-span-6"><div class="h-3.5 bg-slate-200 rounded-full w-3/4"></div></div>
+                        <div class="col-span-3"><div class="h-3.5 bg-slate-200 rounded-full w-2/3"></div></div>
+                        <div class="col-span-2"><div class="h-7 bg-slate-200 rounded-xl w-full"></div></div>
+                    </div>
+                    <div class="grid grid-cols-12 gap-3 items-center animate-pulse">
+                        <div class="col-span-2 sm:col-span-1"><div class="w-10 h-10 rounded-full bg-slate-200"></div></div>
+                        <div class="col-span-5 sm:col-span-6"><div class="h-3.5 bg-slate-200 rounded-full w-2/3"></div></div>
+                        <div class="col-span-3"><div class="h-3.5 bg-slate-200 rounded-full w-1/2"></div></div>
+                        <div class="col-span-2"><div class="h-7 bg-slate-200 rounded-xl w-full"></div></div>
+                    </div>
+                    <div class="grid grid-cols-12 gap-3 items-center animate-pulse">
+                        <div class="col-span-2 sm:col-span-1"><div class="w-10 h-10 rounded-full bg-slate-200"></div></div>
+                        <div class="col-span-5 sm:col-span-6"><div class="h-3.5 bg-slate-200 rounded-full w-4/5"></div></div>
+                        <div class="col-span-3"><div class="h-3.5 bg-slate-200 rounded-full w-2/3"></div></div>
+                        <div class="col-span-2"><div class="h-7 bg-slate-200 rounded-xl w-full"></div></div>
+                    </div>
+                </div>
+
+                <!-- Loaded Supplier Workspace -->
+                <div id="supplier-loaded-content" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                        <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-2xs">
+                            <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
+                                <i class="fa-solid fa-store"></i>
+                            </span>
+                            <span class="text-slate-500 text-xs font-medium">You are viewing store</span>
+                            <span id="sup-store-badge-name" class="font-bold text-slate-900 text-[13px]">Store</span>
+                            <button type="button" onclick="openStoreSwitcherModal()"
+                                class="ml-1 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-600 hover:text-white text-emerald-700 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                <span>Switch</span>
+                                <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                            </button>
+                        </div>
+
+                        <button type="button" onclick="document.getElementById('add-supplier-form').classList.toggle('hidden')"
+                            class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Add Supplier</span>
+                        </button>
+                    </div>
+
+                    <form id="add-supplier-form" onsubmit="handleSaveSupplierRecord(event)" class="hidden p-4 bg-cyan-50/60 border-b border-cyan-200 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Supplier Name *</label>
+                            <input type="text" id="sup-name-input" required placeholder="e.g. Chusme Optical Supply"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Phone / WhatsApp</label>
+                            <input type="tel" id="sup-phone-input" placeholder="e.g. 012-3456789"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Company / Address</label>
+                            <input type="text" id="sup-address-input" placeholder="Kuala Lumpur / Selangor"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        </div>
+                        <button type="submit" class="py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold">Save Supplier</button>
+                    </form>
+
+                    <div class="p-4 overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                                <tr>
+                                    <th class="py-3 px-3">Supplier</th>
+                                    <th class="py-3 px-3">Contact</th>
+                                    <th class="py-3 px-3">Location / Notes</th>
+                                    <th class="py-3 px-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="suppliers-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6H. QUOTATIONS WORKSPACE MODAL                                        -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-quotations" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-violet-500 text-white flex items-center justify-center text-base">
+                        <i class="fa-solid fa-file-contract"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">Quotations</h3>
+                        <p class="text-[11px] text-slate-300">Create, search &amp; filter customer quotations</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openCreateQuotationForm()"
+                        class="px-4 py-2 rounded-xl bg-white hover:bg-violet-50 text-slate-900 text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Create Quotation</span>
+                    </button>
+                    <button type="button" onclick="closeAdminQuotationsModal()" aria-label="Close"
+                        class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 sm:p-6 space-y-4 text-xs">
+                <!-- Inline Create Quotation Form -->
+                <form id="create-quotation-form" onsubmit="handleSaveQuotation(event)" class="hidden bg-white border-2 border-violet-300 rounded-2xl p-5 space-y-3 shadow-sm">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <h4 class="font-extrabold text-sm text-slate-900">Create New Quotation</h4>
+                        <button type="button" onclick="document.getElementById('create-quotation-form').classList.add('hidden')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Customer Name *</label>
+                            <input type="text" id="qt-customer-input" required placeholder="e.g. Aisyah"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Item / Description *</label>
+                            <input type="text" id="qt-item-input" required placeholder="e.g. Bulk Contact Lens Package"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Amount (RM) *</label>
+                            <input type="number" step="0.01" min="0" id="qt-amount-input" required placeholder="250.00"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-extrabold text-emerald-700">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Status</label>
+                            <select id="qt-status-input" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold">
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="rejected">Rejected</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold">Save Quotation</button>
+                    </div>
+                </form>
+
+                <!-- Search and Filter Box -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="searchInput" oninput="renderQuotationsWorkspace()"
+                            placeholder="Search quotations by number, customer, or amount"
+                            class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold outline-none focus:border-violet-500">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                            <label for="statusFilter" class="block font-bold text-slate-600 mb-1">Status</label>
+                            <select id="statusFilter" onchange="renderQuotationsWorkspace()"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none">
+                                <option value="all">All Statuses</option>
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="rejected">Rejected</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="dateRangeFilter" class="block font-bold text-slate-600 mb-1">Date Range</label>
+                            <select id="dateRangeFilter" onchange="handleQuotationDateRangeChange(this.value)"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none">
+                                <option value="all">All Time</option>
+                                <option value="today">Today</option>
+                                <option value="yesterday">Yesterday</option>
+                                <option value="thisWeek">This Week</option>
+                                <option value="thisMonth">This Month</option>
+                                <option value="lastMonth">Last Month</option>
+                                <option value="custom">Custom Range</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="customerFilter" class="block font-bold text-slate-600 mb-1">Customer</label>
+                            <select id="customerFilter" onchange="renderQuotationsWorkspace()"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold outline-none">
+                                <option value="all">All Customers</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="qt-custom-date-range" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="startDate" class="block font-bold text-slate-600 mb-1">Start Date</label>
+                            <input type="date" id="startDate" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        </div>
+                        <div>
+                            <label for="endDate" class="block font-bold text-slate-600 mb-1">End Date</label>
+                            <input type="date" id="endDate" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="renderQuotationsWorkspace()"
+                            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Apply Filters</button>
+                        <button type="button" onclick="resetQuotationFilters()"
+                            class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold">Reset</button>
+                    </div>
+                </div>
+
+                <!-- Quotation List / Empty State -->
+                <div id="quotations-list-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6I. EXPENSES WORKSPACE MODAL                                          -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-expenses" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center text-base">
+                        <i class="fa-solid fa-wallet"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">Expenses Management</h3>
+                        <p class="text-[11px] text-slate-300">Track store expenses, categories &amp; duplicate recurring costs</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminExpensesModal()" aria-label="Close"
+                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-3 sm:p-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <!-- Toolbar: + Add Expense, + Add Category, All Category -->
+                    <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-3">
+                        <button type="button" onclick="toggleExpenseSubForm('ADD_EXPENSE')"
+                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Add Expense</span>
+                        </button>
+                        <button type="button" onclick="toggleExpenseSubForm('ADD_CATEGORY')"
+                            class="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Add Category</span>
+                        </button>
+                        <button type="button" onclick="toggleExpenseSubForm('ALL_CATEGORY')"
+                            class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
+                            <i class="fa-solid fa-tag"></i>
+                            <span>All Category</span>
+                        </button>
+                    </div>
+
+                    <div class="p-5 space-y-4 text-xs">
+                        <!-- Store Switcher Pill -->
+                        <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-2xs">
+                            <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
+                                <i class="fa-solid fa-store"></i>
+                            </span>
+                            <span class="text-slate-500 text-xs font-medium">You are viewing store</span>
+                            <span id="exp-store-badge-name" class="font-bold text-slate-900 text-[13px]">Store</span>
+                            <button type="button" onclick="openStoreSwitcherModal()"
+                                class="ml-1 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-600 hover:text-white text-emerald-700 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                <span>Switch</span>
+                                <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                            </button>
+                        </div>
+
+                        <!-- Inline Add Expense Form -->
+                        <form id="exp-add-form" onsubmit="handleSaveExpenseRecord(event)" class="hidden bg-teal-50/70 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div class="sm:col-span-3">
+                                <label class="block font-bold text-slate-700 mb-1">Expense Name *</label>
+                                <input type="text" id="exp-name-input" required placeholder="e.g. Postage & Packaging"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block font-bold text-slate-700 mb-1">Cost (RM) *</label>
+                                <input type="number" step="0.01" min="0" id="exp-cost-input" required placeholder="50.00"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-rose-700">
+                            </div>
+                            <div class="sm:col-span-3">
+                                <label class="block font-bold text-slate-700 mb-1">Detail</label>
+                                <input type="text" id="exp-detail-input" placeholder="Notes / receipt details..."
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block font-bold text-slate-700 mb-1">Category</label>
+                                <select id="exp-category-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button type="submit" class="w-full py-2 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Save Expense</button>
+                            </div>
+                        </form>
+
+                        <!-- Inline Add Expense Category Form -->
+                        <form id="exp-add-cat-form" onsubmit="handleSaveExpenseCategory(event)" class="hidden bg-orange-50/70 border border-orange-200 rounded-2xl p-4 flex flex-wrap items-end gap-3">
+                            <div class="flex-1 min-w-[220px]">
+                                <label class="block font-bold text-slate-700 mb-1">New Expense Category Name *</label>
+                                <input type="text" id="exp-new-cat-name" required placeholder="e.g. Utilities, Stock Postage, Packaging"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            </div>
+                            <button type="submit" class="px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-extrabold">Save Category</button>
+                        </form>
+
+                        <!-- All Expense Categories Pill List -->
+                        <div id="exp-all-cats-box" class="hidden bg-purple-50/70 border border-purple-200 rounded-2xl p-4 space-y-2">
+                            <div class="font-extrabold text-purple-950">All Expense Categories</div>
+                            <div id="exp-cats-pills" class="flex flex-wrap gap-2"></div>
+                        </div>
+
+                        <!-- Show entries & Search -->
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <label class="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+                                <span>Show</span>
+                                <select id="exp-page-size" onchange="renderExpensesTable()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white font-extrabold">
+                                    <option value="10" selected>10</option>
+                                    <option value="25">25</option>
+                                    <option value="50">50</option>
+                                </select>
+                                <span>entries</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 font-semibold text-slate-600">
+                                <span>Search:</span>
+                                <input type="search" id="exp-search-input" oninput="renderExpensesTable()" placeholder="Search expense..."
+                                    class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold outline-none">
+                            </label>
+                        </div>
+
+                        <!-- Expenses Table -->
+                        <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                                    <tr>
+                                        <th class="py-3 px-3">Expense Name</th>
+                                        <th class="py-3 px-3">Cost</th>
+                                        <th class="py-3 px-3">Detail</th>
+                                        <th class="py-3 px-3">Category</th>
+                                        <th class="py-3 px-3">Date</th>
+                                        <th class="py-3 px-3">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="expenses-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 6J. INCOME WORKSPACE MODAL (OTHER INCOME SOURCES)                     -->
+    <!-- ===================================================================== -->
+    <div id="modal-admin-income" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="bg-slate-100 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-lime-400 text-slate-950 flex items-center justify-center text-base">
+                        <i class="fa-solid fa-coins"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">Other Income Sources</h3>
+                        <p class="text-[11px] text-slate-300">Record income from salary, interests, commissions &amp; other sources</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdminIncomeModal()" aria-label="Close"
+                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-3 sm:p-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <button type="button" onclick="document.getElementById('add-income-form').classList.toggle('hidden')"
+                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Add Income</span>
+                        </button>
+                    </div>
+
+                    <div class="p-5 space-y-4 text-xs">
+                        <form id="add-income-form" onsubmit="handleSaveIncomeRecord(event)" class="hidden bg-teal-50/70 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div class="sm:col-span-4">
+                                <label class="block font-bold text-slate-700 mb-1">Income Title / Source *</label>
+                                <input type="text" id="inc-title-input" required placeholder="e.g. Bank Interest, Affiliate Bonus"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            </div>
+                            <div class="sm:col-span-3">
+                                <label class="block font-bold text-slate-700 mb-1">Amount (RM) *</label>
+                                <input type="number" step="0.01" min="0" id="inc-amount-input" required placeholder="500.00"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-emerald-700">
+                            </div>
+                            <div class="sm:col-span-3">
+                                <label class="block font-bold text-slate-700 mb-1">Date</label>
+                                <input type="date" id="inc-date-input" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button type="submit" class="w-full py-2 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Save</button>
+                            </div>
+                        </form>
+
+                        <div id="income-list-region"></div>
                     </div>
                 </div>
             </div>
@@ -4288,6 +4547,12 @@
             skuProducts: [],
             purchases: [],
             supplierOrders: [],
+            suppliers: [],
+            productCategories: [],
+            quotations: [],
+            expenses: [],
+            expenseCategories: ['Utilities', 'Postage & Packaging', 'Beauty', 'General'],
+            incomes: [],
             orders: [],
             chatMessages: [],
             roleForms: {},
@@ -5093,6 +5358,10 @@
                 'modal-guest-qr-payment',
                 'modal-admin-products-manager',
                 'modal-admin-purchases-manager',
+                'modal-admin-supplier-manager',
+                'modal-admin-quotations',
+                'modal-admin-expenses',
+                'modal-admin-income',
                 'modal-barcode-scanner',
                 'modal-guest-scanned-product',
                 'modal-admin-create-receipt',
@@ -5284,6 +5553,12 @@
                 skuProducts: state.skuProducts,
                 purchases: state.purchases,
                 supplierOrders: state.supplierOrders,
+                suppliers: state.suppliers,
+                productCategories: state.productCategories,
+                quotations: state.quotations,
+                expenses: state.expenses,
+                expenseCategories: state.expenseCategories,
+                incomes: state.incomes,
                 orders: state.orders,
                 chatMessages: state.chatMessages,
                 roleForms: state.roleForms,
@@ -6979,6 +7254,7 @@
             pwState.selectedIds.clear();
             closeProductAllOrdersView();
             closeProductShelfLabelsView();
+            closeProductCategoryManagementView();
             closeProductEditorForm();
             renderPmProductsTable();
             document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
@@ -7022,13 +7298,154 @@
             document.getElementById('product-all-orders-view')?.classList.add('hidden');
             document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
         }
-        function generatePmProductSku() { const inp = document.getElementById('pm-sku-input'); if (inp) inp.value = 'SKU-' + Math.floor(10000 + Math.random() * 90000); }
-        function handleBarcodeManualInput() { renderProductBarcodePreview(); }
-        function generateAndPreviewProductBarcode() {
-            const inp = document.getElementById('pm-barcode-input');
-            if (!inp) return;
-            inp.value = String(Math.floor(1000000000000 + Math.random() * 9000000000000));
-            renderProductBarcodePreview();
+
+        // CATEGORY MANAGEMENT INSIDE PRODUCTS
+        let productCategoryViewMode = 'CARDS';
+        function openProductCategoryManagementView() {
+            document.getElementById('product-workspace-list-view')?.classList.add('hidden');
+            document.getElementById('product-editor-form-view')?.classList.add('hidden');
+            document.getElementById('product-shelf-labels-view')?.classList.add('hidden');
+            document.getElementById('product-all-orders-view')?.classList.add('hidden');
+            document.getElementById('product-category-management-view')?.classList.remove('hidden');
+            const badge = document.getElementById('cat-store-badge-name');
+            if (badge && state.currentAdmin) badge.textContent = state.currentAdmin.businessName || 'Store';
+            renderProductCategoriesView();
+        }
+        function closeProductCategoryManagementView() {
+            document.getElementById('product-category-management-view')?.classList.add('hidden');
+            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
+        }
+        function openAddProductCategoryFormModal() {
+            const form = document.getElementById('inline-add-category-form');
+            if (form) {
+                form.classList.remove('hidden');
+                document.getElementById('new-product-category-name')?.focus();
+            }
+        }
+        function setProductCategoryViewMode(mode) {
+            productCategoryViewMode = mode;
+            const cardBtn = document.getElementById('btnCardView');
+            const tableBtn = document.getElementById('btnTableView');
+            if (cardBtn && tableBtn) {
+                cardBtn.className = mode === 'CARDS'
+                    ? 'px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5'
+                    : 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5';
+                tableBtn.className = mode === 'TABLE'
+                    ? 'px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs inline-flex items-center gap-1.5'
+                    : 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5';
+            }
+            renderProductCategoriesView();
+        }
+        function handleSaveProductCategory(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const name = document.getElementById('new-product-category-name')?.value.trim();
+            const desc = document.getElementById('new-product-category-desc')?.value.trim() || '';
+            if (!name) return;
+            if (!Array.isArray(state.productCategories)) state.productCategories = [];
+            state.productCategories.unshift({
+                id: 'cat_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                name,
+                description: desc
+            });
+            e.target.reset();
+            document.getElementById('inline-add-category-form')?.classList.add('hidden');
+            saveState();
+            renderProductCategoriesView();
+            showToast(`Category "${name}" created!`, 'success');
+        }
+        function deleteProductCategory(catId) {
+            state.productCategories = (state.productCategories || []).filter(c => c.id !== catId);
+            saveState();
+            renderProductCategoriesView();
+            showToast('Category deleted', 'info');
+        }
+        function renderProductCategoriesView() {
+            const cardView = document.getElementById('cardView');
+            const tableView = document.getElementById('tableView');
+            if (!cardView || !tableView || !state.currentAdmin) return;
+
+            cardView.classList.toggle('hidden', productCategoryViewMode !== 'CARDS');
+            tableView.classList.toggle('hidden', productCategoryViewMode !== 'TABLE');
+
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const q = (document.getElementById('categorySearch')?.value || '').trim().toLowerCase();
+            const cats = (state.productCategories || []).filter(c =>
+                (c.businessName || '').toLowerCase() === biz &&
+                (!q || (c.name || '').toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q))
+            );
+
+            if (cats.length === 0) {
+                cardView.innerHTML = `
+                    <div class="text-center py-12 px-4 border border-dashed border-slate-200 rounded-2xl bg-slate-50/60 space-y-2">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-200/80 text-slate-500 flex items-center justify-center text-xl mx-auto">
+                            <i class="fa-solid fa-tags"></i>
+                        </div>
+                        <h3 class="text-base font-extrabold text-slate-900">No Categories Found</h3>
+                        <p class="text-xs text-slate-500">Start by creating your first product category to organize your inventory.</p>
+                        <div class="pt-2">
+                            <button type="button" onclick="openAddProductCategoryFormModal()"
+                                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Create First Category</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                tableView.innerHTML = `
+                    <div class="text-center py-12 px-4 border border-dashed border-slate-200 rounded-2xl bg-slate-50/60 space-y-2">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-200/80 text-slate-500 flex items-center justify-center text-xl mx-auto">
+                            <i class="fa-solid fa-table"></i>
+                        </div>
+                        <h3 class="text-base font-extrabold text-slate-900">No Categories to Display</h3>
+                        <p class="text-xs text-slate-500">Create your first category to see it in the table view.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            cardView.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    ${cats.map(c => `
+                        <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/70 hover:bg-white shadow-2xs flex items-start justify-between gap-2">
+                            <div>
+                                <div class="font-extrabold text-sm text-slate-900">${escapeHtml(c.name)}</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(c.description || 'Product category')}</div>
+                            </div>
+                            <button type="button" onclick="deleteProductCategory('${escapeHtml(c.id)}')" class="text-rose-600 hover:text-rose-700 p-1.5">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            tableView.innerHTML = `
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                            <tr>
+                                <th class="py-3 px-4">Category Name</th>
+                                <th class="py-3 px-4">Description</th>
+                                <th class="py-3 px-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 bg-white">
+                            ${cats.map(c => `
+                                <tr>
+                                    <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(c.name)}</td>
+                                    <td class="py-3 px-4 text-slate-600">${escapeHtml(c.description || '-')}</td>
+                                    <td class="py-3 px-4 text-right">
+                                        <button type="button" onclick="deleteProductCategory('${escapeHtml(c.id)}')"
+                                            class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Delete</button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
         }
         function renderProductBarcodePreview() {
             const val = document.getElementById('pm-barcode-input')?.value.trim();
@@ -7277,7 +7694,412 @@
             saveState();
             renderChatMessages();
         }
-        function openAdminSupplierManagerModal() { showToast('Supplier Directory ready', 'info'); }
+
+        // SUPPLIER WORKSPACE
+        function openAdminSupplierManagerModal() {
+            if (!state.currentAdmin) return;
+            const badge = document.getElementById('sup-store-badge-name');
+            if (badge) badge.textContent = state.currentAdmin.businessName || 'Store';
+            const skel = document.getElementById('supplier-shimmer-skeleton');
+            const body = document.getElementById('supplier-loaded-content');
+            skel?.classList.remove('hidden');
+            body?.classList.add('hidden');
+            document.getElementById('modal-admin-supplier-manager')?.classList.remove('hidden');
+            setTimeout(() => {
+                skel?.classList.add('hidden');
+                body?.classList.remove('hidden');
+                renderSuppliersTable();
+            }, 350);
+        }
+        function closeAdminSupplierManagerModal() {
+            document.getElementById('modal-admin-supplier-manager')?.classList.add('hidden');
+        }
+        function handleSaveSupplierRecord(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const name = document.getElementById('sup-name-input')?.value.trim();
+            const phone = document.getElementById('sup-phone-input')?.value.trim() || '';
+            const address = document.getElementById('sup-address-input')?.value.trim() || '';
+            if (!name) return;
+            if (!Array.isArray(state.suppliers)) state.suppliers = [];
+            state.suppliers.unshift({
+                id: 'sup_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                name,
+                phone,
+                address
+            });
+            e.target.reset();
+            document.getElementById('add-supplier-form')?.classList.add('hidden');
+            saveState();
+            renderSuppliersTable();
+            showToast(`Supplier "${name}" added!`, 'success');
+        }
+        function renderSuppliersTable() {
+            const tbody = document.getElementById('suppliers-tbody');
+            if (!tbody || !state.currentAdmin) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const list = (state.suppliers || []).filter(s => (s.businessName || '').toLowerCase() === biz);
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400">No suppliers added yet. Click <b>+ Add Supplier</b> above.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = list.map(s => `
+                <tr>
+                    <td class="py-3 px-3 font-extrabold text-slate-900">${escapeHtml(s.name)}</td>
+                    <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(s.phone || '-')}</td>
+                    <td class="py-3 px-3 text-slate-600">${escapeHtml(s.address || '-')}</td>
+                    <td class="py-3 px-3 text-right">
+                        <button type="button" onclick="state.suppliers=state.suppliers.filter(x=>x.id!=='${escapeHtml(s.id)}'); saveState(); renderSuppliersTable();"
+                            class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // QUOTATIONS WORKSPACE
+        function openAdminQuotationsModal() {
+            if (!state.currentAdmin) return;
+            renderQuotationsWorkspace();
+            document.getElementById('modal-admin-quotations')?.classList.remove('hidden');
+        }
+        function closeAdminQuotationsModal() {
+            document.getElementById('modal-admin-quotations')?.classList.add('hidden');
+        }
+        function openCreateQuotationForm() {
+            const form = document.getElementById('create-quotation-form');
+            if (form) {
+                form.classList.remove('hidden');
+                document.getElementById('qt-customer-input')?.focus();
+            }
+        }
+        function handleQuotationDateRangeChange(val) {
+            document.getElementById('qt-custom-date-range')?.classList.toggle('hidden', val !== 'custom');
+            renderQuotationsWorkspace();
+        }
+        function resetQuotationFilters() {
+            const s = document.getElementById('searchInput');
+            const st = document.getElementById('statusFilter');
+            const dr = document.getElementById('dateRangeFilter');
+            const cf = document.getElementById('customerFilter');
+            if (s) s.value = '';
+            if (st) st.value = 'all';
+            if (dr) dr.value = 'all';
+            if (cf) cf.value = 'all';
+            document.getElementById('qt-custom-date-range')?.classList.add('hidden');
+            renderQuotationsWorkspace();
+        }
+        function handleSaveQuotation(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const customer = document.getElementById('qt-customer-input')?.value.trim();
+            const itemDesc = document.getElementById('qt-item-input')?.value.trim();
+            const amount = parseFloat(document.getElementById('qt-amount-input')?.value) || 0;
+            const status = document.getElementById('qt-status-input')?.value || 'pending';
+            if (!customer || !itemDesc) return;
+            if (!Array.isArray(state.quotations)) state.quotations = [];
+            const quoteNumber = `QT-${new Date().getFullYear()}${String(Math.floor(1000 + Math.random() * 9000))}`;
+            state.quotations.unshift({
+                id: 'qt_' + Date.now(),
+                quoteNumber,
+                businessName: state.currentAdmin.businessName,
+                customer,
+                itemDesc,
+                amount,
+                status,
+                date: new Date().toISOString().slice(0, 10)
+            });
+            e.target.reset();
+            document.getElementById('create-quotation-form')?.classList.add('hidden');
+            saveState();
+            renderQuotationsWorkspace();
+            showToast(`Quotation ${quoteNumber} created!`, 'success');
+        }
+        function renderQuotationsWorkspace() {
+            const container = document.getElementById('quotations-list-container');
+            if (!container || !state.currentAdmin) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const allQuotes = (state.quotations || []).filter(q => (q.businessName || '').toLowerCase() === biz);
+
+            const custSel = document.getElementById('customerFilter');
+            if (custSel) {
+                const currentCust = custSel.value;
+                const uniqueCusts = [...new Set(allQuotes.map(q => q.customer).filter(Boolean))];
+                custSel.innerHTML = `<option value="all">All Customers</option>` +
+                    uniqueCusts.map(c => `<option value="${escapeHtml(c)}" ${c === currentCust ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+            }
+
+            const term = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            const statusVal = document.getElementById('statusFilter')?.value || 'all';
+            const custVal = document.getElementById('customerFilter')?.value || 'all';
+
+            const filtered = allQuotes.filter(q => {
+                if (statusVal !== 'all' && q.status !== statusVal) return false;
+                if (custVal !== 'all' && q.customer !== custVal) return false;
+                if (term) {
+                    const mNo = (q.quoteNumber || '').toLowerCase().includes(term);
+                    const mCust = (q.customer || '').toLowerCase().includes(term);
+                    const mAmt = String(q.amount || '').includes(term);
+                    if (!mNo && !mCust && !mAmt) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2.5" id="noQuotationsCard">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mx-auto">
+                            <i class="fa-regular fa-file-lines"></i>
+                        </div>
+                        <h4 class="text-base font-extrabold text-slate-900">No Quotations Found</h4>
+                        <p class="text-xs text-slate-500">You haven't created any quotations yet.</p>
+                        <div class="pt-1">
+                            <button type="button" onclick="openCreateQuotationForm()"
+                                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Create Your First Quotation</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                            <tr>
+                                <th class="py-3 px-4">Quotation #</th>
+                                <th class="py-3 px-4">Customer</th>
+                                <th class="py-3 px-4">Description</th>
+                                <th class="py-3 px-4 text-right">Amount (RM)</th>
+                                <th class="py-3 px-4 text-center">Status</th>
+                                <th class="py-3 px-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${filtered.map(q => `
+                                <tr>
+                                    <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(q.quoteNumber)}</td>
+                                    <td class="py-3 px-4 font-bold text-slate-800">${escapeHtml(q.customer)}</td>
+                                    <td class="py-3 px-4 text-slate-600">${escapeHtml(q.itemDesc)}</td>
+                                    <td class="py-3 px-4 text-right font-extrabold text-emerald-700">${Number(q.amount || 0).toFixed(2)}</td>
+                                    <td class="py-3 px-4 text-center uppercase font-bold text-[11px]">${escapeHtml(q.status)}</td>
+                                    <td class="py-3 px-4 text-right">
+                                        <button type="button" onclick="state.quotations=state.quotations.filter(x=>x.id!=='${escapeHtml(q.id)}'); saveState(); renderQuotationsWorkspace();"
+                                            class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Delete</button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        // EXPENSES WORKSPACE
+        function openAdminExpensesModal() {
+            if (!state.currentAdmin) return;
+            const badge = document.getElementById('exp-store-badge-name');
+            if (badge) badge.textContent = state.currentAdmin.businessName || 'Store';
+            syncExpenseCategoryOptions();
+            renderExpensesTable();
+            document.getElementById('modal-admin-expenses')?.classList.remove('hidden');
+        }
+        function closeAdminExpensesModal() {
+            document.getElementById('modal-admin-expenses')?.classList.add('hidden');
+        }
+        function toggleExpenseSubForm(which) {
+            const addExp = document.getElementById('exp-add-form');
+            const addCat = document.getElementById('exp-add-cat-form');
+            const allCat = document.getElementById('exp-all-cats-box');
+            if (which === 'ADD_EXPENSE') {
+                addExp?.classList.toggle('hidden');
+                addCat?.classList.add('hidden');
+                allCat?.classList.add('hidden');
+            } else if (which === 'ADD_CATEGORY') {
+                addCat?.classList.toggle('hidden');
+                addExp?.classList.add('hidden');
+                allCat?.classList.add('hidden');
+            } else if (which === 'ALL_CATEGORY') {
+                allCat?.classList.toggle('hidden');
+                addExp?.classList.add('hidden');
+                addCat?.classList.add('hidden');
+                syncExpenseCategoryOptions();
+            }
+        }
+        function syncExpenseCategoryOptions() {
+            const cats = state.expenseCategories || ['Utilities', 'Postage & Packaging', 'Beauty', 'General'];
+            const sel = document.getElementById('exp-category-select');
+            if (sel) sel.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+            const pills = document.getElementById('exp-cats-pills');
+            if (pills) {
+                pills.innerHTML = cats.map((c, idx) => `
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-purple-200 text-xs font-bold text-slate-800">
+                        <span>${escapeHtml(c)}</span>
+                        <button type="button" onclick="state.expenseCategories.splice(${idx},1); saveState(); syncExpenseCategoryOptions();" class="text-rose-500 hover:text-rose-700">&times;</button>
+                    </span>
+                `).join('');
+            }
+        }
+        function handleSaveExpenseCategory(e) {
+            e.preventDefault();
+            const val = document.getElementById('exp-new-cat-name')?.value.trim();
+            if (!val) return;
+            if (!Array.isArray(state.expenseCategories)) state.expenseCategories = [];
+            if (!state.expenseCategories.includes(val)) state.expenseCategories.push(val);
+            e.target.reset();
+            document.getElementById('exp-add-cat-form')?.classList.add('hidden');
+            saveState();
+            syncExpenseCategoryOptions();
+            showToast(`Expense category "${val}" added!`, 'success');
+        }
+        function handleSaveExpenseRecord(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const name = document.getElementById('exp-name-input')?.value.trim();
+            const cost = parseFloat(document.getElementById('exp-cost-input')?.value) || 0;
+            const detail = document.getElementById('exp-detail-input')?.value.trim() || '-';
+            const category = document.getElementById('exp-category-select')?.value || 'General';
+            if (!name) return;
+            if (!Array.isArray(state.expenses)) state.expenses = [];
+            state.expenses.unshift({
+                id: 'exp_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                name,
+                cost,
+                detail,
+                category,
+                date: new Date().toISOString().slice(0, 10)
+            });
+            e.target.reset();
+            document.getElementById('exp-add-form')?.classList.add('hidden');
+            saveState();
+            renderExpensesTable();
+            showToast(`Expense "${name}" recorded!`, 'success');
+        }
+        function duplicateExpenseRecord(id) {
+            const orig = (state.expenses || []).find(x => x.id === id);
+            if (!orig) return;
+            state.expenses.unshift({
+                ...orig,
+                id: 'exp_' + Date.now(),
+                date: new Date().toISOString().slice(0, 10)
+            });
+            saveState();
+            renderExpensesTable();
+            showToast(`Duplicated "${orig.name}"`, 'success');
+        }
+        function renderExpensesTable() {
+            const tbody = document.getElementById('expenses-tbody');
+            if (!tbody || !state.currentAdmin) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const q = (document.getElementById('exp-search-input')?.value || '').trim().toLowerCase();
+            const list = (state.expenses || []).filter(e =>
+                (e.businessName || '').toLowerCase() === biz &&
+                (!q || (e.name || '').toLowerCase().includes(q) || (e.category || '').toLowerCase().includes(q) || (e.detail || '').toLowerCase().includes(q))
+            );
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No expenses recorded yet. Click <b>+ Add Expense</b> above.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = list.map(e => `
+                <tr>
+                    <td class="py-3 px-3 font-extrabold text-slate-900">${escapeHtml(e.name)}</td>
+                    <td class="py-3 px-3 font-bold text-rose-700">${Number(e.cost || 0).toFixed(2)}</td>
+                    <td class="py-3 px-3 text-slate-600 max-w-xs truncate">${escapeHtml(e.detail || '-')}</td>
+                    <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(e.category || 'General')}</td>
+                    <td class="py-3 px-3 text-slate-500">${escapeHtml(e.date || '')}</td>
+                    <td class="py-3 px-3">
+                        <div class="flex flex-wrap gap-1">
+                            <button type="button" onclick="state.expenses=state.expenses.filter(x=>x.id!=='${escapeHtml(e.id)}'); saveState(); renderExpensesTable();"
+                                class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]">Delete</button>
+                            <button type="button" onclick="duplicateExpenseRecord('${escapeHtml(e.id)}')"
+                                class="px-2.5 py-1 rounded-lg bg-sky-500 text-white font-bold text-[11px]">Duplicate</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // INCOME WORKSPACE (OTHER INCOME SOURCES)
+        function openAdminIncomeModal() {
+            if (!state.currentAdmin) return;
+            const dInp = document.getElementById('inc-date-input');
+            if (dInp && !dInp.value) dInp.value = new Date().toISOString().slice(0, 10);
+            renderIncomeListRegion();
+            document.getElementById('modal-admin-income')?.classList.remove('hidden');
+        }
+        function closeAdminIncomeModal() {
+            document.getElementById('modal-admin-income')?.classList.add('hidden');
+        }
+        function handleSaveIncomeRecord(e) {
+            e.preventDefault();
+            if (!state.currentAdmin) return;
+            const title = document.getElementById('inc-title-input')?.value.trim();
+            const amount = parseFloat(document.getElementById('inc-amount-input')?.value) || 0;
+            const date = document.getElementById('inc-date-input')?.value || new Date().toISOString().slice(0, 10);
+            if (!title) return;
+            if (!Array.isArray(state.incomes)) state.incomes = [];
+            state.incomes.unshift({
+                id: 'inc_' + Date.now(),
+                businessName: state.currentAdmin.businessName,
+                title,
+                amount,
+                date
+            });
+            e.target.reset();
+            document.getElementById('add-income-form')?.classList.add('hidden');
+            saveState();
+            renderIncomeListRegion();
+            showToast(`Income "${title}" recorded!`, 'success');
+        }
+        function renderIncomeListRegion() {
+            const box = document.getElementById('income-list-region');
+            if (!box || !state.currentAdmin) return;
+            const biz = (state.currentAdmin.businessName || '').toLowerCase();
+            const list = (state.incomes || []).filter(i => (i.businessName || '').toLowerCase() === biz);
+
+            if (list.length === 0) {
+                box.innerHTML = `
+                    <div class="bg-sky-50 border border-sky-200 rounded-2xl p-5 sm:p-6 text-sky-950 space-y-2">
+                        <h4 class="font-extrabold text-base text-sky-900">Hey!</h4>
+                        <p class="text-xs">You don't have any Income recorded yet from other sources..</p>
+                        <p class="text-xs text-sky-800">Let's add some income from your other sources, You will record here your income from other sources such as salary, interests etc.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            box.innerHTML = `
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                            <tr>
+                                <th class="py-3 px-4">Income Source</th>
+                                <th class="py-3 px-4 text-right">Amount (RM)</th>
+                                <th class="py-3 px-4">Date</th>
+                                <th class="py-3 px-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 bg-white">
+                            ${list.map(i => `
+                                <tr>
+                                    <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(i.title)}</td>
+                                    <td class="py-3 px-4 text-right font-extrabold text-emerald-700">RM ${Number(i.amount || 0).toFixed(2)}</td>
+                                    <td class="py-3 px-4 text-slate-500">${escapeHtml(i.date || '')}</td>
+                                    <td class="py-3 px-4 text-right">
+                                        <button type="button" onclick="state.incomes=state.incomes.filter(x=>x.id!=='${escapeHtml(i.id)}'); saveState(); renderIncomeListRegion();"
+                                            class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Delete</button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
         function openAdminStoreManagerModal() { showToast('Multi-Branch Store Manager ready', 'info'); }
         function openAdminAddStaffModal() { showToast('Staff Registration ready', 'info'); }
         function openAdminPaySalaryModal() { showToast('Staff Payroll Slips ready', 'info'); }
