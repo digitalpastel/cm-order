@@ -1101,9 +1101,12 @@
                         </button>
                         <div>
                             <h3 id="pm-add-edit-heading" class="font-extrabold text-base text-slate-900">+ Add a Product</h3>
-                            <p class="text-[11px] text-slate-500">Complete product details, barcode generator, pricing &amp; store visibility</p>
+                            <p class="text-[11px] text-slate-500">Complete product details, barcode generator, pricing &amp; Firestore store sync</p>
                         </div>
                     </div>
+                    <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Cloud &amp; POS Synced
+                    </span>
                 </div>
 
                 <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-5">
@@ -1564,157 +1567,12 @@
 
                     <!-- PRODUCTS DROPDOWN BUTTON WITH SAFE TOP BLANK SPACER -->
                     <div class="relative inline-block" id="products-dropdown-wrapper">
-                        <button type="button" id="nav-btn-add-products" onclick="toggleProductsDropdownMenu(event)"
+                        <button type="button" id="nav-btn-add-products" onclick="openDedicatedProductSubPage('ADD_PRODUCT')"
                             class="px-3 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                            <i class="fa-solid fa-boxes-stacked"></i>
-                            <span>Products</span>
-                            <i class="fa-solid fa-chevron-down text-[10px] ml-0.5"></i>
+                            <i class="fa-solid fa-plus"></i>
+                            <span>+ Add a Product</span>
                         </button>
-
-                        <div id="products-dropdown-menu" class="hidden absolute left-0 mt-2 w-72 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-[90] overflow-hidden animate-pop-in">
-                            <!-- Blank safety buffer space at top of dropdown to prevent accidental auto-click -->
-                            <div class="h-4 bg-slate-50/90 border-b border-slate-100 pointer-events-none select-none" aria-hidden="true"></div>
-
-                            <div class="py-1.5 text-xs">
-                                <button type="button" onclick="handleProductsDropdownAction('ALL_PRODUCTS')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-slate-800 transition-colors">
-                                    <i class="fa-solid fa-box text-orange-500 w-4 text-center"></i>
-                                    <span>Products - All Products</span>
-                                </button>
-
-                                <button type="button" onclick="handleProductsDropdownAction('ADD_PRODUCT')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-emerald-700 transition-colors">
-                                    <i class="fa-solid fa-plus text-emerald-600 w-4 text-center"></i>
-                                    <span>+ Add a Product</span>
-                                </button>
-
-                                <button type="button" onclick="handleProductsDropdownAction('STOCK_TRANSFER')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-indigo-700 transition-colors">
-                                    <i class="fa-solid fa-right-left text-indigo-600 w-4 text-center"></i>
-                                    <span>Stock Transfer</span>
-                                </button>
-
-                                <button type="button" onclick="handleProductsDropdownAction('CATEGORY_MANAGEMENT')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-blue-700 transition-colors">
-                                    <i class="fa-solid fa-tags text-blue-600 w-4 text-center"></i>
-                                    <span>Category - Category Management</span>
-                                </button>
-
-                                <div class="my-1 border-t border-slate-100"></div>
-
-                                <button type="button" onclick="handleProductsDropdownAction('ALL_PURCHASES')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-teal-50 flex items-center gap-2.5 font-bold text-slate-800 transition-colors">
-                                    <i class="fa-solid fa-cart-flatbed text-teal-600 w-4 text-center"></i>
-                                    <span>Purchases - All Purchases</span>
-                                </button>
-
-                                <button type="button" onclick="handleProductsDropdownAction('SUPPLIER_ORDERS')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-cyan-50 flex items-center gap-2.5 font-bold text-slate-800 transition-colors">
-                                    <i class="fa-solid fa-truck-field text-cyan-600 w-4 text-center"></i>
-                                    <span>Purchases - Supplier/Delivery Orders</span>
-                                </button>
-
-                                <button type="button" onclick="handleProductsDropdownAction('ADD_PURCHASE')"
-                                    class="w-full px-4 py-2.5 text-left hover:bg-teal-50 flex items-center gap-2.5 font-extrabold text-teal-700 transition-colors">
-                                    <i class="fa-solid fa-circle-plus text-teal-600 w-4 text-center"></i>
-                                    <span>Purchases - + Add a Purchase</span>
-                                </button>
-                            </div>
-                        </div>
                     </div>
-
-                    <button type="button" id="nav-btn-purchases" onclick="openAdminPurchasesManagerModal()"
-                        class="px-3 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-cart-flatbed"></i> <span>Purchases</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-cod-delivery" onclick="openCodDeliveryManagerModal()"
-                        class="px-3 py-2 rounded-xl bg-lime-400 hover:bg-lime-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-motorcycle"></i> <span>COD Delivery</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-supplier" onclick="openAdminSupplierManagerModal()"
-                        class="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-truck-field"></i> <span>Supplier</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-add-store" onclick="openAdminStoreManagerModal()"
-                        class="px-3 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-store"></i> <span>+ Add Store</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-add-staff" onclick="openAdminAddStaffModal()"
-                        class="px-3 py-2 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-user-plus"></i> <span>+ Add New Staff</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-sales" onclick="openAdminAllSalesModal()"
-                        class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-chart-line"></i> <span>Sales</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-pay-salary" onclick="openAdminPaySalaryModal()"
-                        class="px-3 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-money-check-dollar"></i> <span>Pay Salary</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-quotations" onclick="openAdminQuotationsModal()"
-                        class="px-3 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-file-contract"></i> <span>Quotations</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-expenses" onclick="openAdminExpensesModal()"
-                        class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-wallet"></i> <span>Expenses</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-income" onclick="openAdminIncomeModal()"
-                        class="px-3 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-coins"></i> <span>Income</span>
-                    </button>
-
-                    <button type="button" onclick="openAdminCreateReceiptModal()"
-                        class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-file-invoice"></i> <span>Create Receipt</span>
-                    </button>
-
-                    <button type="button" onclick="openDeleteAccountConfirmModal()"
-                        class="px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-500/40 text-xs font-bold flex items-center gap-1.5">
-                        <i class="fa-solid fa-user-slash"></i> <span>Delete Account</span>
-                    </button>
-
-                    <button type="button" onclick="handleAdminLogout()"
-                        class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5">
-                        <i class="fa-solid fa-right-from-bracket"></i> <span>Sign Out</span>
-                    </button>
-                </div>
-            </div>
-        </header>
-
-        <!-- DEDICATED FULL-PAGE VIEW FOR PRODUCTS / STOCK / CATEGORIES / PURCHASES / SUPPLIERS -->
-        <section id="admin-dedicated-module-page" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 pt-6 pb-24 space-y-5">
-            <div class="bg-slate-900 text-white px-5 py-4 rounded-3xl shadow-md flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <button type="button" onclick="closeDedicatedAdminModulePage()"
-                        class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors">
-                        <i class="fa-solid fa-arrow-left"></i> <span>Back to Dashboard</span>
-                    </button>
-                    <div>
-                        <h2 id="dedicated-page-title" class="font-extrabold text-base sm:text-lg leading-tight">Products &amp; Inventory</h2>
-                        <p id="dedicated-page-subtitle" class="text-xs text-slate-300">Manage your store catalog, stock transfers, categories &amp; purchases</p>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-orange-400 hover:text-slate-950 font-bold transition">All Products</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('ADD_PRODUCT')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-400 hover:text-slate-950 font-bold transition">+ Add Product</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('STOCK_TRANSFER')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-indigo-400 hover:text-slate-950 font-bold transition">Stock Transfer</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('CATEGORY_MANAGEMENT')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-sky-400 hover:text-slate-950 font-bold transition">Categories</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PURCHASES')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-teal-400 hover:text-slate-950 font-bold transition">Purchases</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('SUPPLIER_ORDERS')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-cyan-400 hover:text-slate-950 font-bold transition">Suppliers</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('ADD_PURCHASE')" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold transition">+ Add Purchase</button>
-                </div>
-            </div>
-
             <!-- SUB-PAGE 1: ALL PRODUCTS -->
             <div id="page-sub-all-products" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4 text-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1749,72 +1607,223 @@
                 </div>
             </div>
 
-            <!-- SUB-PAGE 2: + ADD A PRODUCT -->
-            <div id="page-sub-add-product" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <h3 class="font-extrabold text-base text-slate-900">+ Add &amp; Publish New Product</h3>
-                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">View All Products</button>
-                </div>
-                <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-4">
-                    <input type="hidden" id="pe-editing-id" value="">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div><label class="block font-bold mb-1">Product Name *</label><input type="text" id="pm-prod-name" required placeholder="e.g. Signature Iced Latte" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
-                        <div><label class="block font-bold mb-1">SKU Code</label><input type="text" id="pm-sku-input" placeholder="e.g. SKU-2001" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
-                        <div><label class="block font-bold mb-1">Barcode ID (Auto-linked to POS)</label><input type="text" id="pm-barcode-input" placeholder="e.g. 89012399" oninput="renderProductBarcodePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono"></div>
-                    </div>
-                    <div id="pe-barcode-preview-area" class="hidden bg-slate-50 p-3 rounded-xl border text-center"><svg id="barcode-svg" class="mx-auto"></svg></div>
-                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                        <div><label class="block font-bold mb-1">Stock Quantity *</label><input type="number" id="pm-prod-qty" value="10" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
-                        <div><label class="block font-bold mb-1">Cost Price (RM) *</label><input type="number" step="0.01" id="pm-prod-cost" value="0.00" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
-                        <div><label class="block font-bold mb-1">Sell Price (RM) *</label><input type="number" step="0.01" id="pm-prod-sell-price" required placeholder="12.50" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-emerald-700"></div>
-                        <div><label class="block font-bold mb-1">Expiry Date (Optional)</label><input type="date" id="pm-prod-expiry" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"></div>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div><label class="block font-bold mb-1">Category</label><input type="text" id="pm-prod-category" value="General" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
-                        <div class="space-y-1">
-                            <label class="block font-bold">Product Image (Optional)</label>
-                            <div class="flex flex-wrap gap-2">
-                                <input type="file" id="pm-image-file" accept="image/*" onchange="handlePmImageFileChange(event)" class="text-[11px]">
-                                <input type="url" id="pm-image-url" placeholder="Or paste image URL..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300">
-                            </div>
+            <!-- SUB-PAGE 2: + ADD A PRODUCT (COMPLETE FORM WITH FIRESTORE SYNC) -->
+            <div id="page-sub-add-product" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')"
+                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
+                            <i class="fa-solid fa-chevron-left"></i>
+                            <span>Back</span>
+                        </button>
+                        <div>
+                            <h3 id="pm-add-edit-heading" class="font-extrabold text-base text-slate-900">+ Add a Product</h3>
+                            <p class="text-[11px] text-slate-500">Complete product details, barcode generator, pricing &amp; Firestore store sync</p>
                         </div>
                     </div>
-                    <button type="submit" id="pm-save-product-submit-btn" class="px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">Save &amp; Publish Product</button>
-                </form>
-            </div>
-
-            <!-- SUB-PAGE 3: STOCK TRANSFER -->
-            <div id="page-sub-stock-transfer" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
-                <div class="border-b border-slate-100 pb-3">
-                    <h3 class="font-extrabold text-base text-slate-900">Branch Stock Transfer</h3>
-                    <p class="text-[11px] text-slate-500">Transfer stock strictly between your own registered branch stores (locked to your username &amp; email)</p>
+                    <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Cloud &amp; POS Synced
+                    </span>
                 </div>
 
-                <form onsubmit="handleExecuteStockTransfer(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 items-end">
-                    <div class="sm:col-span-3">
-                        <label class="block font-bold text-slate-700 mb-1">From Store (Current)</label>
-                        <input type="text" id="st-from-store" readonly class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-100 font-extrabold text-slate-700">
+                <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-5">
+                    <input type="hidden" id="pe-editing-id" value="">
+
+                    <!-- Row 1: Product Name & Quantity Type -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="pm-prod-name" class="block font-bold text-slate-700 mb-1">Product Name *</label>
+                            <textarea id="pm-prod-name" rows="2" required placeholder="e.g. A) Ghalia brown"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500"></textarea>
+                        </div>
+                        <div>
+                            <label for="pm-quantity-type" class="block font-bold text-slate-700 mb-1">Quantity Type *</label>
+                            <select id="pm-quantity-type" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <option value="Bottle">Bottle</option>
+                                <option value="Box">Box</option>
+                                <option value="Case">Case</option>
+                                <option value="Centimeter">Centimeter</option>
+                                <option value="Dozen">Dozen</option>
+                                <option value="Feet">Feet</option>
+                                <option value="Gallon">Gallon</option>
+                                <option value="Gram">Gram</option>
+                                <option value="Hours">Hours</option>
+                                <option value="Inch">Inch</option>
+                                <option value="Kilogram">Kilogram</option>
+                                <option value="Kilometer">Kilometer</option>
+                                <option value="Litre">Litre</option>
+                                <option value="m2">m2</option>
+                                <option value="Meter">Meter</option>
+                                <option value="Metric Ton">Metric Ton</option>
+                                <option value="Microgram">Microgram</option>
+                                <option value="Mile">Mile</option>
+                                <option value="Miligram">Miligram</option>
+                                <option value="MiliLitre">MiliLitre</option>
+                                <option value="Milimeter">Milimeter</option>
+                                <option value="Ounce">Ounce</option>
+                                <option value="Pack">Pack</option>
+                                <option value="Pair">Pair</option>
+                                <option value="Piece">Piece</option>
+                                <option value="Pound">Pound</option>
+                                <option value="Roll">Roll</option>
+                                <option value="Set" selected>Set</option>
+                                <option value="Strip">Strip</option>
+                                <option value="Ton">Ton</option>
+                                <option value="Unit">Unit</option>
+                                <option value="Yard">Yard</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="sm:col-span-3">
-                        <label class="block font-bold text-slate-700 mb-1">To Your Branch Store *</label>
-                        <select id="st-to-store" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+
+                    <!-- Row 2: SKU, Barcode + Generator/Download, Expiry Date -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label for="pm-sku-input" class="block font-bold text-slate-700 mb-1">SKU</label>
+                            <input type="text" id="pm-sku-input" placeholder="SKU"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                        </div>
+
+                        <div>
+                            <label for="pm-barcode-input" class="block font-bold text-slate-700 mb-1">Barcode</label>
+                            <input type="text" id="pm-barcode-input" placeholder="Barcode" oninput="renderProductBarcodePreview()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
+                            <div id="pe-barcode-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1">
+                                <svg id="barcode-svg" class="mx-auto max-w-full"></svg>
+                                <div>
+                                    <button type="button" onclick="downloadSubPageBarcodeSvg()"
+                                        class="text-sky-600 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-download"></i> <span>Download</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="generate-barcode-area" class="mt-1.5">
+                                <button type="button" onclick="generateSubPageProductBarcode()"
+                                    class="px-3 py-1.5 rounded-lg border border-sky-500 text-sky-700 hover:bg-sky-50 font-bold inline-flex items-center gap-1.5 text-[11px]">
+                                    <i class="fa-solid fa-barcode"></i> <span>Generate Barcode</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="pm-prod-expiry" class="block font-bold text-slate-700 mb-1">Expiry Date</label>
+                            <input type="date" id="pm-prod-expiry"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                            <span class="block text-[11px] text-slate-400 mt-1">Leave blank if no expiration</span>
+                        </div>
                     </div>
-                    <div class="sm:col-span-3">
-                        <label class="block font-bold text-slate-700 mb-1">Select Product *</label>
-                        <select id="st-product-select" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+
+                    <!-- Row 3: Quantity & Product Cost -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="pm-prod-qty" class="block font-bold text-slate-700 mb-1">Quantity *</label>
+                            <input type="number" id="pm-prod-qty" value="0" required placeholder="Quantity"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label for="pm-prod-cost" class="block font-bold text-slate-700 mb-1">Product Cost (RM) *</label>
+                            <input type="number" step="0.01" id="pm-prod-cost" value="0.00" required placeholder="Amount"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                        </div>
                     </div>
-                    <div class="sm:col-span-1">
-                        <label class="block font-bold text-slate-700 mb-1">Qty *</label>
-                        <input type="number" id="st-transfer-qty" min="1" value="1" required class="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
+
+                    <!-- Row 4: Sell Price, Commission Rate (%), Product Limit Number -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label for="pm-prod-sell-price" class="block font-bold text-slate-700 mb-1">Sell Price (RM) *</label>
+                            <input type="number" step="0.01" id="pm-prod-sell-price" required placeholder="Amount"
+                                oninput="syncDefaultStorePriceFromSellPrice()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-emerald-700 outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label for="pm-commission-rate" class="block font-bold text-slate-700 mb-1">Commission Rate (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" id="pm-commission-rate" placeholder="Staff default"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                            <span class="block text-[11px] text-slate-400 mt-1">Leave blank for the staff member’s default rate. Enter 0 for no commission.</span>
+                        </div>
+                        <div>
+                            <label for="pm-limit-num" class="block font-bold text-slate-700 mb-1">Product Limit Number *</label>
+                            <input type="number" id="pm-limit-num" value="5" required placeholder="Product Limit Number"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                        </div>
                     </div>
-                    <div class="sm:col-span-2">
-                        <button type="submit" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-xs">
-                            Transfer Stock
+
+                    <!-- Row 5: Category & Notes -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="pm-prod-category" class="block font-bold text-slate-700 mb-1">Category *</label>
+                            <select id="pm-prod-category" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <option value="Not Applicable">Not Applicable</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="pm-prod-notes" class="block font-bold text-slate-700 mb-1">Notes</label>
+                            <textarea id="pm-prod-notes" rows="2" placeholder="Notes"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Fieldset: Store Details -->
+                    <fieldset class="border border-slate-300 rounded-2xl p-4 sm:p-5 space-y-4 bg-slate-50/40">
+                        <legend class="px-2.5 font-extrabold text-sm text-slate-800">Store Details</legend>
+
+                        <div>
+                            <label for="pm-short-desc" class="block font-bold text-slate-700 mb-1">Short Description</label>
+                            <textarea id="pm-short-desc" rows="2" placeholder="Short Description"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                        </div>
+
+                        <div>
+                            <label for="pm-detail-desc" class="block font-bold text-slate-700 mb-1">Detail Description</label>
+                            <textarea id="pm-detail-desc" rows="3" placeholder="Detail Description"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                        </div>
+
+                        <div>
+                            <label for="pm-store-price" class="block font-bold text-slate-700 mb-1">Store Price (RM) *</label>
+                            <input type="number" step="0.000001" id="pm-store-price" required placeholder="Amount"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-sky-700 outline-none focus:border-emerald-500">
+                            <span class="block text-[11px] text-sky-600 font-semibold mt-1">This will be visible to your store only</span>
+                        </div>
+
+                        <hr class="border-slate-200">
+
+                        <!-- Multi-Image Uploader with Main / Left / Right / Rotate / Delete Controls -->
+                        <div class="space-y-3">
+                            <label class="block font-bold text-slate-700">
+                                Upload Product Images (<span class="text-sky-600 font-semibold">800 X 800 Size is Recommended for a better view</span>)
+                            </label>
+
+                            <div id="pe-images-gallery" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <label class="cursor-pointer px-4 py-2 rounded-xl border-2 border-dashed border-emerald-500 bg-white hover:bg-emerald-50 text-emerald-700 font-extrabold inline-flex items-center gap-2 transition">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Add Photos (Max 10)</span>
+                                    <input type="file" id="pm-image-file" accept="image/*" multiple onchange="handlePmImageFileChange(event)" class="hidden">
+                                </label>
+                                <input type="url" id="pm-image-url" placeholder="Or paste image URL..."
+                                    class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none">
+                                <button type="button" onclick="addPeImageFromUrl()"
+                                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold">
+                                    Add URL
+                                </button>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <div class="flex items-center gap-3 pt-1">
+                        <button type="submit" id="pm-save-product-submit-btn"
+                            class="px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">
+                            Save &amp; Publish Product
+                        </button>
+                        <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')"
+                            class="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
+                            Cancel
                         </button>
                     </div>
                 </form>
-
-                <div id="st-transfer-history-list" class="space-y-2"></div>
             </div>
 
             <!-- SUB-PAGE 4: CATEGORY MANAGEMENT -->
@@ -5021,17 +5030,18 @@
                     existing.detailDesc = detailDesc;
                     existing.storePrice = storePrice;
                     existing.images = imageUrls;
+                    existing.updatedAt = new Date().toISOString();
                 }
                 document.getElementById('pe-editing-id').value = '';
                 peTempImages = [];
                 saveState();
                 e.target.reset();
                 openDedicatedProductSubPage('ALL_PRODUCTS');
-                showToast(`Product "${name}" updated!`, 'success');
+                showToast(`Product "${name}" updated & synced to Firestore!`, 'success');
                 return;
             }
 
-            window.state.skuProducts.unshift({
+            const newProductDoc = {
                 id: 'sku-' + Date.now(),
                 businessName: storeName,
                 barcode,
@@ -5051,8 +5061,11 @@
                 expiryDate,
                 trackExpiry: true,
                 images: imageUrls,
-                createdAt: new Date().toISOString().split('T')[0]
-            });
+                createdAt: new Date().toISOString().split('T')[0],
+                updatedAt: new Date().toISOString()
+            };
+
+            window.state.skuProducts.unshift(newProductDoc);
             window.state.menuItems.push({
                 id: 'm-' + Date.now(),
                 businessName: storeName,
@@ -5066,7 +5079,112 @@
             saveState();
             e.target.reset();
             openDedicatedProductSubPage('ALL_PRODUCTS');
-            showToast(`Product "${name}" published & linked to POS barcode ${barcode}!`, 'success');
+            showToast(`Product "${name}" saved to Firestore & linked to barcode ${barcode}!`, 'success');
+        }
+
+        function getStoreLinkedPosProducts() {
+            const storeName = getCurrentStoreName();
+            return (window.state.skuProducts || []).filter(p => !p.businessName || p.businessName === storeName);
+        }
+
+        function renderAdminDashboard() {
+            const user = window.state.currentAdmin;
+            const storeName = getCurrentStoreName();
+            const titleEl = document.getElementById('admin-business-title');
+            const displayEl = document.getElementById('admin-display-name');
+            const badgeNameEl = document.getElementById('admin-header-store-badge-name');
+            if (titleEl) titleEl.textContent = storeName;
+            if (displayEl) displayEl.textContent = user ? `${user.username} (${user.accessLevel || 'ADMIN'})` : 'Admin';
+            if (badgeNameEl) badgeNameEl.textContent = storeName;
+            renderAdminOrdersGrid();
+        }
+
+        function renderAdminOrdersGrid() {
+            const storeName = getCurrentStoreName();
+            const orders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
+            const totalOrders = orders.length;
+            const pendingOrders = orders.filter(o => o.status === 'PENDING').length;
+            const completedOrders = orders.filter(o => o.status === 'COMPLETED').length;
+            const revenue = orders.filter(o => o.status === 'COMPLETED').reduce((sum, o) => sum + Number(o.grandTotal || 0), 0);
+
+            const elTotal = document.getElementById('stat-total-orders');
+            const elPending = document.getElementById('stat-pending-orders');
+            const elCompleted = document.getElementById('stat-completed-orders');
+            const elRev = document.getElementById('stat-total-revenue');
+            if (elTotal) elTotal.textContent = String(totalOrders);
+            if (elPending) elPending.textContent = String(pendingOrders);
+            if (elCompleted) elCompleted.textContent = String(completedOrders);
+            if (elRev) elRev.textContent = `RM ${revenue.toFixed(2)}`;
+
+            const grid = document.getElementById('admin-orders-grid');
+            if (!grid) return;
+            const filter = window.state.adminOrderFilter || 'ALL';
+            const filtered = orders.filter(o => filter === 'ALL' || o.status === filter);
+            if (!filtered.length) {
+                grid.innerHTML = '<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-400">No orders found in this view.</div>';
+                return;
+            }
+            grid.innerHTML = filtered.map(o => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-slate-900">${escapeHtml(o.orderNumber || 'ORD')}</span>
+                        <span class="px-2.5 py-0.5 rounded-full font-extrabold ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${escapeHtml(o.status || 'PENDING')}</span>
+                    </div>
+                    <div class="text-slate-600">${escapeHtml(o.tableOrName || 'Guest')} &bull; ${escapeHtml(o.orderType || 'Walk In')}</div>
+                    <div class="font-extrabold text-sm text-emerald-700">RM ${Number(o.grandTotal || 0).toFixed(2)}</div>
+                </div>
+            `).join('');
+        }
+
+        function setAdminFilter(filter) {
+            window.state.adminOrderFilter = filter;
+            ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
+                const btn = document.getElementById(`filter-btn-${f}`);
+                if (!btn) return;
+                btn.className = f === filter
+                    ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
+                    : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100';
+            });
+            renderAdminOrdersGrid();
+        }
+
+        function renderChatMessages() {
+            const box = document.getElementById('cmpos-chat-messages');
+            if (!box) return;
+            const msgs = window.state.chatMessages || [];
+            box.innerHTML = msgs.map(m => `
+                <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                        <strong class="text-slate-700">${escapeHtml(m.sender || 'User')}</strong>
+                        <span>${escapeHtml(m.time || '')}</span>
+                    </div>
+                    <p class="text-slate-800">${escapeHtml(m.text || '')}</p>
+                </div>
+            `).join('');
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function toggleChatWidget() {
+            const panel = document.getElementById('cmpos-chat-panel');
+            if (!panel) return;
+            panel.classList.toggle('hidden');
+            if (!panel.classList.contains('hidden')) renderChatMessages();
+        }
+
+        function enterGuestMode(shopName) {
+            guestState.selectedShop = shopName || getAllPublicMerchantStores()[0];
+            showView('view-guest');
+        }
+
+        function exitGuestPreviewToAdmin() {
+            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
+            showView('view-admin-dashboard');
+            renderAdminDashboard();
+        }
+
+        function previewStoreAsGuestFromAdmin() {
+            document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
+            enterGuestMode(getCurrentStoreName());
         }
 
         function populateProductFormCategoryDropdown() {
