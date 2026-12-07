@@ -1638,10 +1638,66 @@
                         <i class="fa-solid fa-store"></i> <span>Store</span>
                     </button>
 
-                    <button type="button" id="nav-btn-add-products" onclick="openAdminProductsManagerModal()"
-                        class="px-3 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-boxes-stacked"></i> <span>Products</span>
-                    </button>
+                    <!-- PRODUCTS DROPDOWN BUTTON WITH SAFE TOP BLANK SPACER -->
+                    <div class="relative inline-block" id="products-dropdown-wrapper">
+                        <button type="button" id="nav-btn-add-products" onclick="toggleProductsDropdownMenu(event)"
+                            class="px-3 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                            <span>Products</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] ml-0.5"></i>
+                        </button>
+
+                        <div id="products-dropdown-menu" class="hidden absolute left-0 mt-2 w-72 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 z-[90] overflow-hidden animate-pop-in">
+                            <!-- Blank safety buffer space at top of dropdown to prevent accidental auto-click -->
+                            <div class="h-4 bg-slate-50/90 border-b border-slate-100 pointer-events-none select-none" aria-hidden="true"></div>
+
+                            <div class="py-1.5 text-xs">
+                                <button type="button" onclick="handleProductsDropdownAction('ALL_PRODUCTS')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-slate-800 transition-colors">
+                                    <i class="fa-solid fa-box text-orange-500 w-4 text-center"></i>
+                                    <span>Products - All Products</span>
+                                </button>
+
+                                <button type="button" onclick="handleProductsDropdownAction('ADD_PRODUCT')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-emerald-700 transition-colors">
+                                    <i class="fa-solid fa-plus text-emerald-600 w-4 text-center"></i>
+                                    <span>+ Add a Product</span>
+                                </button>
+
+                                <button type="button" onclick="handleProductsDropdownAction('STOCK_TRANSFER')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-indigo-700 transition-colors">
+                                    <i class="fa-solid fa-right-left text-indigo-600 w-4 text-center"></i>
+                                    <span>Stock Transfer</span>
+                                </button>
+
+                                <button type="button" onclick="handleProductsDropdownAction('CATEGORY_MANAGEMENT')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-orange-50 flex items-center gap-2.5 font-bold text-blue-700 transition-colors">
+                                    <i class="fa-solid fa-tags text-blue-600 w-4 text-center"></i>
+                                    <span>Category - Category Management</span>
+                                </button>
+
+                                <div class="my-1 border-t border-slate-100"></div>
+
+                                <button type="button" onclick="handleProductsDropdownAction('ALL_PURCHASES')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-teal-50 flex items-center gap-2.5 font-bold text-slate-800 transition-colors">
+                                    <i class="fa-solid fa-cart-flatbed text-teal-600 w-4 text-center"></i>
+                                    <span>Purchases - All Purchases</span>
+                                </button>
+
+                                <button type="button" onclick="handleProductsDropdownAction('SUPPLIER_ORDERS')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-cyan-50 flex items-center gap-2.5 font-bold text-slate-800 transition-colors">
+                                    <i class="fa-solid fa-truck-field text-cyan-600 w-4 text-center"></i>
+                                    <span>Purchases - Supplier/Delivery Orders</span>
+                                </button>
+
+                                <button type="button" onclick="handleProductsDropdownAction('ADD_PURCHASE')"
+                                    class="w-full px-4 py-2.5 text-left hover:bg-teal-50 flex items-center gap-2.5 font-extrabold text-teal-700 transition-colors">
+                                    <i class="fa-solid fa-circle-plus text-teal-600 w-4 text-center"></i>
+                                    <span>Purchases - + Add a Purchase</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                     <button type="button" id="nav-btn-purchases" onclick="openAdminPurchasesManagerModal()"
                         class="px-3 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
@@ -2586,6 +2642,50 @@
 
             <div id="product-shelf-labels-view" class="hidden p-4"></div>
             <div id="product-all-orders-view" class="hidden p-4"></div>
+
+            <!-- VIEW D: STOCK TRANSFER WORKSPACE (OWN BRANCHES ONLY) -->
+            <div id="product-stock-transfer-view" class="hidden p-4 sm:p-5">
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <button type="button" onclick="closeStockTransferView()"
+                                class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold">
+                                <i class="fa-solid fa-chevron-left mr-1"></i> Back
+                            </button>
+                            <div>
+                                <h4 class="font-extrabold text-sm text-slate-900">Branch Stock Transfer</h4>
+                                <p class="text-[11px] text-slate-500">Transfer inventory strictly between your own registered branch stores</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <form onsubmit="handleExecuteStockTransfer(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-indigo-50/60 border border-indigo-200 rounded-2xl p-4 items-end">
+                        <div class="sm:col-span-3">
+                            <label class="block font-bold text-slate-700 mb-1">From Store (Current)</label>
+                            <input type="text" id="st-from-store" readonly class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 font-extrabold text-slate-700">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block font-bold text-slate-700 mb-1">To Your Branch Store *</label>
+                            <select id="st-to-store" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block font-bold text-slate-700 mb-1">Select Product *</label>
+                            <select id="st-product-select" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label class="block font-bold text-slate-700 mb-1">Qty *</label>
+                            <input type="number" id="st-transfer-qty" min="1" value="1" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <button type="submit" class="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-xs">
+                                Transfer Stock
+                            </button>
+                        </div>
+                    </form>
+
+                    <div id="st-transfer-history-list" class="space-y-2"></div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -2598,37 +2698,51 @@
             </div>
             <div id="purchases-list-view" class="p-5 bg-white space-y-4 text-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <button type="button" onclick="openAdminProductsManagerModal(); openProductEditorForm(null);" class="px-4 py-2 rounded-xl bg-teal-600 text-white font-extrabold">+ Add Purchase / Stock</button>
-                    <button type="button" onclick="openAdminSupplierManagerModal()" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-extrabold">Supplier / Delivery Orders</button>
-                </div>
-                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-950">Your Cost and Sell Calculation is Set to <strong>Last Added Cost</strong> purchase orders.</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- SUPPLIER MODAL -->
-    <div id="modal-admin-supplier-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Supplier Directory &amp; Orders</h3>
-                <button type="button" onclick="closeAdminSupplierManagerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 bg-white space-y-4 text-xs">
-                <div id="supplier-shimmer-skeleton" class="space-y-2 py-4 text-center text-slate-400">Loading suppliers...</div>
-                <div id="supplier-loaded-content" class="hidden space-y-4">
-                    <div class="flex items-center justify-between">
-                        <span id="sup-store-badge-name" class="font-extrabold text-sm">Store</span>
-                        <button type="button" onclick="document.getElementById('add-supplier-form').classList.toggle('hidden')" class="px-4 py-2 rounded-xl bg-cyan-600 text-white font-extrabold">+ Add Supplier</button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="toggleAddPurchaseInlineForm(true)" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">+ Add a Purchase</button>
+                        <button type="button" onclick="closeAdminPurchasesManagerModal(); openAdminSupplierManagerModal();" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Supplier / Delivery Orders</button>
                     </div>
-                    <form id="add-supplier-form" onsubmit="handleSaveSupplierRecord(event)" class="hidden grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-cyan-50/70 p-4 rounded-2xl border border-cyan-200">
-                        <input type="text" id="sup-name-input" required placeholder="Supplier Name *" class="sm:col-span-4 px-3 py-2 rounded-xl border bg-white font-bold">
-                        <input type="tel" id="sup-phone-input" placeholder="Phone / WhatsApp" class="sm:col-span-3 px-3 py-2 rounded-xl border bg-white">
-                        <input type="text" id="sup-address-input" placeholder="Company / Address" class="sm:col-span-3 px-3 py-2 rounded-xl border bg-white">
-                        <button type="submit" class="sm:col-span-2 py-2 px-3 rounded-xl bg-cyan-600 text-white font-extrabold">Save</button>
-                    </form>
-                    <table class="w-full text-left border-collapse border border-slate-200">
-                        <thead class="bg-slate-50 border-b"><tr><th class="py-2.5 px-3">Supplier</th><th class="py-2.5 px-3">Phone</th><th class="py-2.5 px-3">Address</th><th class="py-2.5 px-3 text-right">Actions</th></tr></thead>
-                        <tbody id="suppliers-tbody" class="divide-y"></tbody>
+                    <span id="purchases-store-badge-name" class="font-extrabold text-slate-800">Store</span>
+                </div>
+
+                <!-- INLINE + ADD A PURCHASE FORM -->
+                <form id="inline-add-purchase-form" onsubmit="handleSavePurchaseRecord(event)" class="hidden bg-teal-50/70 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold mb-1">Supplier Name *</label>
+                        <input type="text" id="pur-supplier-input" required placeholder="e.g. Fresh Mart Wholesale" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold mb-1">Product / Item *</label>
+                        <input type="text" id="pur-item-input" required placeholder="e.g. Coffee Beans 5kg" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold mb-1">Qty *</label>
+                        <input type="number" id="pur-qty-input" min="1" value="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold mb-1">Total Cost (RM) *</label>
+                        <input type="number" step="0.01" min="0" id="pur-cost-input" required placeholder="120.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-teal-700">
+                    </div>
+                    <div class="sm:col-span-2 flex gap-1.5">
+                        <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-teal-600 text-white font-extrabold">Save</button>
+                        <button type="button" onclick="toggleAddPurchaseInlineForm(false)" class="px-2.5 py-2 rounded-xl bg-slate-200 font-bold">&times;</button>
+                    </div>
+                </form>
+
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-950">Your Cost and Sell Calculation is Set to <strong>Last Added Cost</strong> purchase orders.</div>
+
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 border-b font-extrabold text-slate-600">
+                            <tr>
+                                <th class="py-2.5 px-3">Date</th>
+                                <th class="py-2.5 px-3">Supplier</th>
+                                <th class="py-2.5 px-3">Product / Item</th>
+                                <th class="py-2.5 px-3 text-center">Qty</th>
+                                <th class="py-2.5 px-3 text-right">Total Cost (RM)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="purchases-tbody" class="divide-y"></tbody>
                     </table>
                 </div>
             </div>
@@ -3013,33 +3127,33 @@
                         <input type="text" id="cr-custom-item-name" placeholder="Or custom item name..."
                             class="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
                         <input type="number" id="cr-custom-item-price" step="0.01" min="0" placeholder="Price (RM)"
-                            class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                        <button type="button" onclick="addCustomItemToCreateReceipt()"
-                            class="sm:col-span-3 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
-                            + Custom Item
-                        </button>
-                    </div>
+    <!-- Add Branch Store Modal (Strictly Locked to Current User's Username & Email) -->
+    <div id="modal-admin-store-manager" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+                <h3 class="font-extrabold text-base">+ Add Store / Branch</h3>
+                <button type="button" onclick="document.getElementById('modal-admin-store-manager').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="handleAddNewBranchStore(event)" class="p-5 space-y-3 text-xs">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-emerald-950 leading-relaxed">
+                    <i class="fa-solid fa-shield-halved text-emerald-600 mr-1"></i>
+                    <strong>Single-Owner Security:</strong> New branch stores are strictly linked to your exact registered Username and Email so only you can switch between your own branches.
                 </div>
-
-                <div class="border border-slate-200 rounded-2xl overflow-hidden">
-                    <div class="bg-slate-100 px-4 py-2 font-extrabold text-slate-700">Receipt Items</div>
-                    <div id="cr-items-list" class="divide-y divide-slate-100 max-h-48 overflow-y-auto bg-white"></div>
+                <div>
+                    <label class="block font-bold mb-1">New Store / Branch Name *</label>
+                    <input type="text" id="new-branch-store-name" required placeholder="e.g. Branch 2 - Bangsar" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold">
                 </div>
-
-                <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                        <div class="text-[11px] font-bold text-slate-500 uppercase">Receipt Grand Total</div>
-                        <div id="cr-grand-total-display" class="text-xl font-extrabold text-slate-900">RM 0.00</div>
+                        <label class="block font-bold mb-1 text-slate-500">Locked Owner Username</label>
+                        <input type="text" id="new-branch-username" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 font-bold outline-none cursor-not-allowed">
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="closeAdminCreateReceiptModal()"
-                            class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Cancel</button>
-                        <button type="submit"
-                            class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md">
-                            Generate &amp; Save Receipt
-                        </button>
+                    <div>
+                        <label class="block font-bold mb-1 text-slate-500">Locked Owner Email</label>
+                        <input type="email" id="new-branch-email" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 font-bold outline-none cursor-not-allowed">
                     </div>
                 </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold">Create &amp; Switch to Branch</button>
             </form>
         </div>
     </div>
@@ -3722,6 +3836,7 @@
             portfolios: {},
             docCustomSubjects: {},
             codSettings: {},
+            stockTransfers: [],
             systemUpdate: { available: false, version: 'v1.0.2', notes: '' }
         };
 
@@ -3874,16 +3989,172 @@
         }
 
         /* ===================================================================== */
-        /* SIGN UP & SIGN IN LOGIC                                               */
+        /* STORE SWITCHER & ACTIVE STORE HELPERS (1 USER = 1 USERNAME & EMAIL)   */
         /* ===================================================================== */
-        function populateIndustryAndRoleDropdowns(indSelectId, roleSelectId) {
-            const indSel = document.getElementById(indSelectId);
-            const roleSel = document.getElementById(roleSelectId);
-            if (!indSel || !roleSel) return;
-            const industries = Object.keys(INDUSTRY_ROLES_MAP);
-            indSel.innerHTML = industries.map(ind => `<option value="${escapeHtml(ind)}">${escapeHtml(ind)}</option>`).join('');
-            const firstRoles = INDUSTRY_ROLES_MAP[industries[0]] || ['Ownership', 'Other'];
-            roleSel.innerHTML = firstRoles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+        function getAllPublicMerchantStores() {
+            const set = new Set();
+            (window.state.admins || []).forEach(a => {
+                if (!a.deleted && a.accessLevel === 'ADMIN') {
+                    if (Array.isArray(a.ownedStores) && a.ownedStores.length) {
+                        a.ownedStores.forEach(s => { if (s) set.add(s); });
+                    }
+                    if (a.businessName) set.add(a.businessName);
+                }
+            });
+            if (set.size === 0) set.add('Kopi & Nasi Lemak Heritage');
+            return Array.from(set);
+        }
+
+        function getActiveMerchantStores() {
+            const currentUser = window.state.currentAdmin;
+            if (!currentUser) {
+                return getAllPublicMerchantStores();
+            }
+
+            if (currentUser.accessLevel === 'STAFF') {
+                const assigned = currentUser.workAt || currentUser.businessName;
+                return assigned ? [assigned] : [];
+            }
+
+            if (currentUser.accessLevel === 'COD_PARTNER') {
+                return currentUser.businessName ? [currentUser.businessName] : [];
+            }
+
+            // Strictly restrict Admin store switching to ONLY stores registered under THIS user's exact username AND email
+            const ownerUsername = (currentUser.username || '').trim().toLowerCase();
+            const ownerEmail = (currentUser.email || '').trim().toLowerCase();
+            const myStores = new Set();
+
+            (window.state.admins || []).forEach(a => {
+                if (a.deleted || a.accessLevel !== 'ADMIN') return;
+                const sameUsername = (a.username || '').trim().toLowerCase() === ownerUsername;
+                const sameEmail = (a.email || '').trim().toLowerCase() === ownerEmail;
+                if (sameUsername && sameEmail) {
+                    if (a.businessName) myStores.add(a.businessName);
+                    if (Array.isArray(a.ownedStores)) {
+                        a.ownedStores.forEach(s => { if (s) myStores.add(s); });
+                    }
+                }
+            });
+
+            if (myStores.size === 0 && currentUser.businessName) {
+                myStores.add(currentUser.businessName);
+            }
+            return Array.from(myStores);
+        }
+
+        function getCurrentStoreName() {
+            const allowed = getActiveMerchantStores();
+            if (window.state.currentAdmin && allowed.length > 0) {
+                if (window.state.activeStoreName && allowed.includes(window.state.activeStoreName)) {
+                    return window.state.activeStoreName;
+                }
+                return allowed[0];
+            }
+            return window.state.activeStoreName || window.state.currentAdmin?.businessName || getAllPublicMerchantStores()[0];
+        }
+
+        function openStoreSwitcherModal() {
+            const grid = document.getElementById('store-switcher-cards-grid');
+            const stores = getActiveMerchantStores();
+            const current = getCurrentStoreName();
+            if (grid) {
+                grid.innerHTML = stores.map((storeName, idx) => {
+                    const isSelected = storeName === current;
+                    return `
+                        <button type="button" onclick="selectActiveStore('${escapeHtml(storeName)}')"
+                            class="p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3 ${isSelected ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 hover:border-emerald-400 bg-white'}">
+                            <div class="w-10 h-10 rounded-xl ${isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'} flex items-center justify-center font-extrabold shrink-0">
+                                <i class="fa-solid fa-store"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="font-extrabold text-slate-900 text-xs truncate">${escapeHtml(storeName)}</div>
+                                <div class="text-[11px] text-slate-500">My Branch #0${idx + 1}</div>
+                            </div>
+                            ${isSelected ? '<i class="fa-solid fa-circle-check text-emerald-600"></i>' : ''}
+                        </button>
+                    `;
+                }).join('');
+            }
+            document.getElementById('modal-store-switcher')?.classList.remove('hidden');
+        }
+
+        function closeStoreSwitcherModal() {
+            document.getElementById('modal-store-switcher')?.classList.add('hidden');
+        }
+
+        function selectActiveStore(storeName) {
+            const allowed = getActiveMerchantStores();
+            if (!allowed.includes(storeName)) {
+                showToast('Access denied: You can only switch to stores registered under your own username and email.', 'error');
+                return;
+            }
+            window.state.activeStoreName = storeName;
+            saveState();
+            closeStoreSwitcherModal();
+            renderAdminDashboard();
+            showToast(`Switched active store to ${storeName}`, 'success');
+        }
+
+        function openAdminStoreManagerModal() {
+            const user = window.state.currentAdmin;
+            if (!user || user.accessLevel !== 'ADMIN') {
+                showToast('Only registered Admin owners can add branch stores.', 'error');
+                return;
+            }
+            const userInput = document.getElementById('new-branch-username');
+            const emailInput = document.getElementById('new-branch-email');
+            const storeInput = document.getElementById('new-branch-store-name');
+            if (userInput) userInput.value = user.username || '';
+            if (emailInput) emailInput.value = user.email || '';
+            if (storeInput) storeInput.value = '';
+            document.getElementById('modal-admin-store-manager')?.classList.remove('hidden');
+        }
+
+        function handleAddNewBranchStore(e) {
+            e.preventDefault();
+            const currentUser = window.state.currentAdmin;
+            if (!currentUser || currentUser.accessLevel !== 'ADMIN') {
+                showToast('Only an authenticated Admin owner can add a branch.', 'error');
+                return;
+            }
+
+            const storeName = document.getElementById('new-branch-store-name').value.trim();
+            if (!storeName) return;
+
+            // Enforce 1 user = 1 exact username and 1 exact email
+            const ownerUsername = currentUser.username;
+            const ownerEmail = currentUser.email;
+
+            const duplicateStore = (window.state.admins || []).some(a =>
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
+            );
+            if (duplicateStore) {
+                showToast(`Store name "${storeName}" is already registered.`, 'warning');
+                return;
+            }
+
+            const newBranchRecord = {
+                username: ownerUsername,
+                email: ownerEmail,
+                password: currentUser.password,
+                accessLevel: 'ADMIN',
+                businessName: storeName,
+                industry: currentUser.industry || 'Food & Hospitality',
+                industryName: currentUser.industryName || 'Branch Store',
+                jobRole: currentUser.jobRole || 'Ownership',
+                businessType: currentUser.businessType || 'F&B',
+                merchantTypes: currentUser.merchantTypes || ['Physical Merchant'],
+                serviceModes: currentUser.serviceModes || ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery'],
+                deleted: false
+            };
+
+            window.state.admins.push(newBranchRecord);
+            window.state.activeStoreName = storeName;
+            saveState();
+            document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
+            renderAdminDashboard();
+            showToast(`Branch "${storeName}" registered under ${ownerUsername} (${ownerEmail})!`, 'success');
         }
 
         function handleSignupIndustryChange(industry) {
@@ -3897,6 +4168,36 @@
         function handleSignupRoleChange(role) {
             const wrap = document.getElementById('signup-other-role-wrap');
             if (wrap) wrap.classList.toggle('hidden', role !== 'Other');
+        }
+
+        function handleEditStoreIndustryChange(industry) {
+            const roleSel = document.getElementById('es-job-role-select');
+            if (!roleSel) return;
+            const roles = INDUSTRY_ROLES_MAP[industry] || ['Ownership', 'Manager', 'Staff', 'Other'];
+            roleSel.innerHTML = roles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+            handleEditStoreRoleChange(roleSel.value);
+        }
+
+        function handleEditStoreRoleChange(role) {
+            const customInput = document.getElementById('es-job-role-custom');
+            if (customInput) customInput.classList.toggle('hidden', role !== 'Other');
+        }
+
+        function populateIndustryAndRoleDropdowns(industrySelectId, roleSelectId) {
+            const indSelect = document.getElementById(industrySelectId);
+            const roleSelect = document.getElementById(roleSelectId);
+            if (!indSelect || !roleSelect) return;
+
+            const industries = Object.keys(INDUSTRY_ROLES_MAP);
+            indSelect.innerHTML = industries.map(ind =>
+                `<option value="${escapeHtml(ind)}">${escapeHtml(ind)}</option>`
+            ).join('');
+
+            const selectedIndustry = indSelect.value || industries[0];
+            const roles = INDUSTRY_ROLES_MAP[selectedIndustry] || ['Ownership', 'Manager', 'Staff', 'Other'];
+            roleSelect.innerHTML = roles.map(r =>
+                `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`
+            ).join('');
         }
 
         function selectSignupAccessLevel(level) {
@@ -4126,1528 +4427,171 @@
         }
 
         /* ===================================================================== */
-        /* SOFT DELETE & RESTORE ACCOUNT                                         */
+        /* PRODUCTS DROPDOWN MENU & SUB-WORKSPACES                               */
         /* ===================================================================== */
-        function openDeleteAccountConfirmModal() {
-            document.getElementById('modal-confirm-delete-account')?.classList.remove('hidden');
+        function toggleProductsDropdownMenu(e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('products-dropdown-menu');
+            if (!menu) return;
+            menu.classList.toggle('hidden');
         }
 
-        function confirmSoftDeleteCurrentAdminAccount() {
-            if (!window.state.currentAdmin) return;
-            const idx = window.state.admins.findIndex(a => a.username === window.state.currentAdmin.username);
-            if (idx !== -1) {
-                window.state.admins[idx].deleted = true;
+        function closeProductsDropdownMenu() {
+            document.getElementById('products-dropdown-menu')?.classList.add('hidden');
+        }
+
+        function handleProductsDropdownAction(action) {
+            closeProductsDropdownMenu();
+            if (action === 'ALL_PRODUCTS') {
+                openAdminProductsManagerModal();
+                showProductSubWorkspace('product-workspace-list-view');
+                renderAdminProductsTable();
+            } else if (action === 'ADD_PRODUCT') {
+                openAdminProductsManagerModal();
+                openProductEditorForm();
+            } else if (action === 'STOCK_TRANSFER') {
+                openAdminProductsManagerModal();
+                openStockTransferView();
+            } else if (action === 'CATEGORY_MANAGEMENT') {
+                openAdminProductsManagerModal();
+                openProductCategoryManagementView();
+            } else if (action === 'ALL_PURCHASES') {
+                openAdminPurchasesManagerModal();
+                toggleAddPurchaseInlineForm(false);
+            } else if (action === 'SUPPLIER_ORDERS') {
+                openAdminSupplierManagerModal();
+            } else if (action === 'ADD_PURCHASE') {
+                openAdminPurchasesManagerModal();
+                toggleAddPurchaseInlineForm(true);
             }
-            window.state.currentAdmin = null;
-            saveState();
-            document.getElementById('modal-confirm-delete-account')?.classList.add('hidden');
-            showView('view-landing');
-            showToast('Account deleted & hidden from Guest storefront.', 'warning');
         }
 
-        function cancelRestoreDeletedAccount() {
-            pendingRestoreAccount = null;
-            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
-        }
-
-        function confirmRestoreDeletedAccount() {
-            if (!pendingRestoreAccount) return;
-            pendingRestoreAccount.deleted = false;
-            saveState();
-            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
-            const acc = pendingRestoreAccount;
-            pendingRestoreAccount = null;
-            completeLoginIntoDashboard(acc);
-            showToast('Account restored and live again!', 'success');
-        }
-
-        /* ===================================================================== */
-        /* STORE SWITCHER & ACTIVE STORE HELPERS                                 */
-        /* ===================================================================== */
-        function getActiveMerchantStores() {
-            const set = new Set();
-            (window.state.admins || []).forEach(a => {
-                if (!a.deleted && a.accessLevel === 'ADMIN' && a.businessName) {
-                    set.add(a.businessName);
-                }
+        function showProductSubWorkspace(activeViewId) {
+            [
+                'product-workspace-list-view',
+                'product-editor-form-view',
+                'product-category-management-view',
+                'product-shelf-labels-view',
+                'product-all-orders-view',
+                'product-stock-transfer-view'
+            ].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', id !== activeViewId);
             });
-            if (set.size === 0) set.add('Kopi & Nasi Lemak Heritage');
-            return Array.from(set);
         }
 
-        function getCurrentStoreName() {
-            return window.state.activeStoreName || window.state.currentAdmin?.businessName || getActiveMerchantStores()[0];
-        }
+        function openStockTransferView() {
+            showProductSubWorkspace('product-stock-transfer-view');
+            const currentStore = getCurrentStoreName();
+            const ownBranches = getActiveMerchantStores().filter(s => s !== currentStore);
 
-        function openStoreSwitcherModal() {
-            const grid = document.getElementById('store-switcher-cards-grid');
-            const stores = getActiveMerchantStores();
-            const current = getCurrentStoreName();
-            if (grid) {
-                grid.innerHTML = stores.map((storeName, idx) => {
-                    const isSelected = storeName === current;
-                    return `
-                        <button type="button" onclick="selectActiveStore('${escapeHtml(storeName)}')"
-                            class="p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3 ${isSelected ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 hover:border-emerald-400 bg-white'}">
-                            <div class="w-10 h-10 rounded-xl ${isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'} flex items-center justify-center font-extrabold shrink-0">
-                                <i class="fa-solid fa-store"></i>
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <div class="font-extrabold text-slate-900 text-xs truncate">${escapeHtml(storeName)}</div>
-                                <div class="text-[11px] text-slate-500">Store ID: 000${idx + 1}</div>
-                            </div>
-                            ${isSelected ? '<i class="fa-solid fa-circle-check text-emerald-600"></i>' : ''}
-                        </button>
-                    `;
-                }).join('');
-            }
-            document.getElementById('modal-store-switcher')?.classList.remove('hidden');
-        }
+            const fromInput = document.getElementById('st-from-store');
+            if (fromInput) fromInput.value = currentStore;
 
-        function closeStoreSwitcherModal() {
-            document.getElementById('modal-store-switcher')?.classList.add('hidden');
-        }
-
-        function selectActiveStore(storeName) {
-            window.state.activeStoreName = storeName;
-            saveState();
-            closeStoreSwitcherModal();
-            renderAdminDashboard();
-            showToast(`Switched active store to ${storeName}`, 'success');
-        }
-
-        function handleAddNewBranchStore(e) {
-            e.preventDefault();
-            const storeName = document.getElementById('new-branch-store-name').value.trim();
-            const username = document.getElementById('new-branch-username').value.trim();
-            if (!storeName || !username) return;
-
-            const base = window.state.currentAdmin || {};
-            const newStoreAdmin = {
-                username,
-                email: base.email || `${username}@cmpos.my`,
-                password: base.password || 'password123',
-                accessLevel: 'ADMIN',
-                businessName: storeName,
-                industry: base.industry || 'Food & Hospitality',
-                industryName: base.industryName || 'Branch Store',
-                jobRole: 'Manager',
-                businessType: base.businessType || 'F&B',
-                merchantTypes: ['Physical Merchant'],
-                serviceModes: ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery'],
-                deleted: false
-            };
-            window.state.admins.push(newStoreAdmin);
-            window.state.activeStoreName = storeName;
-            saveState();
-            document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
-            renderAdminDashboard();
-            showToast(`Created & switched to ${storeName}!`, 'success');
-        }
-
-        function openAdminStoreManagerModal() {
-            document.getElementById('modal-admin-store-manager')?.classList.remove('hidden');
-        }
-
-        /* ===================================================================== */
-        /* STAFF & PAY SALARY MANAGEMENT                                         */
-        /* ===================================================================== */
-        function openAdminAddStaffModal() {
-            document.getElementById('modal-admin-add-staff')?.classList.remove('hidden');
-        }
-
-        function handleCreateStaffFromAdmin(e) {
-            e.preventDefault();
-            const username = document.getElementById('staff-new-username').value.trim();
-            const email = document.getElementById('staff-new-email').value.trim();
-            const password = document.getElementById('staff-new-password').value;
-            const store = getCurrentStoreName();
-
-            window.state.admins.push({
-                username,
-                email,
-                password,
-                accessLevel: 'STAFF',
-                businessName: store,
-                workAt: store,
-                deleted: false
-            });
-            saveState();
-            document.getElementById('modal-admin-add-staff')?.classList.add('hidden');
-            showToast(`Staff account "${username}" created for ${store}!`, 'success');
-        }
-
-        function openAdminPaySalaryModal() {
-            document.getElementById('modal-admin-pay-salary')?.classList.remove('hidden');
-        }
-
-        function handlePaySalarySubmit(e) {
-            e.preventDefault();
-            const staff = document.getElementById('salary-staff-name').value.trim();
-            const amount = parseFloat(document.getElementById('salary-amount').value) || 0;
-            const notes = document.getElementById('salary-notes').value.trim() || 'Monthly Payroll';
-
-            window.state.expenses.unshift({
-                id: 'exp-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                name: `Salary: ${staff}`,
-                cost: amount,
-                category: 'Staff Salary',
-                detail: notes,
-                date: new Date().toISOString().split('T')[0]
-            });
-            saveState();
-            document.getElementById('modal-admin-pay-salary')?.classList.add('hidden');
-            showToast(`Recorded RM ${amount.toFixed(2)} salary payment to ${staff}`, 'success');
-        }
-
-        /* ===================================================================== */
-        /* SMARTPOS BARCODE & PRICE DATABASE WORKSPACE (POS CHECKOUT)            */
-        /* ===================================================================== */
-        function playPosScanBeep(isSuccess = true) {
-            try {
-                if (typeof Tone !== 'undefined') {
-                    const synth = new Tone.Synth().toDestination();
-                    if (isSuccess) {
-                        synth.triggerAttackRelease('C6', '0.07');
-                    } else {
-                        synth.triggerAttackRelease('A3', '0.16');
-                    }
-                }
-            } catch (_) {}
-        }
-
-        window.openPosCheckoutWorkspaceModal = function () {
-            const modal = document.getElementById('modal-pos-checkout-workspace');
-            if (!modal) return;
-            modal.classList.remove('hidden');
-            const storeName = getCurrentStoreName();
-            const storeLabel = document.getElementById('pos-ws-store-label');
-            if (storeLabel) {
-                storeLabel.textContent = `${storeName} • Barcode-to-Price Database & Scanner`;
-            }
-            const txnEl = document.getElementById('receipt-id');
-            if (txnEl) {
-                txnEl.textContent = `TXN #${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-            }
-            switchPosWorkspaceTab('pos');
-            renderPosDatabaseAndShelf();
-            renderPosRegisterCart();
-            updateLiveBarcodePreview();
-            setTimeout(() => document.getElementById('barcode-input')?.focus(), 120);
-        };
-
-        window.closePosCheckoutWorkspaceModal = function () {
-            stopPosCameraScanner();
-            document.getElementById('modal-pos-checkout-workspace')?.classList.add('hidden');
-        };
-
-        window.switchPosWorkspaceTab = function (tabName) {
-            ['pos', 'database', 'guide'].forEach(t => {
-                const view = document.getElementById(`view-${t}`);
-                const btn = document.getElementById(`pos-tab-btn-${t}`);
-                if (view) view.classList.toggle('hidden', t !== tabName);
-                if (btn) {
-                    if (t === tabName) {
-                        btn.classList.add('bg-indigo-600', 'text-white', 'font-bold');
-                        btn.classList.remove('text-slate-300', 'font-semibold');
-                    } else {
-                        btn.classList.remove('bg-indigo-600', 'text-white', 'font-bold');
-                        btn.classList.add('text-slate-300', 'font-semibold');
-                    }
-                }
-            });
-            if (tabName !== 'pos') {
-                stopPosCameraScanner();
-            } else {
-                setTimeout(() => document.getElementById('barcode-input')?.focus(), 80);
-            }
-        };
-
-        function getStoreLinkedPosProducts() {
-            const store = getCurrentStoreName();
-            const storeSkus = (window.state.skuProducts || []).filter(p => !p.businessName || p.businessName === store);
-            if (storeSkus.length > 0) return storeSkus;
-            return (window.state.menuItems || [])
-                .filter(m => !m.businessName || m.businessName === store)
-                .map((m, idx) => ({
-                    id: m.id,
-                    businessName: store,
-                    barcode: String(89012350 + idx),
-                    skuCode: `SKU-${2001 + idx}`,
-                    name: m.name,
-                    category: m.category || 'General',
-                    qty: 50,
-                    costPrice: Number((m.price * 0.5).toFixed(2)),
-                    sellPrice: Number(m.price)
-                }));
-        }
-
-        function renderPosDatabaseAndShelf() {
-            const products = getStoreLinkedPosProducts();
-            const badge = document.getElementById('db-count-badge');
-            if (badge) badge.textContent = products.length;
-
-            // 1. Visual Barcode Shelf on POS Checkout Tab
-            const shelf = document.getElementById('pos-barcode-shelf');
-            if (shelf) {
-                if (!products.length) {
-                    shelf.innerHTML = `
-                        <div class="col-span-full text-center py-6 text-xs text-slate-500">
-                            No barcode products linked yet. Switch to <strong>POS Database</strong> to link your first barcode &amp; price.
-                        </div>
-                    `;
+            const toSelect = document.getElementById('st-to-store');
+            if (toSelect) {
+                if (ownBranches.length === 0) {
+                    toSelect.innerHTML = '<option value="">No other branches registered under your account</option>';
                 } else {
-                    shelf.innerHTML = products.map((p, idx) => {
-                        const code = p.barcode || p.skuCode || `89000${idx}`;
-                        const price = Number(p.sellPrice || p.price || 0);
-                        return `
-                            <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70 hover:bg-white hover:border-indigo-300 transition flex flex-col justify-between space-y-2.5 shadow-2xs">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div>
-                                        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">${escapeHtml(p.category || 'General')}</span>
-                                        <h4 class="font-extrabold text-slate-900 text-sm mt-1 leading-snug">${escapeHtml(p.name)}</h4>
-                                    </div>
-                                    <span class="font-mono font-black text-emerald-700 text-sm shrink-0">RM ${price.toFixed(2)}</span>
-                                </div>
-                                <div class="bg-white rounded-xl border border-slate-200 p-2 flex flex-col items-center justify-center">
-                                    <svg id="shelf-barcode-${idx}" class="max-w-full"></svg>
-                                </div>
-                                <button type="button" onclick="processPosBarcodeScan('${escapeHtml(code)}')"
-                                    class="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs transition">
-                                    <i class="fa-solid fa-barcode"></i>
-                                    <span>Simulate Scan (${escapeHtml(code)})</span>
-                                </button>
-                            </div>
-                        `;
-                    }).join('');
-
-                    // Render JsBarcode SVGs on Shelf
-                    products.forEach((p, idx) => {
-                        const code = p.barcode || p.skuCode || `89000${idx}`;
-                        const svgEl = document.getElementById(`shelf-barcode-${idx}`);
-                        if (svgEl && typeof JsBarcode !== 'undefined') {
-                            try {
-                                JsBarcode(svgEl, code, {
-                                    format: 'CODE128',
-                                    width: 1.5,
-                                    height: 36,
-                                    displayValue: true,
-                                    fontSize: 11,
-                                    margin: 2
-                                });
-                            } catch (_) {}
-                        }
-                    });
+                    toSelect.innerHTML = ownBranches.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
                 }
             }
 
-            // 2. POS Database Table on Database Tab
-            const tbody = document.getElementById('database-table-body');
-            if (tbody) {
-                tbody.innerHTML = products.map((p, idx) => {
-                    const code = p.barcode || p.skuCode || `89000${idx}`;
-                    const price = Number(p.sellPrice || p.price || 0);
-                    return `
-                        <tr class="hover:bg-slate-50">
-                            <td class="py-3 px-4">
-                                <svg id="db-barcode-${idx}" class="max-h-12"></svg>
-                            </td>
-                            <td class="py-3 px-4">
-                                <div class="font-extrabold text-slate-900">${escapeHtml(p.name)}</div>
-                                <div class="font-mono text-[11px] text-slate-500">ID: ${escapeHtml(code)}</div>
-                            </td>
-                            <td class="py-3 px-4 font-mono font-extrabold text-emerald-700">RM ${price.toFixed(2)}</td>
-                            <td class="py-3 px-4 text-right space-x-1">
-                                <button type="button" onclick="switchPosWorkspaceTab('pos'); processPosBarcodeScan('${escapeHtml(code)}');"
-                                    class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold">
-                                    Scan
-                                </button>
-                                <button type="button" onclick="deleteProductFromPosDatabase('${escapeHtml(p.id)}')"
-                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold">
-                                    Delete
-                                </button>
-                            </td>
-                        </tr>
-                    `;
-                }).join('');
-
-                products.forEach((p, idx) => {
-                    const code = p.barcode || p.skuCode || `89000${idx}`;
-                    const svgEl = document.getElementById(`db-barcode-${idx}`);
-                    if (svgEl && typeof JsBarcode !== 'undefined') {
-                        try {
-                            JsBarcode(svgEl, code, {
-                                format: 'CODE128',
-                                width: 1.3,
-                                height: 30,
-                                displayValue: true,
-                                fontSize: 10,
-                                margin: 2
-                            });
-                        } catch (_) {}
-                    }
-                });
+            const prodSelect = document.getElementById('st-product-select');
+            if (prodSelect) {
+                const prods = getStoreLinkedPosProducts();
+                prodSelect.innerHTML = prods.map(p =>
+                    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (Stock: ${p.qty ?? 10})</option>`
+                ).join('');
             }
+            renderStockTransferHistory();
         }
 
-        function handleManualScan(e) {
+        function closeStockTransferView() {
+            showProductSubWorkspace('product-workspace-list-view');
+            renderAdminProductsTable();
+        }
+
+        function handleExecuteStockTransfer(e) {
             e.preventDefault();
-            const input = document.getElementById('barcode-input');
-            const code = input?.value.trim();
-            if (!code) return;
-            processPosBarcodeScan(code);
-            input.value = '';
-            input.focus();
-        }
+            const fromStore = getCurrentStoreName();
+            const toStore = document.getElementById('st-to-store')?.value;
+            const prodId = document.getElementById('st-product-select')?.value;
+            const qty = parseInt(document.getElementById('st-transfer-qty')?.value, 10) || 0;
 
-        window.processPosBarcodeScan = function (rawCode) {
-            const code = String(rawCode || '').trim();
-            if (!code) return;
-
-            const products = getStoreLinkedPosProducts();
-            const matched = products.find(p =>
-                String(p.barcode || '').toLowerCase() === code.toLowerCase() ||
-                String(p.skuCode || '').toLowerCase() === code.toLowerCase()
-            );
-
-            const lastBanner = document.getElementById('last-scanned-banner');
-            const unlinkedBanner = document.getElementById('unlinked-alert-banner');
-
-            if (matched) {
-                playPosScanBeep(true);
-                unlinkedBanner?.classList.add('hidden');
-                lastBanner?.classList.remove('hidden');
-
-                const price = Number(matched.sellPrice || matched.price || 0);
-                document.getElementById('last-scanned-name').textContent = `${matched.name} (${code})`;
-                document.getElementById('last-scanned-price').textContent = `RM ${price.toFixed(2)}`;
-
-                const existing = posCart.find(item => item.barcode === code);
-                if (existing) {
-                    existing.qty += 1;
-                } else {
-                    posCart.push({
-                        id: matched.id,
-                        barcode: code,
-                        name: matched.name,
-                        price: price,
-                        qty: 1
-                    });
-                }
-                renderPosRegisterCart();
-                showToast(`Scanned: ${matched.name} — RM ${price.toFixed(2)}`, 'success');
-            } else {
-                playPosScanBeep(false);
-                posLastUnlinkedBarcode = code;
-                lastBanner?.classList.add('hidden');
-                unlinkedBanner?.classList.remove('hidden');
-                const codeDisp = document.getElementById('unlinked-code-display');
-                if (codeDisp) codeDisp.textContent = code;
-                showToast(`Barcode "${code}" not found in database.`, 'warning');
-            }
-        };
-
-        window.quickLinkUnlinkedBarcode = function () {
-            switchPosWorkspaceTab('database');
-            const nbInput = document.getElementById('new-barcode');
-            if (nbInput) {
-                nbInput.value = posLastUnlinkedBarcode;
-                updateLiveBarcodePreview();
-            }
-            document.getElementById('new-name')?.focus();
-        };
-
-        function renderPosRegisterCart() {
-            const container = document.getElementById('cart-items-container');
-            if (!container) return;
-
-            if (!posCart.length) {
-                container.innerHTML = `
-                    <div id="empty-cart-placeholder" class="h-44 flex flex-col items-center justify-center text-slate-400 text-center">
-                        <i class="fa-solid fa-basket-shopping text-4xl text-slate-200 mb-2"></i>
-                        <p class="text-sm font-semibold text-slate-500">Register is empty</p>
-                        <p class="text-xs max-w-[220px] mt-1">Scan a barcode on the left to automatically pull its price into this receipt.</p>
-                    </div>
-                `;
-            } else {
-                container.innerHTML = posCart.map((item, idx) => `
-                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <div class="min-w-0 flex-1">
-                            <div class="font-extrabold text-slate-900 text-xs truncate">${escapeHtml(item.name)}</div>
-                            <div class="text-[11px] font-mono text-slate-500">${escapeHtml(item.barcode)} &bull; RM ${item.price.toFixed(2)}</div>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="adjustPosCartItemQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-extrabold text-slate-700">-</button>
-                            <span class="w-6 text-center font-extrabold text-xs">${item.qty}</span>
-                            <button type="button" onclick="adjustPosCartItemQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-extrabold text-slate-700">+</button>
-                        </div>
-                        <div class="font-mono font-extrabold text-xs text-slate-900 w-16 text-right">
-                            RM ${(item.price * item.qty).toFixed(2)}
-                        </div>
-                    </div>
-                `).join('');
-            }
-
-            const totalQty = posCart.reduce((acc, it) => acc + it.qty, 0);
-            const subtotal = posCart.reduce((acc, it) => acc + (it.price * it.qty), 0);
-
-            const countEl = document.getElementById('cart-item-count');
-            const subEl = document.getElementById('cart-subtotal');
-            const taxEl = document.getElementById('cart-tax');
-            const totEl = document.getElementById('cart-total');
-
-            if (countEl) countEl.textContent = totalQty;
-            if (subEl) subEl.textContent = `RM ${subtotal.toFixed(2)}`;
-            if (taxEl) taxEl.textContent = `RM 0.00`;
-            if (totEl) totEl.textContent = `RM ${subtotal.toFixed(2)}`;
-        }
-
-        window.adjustPosCartItemQty = function (idx, delta) {
-            if (!posCart[idx]) return;
-            posCart[idx].qty += delta;
-            if (posCart[idx].qty <= 0) {
-                posCart.splice(idx, 1);
-            }
-            renderPosRegisterCart();
-        };
-
-        window.clearPosRegisterCart = function () {
-            posCart = [];
-            document.getElementById('last-scanned-banner')?.classList.add('hidden');
-            document.getElementById('unlinked-alert-banner')?.classList.add('hidden');
-            renderPosRegisterCart();
-        };
-
-        window.completePosRegisterCheckout = function () {
-            if (!posCart.length) {
-                showToast('Scan at least one product before completing checkout.', 'warning');
+            if (!toStore) {
+                showToast('Add another branch store under your account first to transfer stock.', 'warning');
                 return;
             }
-            const storeName = getCurrentStoreName();
-            const customer = document.getElementById('pos-checkout-customer')?.value.trim() || 'Walk-in Customer';
-            const payMethod = document.getElementById('pos-checkout-pay-method')?.value || 'Cash';
-            const subtotal = posCart.reduce((acc, it) => acc + (it.price * it.qty), 0);
-            const orderNumber = 'POS-' + Date.now().toString().slice(-6);
+            if (!prodId || qty <= 0) return;
 
-            const newOrder = {
-                orderNumber,
-                businessName: storeName,
-                tableOrName: customer,
-                orderType: 'Walk In',
-                paymentMethod: payMethod,
-                status: 'COMPLETED',
-                paid: true,
-                timestamp: new Date().toLocaleString(),
-                items: posCart.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
-                subTotal: subtotal,
-                codFee: 0,
-                discount: 0,
-                tax: 0,
-                sst: 0,
-                grandTotal: subtotal
-            };
-
-            window.state.orders.unshift(newOrder);
-            saveState();
-            clearPosRegisterCart();
-            closePosCheckoutWorkspaceModal();
-            renderAdminDashboard();
-            openReceiptModalForOrder(orderNumber, true);
-            showToast(`POS Sale ${orderNumber} completed (RM ${subtotal.toFixed(2)})!`, 'success');
-        };
-
-        /* POS Database Actions */
-        window.generateRandomBarcodeNumber = function () {
-            const rand = '890' + Math.floor(10000 + Math.random() * 89999);
-            const input = document.getElementById('new-barcode');
-            if (input) {
-                input.value = rand;
-                updateLiveBarcodePreview();
+            const srcProd = (window.state.skuProducts || []).find(p => p.id === prodId);
+            if (!srcProd) {
+                showToast('Selected product not found.', 'error');
+                return;
             }
-        };
 
-        window.updateLiveBarcodePreview = function () {
-            const code = document.getElementById('new-barcode')?.value.trim() || '89012345';
-            const price = parseFloat(document.getElementById('new-price')?.value) || 0;
-            const svgEl = document.getElementById('live-barcode-svg');
-            const labelEl = document.getElementById('preview-label-text');
-            if (labelEl) {
-                labelEl.textContent = `Visual Label: RM ${price.toFixed(2)} (Linked to ID ${code})`;
+            const currentQty = Number(srcProd.qty ?? 10);
+            if (qty > currentQty) {
+                showToast(`Insufficient stock (Available: ${currentQty}).`, 'error');
+                return;
             }
-            if (svgEl && typeof JsBarcode !== 'undefined') {
-                try {
-                    JsBarcode(svgEl, code, {
-                        format: 'CODE128',
-                        width: 1.8,
-                        height: 44,
-                        displayValue: true,
-                        fontSize: 12,
-                        margin: 4
-                    });
-                } catch (_) {}
-            }
-        };
 
-        window.saveProductToPosDatabase = function (e) {
-            e.preventDefault();
-            const barcode = document.getElementById('new-barcode').value.trim();
-            const name = document.getElementById('new-name').value.trim();
-            const sellPrice = parseFloat(document.getElementById('new-price').value) || 0;
-            const category = document.getElementById('new-category').value.trim() || 'General';
-            const storeName = getCurrentStoreName();
+            srcProd.qty = currentQty - qty;
 
-            if (!barcode || !name || sellPrice <= 0) return;
-
-            const existingIdx = (window.state.skuProducts || []).findIndex(p =>
-                p.businessName === storeName && String(p.barcode) === barcode
+            const destProd = (window.state.skuProducts || []).find(p =>
+                p.businessName === toStore && (p.name === srcProd.name || (srcProd.barcode && p.barcode === srcProd.barcode))
             );
-
-            if (existingIdx !== -1) {
-                window.state.skuProducts[existingIdx] = {
-                    ...window.state.skuProducts[existingIdx],
-                    name,
-                    sellPrice,
-                    category
-                };
+            if (destProd) {
+                destProd.qty = Number(destProd.qty || 0) + qty;
             } else {
                 window.state.skuProducts.unshift({
+                    ...srcProd,
                     id: 'sku-' + Date.now(),
-                    businessName: storeName,
-                    barcode,
-                    skuCode: 'SKU-' + barcode,
-                    name,
-                    category,
-                    qty: 50,
-                    costPrice: Number((sellPrice * 0.5).toFixed(2)),
-                    sellPrice,
-                    expiryDate: '',
-                    images: [],
+                    businessName: toStore,
+                    qty: qty,
                     createdAt: new Date().toISOString().split('T')[0]
                 });
             }
 
-            // Also sync to Storefront Menu Items
-            const menuIdx = (window.state.menuItems || []).findIndex(m => m.businessName === storeName && m.name === name);
-            if (menuIdx !== -1) {
-                window.state.menuItems[menuIdx].price = sellPrice;
-            } else {
-                window.state.menuItems.push({
-                    id: 'm-' + Date.now(),
-                    businessName: storeName,
-                    name,
-                    price: sellPrice,
-                    category,
-                    icon: '🏷️',
-                    desc: `Barcode ID: ${barcode}`
-                });
-            }
-
-            saveState();
-            renderPosDatabaseAndShelf();
-            document.getElementById('new-name').value = '';
-            document.getElementById('new-price').value = '';
-            showToast(`Barcode ${barcode} linked to ${name} (RM ${sellPrice.toFixed(2)})!`, 'success');
-        };
-
-        window.deleteProductFromPosDatabase = function (prodId) {
-            window.state.skuProducts = (window.state.skuProducts || []).filter(p => p.id !== prodId);
-            saveState();
-            renderPosDatabaseAndShelf();
-            showToast('Product removed from POS database.', 'info');
-        };
-
-        /* POS Camera Scanner */
-        window.togglePosCameraScanner = function () {
-            const wrapper = document.getElementById('camera-wrapper');
-            const btnText = document.getElementById('camera-btn-text');
-            if (!wrapper) return;
-
-            if (posIsCameraRunning) {
-                stopPosCameraScanner();
-                return;
-            }
-
-            wrapper.classList.remove('hidden');
-            if (btnText) btnText.textContent = 'Stop Camera';
-
-            if (typeof Html5Qrcode !== 'undefined') {
-                posScannerInstance = new Html5Qrcode('reader');
-                posScannerInstance.start(
-                    { facingMode: 'environment' },
-                    { fps: 10, qrbox: { width: 240, height: 120 } },
-                    (decodedText) => {
-                        processPosBarcodeScan(decodedText);
-                    },
-                    () => {}
-                ).then(() => {
-                    posIsCameraRunning = true;
-                }).catch(() => {
-                    showToast('Camera permission denied or unavailable on this browser. Use Simulate Scan or USB input.', 'warning');
-                    wrapper.classList.add('hidden');
-                    if (btnText) btnText.textContent = 'Open Camera Scanner';
-                });
-            }
-        };
-
-        function stopPosCameraScanner() {
-            const wrapper = document.getElementById('camera-wrapper');
-            const btnText = document.getElementById('camera-btn-text');
-            if (posScannerInstance && posIsCameraRunning) {
-                posScannerInstance.stop().catch(() => {});
-            }
-            posIsCameraRunning = false;
-            wrapper?.classList.add('hidden');
-            if (btnText) btnText.textContent = 'Open Camera Scanner';
-        }
-
-        /* ===================================================================== */
-        /* GUEST STOREFRONT & DIRECTORY LOGIC                                    */
-        /* ===================================================================== */
-        function enterGuestMode(preselectedShop = null) {
-            showView('view-guest');
-            if (preselectedShop) {
-                openGuestMerchantProfile(preselectedShop);
-            } else {
-                backToGuestMerchantDirectory();
-            }
-        }
-
-        function renderGuestMerchantDirectory() {
-            const grid = document.getElementById('guest-merchant-directory-grid');
-            if (!grid) return;
-            const stores = getActiveMerchantStores();
-            grid.innerHTML = stores.map(storeName => {
-                const logo = window.state.storeLogos[storeName];
-                const adminObj = (window.state.admins || []).find(a => a.businessName === storeName);
-                const sub = adminObj?.industryName || adminObj?.businessType || 'Verified Store';
-                return `
-                    <button type="button" onclick="openGuestMerchantProfile('${escapeHtml(storeName)}')"
-                        class="group bg-white rounded-3xl border border-slate-200 hover:border-emerald-500 p-4 shadow-xs hover:shadow-lg transition-all flex flex-col items-center text-center space-y-2.5">
-                        <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl overflow-hidden border border-emerald-200">
-                            ${logo ? `<img src="${escapeHtml(logo)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover">` : '<i class="fa-solid fa-store"></i>'}
-                        </div>
-                        <div>
-                            <div class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 decoration-2 underline-offset-4 group-hover:text-emerald-700">
-                                ${escapeHtml(storeName)}
-                            </div>
-                            <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(sub)}</div>
-                        </div>
-                    </button>
-                `;
-            }).join('');
-        }
-
-        function backToGuestMerchantDirectory() {
-            guestState.selectedShop = null;
-            document.getElementById('guest-merchant-directory-section')?.classList.remove('hidden');
-            document.getElementById('guest-order-setup-section')?.classList.add('hidden');
-            document.getElementById('guest-menu-workspace')?.classList.add('hidden');
-            document.getElementById('category-tabs')?.classList.add('hidden');
-            document.getElementById('mobile-bottom-bar')?.classList.add('hidden');
-            document.getElementById('guest-shop-title').textContent = 'Merchant Directory';
-            renderGuestMerchantDirectory();
-        }
-
-        function openGuestMerchantProfile(storeName) {
-            guestState.selectedShop = storeName;
-            document.getElementById('guest-merchant-directory-section')?.classList.add('hidden');
-            document.getElementById('guest-order-setup-section')?.classList.remove('hidden');
-            document.getElementById('guest-menu-workspace')?.classList.add('hidden');
-
-            document.getElementById('guest-shop-title').textContent = storeName;
-            document.getElementById('guest-setup-merchant-heading').textContent = storeName;
-
-            const profile = window.state.storeProfiles[storeName] || {};
-            const dec = window.state.storeDecorations[storeName] || {};
-            const logo = window.state.storeLogos[storeName] || 'https://placehold.co/160x160/10b981/ffffff?text=STORE';
-
-            const logoImg = document.getElementById('guest-store-profile-logo');
-            if (logoImg) logoImg.src = logo;
-
-            const coverBanner = document.getElementById('guest-store-cover-banner');
-            if (coverBanner) {
-                if (dec.coverUrl) {
-                    coverBanner.style.backgroundImage = `url('${dec.coverUrl}')`;
-                } else {
-                    coverBanner.style.backgroundImage = '';
-                }
-            }
-
-            const discWrap = document.getElementById('guest-store-discount-banner-wrap');
-            const discImg = document.getElementById('guest-store-discount-banner-img');
-            if (discWrap && discImg) {
-                if (dec.discountBannerUrl) {
-                    discImg.src = dec.discountBannerUrl;
-                    discWrap.classList.remove('hidden');
-                } else {
-                    discWrap.classList.add('hidden');
-                }
-            }
-
-            document.getElementById('guest-store-aboutus-text').textContent =
-                profile.aboutUs || `Welcome to ${storeName}! Browse our catalog, pay seamlessly via QR or counter, or request COD delivery.`;
-            document.getElementById('guest-store-default-pay-badge').textContent =
-                profile.defaultPaymentType || 'DuitNow QR / Cash';
-            document.getElementById('guest-store-payment-terms-text').textContent =
-                profile.paymentTerms || 'Instant confirmation upon order placement. Pay via Merchant QR or Counter.';
-
-            const ctaGroup = document.getElementById('guest-store-primary-cta-group');
-            if (ctaGroup) {
-                ctaGroup.innerHTML = `
-                    <button type="button" onclick="enterGuestShopMenuWorkspace()"
-                        class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-md flex items-center gap-2">
-                        <i class="fa-solid fa-bag-shopping"></i> <span>Browse Store &amp; Order</span>
-                    </button>
-                    <button type="button" onclick="openGuestQrPaymentModal()"
-                        class="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs shadow-md flex items-center gap-2">
-                        <i class="fa-solid fa-qrcode text-emerald-400"></i> <span>Pay with QR</span>
-                    </button>
-                `;
-            }
-
-            const setupForm = document.getElementById('guest-setup-form-container');
-            if (setupForm) {
-                const adminObj = (window.state.admins || []).find(a => a.businessName === storeName);
-                const modes = adminObj?.serviceModes || ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery'];
-                setupForm.innerHTML = `
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                        <div>
-                            <label class="block font-bold text-slate-600 mb-1">Order / Service Mode</label>
-                            <select id="guest-setup-order-type" onchange="guestState.orderType = this.value"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold">
-                                ${modes.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-bold text-slate-600 mb-1">Your Name / Table No</label>
-                            <input type="text" id="guest-setup-name" placeholder="e.g. Table 4 / Ali"
-                                oninput="guestState.tableOrName = this.value"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold">
-                        </div>
-                        <div class="flex items-end">
-                            <button type="button" onclick="enterGuestShopMenuWorkspace()"
-                                class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
-                                Continue to Catalog &rarr;
-                            </button>
-                        </div>
-                    </div>
-                `;
-            }
-        }
-
-        function enterGuestShopMenuWorkspace() {
-            const storeName = guestState.selectedShop || getActiveMerchantStores()[0];
-            guestState.selectedShop = storeName;
-            document.getElementById('guest-merchant-directory-section')?.classList.add('hidden');
-            document.getElementById('guest-order-setup-section')?.classList.add('hidden');
-            document.getElementById('guest-menu-workspace')?.classList.remove('hidden');
-            document.getElementById('mobile-bottom-bar')?.classList.remove('hidden');
-
-            document.getElementById('active-shop-banner-name').textContent = storeName;
-            renderGuestMenuItems();
-            renderGuestCarts();
-        }
-
-        function renderGuestMenuItems() {
-            const storeName = guestState.selectedShop || getActiveMerchantStores()[0];
-            const items = (window.state.menuItems || []).filter(m => !m.businessName || m.businessName === storeName);
-            const grid = document.getElementById('menu-grid');
-            const countLabel = document.getElementById('menu-count-label');
-            if (countLabel) countLabel.textContent = `${items.length} items`;
-            if (!grid) return;
-
-            grid.innerHTML = items.map(item => `
-                <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs hover:shadow-md transition flex flex-col justify-between space-y-3">
-                    <div class="flex items-start gap-3">
-                        <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-2xl flex items-center justify-center shrink-0 border border-emerald-100">
-                            ${escapeHtml(item.icon || '🛍️')}
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">${escapeHtml(item.category || 'Item')}</span>
-                            <h3 class="font-extrabold text-slate-900 text-sm leading-snug">${escapeHtml(item.name)}</h3>
-                            <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
-                        </div>
-                    </div>
-                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <span class="font-extrabold text-base text-slate-900">RM ${Number(item.price).toFixed(2)}</span>
-                        <button type="button" onclick="addItemToGuestCart('${escapeHtml(item.id)}')"
-                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-2xs">
-                            <i class="fa-solid fa-plus"></i> <span>Add</span>
-                        </button>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        function addItemToGuestCart(itemId) {
-            const item = (window.state.menuItems || []).find(m => m.id === itemId);
-            if (!item) return;
-            const existing = guestState.cart.find(c => c.id === itemId);
-            if (existing) {
-                existing.qty += 1;
-            } else {
-                guestState.cart.push({ id: item.id, name: item.name, price: Number(item.price), qty: 1 });
-            }
-            renderGuestCarts();
-            showToast(`Added ${item.name} to cart`, 'success');
-        }
-
-        function renderGuestCarts() {
-            const totalQty = guestState.cart.reduce((s, c) => s + c.qty, 0);
-            const subTotal = guestState.cart.reduce((s, c) => s + c.price * c.qty, 0);
-
-            const headerCount = document.getElementById('header-cart-count');
-            const mobCount = document.getElementById('mobile-bar-count');
-            const mobTotal = document.getElementById('mobile-bar-total');
-            if (headerCount) headerCount.textContent = totalQty;
-            if (mobCount) mobCount.textContent = totalQty;
-            if (mobTotal) mobTotal.textContent = `RM ${subTotal.toFixed(2)}`;
-
-            const html = `
-                <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-                    <span class="font-extrabold text-sm text-slate-900">Your Order (${totalQty})</span>
-                    <span class="text-xs font-bold text-emerald-700">${escapeHtml(guestState.orderType)}</span>
-                </div>
-                <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
-                    ${guestState.cart.length === 0
-                        ? '<p class="text-xs text-slate-400 text-center py-8">Your cart is empty. Tap + Add on items to start ordering.</p>'
-                        : guestState.cart.map((c, idx) => `
-                            <div class="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
-                                <div class="min-w-0 flex-1">
-                                    <div class="font-extrabold text-slate-900 truncate">${escapeHtml(c.name)}</div>
-                                    <div class="text-slate-500">RM ${c.price.toFixed(2)}</div>
-                                </div>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="updateGuestCartQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-white border font-bold">-</button>
-                                    <span class="font-extrabold w-5 text-center">${c.qty}</span>
-                                    <button type="button" onclick="updateGuestCartQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-white border font-bold">+</button>
-                                </div>
-                            </div>
-                        `).join('')}
-                </div>
-                <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-3 text-xs">
-                    <input type="text" placeholder="Your Name or Table No *" value="${escapeHtml(guestState.tableOrName)}"
-                        oninput="guestState.tableOrName = this.value"
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold">
-                    <div class="flex items-center justify-between text-base font-extrabold text-slate-900">
-                        <span>Total</span>
-                        <span>RM ${subTotal.toFixed(2)}</span>
-                    </div>
-                    <button type="button" onclick="submitGuestOrderCheckout()"
-                        class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md">
-                        Place Order Now
-                    </button>
-                </div>
-            `;
-
-            const desk = document.getElementById('desktop-cart-container');
-            const mob = document.getElementById('mobile-cart-container');
-            if (desk) desk.innerHTML = html;
-            if (mob) mob.innerHTML = html;
-        }
-
-        function updateGuestCartQty(idx, delta) {
-            if (!guestState.cart[idx]) return;
-            guestState.cart[idx].qty += delta;
-            if (guestState.cart[idx].qty <= 0) guestState.cart.splice(idx, 1);
-            renderGuestCarts();
-        }
-
-        function toggleMobileCart() {
-            document.getElementById('mobile-cart-drawer')?.classList.toggle('hidden');
-        }
-
-        function submitGuestOrderCheckout() {
-            if (!guestState.cart.length) {
-                showToast('Please add at least one item to your cart.', 'warning');
-                return;
-            }
-            const storeName = guestState.selectedShop || getActiveMerchantStores()[0];
-            const subTotal = guestState.cart.reduce((s, c) => s + c.price * c.qty, 0);
-            const orderNumber = 'ORD-' + Date.now().toString().slice(-6);
-
-            const orderObj = {
-                orderNumber,
-                businessName: storeName,
-                tableOrName: guestState.tableOrName.trim() || 'Guest Customer',
-                orderType: guestState.orderType || 'Dine In',
-                paymentMethod: 'Pay at Counter',
-                status: 'PENDING',
-                paid: false,
-                timestamp: new Date().toLocaleString(),
-                items: guestState.cart.map(c => ({ name: c.name, qty: c.qty, price: c.price })),
-                subTotal,
-                codFee: 0,
-                discount: 0,
-                tax: 0,
-                sst: 0,
-                grandTotal: subTotal
-            };
-
-            window.state.orders.unshift(orderObj);
-            guestState.cart = [];
-            saveState();
-            renderGuestCarts();
-            document.getElementById('mobile-cart-drawer')?.classList.add('hidden');
-            openReceiptModalForOrder(orderNumber, false);
-        }
-
-        /* ===================================================================== */
-        /* GUEST QR PAYMENT & AI ROBOT VOICE RECEIPT                             */
-        /* ===================================================================== */
-        function openGuestQrPaymentModal() {
-            const storeName = guestState.selectedShop || getActiveMerchantStores()[0];
-            const profile = window.state.storeProfiles[storeName] || {};
-            document.getElementById('qrpay-merchant-name-badge').textContent = storeName;
-            document.getElementById('qrpay-method-badge').textContent = profile.defaultPaymentType || 'DuitNow QR Payment';
-            document.getElementById('qrpay-merchant-ref-text').textContent = profile.paymentRefLink || 'Scan Merchant QR & enter amount paid';
-
-            const container = document.getElementById('qrpay-merchant-photo-container');
-            if (container) {
-                if (profile.paymentQrImage) {
-                    container.innerHTML = `<img src="${escapeHtml(profile.paymentQrImage)}" alt="Merchant QR" class="w-44 h-44 object-contain rounded-2xl border bg-white p-2 shadow-xs">`;
-                } else {
-                    container.innerHTML = `<div id="generated-fallback-pay-qr" class="bg-white p-2 rounded-2xl border"></div>`;
-                    setTimeout(() => {
-                        const el = document.getElementById('generated-fallback-pay-qr');
-                        if (el && typeof QRCode !== 'undefined') {
-                            new QRCode(el, { text: `CMPOS_PAY:${storeName}`, width: 140, height: 140 });
-                        }
-                    }, 30);
-                }
-            }
-
-            const cartTotal = guestState.cart.reduce((s, c) => s + c.price * c.qty, 0);
-            if (cartTotal > 0) {
-                document.getElementById('qrpay-paid-amount').value = cartTotal.toFixed(2);
-            }
-            document.getElementById('modal-guest-qr-payment')?.classList.remove('hidden');
-        }
-
-        function closeGuestQrPaymentModal() {
-            if (guestQrScannerInstance && guestQrCameraRunning) {
-                guestQrScannerInstance.stop().catch(() => {});
-                guestQrCameraRunning = false;
-            }
-            document.getElementById('modal-guest-qr-payment')?.classList.add('hidden');
-        }
-
-        function speakAiRobotVoice(text) {
-            lastSpokenReceiptText = text;
-            const avatar = document.getElementById('ai-robot-avatar-icon');
-            avatar?.classList.add('robot-speaking');
-            try {
-                if ('speechSynthesis' in window) {
-                    window.speechSynthesis.cancel();
-                    const utter = new SpeechSynthesisUtterance(text);
-                    utter.rate = 0.96;
-                    utter.pitch = 1.05;
-                    utter.onend = () => avatar?.classList.remove('robot-speaking');
-                    window.speechSynthesis.speak(utter);
-                } else {
-                    setTimeout(() => avatar?.classList.remove('robot-speaking'), 1500);
-                }
-            } catch (_) {
-                setTimeout(() => avatar?.classList.remove('robot-speaking'), 1500);
-            }
-        }
-
-        function testAiRobotVoiceAnnouncement() {
-            const amt = parseFloat(document.getElementById('qrpay-paid-amount')?.value) || 12.50;
-            speakAiRobotVoice(`Payment received. Ringgit Malaysia ${amt.toFixed(2)}. Thank you!`);
-        }
-
-        function replayReceiptAiRobotVoice() {
-            if (lastSpokenReceiptText) speakAiRobotVoice(lastSpokenReceiptText);
-        }
-
-        function confirmGuestQrPaymentAndSpeakReceipt(e) {
-            e.preventDefault();
-            const storeName = guestState.selectedShop || getActiveMerchantStores()[0];
-            const custName = document.getElementById('qrpay-customer-name').value.trim() || 'Guest Customer';
-            const paidAmt = parseFloat(document.getElementById('qrpay-paid-amount').value) || 0;
-            const orderNumber = 'QRP-' + Date.now().toString().slice(-6);
-
-            const items = guestState.cart.length
-                ? guestState.cart.map(c => ({ name: c.name, qty: c.qty, price: c.price }))
-                : [{ name: 'Merchant QR Direct Payment', qty: 1, price: paidAmt }];
-
-            const orderObj = {
-                orderNumber,
-                businessName: storeName,
-                tableOrName: custName,
-                orderType: guestState.orderType || 'Walk In',
-                paymentMethod: 'Merchant QR Payment (AI Voice)',
-                status: 'COMPLETED',
-                paid: true,
-                timestamp: new Date().toLocaleString(),
-                items,
-                subTotal: paidAmt,
-                codFee: 0,
-                discount: 0,
-                tax: 0,
-                sst: 0,
-                grandTotal: paidAmt
-            };
-
-            window.state.orders.unshift(orderObj);
-            guestState.cart = [];
-            saveState();
-            renderGuestCarts();
-            closeGuestQrPaymentModal();
-
-            const spoken = `QR Payment confirmed for ${storeName}. Amount received: Ringgit Malaysia ${paidAmt.toFixed(2)}.`;
-            speakAiRobotVoice(spoken);
-            openReceiptModalForOrder(orderNumber, false, spoken);
-        }
-
-        /* ===================================================================== */
-        /* RECEIPT MODAL & ADMIN PRINT/EXPORT                                    */
-        /* ===================================================================== */
-        function openReceiptModalForOrder(orderNumber, isAdminView = false, aiSpokenText = '') {
-            const order = (window.state.orders || []).find(o => o.orderNumber === orderNumber);
-            if (!order) return;
-            activeReceiptOrderNumber = orderNumber;
-
-            document.getElementById('receipt-timestamp').textContent = `${order.businessName} • ${order.timestamp}`;
-            document.getElementById('receipt-order-number').textContent = order.orderNumber;
-            document.getElementById('receipt-table-or-name').textContent = order.tableOrName;
-            document.getElementById('receipt-order-type').textContent = order.orderType;
-            document.getElementById('receipt-paymethod-val').textContent = order.paymentMethod || 'Pay at Counter';
-
-            const aiBanner = document.getElementById('receipt-ai-robot-banner');
-            const aiTextEl = document.getElementById('receipt-ai-robot-spoken-text');
-            if (aiBanner && aiTextEl) {
-                if (aiSpokenText) {
-                    aiTextEl.textContent = aiSpokenText;
-                    aiBanner.classList.remove('hidden');
-                } else {
-                    aiBanner.classList.add('hidden');
-                }
-            }
-
-            const itemsList = document.getElementById('receipt-items-list');
-            if (itemsList) {
-                itemsList.innerHTML = (order.items || []).map(it => `
-                    <div class="grid grid-cols-12 items-center py-2.5 text-[13px]">
-                        <div class="col-span-2 text-center font-bold">${it.qty}</div>
-                        <div class="col-span-7 text-left font-medium text-slate-900">${escapeHtml(it.name)}</div>
-                        <div class="col-span-3 text-right font-semibold">${(it.qty * it.price).toFixed(2)}</div>
-                    </div>
-                `).join('');
-            }
-
-            document.getElementById('receipt-sub-total').textContent = `RM ${Number(order.subTotal || 0).toFixed(2)}`;
-            document.getElementById('receipt-discount').textContent = `RM ${Number(order.discount || 0).toFixed(2)}`;
-            document.getElementById('receipt-tax').textContent = `RM ${Number(order.tax || 0).toFixed(2)}`;
-            document.getElementById('receipt-sst').textContent = `RM ${Number(order.sst || 0).toFixed(2)}`;
-            document.getElementById('receipt-grand-total').textContent = `RM ${Number(order.grandTotal || 0).toFixed(2)}`;
-
-            const payStatusBtn = document.getElementById('receipt-payment-status');
-            if (payStatusBtn) {
-                payStatusBtn.textContent = order.paid ? 'Paid' : 'Unpaid';
-                payStatusBtn.className = order.paid
-                    ? 'px-5 py-1 rounded-full text-white text-[13px] font-bold bg-emerald-600'
-                    : 'px-5 py-1 rounded-full text-white text-[13px] font-bold bg-amber-500';
-            }
-
-            document.getElementById('admin-receipt-print-export')?.classList.toggle('hidden', !isAdminView && !window.state.currentAdmin);
-            document.getElementById('modal-receipt')?.classList.remove('hidden');
-        }
-
-        function closeReceiptModal() {
-            document.getElementById('modal-receipt')?.classList.add('hidden');
-        }
-
-        function toggleReceiptOrderPayment() {
-            if (!activeReceiptOrderNumber) return;
-            const order = window.state.orders.find(o => o.orderNumber === activeReceiptOrderNumber);
-            if (!order) return;
-            order.paid = !order.paid;
-            order.status = order.paid ? 'COMPLETED' : 'PENDING';
-            saveState();
-            openReceiptModalForOrder(order.orderNumber, true);
-            renderAdminDashboard();
-        }
-
-        function switchFromReceiptToAdmin() {
-            closeReceiptModal();
-            if (window.state.currentAdmin) {
-                showView('view-admin-dashboard');
-                renderAdminDashboard();
-            } else {
-                showView('view-admin-auth');
-            }
-        }
-
-        function printCurrentReceipt() {
-            window.print();
-        }
-
-        function setReceiptPrintColorMode(mode) {
-            receiptPrintColorMode = mode;
-            showToast(`Print color mode set to ${mode === 'BW' ? 'Black & White' : 'Colour'}`, 'info');
-        }
-
-        function handlePaperSizeChange(val) {
-            document.getElementById('custom-thermal-inputs')?.classList.toggle('hidden', val !== 'CUSTOM');
-        }
-
-        function connectBluetoothOrDevicePrinter() {
-            showToast('Bluetooth/Thermal printer ready. Click Print to send job.', 'success');
-        }
-
-        function exportReceipt(format) {
-            showToast(`Exporting receipt ${activeReceiptOrderNumber || ''} as ${format}...`, 'success');
-            if (format === 'PDF') window.print();
-        }
-
-        /* ===================================================================== */
-        /* ADMIN DASHBOARD RENDERING & ORDERS                                    */
-        /* ===================================================================== */
-        function renderAdminDashboard() {
-            const admin = window.state.currentAdmin;
-            if (!admin) return;
-            const storeName = getCurrentStoreName();
-
-            document.getElementById('admin-business-title').textContent = storeName;
-            document.getElementById('admin-header-store-badge-name').textContent = storeName;
-            document.getElementById('admin-display-name').textContent = admin.username;
-            document.getElementById('admin-qr-shop-name').textContent = storeName;
-
-            const isCodPartner = admin.accessLevel === 'COD_PARTNER';
-            document.getElementById('cod-partner-self-rate-section')?.classList.toggle('hidden', !isCodPartner);
-            document.getElementById('merchant-cod-delivery-section')?.classList.toggle('hidden', isCodPartner);
-
-            const storeOrders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
-            const pendingCount = storeOrders.filter(o => !o.paid).length;
-            const completedCount = storeOrders.filter(o => o.paid).length;
-            const revenue = storeOrders.filter(o => o.paid).reduce((s, o) => s + Number(o.grandTotal || 0), 0);
-
-            document.getElementById('stat-total-orders').textContent = storeOrders.length;
-            document.getElementById('stat-pending-orders').textContent = pendingCount;
-            document.getElementById('stat-completed-orders').textContent = completedCount;
-            document.getElementById('stat-total-revenue').textContent = `RM ${revenue.toFixed(2)}`;
-
-            const filtered = storeOrders.filter(o => {
-                if (window.state.adminOrderFilter === 'PENDING') return !o.paid;
-                if (window.state.adminOrderFilter === 'COMPLETED') return o.paid;
-                return true;
+            if (!Array.isArray(window.state.stockTransfers)) window.state.stockTransfers = [];
+            window.state.stockTransfers.unshift({
+                id: 'tr-' + Date.now(),
+                fromStore,
+                toStore,
+                productName: srcProd.name,
+                qty,
+                date: new Date().toLocaleString()
             });
 
-            const grid = document.getElementById('admin-orders-grid');
-            if (grid) {
-                if (!filtered.length) {
-                    grid.innerHTML = `
-                        <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-2">
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
-                                <i class="fa-solid fa-receipt"></i>
-                            </div>
-                            <div class="font-extrabold text-slate-800 text-sm">No orders in this filter yet</div>
-                            <p class="text-xs text-slate-500">Use <strong>POS Checkout</strong> or <strong>Create Receipt</strong> to record a new sale.</p>
-                        </div>
-                    `;
-                } else {
-                    grid.innerHTML = filtered.map(o => `
-                        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between space-y-3">
-                            <div class="flex items-start justify-between gap-2">
-                                <div>
-                                    <span class="font-mono font-extrabold text-xs text-slate-900">${escapeHtml(o.orderNumber)}</span>
-                                    <div class="font-bold text-sm text-slate-800 mt-0.5">${escapeHtml(o.tableOrName)}</div>
-                                    <div class="text-[11px] text-slate-500">${escapeHtml(o.orderType)} &bull; ${escapeHtml(o.timestamp)}</div>
-                                </div>
-                                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${o.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                                    ${o.paid ? 'PAID' : 'UNPAID'}
-                                </span>
-                            </div>
-                            <div class="text-xs text-slate-600 border-t border-b border-slate-100 py-2 space-y-1">
-                                ${(o.items || []).map(it => `<div class="flex justify-between"><span>${it.qty}x ${escapeHtml(it.name)}</span><span>RM ${(it.qty * it.price).toFixed(2)}</span></div>`).join('')}
-                            </div>
-                            <div class="flex items-center justify-between">
-                                <span class="font-extrabold text-base text-slate-900">RM ${Number(o.grandTotal || 0).toFixed(2)}</span>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="openReceiptModalForOrder('${escapeHtml(o.orderNumber)}', true)"
-                                        class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                                        Receipt
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    `).join('');
-                }
-            }
-
-            renderAdminShopQrCode();
-            renderAdminPortfolioGrid();
-            renderAdminRoleFormEditor();
-        }
-
-        function setAdminFilter(filter) {
-            window.state.adminOrderFilter = filter;
-            ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
-                const btn = document.getElementById(`filter-btn-${f}`);
-                if (!btn) return;
-                btn.className = f === filter
-                    ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
-                    : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100';
-            });
-            renderAdminDashboard();
-        }
-
-        function previewStoreAsGuestFromAdmin() {
-            const storeName = getCurrentStoreName();
-            document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
-            enterGuestMode(storeName);
-        }
-
-        function exitGuestPreviewToAdmin() {
-            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
-            showView('view-admin-dashboard');
-            renderAdminDashboard();
-        }
-
-        /* ===================================================================== */
-        /* QR MENU GENERATOR, PORTFOLIO & ROLE FORM BUILDER                      */
-        /* ===================================================================== */
-        function renderAdminShopQrCode() {
-            const storeName = getCurrentStoreName();
-            const urlInput = document.getElementById('admin-shop-menu-url');
-            const baseUrl = window.location.href.split('?')[0];
-            const shopUrl = `${baseUrl}?shop=${encodeURIComponent(storeName)}`;
-            if (urlInput) urlInput.value = shopUrl;
-
-            const qrBox = document.getElementById('admin-shop-qrcode');
-            if (qrBox && typeof QRCode !== 'undefined') {
-                qrBox.innerHTML = '';
-                new QRCode(qrBox, { text: shopUrl, width: 124, height: 124 });
-            }
-        }
-
-        function copyAdminShopMenuLink() {
-            const input = document.getElementById('admin-shop-menu-url');
-            if (!input) return;
-            input.select();
-            document.execCommand('copy');
-            showToast('Store link copied to clipboard!', 'success');
-        }
-
-        function downloadAdminShopQrPng() {
-            const canvas = document.querySelector('#admin-shop-qrcode canvas');
-            if (!canvas) {
-                showToast('QR code ready to screenshot or print.', 'info');
-                return;
-            }
-            const link = document.createElement('a');
-            link.download = `${getCurrentStoreName()}-QR.png`;
-            link.href = canvas.toDataURL('image/png');
-            link.click();
-        }
-
-        function resetAdminShopLinkDefault() {
-            renderAdminShopQrCode();
-            showToast('Store QR code refreshed.', 'info');
-        }
-
-        function renderAdminPortfolioGrid() {
-            const store = getCurrentStoreName();
-            const items = window.state.portfolios[store]?.items || [];
-            const grid = document.getElementById('admin-portfolio-items-grid');
-            if (!grid) return;
-            grid.innerHTML = items.map((it, idx) => `
-                <div class="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
-                    <img src="${escapeHtml(it.url)}" alt="${escapeHtml(it.title)}" class="w-full h-28 object-cover">
-                    <div class="p-2 text-[11px] font-bold truncate">${escapeHtml(it.title)}</div>
-                    <button type="button" onclick="removeAdminPortfolioItem(${idx})" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white text-xs">&times;</button>
-                </div>
-            `).join('');
-        }
-
-        function handlePortfolioFileSelect(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                pfTempImageUrl = reader.result;
-                document.getElementById('pf-item-file-label').textContent = file.name;
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function handleAddPortfolioItem(e) {
-            e.preventDefault();
-            const store = getCurrentStoreName();
-            const title = document.getElementById('pf-item-title').value.trim() || 'Showcase';
-            const url = pfTempImageUrl || document.getElementById('pf-item-url').value.trim();
-            if (!url) return;
-            if (!window.state.portfolios[store]) window.state.portfolios[store] = { items: [] };
-            window.state.portfolios[store].items.push({ title, url });
-            pfTempImageUrl = '';
             saveState();
-            renderAdminPortfolioGrid();
-            showToast('Portfolio item added!', 'success');
+            openStockTransferView();
+            showToast(`Transferred ${qty}x ${srcProd.name} from ${fromStore} to ${toStore}!`, 'success');
         }
 
-        function removeAdminPortfolioItem(idx) {
-            const store = getCurrentStoreName();
-            if (window.state.portfolios[store]?.items) {
-                window.state.portfolios[store].items.splice(idx, 1);
-                saveState();
-                renderAdminPortfolioGrid();
-            }
-        }
-
-        function setAdminPortfolioLayout() {}
-        function setAdminPortfolioSize() {}
-
-        function renderAdminRoleFormEditor() {
-            const store = getCurrentStoreName();
-            const fields = window.state.roleForms[store] || [
-                { type: 'FIELD', label: 'Full Name / Contact Number', placeholder: 'Enter your name & WhatsApp' },
-                { type: 'FIELD', label: 'Preferred Date & Time', placeholder: 'e.g. Saturday 3:00 PM' }
-            ];
-            window.state.roleForms[store] = fields;
-            const container = document.getElementById('admin-role-form-fields-editor');
+        function renderStockTransferHistory() {
+            const container = document.getElementById('st-transfer-history-list');
             if (!container) return;
-            container.innerHTML = fields.map((f, idx) => `
-                <div class="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
-                    <span class="px-2 py-0.5 rounded bg-amber-200 text-amber-950 font-extrabold text-[10px]">${f.type}</span>
-                    <input type="text" value="${escapeHtml(f.label)}" onchange="window.state.roleForms['${escapeHtml(store)}'][${idx}].label = this.value"
-                        class="flex-1 px-2.5 py-1.5 rounded-lg border bg-white font-bold">
-                    <button type="button" onclick="window.state.roleForms['${escapeHtml(store)}'].splice(${idx}, 1); renderAdminRoleFormEditor();"
-                        class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold">&times;</button>
+            const myStores = new Set(getActiveMerchantStores());
+            const list = (window.state.stockTransfers || []).filter(t => myStores.has(t.fromStore) || myStores.has(t.toStore));
+            if (!list.length) {
+                container.innerHTML = '<div class="text-center text-slate-400 py-6">No stock transfers recorded yet.</div>';
+                return;
+            }
+            container.innerHTML = list.map(t => `
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="font-extrabold text-slate-900">${t.qty}x ${escapeHtml(t.productName)}</span>
+                        <div class="text-[11px] text-slate-600">${escapeHtml(t.fromStore)} &rarr; <strong>${escapeHtml(t.toStore)}</strong></div>
+                    </div>
+                    <span class="text-[11px] text-slate-400">${escapeHtml(t.date)}</span>
                 </div>
             `).join('');
-        }
-
-        function addRoleFormSubjectHeading() {
-            const store = getCurrentStoreName();
-            window.state.roleForms[store].push({ type: 'SUBJECT', label: 'Section Heading' });
-            renderAdminRoleFormEditor();
-        }
-
-        function addRoleFormBlankFillBar() {
-            const store = getCurrentStoreName();
-            window.state.roleForms[store].push({ type: 'FIELD', label: 'Additional Details', placeholder: 'Type here...' });
-            renderAdminRoleFormEditor();
-        }
-
-        function publishRoleFormLiveToGuests() {
-            saveState();
-            showToast('Guest booking/intake form published live!', 'success');
-        }
-
-        function openDynamicRoleBookingModal() {
-            const store = guestState.selectedShop || getActiveMerchantStores()[0];
-            const fields = window.state.roleForms[store] || [
-                { type: 'FIELD', label: 'Your Name & WhatsApp', placeholder: 'Enter contact details' },
-                { type: 'FIELD', label: 'Booking / Service Details', placeholder: 'Describe your request' }
-            ];
-            const container = document.getElementById('dyn-booking-form-fields-container');
-            if (container) {
-                container.innerHTML = fields.map(f => f.type === 'SUBJECT'
-                    ? `<div class="font-extrabold text-sm text-slate-900 pt-2 border-b">${escapeHtml(f.label)}</div>`
-                    : `<div><label class="block font-bold mb-1">${escapeHtml(f.label)}</label><input type="text" required placeholder="${escapeHtml(f.placeholder || '')}" class="w-full px-3 py-2 rounded-xl border"></div>`
-                ).join('');
-            }
-            document.getElementById('modal-dynamic-role-booking')?.classList.remove('hidden');
-        }
-
-        function closeDynamicRoleBookingModal() {
-            document.getElementById('modal-dynamic-role-booking')?.classList.add('hidden');
-        }
-
-        function handleSubmitDynamicRoleBooking(e) {
-            e.preventDefault();
-            closeDynamicRoleBookingModal();
-            showToast('Booking / Request submitted to merchant!', 'success');
-        }
-
-        /* ===================================================================== */
-        /* OTHER ADMIN MODALS (SALES, PRODUCTS, QUOTATIONS, EXPENSES, INCOME)    */
-        /* ===================================================================== */
-        function openAdminAllSalesModal() {
-            document.getElementById('all-sales-store-badge-name').textContent = getCurrentStoreName();
-            document.getElementById('modal-admin-all-sales')?.classList.remove('hidden');
-            backToAllSalesListView();
-        }
-
-        function closeAdminAllSalesModal() {
-            document.getElementById('modal-admin-all-sales')?.classList.add('hidden');
-        }
-
-        function openAddSaleWorkspaceView() {
-            document.getElementById('all-sales-list-view')?.classList.add('hidden');
-            document.getElementById('add-sale-workspace-view')?.classList.remove('hidden');
-            document.getElementById('addsale-date').value = new Date().toISOString().split('T')[0];
-            document.getElementById('addsale-orderNo').value = 'SL-' + Date.now().toString().slice(-6);
-            const sel = document.getElementById('addsale-product-select');
-            if (sel) {
-                const prods = getStoreLinkedPosProducts();
-                sel.innerHTML = '<option value="">-- Select Product --</option>' +
-                    prods.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (RM ${Number(p.sellPrice).toFixed(2)})</option>`).join('');
-            }
-            addSaleItems = [];
-            renderAddSaleTable();
-        }
-
-        function backToAllSalesListView() {
-            document.getElementById('add-sale-workspace-view')?.classList.add('hidden');
-            document.getElementById('all-sales-list-view')?.classList.remove('hidden');
-        }
-
-        function addSelectedProductToAddSaleTable() {
-            const id = document.getElementById('addsale-product-select')?.value;
-            const prod = getStoreLinkedPosProducts().find(p => p.id === id);
-            if (!prod) return;
-            addSaleItems.push({ name: prod.name, qty: 1, price: Number(prod.sellPrice) });
-            renderAddSaleTable();
-        }
-
-        function renderAddSaleTable() {
-            const tbody = document.getElementById('addsale-items-tbody');
-            if (tbody) {
-                tbody.innerHTML = addSaleItems.map((it, idx) => `
-                    <tr>
-                        <td class="py-2.5 px-3 text-center">${idx + 1}</td>
-                        <td class="py-2.5 px-3 font-bold">${escapeHtml(it.name)}</td>
-                        <td class="py-2.5 px-3 text-center">${it.qty}</td>
-                        <td class="py-2.5 px-3 text-right">RM ${it.price.toFixed(2)}</td>
-                        <td class="py-2.5 px-3 text-right font-bold">RM ${(it.qty * it.price).toFixed(2)}</td>
-                        <td class="py-2.5 px-3 text-center"><button type="button" onclick="addSaleItems.splice(${idx},1); renderAddSaleTable();" class="text-rose-600 font-bold">&times;</button></td>
-                    </tr>
-                `).join('');
-            }
-            const sub = addSaleItems.reduce((s, it) => s + it.qty * it.price, 0);
-            document.getElementById('addsale-subtotal').textContent = sub.toFixed(2);
-            document.getElementById('addsale-total').textContent = sub.toFixed(2);
-        }
-
-        function handleSaveAddSaleTransaction(e) {
-            e.preventDefault();
-            const sub = addSaleItems.reduce((s, it) => s + it.qty * it.price, 0);
-            const orderNumber = document.getElementById('addsale-orderNo').value.trim();
-            window.state.orders.unshift({
-                orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: document.getElementById('addsale-customer-name-input').value.trim() || 'Walk-in Customer',
-                orderType: 'Walk In',
-                paymentMethod: document.getElementById('addsale-payment-type').value,
-                status: 'COMPLETED',
-                paid: true,
-                timestamp: new Date().toLocaleString(),
-                items: [...addSaleItems],
-                subTotal: sub,
-                grandTotal: sub
-            });
-            saveState();
-            closeAdminAllSalesModal();
-            renderAdminDashboard();
-            showToast(`Sale ${orderNumber} saved!`, 'success');
         }
 
         function openAdminProductsManagerModal() {
             document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
+            showProductSubWorkspace('product-workspace-list-view');
             renderAdminProductsTable();
         }
 
@@ -5678,8 +4622,12 @@
         }
 
         function openProductEditorForm() {
-            document.getElementById('product-workspace-list-view')?.classList.add('hidden');
-            document.getElementById('product-editor-form-view')?.classList.remove('hidden');
+            showProductSubWorkspace('product-editor-form-view');
+        }
+
+        function closeProductEditorForm() {
+            showProductSubWorkspace('product-workspace-list-view');
+            renderAdminProductsTable();
         }
 
         function closeProductEditorForm() {
@@ -5728,12 +4676,11 @@
         function handlePmImageFileChange() {}
         function addPeImageFromUrl() {}
         function openProductCategoryManagementView() {
-            document.getElementById('product-workspace-list-view')?.classList.add('hidden');
-            document.getElementById('product-category-management-view')?.classList.remove('hidden');
+            showProductSubWorkspace('product-category-management-view');
         }
         function closeProductCategoryManagementView() {
-            document.getElementById('product-category-management-view')?.classList.add('hidden');
-            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
+            showProductSubWorkspace('product-workspace-list-view');
+            renderAdminProductsTable();
         }
         function openAddProductCategoryFormModal() {
             document.getElementById('inline-add-category-form')?.classList.remove('hidden');
@@ -5746,347 +4693,56 @@
         function setProductCategoryViewMode() {}
         function renderProductCategoriesView() {}
 
-        function openAdminPurchasesManagerModal() { document.getElementById('modal-admin-purchases-manager')?.classList.remove('hidden'); }
+        function openAdminPurchasesManagerModal() {
+            document.getElementById('modal-admin-purchases-manager')?.classList.remove('hidden');
+            document.getElementById('purchases-store-badge-name').textContent = getCurrentStoreName();
+            renderPurchasesTable();
+        }
         function closeAdminPurchasesManagerModal() { document.getElementById('modal-admin-purchases-manager')?.classList.add('hidden'); }
-
-        function openAdminSupplierManagerModal() {
-            document.getElementById('modal-admin-supplier-manager')?.classList.remove('hidden');
-            document.getElementById('supplier-shimmer-skeleton')?.classList.add('hidden');
-            document.getElementById('supplier-loaded-content')?.classList.remove('hidden');
-            document.getElementById('sup-store-badge-name').textContent = getCurrentStoreName();
+        function toggleAddPurchaseInlineForm(show) {
+            const form = document.getElementById('inline-add-purchase-form');
+            if (form) form.classList.toggle('hidden', !show);
         }
-        function closeAdminSupplierManagerModal() { document.getElementById('modal-admin-supplier-manager')?.classList.add('hidden'); }
-        function handleSaveSupplierRecord(e) {
+        function handleSavePurchaseRecord(e) {
             e.preventDefault();
-            showToast('Supplier saved!', 'success');
-            document.getElementById('add-supplier-form')?.classList.add('hidden');
-        }
+            const storeName = getCurrentStoreName();
+            const supplier = document.getElementById('pur-supplier-input').value.trim();
+            const item = document.getElementById('pur-item-input').value.trim();
+            const qty = parseInt(document.getElementById('pur-qty-input').value, 10) || 1;
+            const cost = parseFloat(document.getElementById('pur-cost-input').value) || 0;
 
-        function openAdminQuotationsModal() {
-            document.getElementById('modal-admin-quotations')?.classList.remove('hidden');
-            renderQuotationsWorkspace();
-        }
-        function closeAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.add('hidden'); }
-        function openCreateQuotationForm() {
-            document.getElementById('quotations-main-list-view')?.classList.add('hidden');
-            document.getElementById('create-quotation-workspace-view')?.classList.remove('hidden');
-            document.getElementById('qt-number-input').value = 'QT-' + Date.now().toString().slice(-5);
-        }
-        function closeCreateQuotationForm() {
-            document.getElementById('create-quotation-workspace-view')?.classList.add('hidden');
-            document.getElementById('quotations-main-list-view')?.classList.remove('hidden');
-        }
-        function handleQtCustomerSelectChange(val) {
-            document.getElementById('qt-customer-input')?.classList.toggle('hidden', val !== '__NEW__');
-        }
-        function appendQuotationProductRow() {
-            const list = document.getElementById('qt-products-rows-list');
-            if (!list) return;
-            const row = document.createElement('div');
-            row.className = 'grid grid-cols-12 gap-2 items-center';
-            row.innerHTML = `
-                <input type="text" placeholder="Item / Service" class="col-span-6 px-3 py-2 rounded-xl border">
-                <input type="number" value="1" min="1" oninput="recalcQuotationSummary()" class="qt-row-qty col-span-2 px-2 py-2 rounded-xl border text-center">
-                <input type="number" step="0.01" value="0" oninput="recalcQuotationSummary()" class="qt-row-price col-span-3 px-2 py-2 rounded-xl border text-right">
-                <button type="button" onclick="this.parentElement.remove(); recalcQuotationSummary();" class="col-span-1 text-rose-600 font-bold">&times;</button>
-            `;
-            list.appendChild(row);
-        }
-        function recalcQuotationSummary() {
-            let sub = 0;
-            document.querySelectorAll('#qt-products-rows-list > div').forEach(r => {
-                const q = parseFloat(r.querySelector('.qt-row-qty')?.value) || 0;
-                const p = parseFloat(r.querySelector('.qt-row-price')?.value) || 0;
-                sub += q * p;
-            });
-            document.getElementById('qt-summary-subtotal').textContent = sub.toFixed(2);
-            document.getElementById('qt-summary-total').textContent = sub.toFixed(2);
-        }
-        function handleSaveQuotation(e) {
-            e.preventDefault();
-            showToast('Quotation saved!', 'success');
-            closeCreateQuotationForm();
-        }
-        function renderQuotationsWorkspace() {
-            const container = document.getElementById('quotations-list-container');
-            if (container) container.innerHTML = '<div class="bg-white rounded-2xl border p-6 text-center text-slate-500">Click <strong>Create Quotation</strong> above to generate a client quote.</div>';
-        }
-        function handleQuotationDateRangeChange() {}
-        function shareQuotationViaDeviceApps() { window.print(); }
-        function downloadQuotationFile(fmt) { showToast(`Downloading quotation as ${fmt}...`, 'success'); }
-
-        function openAdminExpensesModal() {
-            document.getElementById('modal-admin-expenses')?.classList.remove('hidden');
-            renderExpensesTable();
-        }
-        function closeAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.add('hidden'); }
-        function toggleExpenseSubForm(which) {
-            document.getElementById('exp-add-form')?.classList.toggle('hidden', which !== 'ADD_EXPENSE');
-            document.getElementById('exp-add-cat-form')?.classList.toggle('hidden', which !== 'ADD_CATEGORY');
-            document.getElementById('exp-all-cats-box')?.classList.toggle('hidden', which !== 'ALL_CATEGORY');
-        }
-        function handleSaveExpenseRecord(e) {
-            e.preventDefault();
-            window.state.expenses.unshift({
-                id: 'exp-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                name: document.getElementById('exp-name-input').value.trim(),
-                cost: parseFloat(document.getElementById('exp-cost-input').value) || 0,
-                category: document.getElementById('exp-category-select').value || 'General',
-                detail: document.getElementById('exp-detail-input').value.trim(),
+            if (!Array.isArray(window.state.purchases)) window.state.purchases = [];
+            window.state.purchases.unshift({
+                id: 'pur-' + Date.now(),
+                businessName: storeName,
+                supplier,
+                item,
+                qty,
+                cost,
                 date: new Date().toISOString().split('T')[0]
             });
             saveState();
-            renderExpensesTable();
-            showToast('Expense recorded!', 'success');
+            toggleAddPurchaseInlineForm(false);
+            renderPurchasesTable();
+            showToast(`Purchase recorded (${qty}x ${item})!`, 'success');
         }
-        function handleSaveExpenseCategory(e) {
-            e.preventDefault();
-            showToast('Expense category added!', 'success');
-        }
-        function renderExpensesTable() {
-            const tbody = document.getElementById('expenses-tbody');
-            const exps = (window.state.expenses || []).filter(ex => !ex.businessName || ex.businessName === getCurrentStoreName());
-            if (tbody) {
-                tbody.innerHTML = exps.map(ex => `
-                    <tr>
-                        <td class="py-2.5 px-4 font-bold">${escapeHtml(ex.name)}</td>
-                        <td class="py-2.5 px-4 font-extrabold text-rose-600">RM ${Number(ex.cost).toFixed(2)}</td>
-                        <td class="py-2.5 px-4">${escapeHtml(ex.detail || '-')}</td>
-                        <td class="py-2.5 px-4">${escapeHtml(ex.category)}</td>
-                        <td class="py-2.5 px-4">${escapeHtml(ex.date)}</td>
-                        <td class="py-2.5 px-4 text-right">-</td>
-                    </tr>
-                `).join('');
-            }
-        }
-
-        function openAdminIncomeModal() {
-            document.getElementById('modal-admin-income')?.classList.remove('hidden');
-            closeAddIncomeFormView();
-        }
-        function closeAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.add('hidden'); }
-        function openAddIncomeFormView() {
-            document.getElementById('income-list-view')?.classList.add('hidden');
-            document.getElementById('income-add-form-view')?.classList.remove('hidden');
-            document.getElementById('inc-date-input').value = new Date().toISOString().split('T')[0];
-        }
-        function closeAddIncomeFormView() {
-            document.getElementById('income-add-form-view')?.classList.add('hidden');
-            document.getElementById('income-list-view')?.classList.remove('hidden');
-            const reg = document.getElementById('income-list-region');
-            const list = (window.state.incomes || []).filter(i => !i.businessName || i.businessName === getCurrentStoreName());
-            if (reg) {
-                reg.innerHTML = list.length
-                    ? list.map(i => `<div class="p-3 rounded-xl border mb-2 flex justify-between font-bold"><span>${escapeHtml(i.title)} (${escapeHtml(i.source)})</span><span class="text-emerald-700">RM ${Number(i.amount).toFixed(2)}</span></div>`).join('')
-                    : '<p class="text-slate-500 text-center py-6">No other income entries recorded yet.</p>';
-            }
-        }
-        function handleSaveIncomeRecord(e) {
-            e.preventDefault();
-            window.state.incomes.unshift({
-                id: 'inc-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                title: document.getElementById('inc-title-input').value.trim(),
-                amount: parseFloat(document.getElementById('inc-amount-input').value) || 0,
-                source: document.getElementById('inc-other-source-input').value.trim() || document.getElementById('inc-source-select').value,
-                date: document.getElementById('inc-date-input').value
-            });
-            saveState();
-            closeAddIncomeFormView();
-            showToast('Income recorded!', 'success');
-        }
-
-        function openAdminCreateReceiptModal() {
-            createReceiptItems = [];
-            const sel = document.getElementById('cr-catalog-select');
-            if (sel) {
-                const prods = getStoreLinkedPosProducts();
-                sel.innerHTML = '<option value="">-- Select Product / Menu Item --</option>' +
-                    prods.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (RM ${Number(p.sellPrice).toFixed(2)})</option>`).join('');
-            }
-            renderCreateReceiptItems();
-            document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden');
-        }
-        function closeAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.add('hidden'); }
-        function handleCreateReceiptOrderTypeChange() {
-            const val = document.getElementById('cr-order-type')?.value;
-            document.getElementById('cr-cod-details-box')?.classList.toggle('hidden', val !== 'COD Delivery');
-        }
-        function addCatalogItemToCreateReceipt() {
-            const id = document.getElementById('cr-catalog-select')?.value;
-            const qty = parseInt(document.getElementById('cr-catalog-qty')?.value, 10) || 1;
-            const prod = getStoreLinkedPosProducts().find(p => p.id === id);
-            if (!prod) return;
-            createReceiptItems.push({ name: prod.name, qty, price: Number(prod.sellPrice) });
-            renderCreateReceiptItems();
-        }
-        function addCustomItemToCreateReceipt() {
-            const name = document.getElementById('cr-custom-item-name')?.value.trim();
-            const price = parseFloat(document.getElementById('cr-custom-item-price')?.value) || 0;
-            if (!name) return;
-            createReceiptItems.push({ name, qty: 1, price });
-            renderCreateReceiptItems();
-        }
-        function renderCreateReceiptItems() {
-            const list = document.getElementById('cr-items-list');
-            if (list) {
-                list.innerHTML = createReceiptItems.map((it, idx) => `
-                    <div class="px-4 py-2 flex justify-between items-center">
-                        <span class="font-bold">${it.qty}x ${escapeHtml(it.name)}</span>
-                        <span>RM ${(it.qty * it.price).toFixed(2)} <button type="button" onclick="createReceiptItems.splice(${idx},1); renderCreateReceiptItems();" class="ml-2 text-rose-600 font-bold">&times;</button></span>
-                    </div>
-                `).join('');
-            }
-            const tot = createReceiptItems.reduce((s, it) => s + it.qty * it.price, 0);
-            document.getElementById('cr-grand-total-display').textContent = `RM ${tot.toFixed(2)}`;
-        }
-        function handleSubmitAdminCreatedReceipt(e) {
-            e.preventDefault();
-            if (!createReceiptItems.length) {
-                showToast('Add at least one item.', 'warning');
+        function renderPurchasesTable() {
+            const tbody = document.getElementById('purchases-tbody');
+            if (!tbody) return;
+            const storeName = getCurrentStoreName();
+            const list = (window.state.purchases || []).filter(p => !p.businessName || p.businessName === storeName);
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">No purchase orders recorded for this store yet.</td></tr>';
                 return;
             }
-            const tot = createReceiptItems.reduce((s, it) => s + it.qty * it.price, 0);
-            const paid = document.getElementById('cr-payment-status')?.value === 'COMPLETED';
-            const orderNumber = 'REC-' + Date.now().toString().slice(-6);
-            window.state.orders.unshift({
-                orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: document.getElementById('cr-guest-name').value.trim(),
-                orderType: document.getElementById('cr-order-type').value,
-                paymentMethod: paid ? 'Cash' : 'Pay at Counter',
-                status: paid ? 'COMPLETED' : 'PENDING',
-                paid,
-                timestamp: new Date().toLocaleString(),
-                items: [...createReceiptItems],
-                subTotal: tot,
-                grandTotal: tot
-            });
-            saveState();
-            closeAdminCreateReceiptModal();
-            renderAdminDashboard();
-            openReceiptModalForOrder(orderNumber, true);
-        }
-
-        function openStoreDecorationModal() { document.getElementById('modal-store-decoration')?.classList.remove('hidden'); }
-        function closeStoreDecorationModal() { document.getElementById('modal-store-decoration')?.classList.add('hidden'); }
-        function updateLiveDecorationPreview() {}
-        function setStoreFrameShape() {}
-        function handleDecorationImageUpload(e, key) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                const store = getCurrentStoreName();
-                if (!window.state.storeDecorations[store]) window.state.storeDecorations[store] = {};
-                window.state.storeDecorations[store][key] = reader.result;
-            };
-            reader.readAsDataURL(file);
-        }
-        function saveStoreDecorationSettings() {
-            saveState();
-            closeStoreDecorationModal();
-            showToast('Store decoration saved!', 'success');
-        }
-
-        function openEditStoreModal() {
-            const store = getCurrentStoreName();
-            const profile = window.state.storeProfiles[store] || {};
-            document.getElementById('es-business-name').value = store;
-            document.getElementById('es-about-us').value = profile.aboutUs || '';
-            document.getElementById('es-payment-terms').value = profile.paymentTerms || '';
-            document.getElementById('es-payment-ref-link').value = profile.paymentRefLink || '';
-            document.getElementById('modal-edit-store')?.classList.remove('hidden');
-        }
-        function closeEditStoreModal() { document.getElementById('modal-edit-store')?.classList.add('hidden'); }
-        function handleAdminProfileLogoUpload(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                window.state.storeLogos[getCurrentStoreName()] = reader.result;
-                saveState();
-                showToast('Store logo updated!', 'success');
-            };
-            reader.readAsDataURL(file);
-        }
-        function removeAdminProfileLogo() {
-            delete window.state.storeLogos[getCurrentStoreName()];
-            saveState();
-        }
-        function handleEditStorePaymentQrUpload(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                const store = getCurrentStoreName();
-                if (!window.state.storeProfiles[store]) window.state.storeProfiles[store] = {};
-                window.state.storeProfiles[store].paymentQrImage = reader.result;
-                const prevImg = document.getElementById('es-payment-qr-preview-img');
-                if (prevImg) prevImg.src = reader.result;
-                document.getElementById('es-payment-qr-preview-box')?.classList.remove('hidden');
-            };
-            reader.readAsDataURL(file);
-        }
-        function handleSaveEditStore(e) {
-            e.preventDefault();
-            const store = getCurrentStoreName();
-            if (!window.state.storeProfiles[store]) window.state.storeProfiles[store] = {};
-            window.state.storeProfiles[store].aboutUs = document.getElementById('es-about-us').value;
-            window.state.storeProfiles[store].paymentTerms = document.getElementById('es-payment-terms').value;
-            window.state.storeProfiles[store].paymentRefLink = document.getElementById('es-payment-ref-link').value;
-            window.state.storeProfiles[store].defaultPaymentType = document.getElementById('es-default-payment-type').value;
-            saveState();
-            closeEditStoreModal();
-            showToast('Store profile & QR settings saved!', 'success');
-        }
-        function handleEditStoreIndustryChange() {}
-        function handleEditStoreRoleChange() {}
-
-        function openCodDeliveryManagerModal() {
-            document.getElementById('merchant-cod-delivery-section')?.scrollIntoView({ behavior: 'smooth' });
-        }
-        function selectMerchantCodMode() {}
-        function saveMerchantCodSettings() { showToast('COD Delivery settings saved!', 'success'); }
-        function saveCodPartnerOwnRate() { showToast('COD Partner rate updated!', 'success'); }
-
-        function openBarcodeScannerModal() { document.getElementById('modal-barcode-scanner')?.classList.remove('hidden'); }
-        function closeBarcodeScannerModal() { document.getElementById('modal-barcode-scanner')?.classList.add('hidden'); }
-        function applyScannedBarcodeValue() {
-            const code = document.getElementById('barcode-scanner-manual-input')?.value.trim();
-            closeBarcodeScannerModal();
-            if (code) {
-                openPosCheckoutWorkspaceModal();
-                processPosBarcodeScan(code);
-            }
-        }
-
-        function openCartHistoryView() {
-            const list = document.getElementById('cart-history-items-list');
-            const orders = (window.state.orders || []).slice(0, 10);
-            if (list) {
-                list.innerHTML = orders.length
-                    ? orders.map(o => `<div class="p-4 flex justify-between items-center text-xs"><div><strong>${escapeHtml(o.orderNumber)}</strong> &bull; ${escapeHtml(o.businessName)}</div><div class="font-extrabold">RM ${Number(o.grandTotal).toFixed(2)}</div></div>`).join('')
-                    : '<p class="p-6 text-center text-xs text-slate-400">No recent orders yet.</p>';
-            }
-            document.getElementById('view-cart-history')?.classList.remove('hidden');
-        }
-        function closeCartHistoryView() { document.getElementById('view-cart-history')?.classList.add('hidden'); }
-        function proceedFromCartHistory() { closeCartHistoryView(); toggleMobileCart(); }
-
-        function toggleChatWidget() {
-            document.getElementById('cmpos-chat-panel')?.classList.toggle('hidden');
-            renderChatMessages();
-        }
-        function renderChatMessages() {
-            const box = document.getElementById('cmpos-chat-messages');
-            if (!box) return;
-            box.innerHTML = (window.state.chatMessages || []).map(m => `
-                <div class="bg-white p-2.5 rounded-2xl border border-slate-200">
-                    <div class="font-extrabold text-[11px] text-emerald-700">${escapeHtml(m.sender)} <span class="text-slate-400 font-normal">${escapeHtml(m.time || '')}</span></div>
-                    <div class="text-slate-800 mt-0.5">${escapeHtml(m.text)}</div>
-                </div>
+            tbody.innerHTML = list.map(p => `
+                <tr>
+                    <td class="py-2.5 px-3">${escapeHtml(p.date)}</td>
+                    <td class="py-2.5 px-3 font-bold">${escapeHtml(p.supplier)}</td>
+                    <td class="py-2.5 px-3">${escapeHtml(p.item)}</td>
+                    <td class="py-2.5 px-3 text-center font-bold">${p.qty}</td>
+                    <td class="py-2.5 px-3 text-right font-extrabold text-teal-700">RM ${Number(p.cost).toFixed(2)}</td>
+                </tr>
             `).join('');
         }
         function handleSendChatMessage(e) {
@@ -6190,6 +4846,13 @@
             populateIndustryAndRoleDropdowns('signup-industry', 'signup-job-role');
             populateIndustryAndRoleDropdowns('es-industry', 'es-job-role-select');
             renderGlobalUpdateBanner();
+
+            document.addEventListener('click', (e) => {
+                const wrapper = document.getElementById('products-dropdown-wrapper');
+                if (wrapper && !wrapper.contains(e.target)) {
+                    closeProductsDropdownMenu();
+                }
+            });
 
             const urlParams = new URLSearchParams(window.location.search);
             const shopParam = urlParams.get('shop');
