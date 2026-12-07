@@ -1090,219 +1090,219 @@
                         <p data-i18n="guestMode" class="text-[11px] font-bold text-emerald-700 mt-0.5">Guest Mode</p>
                     </div>
                 </div>
-
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="openCartHistoryModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5">
-                        <i class="fa-solid fa-clock-rotate-left"></i>
-                        <span class="hidden sm:inline" data-i18n="cartHistory">Cart History</span>
-                    </button>
-                    <button type="button" onclick="toggleMobileCart()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-bag-shopping"></i>
-                        <span data-i18n="cart">Cart</span>
-                        <span id="header-cart-count" class="bg-white text-emerald-800 px-1.5 py-0.2 rounded-md font-black">0</span>
-                    </button>
-                    <button type="button" onclick="showView('view-admin-auth')" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                        <span data-i18n="adminLogin">Admin Login</span>
-                    </button>
+            <!-- SUB-PAGE 2: + ADD A PRODUCT / EDIT PRODUCT -->
+            <div id="page-sub-add-product" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5 text-xs">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-3">
+                        <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')"
+                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
+                            <i class="fa-solid fa-chevron-left"></i>
+                            <span>Back</span>
+                        </button>
+                        <div>
+                            <h3 id="pm-add-edit-heading" class="font-extrabold text-base text-slate-900">+ Add a Product</h3>
+                            <p class="text-[11px] text-slate-500">Complete product details, barcode generator, pricing &amp; store visibility</p>
+                        </div>
+                    </div>
                 </div>
-            </div>
-        </header>
 
-        <!-- STEP 1: MERCHANT DIRECTORY -->
-        <section id="guest-merchant-directory-section" class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 space-y-6">
-            <div class="text-center max-w-xl mx-auto space-y-1.5">
-                <h2 data-i18n="selectMerchantHeading" class="text-2xl font-extrabold text-slate-900">Select a Merchant</h2>
-                <p data-i18n="selectMerchantSub" class="text-xs sm:text-sm text-slate-500">Click an underlined merchant name below to view their store, catalog, or custom intake form</p>
-            </div>
-            <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
-        </section>
+                <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-5">
+                    <input type="hidden" id="pe-editing-id" value="">
 
-        <!-- STEP 2: MAIN SHOP-SCOPED MENU / CATALOG & CART GRID -->
-        <main id="guest-menu-workspace" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div class="lg:col-span-7 xl:col-span-8 space-y-4">
-                <div class="bg-white rounded-2xl p-3.5 border border-emerald-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5">
-                        <div id="active-shop-logo-wrap" class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base shrink-0 overflow-hidden">
-                            <i class="fa-solid fa-store"></i>
+                    <!-- Row 1: Product Name & Quantity Type -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="pm-prod-name" class="block font-bold text-slate-700 mb-1">Product Name *</label>
+                            <textarea id="pm-prod-name" rows="2" required placeholder="e.g. A) Ghalia brown"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500"></textarea>
                         </div>
                         <div>
-                            <div data-i18n="selectedMerchant" class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Selected Merchant</div>
-                            <div id="active-shop-banner-name" class="text-sm font-extrabold text-slate-900">Store Name</div>
+                            <label for="pm-quantity-type" class="block font-bold text-slate-700 mb-1">Quantity Type *</label>
+                            <select id="pm-quantity-type" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <option value="Bottle">Bottle</option>
+                                <option value="Box">Box</option>
+                                <option value="Case">Case</option>
+                                <option value="Centimeter">Centimeter</option>
+                                <option value="Dozen">Dozen</option>
+                                <option value="Feet">Feet</option>
+                                <option value="Gallon">Gallon</option>
+                                <option value="Gram">Gram</option>
+                                <option value="Hours">Hours</option>
+                                <option value="Inch">Inch</option>
+                                <option value="Kilogram">Kilogram</option>
+                                <option value="Kilometer">Kilometer</option>
+                                <option value="Litre">Litre</option>
+                                <option value="m2">m2</option>
+                                <option value="Meter">Meter</option>
+                                <option value="Metric Ton">Metric Ton</option>
+                                <option value="Microgram">Microgram</option>
+                                <option value="Mile">Mile</option>
+                                <option value="Miligram">Miligram</option>
+                                <option value="MiliLitre">MiliLitre</option>
+                                <option value="Milimeter">Milimeter</option>
+                                <option value="Ounce">Ounce</option>
+                                <option value="Pack">Pack</option>
+                                <option value="Pair">Pair</option>
+                                <option value="Piece">Piece</option>
+                                <option value="Pound">Pound</option>
+                                <option value="Roll">Roll</option>
+                                <option value="Set" selected>Set</option>
+                                <option value="Strip">Strip</option>
+                                <option value="Ton">Ton</option>
+                                <option value="Unit">Unit</option>
+                                <option value="Yard">Yard</option>
+                            </select>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <button type="button" onclick="openGuestQrPaymentModal()"
-                            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors shadow-2xs">
-                            <i class="fa-solid fa-qrcode"></i> <span>Scan Merchant QR Pay</span>
-                        </button>
-                        <button type="button" onclick="openDynamicRoleBookingModal()"
-                            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition-colors">
-                            <i class="fa-solid fa-file-signature"></i> <span data-i18n="requestBookingForm">Request / Booking Form</span>
-                        </button>
-                        <button type="button" onclick="backToGuestMerchantDirectory()"
-                            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition-colors">
-                            <i class="fa-solid fa-store"></i> <span data-i18n="allMerchants">All Merchants</span>
-                        </button>
+
+                    <!-- Row 2: SKU, Barcode + Generator/Download, Expiry Date -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label for="pm-sku-input" class="block font-bold text-slate-700 mb-1">SKU</label>
+                            <input type="text" id="pm-sku-input" placeholder="SKU"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                        </div>
+
+                        <div>
+                            <label for="pm-barcode-input" class="block font-bold text-slate-700 mb-1">Barcode</label>
+                            <input type="text" id="pm-barcode-input" placeholder="Barcode" oninput="renderProductBarcodePreview()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
+                            <div id="pe-barcode-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1">
+                                <svg id="barcode-svg" class="mx-auto max-w-full"></svg>
+                                <div>
+                                    <button type="button" onclick="downloadSubPageBarcodeSvg()"
+                                        class="text-sky-600 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-download"></i> <span>Download</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="generate-barcode-area" class="mt-1.5">
+                                <button type="button" onclick="generateSubPageProductBarcode()"
+                                    class="px-3 py-1.5 rounded-lg border border-sky-500 text-sky-700 hover:bg-sky-50 font-bold inline-flex items-center gap-1.5 text-[11px]">
+                                    <i class="fa-solid fa-barcode"></i> <span>Generate Barcode</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="pm-prod-expiry" class="block font-bold text-slate-700 mb-1">Expiry Date</label>
+                            <input type="date" id="pm-prod-expiry"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                            <span class="block text-[11px] text-slate-400 mt-1">Leave blank if no expiration</span>
+                        </div>
                     </div>
-                </div>
 
-                <div class="flex items-center justify-between">
-                    <h2 id="current-category-title" class="text-lg font-bold text-slate-900">All Items</h2>
-                    <span id="menu-count-label" class="text-xs font-medium text-slate-500">0 items</span>
-                </div>
-
-                <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
-            </div>
-
-            <div class="hidden lg:block lg:col-span-5 xl:col-span-4">
-                <div class="sticky top-28 bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden flex flex-col max-h-[calc(100vh-8.5rem)]">
-                    <div id="desktop-cart-container" class="flex-1 flex flex-col overflow-hidden"></div>
-                </div>
-            </div>
-        </main>
-
-        <div id="mobile-bottom-bar" class="hidden lg:hidden sticky bottom-0 z-20 p-3 bg-white/90 backdrop-blur-md border-t border-slate-200">
-            <button onclick="toggleMobileCart()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 px-5 rounded-2xl shadow-lg flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <span id="mobile-bar-count" class="bg-white/20 px-2.5 py-0.5 rounded-lg text-sm font-extrabold">0</span>
-                    <span data-i18n="viewOrderCheckout">View Order &amp; Checkout</span>
-                </div>
-                <span id="mobile-bar-total" class="font-extrabold">RM 0.00</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- Mobile Cart Drawer Modal -->
-    <div id="mobile-cart-drawer" class="hidden fixed inset-0 z-50 lg:hidden bg-slate-900/60 backdrop-blur-sm flex items-end justify-center">
-        <div class="bg-white w-full max-w-lg rounded-t-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl animate-pop-in">
-            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-                <span data-i18n="yourOrderDetails" class="font-extrabold text-slate-900">Your Order Details</span>
-                <button onclick="toggleMobileCart()" class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div id="mobile-cart-container" class="flex-1 flex flex-col overflow-hidden"></div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 3B. CART HISTORY MODAL                                                -->
-    <!-- ===================================================================== -->
-    <div id="view-cart-history" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <button onclick="closeCartHistoryView()" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-700 flex items-center justify-center">
-                    <i class="fa-solid fa-arrow-left"></i>
-                </button>
-                <span class="font-bold text-slate-900">Cart History</span>
-                <div class="w-9"></div>
-            </div>
-            <div id="cart-history-items-list" class="divide-y divide-slate-100 max-h-72 overflow-y-auto"></div>
-            <div class="p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-                <div>
-                    <div class="text-xs text-slate-500 font-bold uppercase">Grand Total</div>
-                    <div id="cart-history-total" class="text-xl font-extrabold text-slate-900">RM 0.00</div>
-                </div>
-                <button onclick="proceedFromCartHistory()" class="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md">
-                    Checkout Now
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 3C. GUEST QR PAYMENT WITH MERCHANT SCANNER + AI ROBOT VOICE RECEIPT   -->
-    <!-- ===================================================================== -->
-    <div id="modal-guest-qr-payment" class="hidden fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-gradient-to-r from-emerald-900 via-slate-900 to-indigo-950 text-white px-5 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center text-lg font-extrabold">
-                        <i class="fa-solid fa-qrcode"></i>
+                    <!-- Row 3: Quantity & Product Cost -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="pm-prod-qty" class="block font-bold text-slate-700 mb-1">Quantity *</label>
+                            <input type="number" id="pm-prod-qty" value="0" required placeholder="Quantity"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label for="pm-prod-cost" class="block font-bold text-slate-700 mb-1">Product Cost (RM) *</label>
+                            <input type="number" step="0.01" id="pm-prod-cost" value="0.00" required placeholder="Amount"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                        </div>
                     </div>
-                    <div>
-                        <h3 class="font-extrabold text-sm sm:text-base">Pay Merchant with QR Payment</h3>
-                        <p id="qrpay-merchant-subtitle" class="text-[11px] text-emerald-300">Scan Merchant QR Photo &bull; Auto Receipt + AI Robot Voice</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeGuestQrPaymentModal()"
-                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
 
-            <div class="p-5 sm:p-6 space-y-4 text-xs max-h-[84vh] overflow-y-auto">
-                <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-center space-y-2.5">
-                    <div class="flex items-center justify-between text-[11px] font-extrabold text-amber-950">
-                        <span><i class="fa-solid fa-store mr-1"></i> <span id="qrpay-merchant-name-badge">Merchant</span></span>
-                        <span id="qrpay-method-badge" class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">DuitNow / Merchant QR</span>
+                    <!-- Row 4: Sell Price, Commission Rate (%), Product Limit Number -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label for="pm-prod-sell-price" class="block font-bold text-slate-700 mb-1">Sell Price (RM) *</label>
+                            <input type="number" step="0.01" id="pm-prod-sell-price" required placeholder="Amount"
+                                oninput="syncDefaultStorePriceFromSellPrice()"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-emerald-700 outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label for="pm-commission-rate" class="block font-bold text-slate-700 mb-1">Commission Rate (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" id="pm-commission-rate" placeholder="Staff default"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                            <span class="block text-[11px] text-slate-400 mt-1">Leave blank for the staff member’s default rate. Enter 0 for no commission.</span>
+                        </div>
+                        <div>
+                            <label for="pm-limit-num" class="block font-bold text-slate-700 mb-1">Product Limit Number *</label>
+                            <input type="number" id="pm-limit-num" value="5" required placeholder="Product Limit Number"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                        </div>
                     </div>
-                    <div id="qrpay-merchant-photo-container" class="flex flex-col items-center justify-center py-2"></div>
-                    <p id="qrpay-merchant-ref-text" class="text-[11px] font-bold text-slate-700"></p>
-                </div>
 
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-extrabold text-slate-900">
-                            <i class="fa-solid fa-camera text-indigo-600 mr-1"></i> Scan Merchant QR Code
-                        </span>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" id="qrpay-toggle-cam-btn" onclick="toggleGuestQrPayCamera()"
-                                class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px]">
-                                <i class="fa-solid fa-video mr-1"></i> <span id="qrpay-cam-btn-label">Open Camera</span>
-                            </button>
-                            <label for="qrpay-scan-file-input"
-                                class="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]">
-                                <i class="fa-solid fa-image mr-1"></i> Scan QR Image
+                    <!-- Row 5: Category & Notes -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="pm-prod-category" class="block font-bold text-slate-700 mb-1">Category *</label>
+                            <select id="pm-prod-category" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                <option value="Not Applicable">Not Applicable</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="pm-prod-notes" class="block font-bold text-slate-700 mb-1">Notes</label>
+                            <textarea id="pm-prod-notes" rows="2" placeholder="Notes"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Fieldset: Store Details -->
+                    <fieldset class="border border-slate-300 rounded-2xl p-4 sm:p-5 space-y-4 bg-slate-50/40">
+                        <legend class="px-2.5 font-extrabold text-sm text-slate-800">Store Details</legend>
+
+                        <div>
+                            <label for="pm-short-desc" class="block font-bold text-slate-700 mb-1">Short Description</label>
+                            <textarea id="pm-short-desc" rows="2" placeholder="Short Description"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                        </div>
+
+                        <div>
+                            <label for="pm-detail-desc" class="block font-bold text-slate-700 mb-1">Detail Description</label>
+                            <textarea id="pm-detail-desc" rows="3" placeholder="Detail Description"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white outline-none focus:border-emerald-500"></textarea>
+                        </div>
+
+                        <div>
+                            <label for="pm-store-price" class="block font-bold text-slate-700 mb-1">Store Price (RM) *</label>
+                            <input type="number" step="0.000001" id="pm-store-price" required placeholder="Amount"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-sky-700 outline-none focus:border-emerald-500">
+                            <span class="block text-[11px] text-sky-600 font-semibold mt-1">This will be visible to your store only</span>
+                        </div>
+
+                        <hr class="border-slate-200">
+
+                        <!-- Multi-Image Uploader with Main / Left / Right / Rotate / Delete Controls -->
+                        <div class="space-y-3">
+                            <label class="block font-bold text-slate-700">
+                                Upload Product Images (<span class="text-sky-600 font-semibold">800 X 800 Size is Recommended for a better view</span>)
                             </label>
-                            <input type="file" id="qrpay-scan-file-input" accept="image/*" onchange="scanQrFromUploadedImage(event)" class="hidden">
-                        </div>
-                    </div>
 
-                    <div id="qrpay-camera-wrapper" class="hidden rounded-xl overflow-hidden bg-black border-2 border-emerald-500">
-                        <div id="qrpay-camera-reader" class="w-full"></div>
-                    </div>
+                            <div id="pe-images-gallery" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
 
-                    <div id="qrpay-scan-verified-badge" class="hidden bg-emerald-100 border border-emerald-300 text-emerald-900 px-3 py-2 rounded-xl font-bold flex items-center justify-between">
-                        <span><i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i> Merchant QR Verified!</span>
-                        <span id="qrpay-scanned-payload-label" class="font-mono text-[10px] truncate max-w-[160px]"></span>
-                    </div>
-                </div>
-
-                <form onsubmit="confirmGuestQrPaymentAndSpeakReceipt(event)" class="space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="qrpay-customer-name" class="block font-bold text-slate-700 mb-1">Your Name / Table *</label>
-                            <input type="text" id="qrpay-customer-name" required placeholder="e.g. Guest Customer"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-emerald-500">
-                        </div>
-                        <div>
-                            <label for="qrpay-paid-amount" class="block font-bold text-slate-700 mb-1">Amount Paid (RM) *</label>
-                            <input type="number" step="0.01" min="0.01" id="qrpay-paid-amount" required placeholder="0.00"
-                                class="w-full px-3.5 py-2.5 rounded-xl border-2 border-emerald-500 bg-white font-black text-base text-emerald-700 outline-none">
-                        </div>
-                    </div>
-
-                    <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2.5">
-                            <div id="ai-robot-avatar-icon" class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-base shrink-0">
-                                <i class="fa-solid fa-robot"></i>
-                            </div>
-                            <div class="text-[11px] text-indigo-950 leading-snug">
-                                <strong>AI Robot Voice Reader</strong> will announce the exact RM amount paid on this device.
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <label class="cursor-pointer px-4 py-2 rounded-xl border-2 border-dashed border-emerald-500 bg-white hover:bg-emerald-50 text-emerald-700 font-extrabold inline-flex items-center gap-2 transition">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Add Photos (Max 10)</span>
+                                    <input type="file" id="pm-image-file" accept="image/*" multiple onchange="handlePmImageFileChange(event)" class="hidden">
+                                </label>
+                                <input type="url" id="pm-image-url" placeholder="Or paste image URL..."
+                                    class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none">
+                                <button type="button" onclick="addPeImageFromUrl()"
+                                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold">
+                                    Add URL
+                                </button>
                             </div>
                         </div>
-                        <button type="button" onclick="testAiRobotVoiceAnnouncement()"
-                            class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shrink-0">
-                            <i class="fa-solid fa-volume-high mr-1"></i> Test Voice
+                    </fieldset>
+
+                    <div class="flex items-center gap-3 pt-1">
+                        <button type="submit" id="pm-save-product-submit-btn"
+                            class="px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">
+                            Save &amp; Publish Product
+                        </button>
+                        <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')"
+                            class="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
+                            Cancel
                         </button>
                     </div>
-
-                    <button type="submit"
-                        class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-circle-check"></i>
-                        <span>Confirm QR Payment &amp; Hear AI Receipt</span>
-                    </button>
                 </form>
             </div>
         </div>
@@ -4479,12 +4479,22 @@
                 renderAdminProductsTable();
             } else if (subKey === 'ADD_PRODUCT') {
                 document.getElementById('page-sub-add-product')?.classList.remove('hidden');
-                if (titleEl) titleEl.textContent = 'Products - + Add a Product';
-                if (subEl) subEl.textContent = 'Create a new product and automatically link its barcode to POS Checkout';
+                populateProductFormCategoryDropdown();
                 const editIdEl = document.getElementById('pe-editing-id');
+                const headingEl = document.getElementById('pm-add-edit-heading');
                 if (editIdEl && !editIdEl.value) {
+                    peTempImages = [];
+                    renderPeImagesGallery();
+                    renderProductBarcodePreview();
+                    if (headingEl) headingEl.textContent = '+ Add a Product';
+                    if (titleEl) titleEl.textContent = 'Products - + Add a Product';
+                    if (subEl) subEl.textContent = 'Create a new product and automatically link its barcode to POS Checkout';
                     const submitBtn = document.getElementById('pm-save-product-submit-btn');
                     if (submitBtn) submitBtn.textContent = 'Save & Publish Product';
+                } else {
+                    if (headingEl) headingEl.textContent = 'Edit Product';
+                    if (titleEl) titleEl.textContent = 'Products - Edit Product';
+                    if (subEl) subEl.textContent = 'Update product specifications, barcode & store details';
                 }
             } else if (subKey === 'STOCK_TRANSFER') {
                 document.getElementById('page-sub-stock-transfer')?.classList.remove('hidden');
@@ -4747,18 +4757,49 @@
         function editProductInSubPage(prodId) {
             const prod = (window.state.skuProducts || []).find(p => p.id === prodId);
             if (!prod) return;
+            populateProductFormCategoryDropdown();
             document.getElementById('pe-editing-id').value = prod.id;
             document.getElementById('pm-prod-name').value = prod.name || '';
+            const qtyTypeEl = document.getElementById('pm-quantity-type');
+            if (qtyTypeEl) qtyTypeEl.value = prod.quantityType || 'Set';
             document.getElementById('pm-sku-input').value = prod.skuCode || '';
             document.getElementById('pm-barcode-input').value = prod.barcode || '';
             document.getElementById('pm-prod-qty').value = prod.qty ?? 0;
             document.getElementById('pm-prod-cost').value = Number(prod.costPrice || 0).toFixed(2);
             document.getElementById('pm-prod-sell-price').value = Number(prod.sellPrice || 0).toFixed(2);
-            document.getElementById('pm-prod-category').value = prod.category || 'General';
+            const commEl = document.getElementById('pm-commission-rate');
+            if (commEl) commEl.value = prod.commissionRate !== undefined && prod.commissionRate !== '' ? prod.commissionRate : '';
+            const limitEl = document.getElementById('pm-limit-num');
+            if (limitEl) limitEl.value = prod.limitNum ?? 5;
+            const catEl = document.getElementById('pm-prod-category');
+            if (catEl) {
+                const targetCat = prod.category || 'Not Applicable';
+                if (!Array.from(catEl.options).some(o => o.value === targetCat)) {
+                    const opt = document.createElement('option');
+                    opt.value = targetCat;
+                    opt.textContent = targetCat;
+                    catEl.appendChild(opt);
+                }
+                catEl.value = targetCat;
+            }
+            const notesEl = document.getElementById('pm-prod-notes');
+            if (notesEl) notesEl.value = prod.notes || '';
+            const shortEl = document.getElementById('pm-short-desc');
+            if (shortEl) shortEl.value = prod.shortDesc || '';
+            const detailEl = document.getElementById('pm-detail-desc');
+            if (detailEl) detailEl.value = prod.detailDesc || '';
+            const storePriceEl = document.getElementById('pm-store-price');
+            if (storePriceEl) storePriceEl.value = prod.storePrice !== undefined ? prod.storePrice : Number(prod.sellPrice || 0).toFixed(2);
+
             const expInput = document.getElementById('pm-prod-expiry');
-            if (expInput) expInput.value = prod.expiryDate || '';
-            const urlInput = document.getElementById('pm-image-url');
-            if (urlInput) urlInput.value = (Array.isArray(prod.images) && prod.images[0]) ? prod.images[0] : '';
+            if (expInput) expInput.value = prod.expiryDate ? String(prod.expiryDate).split(' ')[0] : '';
+
+            peTempImages = Array.isArray(prod.images)
+                ? prod.images.map(img => typeof img === 'string' ? { url: img, rotate: 0 } : { url: img.url, rotate: img.rotate || 0 })
+                : [];
+            renderPeImagesGallery();
+            renderProductBarcodePreview();
+
             const submitBtn = document.getElementById('pm-save-product-submit-btn');
             if (submitBtn) submitBtn.textContent = 'Update Product';
             openDedicatedProductSubPage('ADD_PRODUCT');
@@ -4937,30 +4978,52 @@
             e.preventDefault();
             const editingId = document.getElementById('pe-editing-id')?.value || '';
             const name = document.getElementById('pm-prod-name').value.trim();
+            const quantityType = document.getElementById('pm-quantity-type')?.value || 'Set';
             const skuInput = document.getElementById('pm-sku-input').value.trim();
             const barcode = document.getElementById('pm-barcode-input').value.trim() || String(89000000 + Math.floor(Math.random() * 999999));
             const qty = parseInt(document.getElementById('pm-prod-qty').value, 10) || 0;
             const costPrice = parseFloat(document.getElementById('pm-prod-cost').value) || 0;
             const sellPrice = parseFloat(document.getElementById('pm-prod-sell-price').value) || 0;
+            const commissionRaw = document.getElementById('pm-commission-rate')?.value;
+            const commissionRate = commissionRaw !== '' && commissionRaw !== undefined ? parseFloat(commissionRaw) : '';
+            const limitNum = parseInt(document.getElementById('pm-limit-num')?.value, 10) || 5;
             const expiryDate = document.getElementById('pm-prod-expiry')?.value || '';
-            const category = document.getElementById('pm-prod-category').value.trim() || 'General';
-            const imgUrl = document.getElementById('pm-image-url')?.value.trim() || '';
+            const category = document.getElementById('pm-prod-category')?.value || 'Not Applicable';
+            const notes = document.getElementById('pm-prod-notes')?.value.trim() || '';
+            const shortDesc = document.getElementById('pm-short-desc')?.value.trim() || '';
+            const detailDesc = document.getElementById('pm-detail-desc')?.value.trim() || '';
+            const storePriceRaw = document.getElementById('pm-store-price')?.value;
+            const storePrice = storePriceRaw !== '' && storePriceRaw !== undefined ? parseFloat(storePriceRaw) : sellPrice;
             const storeName = getCurrentStoreName();
+
+            const urlInputVal = document.getElementById('pm-image-url')?.value.trim();
+            if (urlInputVal && peTempImages.length < 10) {
+                peTempImages.push({ url: urlInputVal, rotate: 0 });
+            }
+            const imageUrls = peTempImages.map(item => item.url);
 
             if (editingId) {
                 const existing = (window.state.skuProducts || []).find(p => p.id === editingId);
                 if (existing) {
                     existing.name = name;
+                    existing.quantityType = quantityType;
                     existing.skuCode = skuInput || existing.skuCode;
                     existing.barcode = barcode;
                     existing.qty = qty;
                     existing.costPrice = costPrice;
                     existing.sellPrice = sellPrice;
+                    existing.commissionRate = commissionRate;
+                    existing.limitNum = limitNum;
                     existing.expiryDate = expiryDate;
                     existing.category = category;
-                    if (imgUrl) existing.images = [imgUrl];
+                    existing.notes = notes;
+                    existing.shortDesc = shortDesc;
+                    existing.detailDesc = detailDesc;
+                    existing.storePrice = storePrice;
+                    existing.images = imageUrls;
                 }
                 document.getElementById('pe-editing-id').value = '';
+                peTempImages = [];
                 saveState();
                 e.target.reset();
                 openDedicatedProductSubPage('ALL_PRODUCTS');
@@ -4974,1474 +5037,181 @@
                 barcode,
                 skuCode: skuInput || ('SKU-' + barcode),
                 name,
+                quantityType,
                 category,
                 qty,
                 costPrice,
                 sellPrice,
+                commissionRate,
+                limitNum,
+                notes,
+                shortDesc,
+                detailDesc,
+                storePrice,
                 expiryDate,
                 trackExpiry: true,
-                images: imgUrl ? [imgUrl] : [],
+                images: imageUrls,
                 createdAt: new Date().toISOString().split('T')[0]
             });
             window.state.menuItems.push({
                 id: 'm-' + Date.now(),
                 businessName: storeName,
                 name,
-                price: sellPrice,
+                price: storePrice,
                 category,
                 icon: '📦',
-                desc: `Barcode: ${barcode}`
+                desc: shortDesc || `Barcode: ${barcode}`
             });
+            peTempImages = [];
             saveState();
             e.target.reset();
             openDedicatedProductSubPage('ALL_PRODUCTS');
             showToast(`Product "${name}" published & linked to POS barcode ${barcode}!`, 'success');
         }
 
-        function renderProductBarcodePreview() {}
-        function handlePmImageFileChange() {}
-        function handleSaveProductCategory(e) {
-            e.preventDefault();
-            const name = document.getElementById('new-product-category-name')?.value.trim();
-            const desc = document.getElementById('new-product-category-desc')?.value.trim() || '';
-            if (!name) return;
-            if (!Array.isArray(window.state.productCategories)) window.state.productCategories = [];
-            window.state.productCategories.push({
-                id: 'cat-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                name,
-                desc
-            });
-            saveState();
-            e.target.reset();
-            renderProductCategoriesView();
-            showToast(`Category "${name}" added!`, 'success');
-        }
-        function renderProductCategoriesView() {
+        function populateProductFormCategoryDropdown() {
+            const sel = document.getElementById('pm-prod-category');
+            if (!sel) return;
             const storeName = getCurrentStoreName();
-            const badge = document.getElementById('cat-store-badge-name');
-            if (badge) badge.textContent = storeName;
-            const search = (document.getElementById('categorySearch')?.value || '').toLowerCase();
-            const cats = (window.state.productCategories || []).filter(c =>
-                (!c.businessName || c.businessName === storeName) &&
-                (!search || c.name.toLowerCase().includes(search))
-            );
-            const grid = document.getElementById('cardView');
-            if (grid) {
-                grid.innerHTML = cats.map(c => `
-                    <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between">
-                        <div>
-                            <div class="font-extrabold text-slate-900">${escapeHtml(c.name)}</div>
-                            <div class="text-[11px] text-slate-500">${escapeHtml(c.desc || 'Product category')}</div>
-                        </div>
-                        <button type="button" onclick="deleteProductCategory('${escapeHtml(c.id)}')" class="text-rose-600 font-bold">Delete</button>
-                    </div>
-                `).join('') || '<div class="col-span-3 text-center text-slate-400 py-6">No categories found.</div>';
-            }
-        }
-        function deleteProductCategory(catId) {
-            window.state.productCategories = (window.state.productCategories || []).filter(c => c.id !== catId);
-            saveState();
-            renderProductCategoriesView();
-            showToast('Category deleted.', 'info');
+            const cats = (window.state.productCategories || []).filter(c => !c.businessName || c.businessName === storeName);
+            sel.innerHTML = '<option value="Not Applicable">Not Applicable</option>' +
+                cats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
         }
 
-        function openAdminPurchasesManagerModal() {
-            openDedicatedProductSubPage('ALL_PURCHASES');
-        }
-        function closeAdminPurchasesManagerModal() {
-            closeDedicatedAdminModulePage();
-        }
-        function openAdminSupplierManagerModal() {
-            openDedicatedProductSubPage('SUPPLIER_ORDERS');
-        }
-        function handleSaveSupplierDeliveryOrder(e) {
-            e.preventDefault();
-            const supplier = document.getElementById('sup-ord-name').value.trim();
-            const items = document.getElementById('sup-ord-items').value.trim();
-            const amount = parseFloat(document.getElementById('sup-ord-amount').value) || 0;
-            const status = document.getElementById('sup-ord-status').value;
-            if (!Array.isArray(window.state.supplierOrders)) window.state.supplierOrders = [];
-            window.state.supplierOrders.unshift({
-                id: 'so-' + Date.now(),
-                orderNumber: 'PO-' + Math.floor(10000 + Math.random() * 89999),
-                businessName: getCurrentStoreName(),
-                supplier,
-                items,
-                amount,
-                status
-            });
-            saveState();
-            e.target.reset();
-            renderSupplierDeliveryOrdersTable();
-            showToast('Supplier delivery order saved!', 'success');
-        }
-        function renderSupplierDeliveryOrdersTable() {
-            const tbody = document.getElementById('supplier-orders-tbody');
-            if (!tbody) return;
-            const storeName = getCurrentStoreName();
-            const list = (window.state.supplierOrders || []).filter(s => !s.businessName || s.businessName === storeName);
-            tbody.innerHTML = list.map(s => `
-                <tr>
-                    <td class="py-2.5 px-3 font-mono font-bold">${escapeHtml(s.orderNumber)}</td>
-                    <td class="py-2.5 px-3 font-bold">${escapeHtml(s.supplier)}</td>
-                    <td class="py-2.5 px-3">${escapeHtml(s.items)}</td>
-                    <td class="py-2.5 px-3 text-right font-extrabold text-cyan-800">RM ${Number(s.amount).toFixed(2)}</td>
-                    <td class="py-2.5 px-3 text-center"><span class="px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-900 font-bold">${escapeHtml(s.status)}</span></td>
-                </tr>
-            `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No supplier delivery orders yet.</td></tr>';
-        }
-        function toggleAddPurchaseInlineForm(show) {
-            const form = document.getElementById('inline-add-purchase-form');
-            if (form) form.classList.toggle('hidden', !show);
-        }
-        function handleSavePurchaseRecord(e) {
-            e.preventDefault();
-            const storeName = getCurrentStoreName();
-            const supplier = document.getElementById('pur-supplier-input').value.trim();
-            const item = document.getElementById('pur-item-input').value.trim();
-            const qty = parseInt(document.getElementById('pur-qty-input').value, 10) || 1;
-            const cost = parseFloat(document.getElementById('pur-cost-input').value) || 0;
-
-            if (!Array.isArray(window.state.purchases)) window.state.purchases = [];
-            window.state.purchases.unshift({
-                id: 'pur-' + Date.now(),
-                businessName: storeName,
-                supplier,
-                item,
-                qty,
-                cost,
-                date: new Date().toISOString().split('T')[0]
-            });
-            saveState();
-            e.target.reset();
-            toggleAddPurchaseInlineForm(false);
-            renderPurchasesTable();
-            showToast(`Purchase recorded (${qty}x ${item})!`, 'success');
-        }
-        function renderPurchasesTable() {
-            const tbody = document.getElementById('purchases-tbody');
-            if (!tbody) return;
-            const storeName = getCurrentStoreName();
-            const list = (window.state.purchases || []).filter(p => !p.businessName || p.businessName === storeName);
-            if (!list.length) {
-                tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">No purchase orders recorded for this store yet.</td></tr>';
-                return;
-            }
-            tbody.innerHTML = list.map(p => `
-                <tr>
-                    <td class="py-2.5 px-3">${escapeHtml(p.date)}</td>
-                    <td class="py-2.5 px-3 font-bold">${escapeHtml(p.supplier)}</td>
-                    <td class="py-2.5 px-3">${escapeHtml(p.item)}</td>
-                    <td class="py-2.5 px-3 text-center font-bold">${p.qty}</td>
-                    <td class="py-2.5 px-3 text-right font-extrabold text-teal-700">RM ${Number(p.cost).toFixed(2)}</td>
-                </tr>
-            `).join('');
-        }
-
-        /* ===================================================================== */
-        /* DELETE ACCOUNT & RESTORE ACCOUNT WORKFLOW                             */
-        /* ===================================================================== */
-        function openDeleteAccountConfirmModal() {
-            if (!window.state.currentAdmin) {
-                showToast('Please sign in first.', 'warning');
-                return;
-            }
-            document.getElementById('modal-confirm-delete-account')?.classList.remove('hidden');
-        }
-
-        function confirmSoftDeleteCurrentAdminAccount() {
-            const current = window.state.currentAdmin;
-            if (!current) return;
-            const uname = (current.username || '').toLowerCase();
-            const uemail = (current.email || '').toLowerCase();
-
-            (window.state.admins || []).forEach(a => {
-                if ((a.username || '').toLowerCase() === uname && (a.email || '').toLowerCase() === uemail) {
-                    a.deleted = true;
-                }
-            });
-
-            window.state.currentAdmin = null;
-            saveState();
-            document.getElementById('modal-confirm-delete-account')?.classList.add('hidden');
-            showView('view-landing');
-            showToast('Your account has been deleted. Sign back in anytime to restore it.', 'info');
-        }
-
-        function cancelRestoreDeletedAccount() {
-            pendingRestoreAccount = null;
-            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
-        }
-
-        function confirmRestoreDeletedAccount() {
-            if (!pendingRestoreAccount) return;
-            const uname = (pendingRestoreAccount.username || '').toLowerCase();
-            const uemail = (pendingRestoreAccount.email || '').toLowerCase();
-
-            (window.state.admins || []).forEach(a => {
-                if ((a.username || '').toLowerCase() === uname && (a.email || '').toLowerCase() === uemail) {
-                    a.deleted = false;
-                }
-            });
-            pendingRestoreAccount.deleted = false;
-            const restored = pendingRestoreAccount;
-            pendingRestoreAccount = null;
-
-            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
-            completeLoginIntoDashboard(restored);
-            showToast('Account restored! Your storefront is live again.', 'success');
-        }
-
-        /* ===================================================================== */
-        /* SMARTPOS CHECKOUT WORKSPACE & BARCODE SCANNER LOGIC                   */
-        /* ===================================================================== */
-        function getStoreLinkedPosProducts() {
-            const storeName = getCurrentStoreName();
-            return (window.state.skuProducts || []).filter(p => !p.businessName || p.businessName === storeName);
-        }
-
-        function openPosCheckoutWorkspaceModal() {
-            const modal = document.getElementById('modal-pos-checkout-workspace');
-            if (!modal) return;
-            modal.classList.remove('hidden');
-            if (window.state) {
-                window.state.lastOpenModalId = 'modal-pos-checkout-workspace';
-                window.persistLocalCacheOnly();
-            }
-            const storeLabel = document.getElementById('pos-ws-store-label');
-            if (storeLabel) storeLabel.textContent = `${getCurrentStoreName()} • Barcode-to-Price Database & Scanner`;
-            switchPosWorkspaceTab('pos');
-            renderPosBarcodeShelf();
-            renderPosDatabaseTable();
-            renderPosRegisterCart();
-            updateLiveBarcodePreview();
-            setTimeout(() => document.getElementById('barcode-input')?.focus(), 120);
-        }
-
-        function closePosCheckoutWorkspaceModal() {
-            stopPosCameraScanner();
-            document.getElementById('modal-pos-checkout-workspace')?.classList.add('hidden');
-            if (window.state && window.state.lastOpenModalId === 'modal-pos-checkout-workspace') {
-                window.state.lastOpenModalId = null;
-                window.persistLocalCacheOnly();
+        function syncDefaultStorePriceFromSellPrice() {
+            const sellVal = document.getElementById('pm-prod-sell-price')?.value;
+            const storeInput = document.getElementById('pm-store-price');
+            if (storeInput && (!storeInput.dataset.manuallyEdited || !storeInput.value)) {
+                storeInput.value = sellVal || '';
             }
         }
 
-        function switchPosWorkspaceTab(tab) {
-            ['pos', 'database', 'guide'].forEach(t => {
-                document.getElementById(`view-${t}`)?.classList.toggle('hidden', t !== tab);
-                const btn = document.getElementById(`pos-tab-btn-${t}`);
-                if (btn) {
-                    btn.className = t === tab
-                        ? 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-indigo-600 text-white transition'
-                        : 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition';
-                }
-            });
-        }
-
-        function handleManualScan(e) {
-            e.preventDefault();
-            const input = document.getElementById('barcode-input');
-            const code = (input?.value || '').trim();
-            if (!code) return;
-            input.value = '';
-            processPosScannedBarcode(code);
-        }
-
-        function processPosScannedBarcode(code) {
-            const cleanCode = String(code || '').trim();
-            if (!cleanCode) return;
-            const prods = getStoreLinkedPosProducts();
-            const match = prods.find(p =>
-                String(p.barcode || '').trim().toLowerCase() === cleanCode.toLowerCase() ||
-                String(p.skuCode || '').trim().toLowerCase() === cleanCode.toLowerCase()
-            );
-
-            const lastBanner = document.getElementById('last-scanned-banner');
-            const unlinkedBanner = document.getElementById('unlinked-alert-banner');
-
-            if (!match) {
-                posLastUnlinkedBarcode = cleanCode;
-                lastBanner?.classList.add('hidden');
-                if (unlinkedBanner) {
-                    unlinkedBanner.classList.remove('hidden');
-                    const codeEl = document.getElementById('unlinked-code-display');
-                    if (codeEl) codeEl.textContent = cleanCode;
-                }
-                showToast(`Barcode "${cleanCode}" is not linked in POS database.`, 'warning');
-                return;
-            }
-
-            unlinkedBanner?.classList.add('hidden');
-            const price = Number(match.sellPrice || 0);
-            const existing = posCart.find(i => i.barcode === match.barcode);
-            if (existing) existing.qty += 1;
-            else posCart.push({ barcode: match.barcode, name: match.name, price, qty: 1 });
-
-            if (lastBanner) {
-                lastBanner.classList.remove('hidden');
-                document.getElementById('last-scanned-name').textContent = match.name;
-                document.getElementById('last-scanned-price').textContent = `RM ${price.toFixed(2)}`;
-            }
-            renderPosRegisterCart();
-            showToast(`Scanned: ${match.name} (RM ${price.toFixed(2)})`, 'success');
-        }
-
-        function quickLinkUnlinkedBarcode() {
-            switchPosWorkspaceTab('database');
-            const barcodeField = document.getElementById('new-barcode');
-            if (barcodeField && posLastUnlinkedBarcode) {
-                barcodeField.value = posLastUnlinkedBarcode;
-                updateLiveBarcodePreview();
-            }
-            document.getElementById('new-name')?.focus();
-        }
-
-        function generateRandomBarcodeNumber() {
-            const randomId = String(89010000 + Math.floor(Math.random() * 89999));
-            const field = document.getElementById('new-barcode');
-            if (field) {
-                field.value = randomId;
-                updateLiveBarcodePreview();
-            }
-        }
-
-        function updateLiveBarcodePreview() {
-            const code = (document.getElementById('new-barcode')?.value || '').trim() || '89012345';
-            const price = parseFloat(document.getElementById('new-price')?.value) || 0;
-            const label = document.getElementById('preview-label-text');
-            if (label) label.textContent = `Visual Label: RM ${price.toFixed(2)} (Linked to ID ${code})`;
-            try {
-                if (typeof JsBarcode !== 'undefined' && document.getElementById('live-barcode-svg')) {
-                    JsBarcode('#live-barcode-svg', code, { format: 'CODE128', width: 1.8, height: 42, displayValue: true, fontSize: 12 });
-                }
-            } catch (_) {}
-        }
-
-        function saveProductToPosDatabase(e) {
-            e.preventDefault();
-            const barcode = document.getElementById('new-barcode').value.trim();
-            const name = document.getElementById('new-name').value.trim();
-            const sellPrice = parseFloat(document.getElementById('new-price').value) || 0;
-            const category = document.getElementById('new-category').value.trim() || 'General';
-            const storeName = getCurrentStoreName();
-
-            const existing = (window.state.skuProducts || []).find(p =>
-                (!p.businessName || p.businessName === storeName) && p.barcode === barcode
-            );
-            if (existing) {
-                existing.name = name;
-                existing.sellPrice = sellPrice;
-                existing.category = category;
-            } else {
-                window.state.skuProducts.unshift({
-                    id: 'sku-' + Date.now(),
-                    businessName: storeName,
-                    barcode,
-                    skuCode: 'SKU-' + barcode,
-                    name,
-                    category,
-                    qty: 25,
-                    costPrice: 0,
-                    sellPrice,
-                    createdAt: new Date().toISOString().split('T')[0]
-                });
-            }
-
-            saveState();
-            e.target.reset();
-            renderPosBarcodeShelf();
-            renderPosDatabaseTable();
-            showToast(`Barcode ${barcode} linked to "${name}" (RM ${sellPrice.toFixed(2)})!`, 'success');
-            switchPosWorkspaceTab('pos');
-        }
-
-        function deleteProductFromPosDatabase(prodId) {
-            window.state.skuProducts = (window.state.skuProducts || []).filter(p => p.id !== prodId);
-            saveState();
-            renderPosBarcodeShelf();
-            renderPosDatabaseTable();
-            showToast('Product removed from POS database.', 'info');
-        }
-
-        function renderPosBarcodeShelf() {
-            const shelf = document.getElementById('pos-barcode-shelf');
-            const badge = document.getElementById('db-count-badge');
-            const prods = getStoreLinkedPosProducts();
-            if (badge) badge.textContent = String(prods.length);
-            if (!shelf) return;
-
-            shelf.innerHTML = prods.map(p => `
-                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2.5">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="font-extrabold text-slate-900 text-xs">${escapeHtml(p.name)}</div>
-                            <div class="text-[11px] text-slate-500">${escapeHtml(p.category || 'General')} &bull; ID: <span class="font-mono font-bold">${escapeHtml(p.barcode)}</span></div>
-                        </div>
-                        <span class="font-mono font-extrabold text-emerald-700 text-sm">RM ${Number(p.sellPrice || 0).toFixed(2)}</span>
-                    </div>
-                    <div class="bg-white rounded-xl p-1.5 border border-slate-200 flex items-center justify-center">
-                        <svg class="shelf-barcode-svg max-w-full" data-barcode="${escapeHtml(p.barcode)}"></svg>
-                    </div>
-                    <button type="button" onclick="processPosScannedBarcode('${escapeHtml(p.barcode)}')"
-                        class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs transition">
-                        <i class="fa-solid fa-barcode"></i> <span>Simulate Scan</span>
-                    </button>
-                </div>
-            `).join('');
-
-            try {
-                if (typeof JsBarcode !== 'undefined') {
-                    document.querySelectorAll('.shelf-barcode-svg').forEach(svg => {
-                        const code = svg.getAttribute('data-barcode');
-                        if (code) JsBarcode(svg, code, { format: 'CODE128', width: 1.4, height: 32, displayValue: true, fontSize: 10, margin: 2 });
-                    });
-                }
-            } catch (_) {}
-        }
-
-        function renderPosDatabaseTable() {
-            const tbody = document.getElementById('database-table-body');
-            const prods = getStoreLinkedPosProducts();
-            if (!tbody) return;
-            tbody.innerHTML = prods.map(p => `
-                <tr>
-                    <td class="py-2.5 px-4 font-mono font-bold text-slate-700">${escapeHtml(p.barcode)}</td>
-                    <td class="py-2.5 px-4">
-                        <div class="font-extrabold text-slate-900">${escapeHtml(p.name)}</div>
-                        <div class="text-[11px] text-slate-500">${escapeHtml(p.category || 'General')}</div>
-                    </td>
-                    <td class="py-2.5 px-4 font-mono font-extrabold text-emerald-700">RM ${Number(p.sellPrice || 0).toFixed(2)}</td>
-                    <td class="py-2.5 px-4 text-right space-x-2">
-                        <button type="button" onclick="processPosScannedBarcode('${escapeHtml(p.barcode)}'); switchPosWorkspaceTab('pos');" class="text-indigo-600 font-extrabold hover:underline">Scan</button>
-                        <button type="button" onclick="deleteProductFromPosDatabase('${escapeHtml(p.id)}')" class="text-rose-600 font-bold hover:underline">Remove</button>
-                    </td>
-                </tr>
-            `).join('');
-        }
-
-        function renderPosRegisterCart() {
-            const container = document.getElementById('cart-items-container');
-            if (!container) return;
-            if (!posCart.length) {
-                container.innerHTML = '<div class="text-center text-slate-400 py-10 text-xs">Scan a barcode or click <strong>Simulate Scan</strong> to add items to the register receipt.</div>';
-            } else {
-                container.innerHTML = posCart.map((item, idx) => `
-                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
-                        <div class="min-w-0 flex-1">
-                            <div class="font-extrabold text-slate-900 truncate">${escapeHtml(item.name)}</div>
-                            <div class="text-[11px] text-slate-500 font-mono">RM ${item.price.toFixed(2)} &times; ${item.qty}</div>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="adjustPosCartQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-extrabold">-</button>
-                            <span class="w-6 text-center font-extrabold">${item.qty}</span>
-                            <button type="button" onclick="adjustPosCartQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-extrabold">+</button>
-                            <span class="w-20 text-right font-mono font-extrabold text-slate-900">RM ${(item.price * item.qty).toFixed(2)}</span>
-                        </div>
-                    </div>
-                `).join('');
-            }
-
-            const totalQty = posCart.reduce((s, i) => s + i.qty, 0);
-            const subtotal = posCart.reduce((s, i) => s + i.price * i.qty, 0);
-            document.getElementById('cart-item-count').textContent = String(totalQty);
-            document.getElementById('cart-subtotal').textContent = `RM ${subtotal.toFixed(2)}`;
-            document.getElementById('cart-tax').textContent = 'RM 0.00';
-            document.getElementById('cart-total').textContent = `RM ${subtotal.toFixed(2)}`;
-        }
-
-        function adjustPosCartQty(idx, delta) {
-            if (!posCart[idx]) return;
-            posCart[idx].qty += delta;
-            if (posCart[idx].qty <= 0) posCart.splice(idx, 1);
-            renderPosRegisterCart();
-        }
-
-        function clearPosRegisterCart() {
-            posCart = [];
-            document.getElementById('last-scanned-banner')?.classList.add('hidden');
-            document.getElementById('unlinked-alert-banner')?.classList.add('hidden');
-            renderPosRegisterCart();
-        }
-
-        function completePosRegisterCheckout() {
-            if (!posCart.length) {
-                showToast('Scan at least one product before completing checkout.', 'warning');
-                return;
-            }
-            const customer = document.getElementById('pos-checkout-customer')?.value.trim() || 'Walk-in Customer';
-            const payMethod = document.getElementById('pos-checkout-pay-method')?.value || 'Cash';
-            const total = posCart.reduce((s, i) => s + i.price * i.qty, 0);
-            const orderNumber = 'POS-' + Math.floor(100000 + Math.random() * 899999);
-
-            const newOrder = {
-                orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: customer,
-                orderType: 'Walk In',
-                paymentMethod: payMethod,
-                status: 'COMPLETED',
-                timestamp: new Date().toLocaleString(),
-                items: posCart.map(i => ({ name: i.name, price: i.price, qty: i.qty })),
-                subTotal: total,
-                grandTotal: total
-            };
-
-            window.state.orders.unshift(newOrder);
-            saveState();
-            clearPosRegisterCart();
-            closePosCheckoutWorkspaceModal();
-            renderAdminDashboard();
-            showToast(`POS Sale ${orderNumber} completed (RM ${total.toFixed(2)})!`, 'success');
-        }
-
-        function togglePosCameraScanner() {
-            if (posIsCameraRunning) {
-                stopPosCameraScanner();
-            } else {
-                startPosCameraScanner();
-            }
-        }
-
-        function startPosCameraScanner() {
-            const wrapper = document.getElementById('camera-wrapper');
-            const label = document.getElementById('camera-btn-text');
-            if (!wrapper || typeof Html5Qrcode === 'undefined') {
-                showToast('Camera barcode scanner ready — type or use USB scanner if camera is unavailable.', 'info');
-                return;
-            }
-            wrapper.classList.remove('hidden');
-            if (label) label.textContent = 'Stop Camera Scanner';
-            posScannerInstance = new Html5Qrcode('reader');
-            posScannerInstance.start(
-                { facingMode: 'environment' },
-                { fps: 10, qrbox: { width: 240, height: 140 } },
-                (decodedText) => {
-                    processPosScannedBarcode(decodedText);
-                },
-                () => {}
-            ).then(() => {
-                posIsCameraRunning = true;
-            }).catch(() => {
-                wrapper.classList.add('hidden');
-                if (label) label.textContent = 'Open Camera Scanner';
-                showToast('Camera permission denied or unavailable. Use manual/USB scanner below.', 'warning');
-            });
-        }
-
-        function stopPosCameraScanner() {
-            const wrapper = document.getElementById('camera-wrapper');
-            const label = document.getElementById('camera-btn-text');
-            if (posScannerInstance && posIsCameraRunning) {
-                posScannerInstance.stop().catch(() => {});
-            }
-            posIsCameraRunning = false;
-            wrapper?.classList.add('hidden');
-            if (label) label.textContent = 'Open Camera Scanner';
-        }
-
-        /* ===================================================================== */
-        /* ADMIN DASHBOARD RENDERER & GUEST MODE HELPERS                         */
-        /* ===================================================================== */
-        function renderAdminDashboard() {
-            const storeName = getCurrentStoreName();
-            const user = window.state.currentAdmin;
-            const titleEl = document.getElementById('admin-business-title');
-            const badgeEl = document.getElementById('admin-header-store-badge-name');
-            const dispEl = document.getElementById('admin-display-name');
-            if (titleEl) titleEl.textContent = storeName;
-            if (badgeEl) badgeEl.textContent = storeName;
-            if (dispEl) dispEl.textContent = user ? `${user.username} (${user.email})` : 'Admin';
-
-            const storeOrders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
-            const pending = storeOrders.filter(o => o.status !== 'COMPLETED');
-            const completed = storeOrders.filter(o => o.status === 'COMPLETED');
-            const revenue = completed.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
-
-            document.getElementById('stat-total-orders').textContent = String(storeOrders.length);
-            document.getElementById('stat-pending-orders').textContent = String(pending.length);
-            document.getElementById('stat-completed-orders').textContent = String(completed.length);
-            document.getElementById('stat-total-revenue').textContent = `RM ${revenue.toFixed(2)}`;
-
-            const filter = window.state.adminOrderFilter || 'ALL';
-            const filtered = storeOrders.filter(o => {
-                if (filter === 'PENDING') return o.status !== 'COMPLETED';
-                if (filter === 'COMPLETED') return o.status === 'COMPLETED';
-                return true;
-            });
-
-            const grid = document.getElementById('admin-orders-grid');
-            if (grid) {
-                grid.innerHTML = filtered.map(o => `
-                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5 text-xs">
-                        <div class="flex items-center justify-between">
-                            <span class="font-mono font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</span>
-                            <span class="px-2.5 py-0.5 rounded-full font-extrabold ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(o.status)}</span>
-                        </div>
-                        <div class="text-slate-600 font-semibold">${escapeHtml(o.tableOrName)} &bull; ${escapeHtml(o.orderType)}</div>
-                        <div class="border-t border-b border-slate-100 py-2 space-y-1">
-                            ${(o.items || []).map(it => `<div class="flex justify-between"><span>${it.qty}x ${escapeHtml(it.name)}</span><span class="font-mono">RM ${(it.price * it.qty).toFixed(2)}</span></div>`).join('')}
-                        </div>
-                        <div class="flex items-center justify-between font-extrabold text-sm">
-                            <span>Total</span>
-                            <span class="text-emerald-700">RM ${Number(o.grandTotal || 0).toFixed(2)}</span>
-                        </div>
-                    </div>
-                `).join('') || '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">No orders for this store yet. Use <strong>POS Checkout</strong> or share your store link to receive orders.</div>';
-            }
-        }
-
-        function setAdminFilter(filter) {
-            window.state.adminOrderFilter = filter;
-            ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
-                const btn = document.getElementById(`filter-btn-${f}`);
-                if (btn) {
-                    btn.className = f === filter
-                        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
-                        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100';
-                }
-            });
-            renderAdminDashboard();
-        }
-
-        function enterGuestMode(preselectedShop) {
-            showView('view-guest');
-            renderGuestMerchantDirectory();
-            if (preselectedShop) {
-                openGuestMerchantStore(preselectedShop);
-            }
-        }
-
-        function renderGuestMerchantDirectory() {
-            const grid = document.getElementById('guest-merchant-directory-grid');
-            if (!grid) return;
-            const merchants = getAllPublicMerchantStores();
-            grid.innerHTML = merchants.map(m => `
-                <button type="button" onclick="openGuestMerchantStore('${escapeHtml(m)}')"
-                    class="p-5 rounded-3xl bg-white border border-slate-200 hover:border-emerald-500 shadow-sm text-center space-y-2.5 transition-all">
-                    <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
-                        <i class="fa-solid fa-store"></i>
-                    </div>
-                    <div class="font-extrabold text-slate-900 text-sm underline decoration-emerald-500 underline-offset-4">${escapeHtml(m)}</div>
-                    <div class="text-[11px] text-slate-500">Tap to open store</div>
-                </button>
-            `).join('');
-        }
-
-        function openGuestMerchantStore(shopName) {
-            guestState.selectedShop = shopName;
-            if (window.state) {
-                window.state.lastViewId = 'view-guest';
-                window.state.lastGuestShop = shopName;
-                window.persistLocalCacheOnly();
-            }
-            document.getElementById('guest-merchant-directory-section')?.classList.add('hidden');
-            document.getElementById('guest-menu-workspace')?.classList.remove('hidden');
-            document.getElementById('active-shop-banner-name').textContent = shopName;
-            const items = (window.state.menuItems || []).filter(m => !m.businessName || m.businessName === shopName);
-            const grid = document.getElementById('menu-grid');
-            document.getElementById('menu-count-label').textContent = `${items.length} items`;
-            if (grid) {
-                grid.innerHTML = items.map(it => `
-                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-2">
-                        <div>
-                            <div class="text-2xl mb-1">${it.icon || '🛍️'}</div>
-                            <div class="font-extrabold text-slate-900 text-sm">${escapeHtml(it.name)}</div>
-                            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(it.desc || '')}</div>
-                        </div>
-                        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-                            <span class="font-extrabold text-emerald-700">RM ${Number(it.price || 0).toFixed(2)}</span>
-                            <button type="button" onclick="addGuestItemToCart('${escapeHtml(it.id)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">+ Add</button>
-                        </div>
-                    </div>
-                `).join('');
-            }
-        }
-
-        function backToGuestMerchantDirectory() {
-            guestState.selectedShop = null;
-            if (window.state) {
-                window.state.lastGuestShop = null;
-                window.persistLocalCacheOnly();
-            }
-            document.getElementById('guest-menu-workspace')?.classList.add('hidden');
-            document.getElementById('guest-order-setup-section')?.classList.add('hidden');
-            document.getElementById('guest-merchant-directory-section')?.classList.remove('hidden');
-            renderGuestMerchantDirectory();
-        }
-
-        function addGuestItemToCart(itemId) {
-            const item = (window.state.menuItems || []).find(m => m.id === itemId);
-            if (!item) return;
-            const found = guestState.cart.find(c => c.id === item.id);
-            if (found) found.qty += 1;
-            else guestState.cart.push({ id: item.id, name: item.name, price: Number(item.price || 0), qty: 1 });
-            const totalQty = guestState.cart.reduce((s, c) => s + c.qty, 0);
-            document.getElementById('header-cart-count').textContent = String(totalQty);
-            showToast(`Added ${item.name} to cart!`, 'success');
-        }
-
-        function previewStoreAsGuestFromAdmin() {
-            const shop = getCurrentStoreName();
-            document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
-            enterGuestMode(shop);
-        }
-
-        function exitGuestPreviewToAdmin() {
-            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
-            showView('view-admin-dashboard');
-            renderAdminDashboard();
-        }
-
-        /* ===================================================================== */
-        /* STORE DECORATION & THEME CUSTOMIZATION                                */
-        /* ===================================================================== */
-        let tempDecorationDraft = {
-            storeColor: '#10b981',
-            frameColor: '#ffffff',
-            buttonColor: '#0f172a',
-            frameShape: 'ROUNDED',
-            coverUrl: '',
-            discountBannerUrl: ''
-        };
-
-        function getStoreDecoration(storeName) {
-            const saved = (window.state.storeDecorations || {})[storeName];
-            return {
-                storeColor: '#10b981',
-                frameColor: '#ffffff',
-                buttonColor: '#0f172a',
-                frameShape: 'ROUNDED',
-                coverUrl: '',
-                discountBannerUrl: '',
-                ...(saved || {})
-            };
-        }
-
-        function openStoreDecorationModal() {
-            const storeName = getCurrentStoreName();
-            tempDecorationDraft = { ...getStoreDecoration(storeName) };
-            const sub = document.getElementById('dec-store-title-sub');
-            const prevName = document.getElementById('dec-preview-store-name');
-            if (sub) sub.textContent = `Customizing: ${storeName}`;
-            if (prevName) prevName.textContent = storeName;
-
-            const sc = document.getElementById('dec-store-color');
-            const fc = document.getElementById('dec-frame-color');
-            const bc = document.getElementById('dec-button-color');
-            if (sc) sc.value = tempDecorationDraft.storeColor;
-            if (fc) fc.value = tempDecorationDraft.frameColor;
-            if (bc) bc.value = tempDecorationDraft.buttonColor;
-
-            setStoreFrameShape(tempDecorationDraft.frameShape || 'ROUNDED');
-            updateLiveDecorationPreview();
-            document.getElementById('modal-store-decoration')?.classList.remove('hidden');
-        }
-
-        function closeStoreDecorationModal() {
-            document.getElementById('modal-store-decoration')?.classList.add('hidden');
-        }
-
-        function setStoreFrameShape(shape) {
-            tempDecorationDraft.frameShape = shape;
-            const btnRounded = document.getElementById('dec-shape-ROUNDED');
-            const btnCircle = document.getElementById('dec-shape-CIRCLE');
-            if (btnRounded && btnCircle) {
-                btnRounded.className = shape === 'ROUNDED'
-                    ? 'py-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 text-pink-900 font-extrabold'
-                    : 'py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold';
-                btnCircle.className = shape === 'CIRCLE'
-                    ? 'py-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 text-pink-900 font-extrabold'
-                    : 'py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold';
-            }
-            updateLiveDecorationPreview();
-        }
-
-        function updateLiveDecorationPreview() {
-            tempDecorationDraft.storeColor = document.getElementById('dec-store-color')?.value || tempDecorationDraft.storeColor;
-            tempDecorationDraft.frameColor = document.getElementById('dec-frame-color')?.value || tempDecorationDraft.frameColor;
-            tempDecorationDraft.buttonColor = document.getElementById('dec-button-color')?.value || tempDecorationDraft.buttonColor;
-
-            const box = document.getElementById('dec-live-preview-box');
-            const card = document.getElementById('dec-preview-card');
-            const btn = document.getElementById('dec-preview-btn');
-            const cover = document.getElementById('dec-preview-cover');
-
-            if (box) box.style.backgroundColor = tempDecorationDraft.storeColor;
-            if (card) {
-                card.style.backgroundColor = tempDecorationDraft.frameColor;
-                card.style.borderRadius = tempDecorationDraft.frameShape === 'CIRCLE' ? '9999px' : '1rem';
-            }
-            if (btn) btn.style.backgroundColor = tempDecorationDraft.buttonColor;
-            if (cover) {
-                if (tempDecorationDraft.coverUrl) {
-                    cover.classList.remove('hidden');
-                    cover.style.backgroundImage = `url('${tempDecorationDraft.coverUrl}')`;
-                } else {
-                    cover.classList.add('hidden');
-                }
-            }
-        }
-
-        function handleDecorationImageUpload(event, fieldKey) {
-            const file = event.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                tempDecorationDraft[fieldKey] = ev.target?.result || '';
-                updateLiveDecorationPreview();
-                showToast('Banner photo loaded into preview!', 'info');
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function clearDecorationImage(fieldKey) {
-            tempDecorationDraft[fieldKey] = '';
-            updateLiveDecorationPreview();
-            showToast('Banner removed.', 'info');
-        }
-
-        function resetStoreDecorationDefaults() {
-            tempDecorationDraft = {
-                storeColor: '#10b981',
-                frameColor: '#ffffff',
-                buttonColor: '#0f172a',
-                frameShape: 'ROUNDED',
-                coverUrl: '',
-                discountBannerUrl: ''
-            };
-            document.getElementById('dec-store-color').value = '#10b981';
-            document.getElementById('dec-frame-color').value = '#ffffff';
-            document.getElementById('dec-button-color').value = '#0f172a';
-            setStoreFrameShape('ROUNDED');
-            updateLiveDecorationPreview();
-        }
-
-        function saveStoreDecorationSettings() {
-            const storeName = getCurrentStoreName();
-            if (!window.state.storeDecorations) window.state.storeDecorations = {};
-            window.state.storeDecorations[storeName] = { ...tempDecorationDraft };
-            saveState();
-            closeStoreDecorationModal();
-            showToast(`Store decoration saved for ${storeName}!`, 'success');
-        }
-
-        /* ===================================================================== */
-        /* ALL OTHER NAVIGATION BUTTONS & MODALS (100% INTERACTIVE)              */
-        /* ===================================================================== */
-        function openBarcodeScannerModal() { openPosCheckoutWorkspaceModal(); }
-        function closeBarcodeScannerModal() { document.getElementById('modal-barcode-scanner')?.classList.add('hidden'); }
-
-        function openAdminCreateReceiptModal() {
-            createReceiptItems = [];
-            const sel = document.getElementById('cr-catalog-select');
-            if (sel) {
-                const prods = getStoreLinkedPosProducts();
-                sel.innerHTML = '<option value="">-- Select Product / Menu Item --</option>' +
-                    prods.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (RM ${Number(p.sellPrice || 0).toFixed(2)})</option>`).join('');
-            }
-            document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden');
-        }
-        function closeAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.add('hidden'); }
-        function handleCreateReceiptOrderTypeChange() {
-            const mode = document.getElementById('cr-order-type')?.value;
-            document.getElementById('cr-cod-details-box')?.classList.toggle('hidden', mode !== 'COD Delivery');
-        }
-        function addCatalogItemToCreateReceipt() {
-            const id = document.getElementById('cr-catalog-select')?.value;
-            const qty = parseInt(document.getElementById('cr-catalog-qty')?.value, 10) || 1;
-            const prod = getStoreLinkedPosProducts().find(p => p.id === id);
-            if (!prod) {
-                showToast('Select a product first.', 'warning');
-                return;
-            }
-            createReceiptItems.push({ name: prod.name, price: Number(prod.sellPrice || 0), qty });
-            showToast(`Added ${qty}x ${prod.name}`, 'success');
-        }
-        function handleSubmitAdminCreatedReceipt(e) {
-            e.preventDefault();
-            const guestName = document.getElementById('cr-guest-name')?.value.trim() || 'Walk-in Guest';
-            const orderType = document.getElementById('cr-order-type')?.value || 'Walk In';
-            const status = document.getElementById('cr-payment-status')?.value || 'PENDING';
-            const customName = document.getElementById('cr-custom-item-name')?.value.trim();
-            const customPrice = parseFloat(document.getElementById('cr-custom-item-price')?.value) || 0;
-            if (customName && customPrice > 0) {
-                createReceiptItems.push({ name: customName, price: customPrice, qty: 1 });
-            }
-            if (!createReceiptItems.length) {
-                showToast('Please add at least one item to the receipt.', 'warning');
-                return;
-            }
-            const total = createReceiptItems.reduce((s, i) => s + i.price * i.qty, 0);
-            const orderNumber = 'ORD-' + Math.floor(100000 + Math.random() * 899999);
-            window.state.orders.unshift({
-                orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: guestName,
-                orderType,
-                paymentMethod: status === 'COMPLETED' ? 'Cash' : 'Pay at Counter',
-                status,
-                timestamp: new Date().toLocaleString(),
-                items: [...createReceiptItems],
-                subTotal: total,
-                grandTotal: total
-            });
-            saveState();
-            closeAdminCreateReceiptModal();
-            renderAdminDashboard();
-            showToast(`Receipt ${orderNumber} created!`, 'success');
-        }
-
-        function openEditStoreModal() {
-            const storeName = getCurrentStoreName();
-            const user = window.state.currentAdmin || {};
-            const prof = (window.state.storeProfiles || {})[storeName] || {};
-            const bName = document.getElementById('es-business-name');
-            const uEmail = document.getElementById('es-account-email');
-            const uName = document.getElementById('es-account-username');
-            const about = document.getElementById('es-about-us');
-            const terms = document.getElementById('es-payment-terms');
-            if (bName) bName.value = storeName;
-            if (uEmail) uEmail.value = user.email || '';
-            if (uName) uName.value = user.username || '';
-            if (about) about.value = prof.aboutUs || '';
-            if (terms) terms.value = prof.paymentTerms || '';
-            document.getElementById('modal-edit-store')?.classList.remove('hidden');
-        }
-        function closeEditStoreModal() { document.getElementById('modal-edit-store')?.classList.add('hidden'); }
-        function handleSaveEditStore(e) {
-            e.preventDefault();
-            const oldStore = getCurrentStoreName();
-            const newStore = document.getElementById('es-business-name')?.value.trim() || oldStore;
-            if (!window.state.storeProfiles) window.state.storeProfiles = {};
-            window.state.storeProfiles[newStore] = {
-                aboutUs: document.getElementById('es-about-us')?.value.trim() || '',
-                paymentTerms: document.getElementById('es-payment-terms')?.value.trim() || '',
-                defaultPaymentType: document.getElementById('es-default-payment-type')?.value || 'DuitNow QR Payment',
-                paymentRefLink: document.getElementById('es-payment-ref-link')?.value.trim() || ''
-            };
-            if (window.state.currentAdmin && newStore !== oldStore) {
-                window.state.currentAdmin.businessName = newStore;
-                window.state.activeStoreName = newStore;
-            }
-            saveState();
-            closeEditStoreModal();
-            renderAdminDashboard();
-            showToast('Store profile & payment settings saved!', 'success');
-        }
-        function handleAdminProfileLogoUpload(e) {
-            const file = e.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                const storeName = getCurrentStoreName();
-                if (!window.state.storeLogos) window.state.storeLogos = {};
-                window.state.storeLogos[storeName] = ev.target?.result || '';
-                const prev = document.getElementById('admin-profile-logo-preview');
-                if (prev && ev.target?.result) prev.innerHTML = `<img src="${ev.target.result}" class="w-full h-full object-cover">`;
-                saveState();
-                showToast('Store logo updated!', 'success');
-            };
-            reader.readAsDataURL(file);
-        }
-        function removeAdminProfileLogo() {
-            const storeName = getCurrentStoreName();
-            if (window.state.storeLogos) delete window.state.storeLogos[storeName];
-            saveState();
-            showToast('Store logo removed.', 'info');
-        }
-        function handleEditStorePaymentQrUpload(e) {
-            const file = e.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                const img = document.getElementById('es-payment-qr-preview-img');
-                const box = document.getElementById('es-payment-qr-preview-box');
-                if (img) img.src = ev.target?.result || '';
-                box?.classList.remove('hidden');
-                showToast('Merchant QR payment image uploaded!', 'success');
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function openAdminAddStaffModal() { document.getElementById('modal-admin-add-staff')?.classList.remove('hidden'); }
-        function handleCreateStaffFromAdmin(e) {
-            e.preventDefault();
-            const username = document.getElementById('staff-new-username')?.value.trim();
-            const email = document.getElementById('staff-new-email')?.value.trim();
-            const password = document.getElementById('staff-new-password')?.value;
-            if (!username || !email || !password) return;
-            window.state.admins.push({
-                username,
-                email,
-                password,
-                accessLevel: 'STAFF',
-                businessName: getCurrentStoreName(),
-                workAt: getCurrentStoreName(),
-                deleted: false
-            });
-            saveState();
-            e.target.reset();
-            document.getElementById('modal-admin-add-staff')?.classList.add('hidden');
-            showToast(`Staff account "${username}" created for ${getCurrentStoreName()}!`, 'success');
-        }
-
-        function openAdminPaySalaryModal() { document.getElementById('modal-admin-pay-salary')?.classList.remove('hidden'); }
-        function handlePaySalarySubmit(e) {
-            e.preventDefault();
-            const staff = document.getElementById('salary-staff-name')?.value.trim();
-            const amount = parseFloat(document.getElementById('salary-amount')?.value) || 0;
-            const notes = document.getElementById('salary-notes')?.value.trim() || 'Staff Salary';
-            if (!Array.isArray(window.state.expenses)) window.state.expenses = [];
-            window.state.expenses.unshift({
-                id: 'exp-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                name: `Salary: ${staff}`,
-                cost: amount,
-                category: 'Staff Salary',
-                detail: notes,
-                date: new Date().toISOString().split('T')[0]
-            });
-            saveState();
-            e.target.reset();
-            document.getElementById('modal-admin-pay-salary')?.classList.add('hidden');
-            showToast(`Salary RM ${amount.toFixed(2)} paid to ${staff} & recorded in Expenses!`, 'success');
-        }
-
-        function openAdminAllSalesModal() {
-            const storeName = getCurrentStoreName();
-            const badge = document.getElementById('all-sales-store-badge-name');
-            if (badge) badge.textContent = storeName;
-            const orders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
-            const countEl = document.getElementById('all-sales-sells-count');
-            if (countEl) countEl.textContent = String(orders.length);
-            document.getElementById('all-sales-list-view')?.classList.remove('hidden');
-            document.getElementById('add-sale-workspace-view')?.classList.add('hidden');
-            document.getElementById('modal-admin-all-sales')?.classList.remove('hidden');
-        }
-        function closeAdminAllSalesModal() { document.getElementById('modal-admin-all-sales')?.classList.add('hidden'); }
-        function openAddSaleWorkspaceView() {
-            addSaleItems = [];
-            const sel = document.getElementById('addsale-product-select');
-            if (sel) {
-                sel.innerHTML = '<option value="">-- Select Product --</option>' +
-                    getStoreLinkedPosProducts().map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (RM ${Number(p.sellPrice || 0).toFixed(2)})</option>`).join('');
-            }
-            const dateInput = document.getElementById('addsale-date');
-            const ordInput = document.getElementById('addsale-orderNo');
-            if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
-            if (ordInput) ordInput.value = 'SALE-' + Math.floor(10000 + Math.random() * 89999);
-            renderAddSaleTable();
-            document.getElementById('all-sales-list-view')?.classList.add('hidden');
-            document.getElementById('add-sale-workspace-view')?.classList.remove('hidden');
-        }
-        function backToAllSalesListView() {
-            document.getElementById('add-sale-workspace-view')?.classList.add('hidden');
-            document.getElementById('all-sales-list-view')?.classList.remove('hidden');
-        }
-        function addSelectedProductToAddSaleTable() {
-            const id = document.getElementById('addsale-product-select')?.value;
-            const prod = getStoreLinkedPosProducts().find(p => p.id === id);
-            if (!prod) return;
-            addSaleItems.push({ name: prod.name, price: Number(prod.sellPrice || 0), qty: 1 });
-            renderAddSaleTable();
-        }
-        function renderAddSaleTable() {
-            const tbody = document.getElementById('addsale-items-tbody');
-            if (tbody) {
-                tbody.innerHTML = addSaleItems.map((it, i) => `
-                    <tr>
-                        <td class="py-2 px-3 text-center">${i + 1}</td>
-                        <td class="py-2 px-3 font-bold">${escapeHtml(it.name)}</td>
-                        <td class="py-2 px-3 text-center">${it.qty}</td>
-                        <td class="py-2 px-3 text-right">${it.price.toFixed(2)}</td>
-                        <td class="py-2 px-3 text-right font-bold">${(it.price * it.qty).toFixed(2)}</td>
-                        <td class="py-2 px-3 text-center"><button type="button" onclick="addSaleItems.splice(${i},1); renderAddSaleTable();" class="text-rose-600 font-bold">Remove</button></td>
-                    </tr>
-                `).join('');
-            }
-            const sub = addSaleItems.reduce((s, i) => s + i.price * i.qty, 0);
-            const subEl = document.getElementById('addsale-subtotal');
-            const totEl = document.getElementById('addsale-total');
-            if (subEl) subEl.textContent = sub.toFixed(2);
-            if (totEl) totEl.textContent = sub.toFixed(2);
-        }
-        function handleSaveAddSaleTransaction(e) {
-            e.preventDefault();
-            if (!addSaleItems.length) {
-                showToast('Add at least one product to record sale.', 'warning');
-                return;
-            }
-            const total = addSaleItems.reduce((s, i) => s + i.price * i.qty, 0);
-            const orderNumber = document.getElementById('addsale-orderNo')?.value || ('SALE-' + Date.now());
-            window.state.orders.unshift({
-                orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: document.getElementById('addsale-customer-name-input')?.value || 'Walk-in Customer',
-                orderType: 'Walk In',
-                paymentMethod: document.getElementById('addsale-payment-type')?.value || 'Cash',
-                status: (document.getElementById('addsale-status')?.value || 'Completed').toUpperCase(),
-                timestamp: new Date().toLocaleString(),
-                items: [...addSaleItems],
-                subTotal: total,
-                grandTotal: total
-            });
-            saveState();
-            backToAllSalesListView();
-            openAdminAllSalesModal();
-            renderAdminDashboard();
-            showToast(`Sale ${orderNumber} saved!`, 'success');
-        }
-
-        function openAdminQuotationsModal() {
-            document.getElementById('quotations-main-list-view')?.classList.remove('hidden');
-            document.getElementById('create-quotation-workspace-view')?.classList.add('hidden');
-            renderQuotationsWorkspace();
-            document.getElementById('modal-admin-quotations')?.classList.remove('hidden');
-        }
-        function closeAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.add('hidden'); }
-        function openCreateQuotationForm() {
-            const num = document.getElementById('qt-number-input');
-            const d1 = document.getElementById('qt-date-input');
-            const d2 = document.getElementById('qt-expiry-input');
-            if (num) num.value = 'QT-' + Math.floor(10000 + Math.random() * 89999);
-            if (d1) d1.value = new Date().toISOString().split('T')[0];
-            if (d2) d2.value = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
-            document.getElementById('qt-products-rows-list').innerHTML = '';
-            appendQuotationProductRow();
-            document.getElementById('quotations-main-list-view')?.classList.add('hidden');
-            document.getElementById('create-quotation-workspace-view')?.classList.remove('hidden');
-        }
-        function closeCreateQuotationForm() {
-            document.getElementById('create-quotation-workspace-view')?.classList.add('hidden');
-            document.getElementById('quotations-main-list-view')?.classList.remove('hidden');
-        }
-        function handleQtCustomerSelectChange(val) {
-            document.getElementById('qt-customer-input')?.classList.toggle('hidden', val !== '__NEW__');
-        }
-        function appendQuotationProductRow() {
-            const list = document.getElementById('qt-products-rows-list');
-            if (!list) return;
-            const row = document.createElement('div');
-            row.className = 'grid grid-cols-12 gap-2 items-center qt-item-row';
-            row.innerHTML = `
-                <input type="text" placeholder="Item / Service Description" required class="col-span-6 px-3 py-2 rounded-xl border border-slate-300 font-bold qt-row-name">
-                <input type="number" min="1" value="1" oninput="recalcQuotationSummary()" class="col-span-2 px-2 py-2 rounded-xl border border-slate-300 text-center font-bold qt-row-qty">
-                <input type="number" step="0.01" min="0" value="0.00" oninput="recalcQuotationSummary()" class="col-span-3 px-2 py-2 rounded-xl border border-slate-300 text-right font-bold qt-row-price">
-                <button type="button" onclick="this.parentElement.remove(); recalcQuotationSummary();" class="col-span-1 text-rose-600 font-extrabold">&times;</button>
-            `;
-            list.appendChild(row);
-        }
-        function recalcQuotationSummary() {
-            let sub = 0;
-            document.querySelectorAll('.qt-item-row').forEach(r => {
-                const qty = parseFloat(r.querySelector('.qt-row-qty')?.value) || 0;
-                const price = parseFloat(r.querySelector('.qt-row-price')?.value) || 0;
-                sub += qty * price;
-            });
-            const taxPct = parseFloat(document.getElementById('qt-tax-percent')?.value) || 0;
-            const ship = parseFloat(document.getElementById('qt-shipping-val')?.value) || 0;
-            const total = sub + (sub * taxPct / 100) + ship;
-            const subEl = document.getElementById('qt-summary-subtotal');
-            const totEl = document.getElementById('qt-summary-total');
-            if (subEl) subEl.textContent = sub.toFixed(2);
-            if (totEl) totEl.textContent = total.toFixed(2);
-        }
-        function handleSaveQuotation(e) {
-            e.preventDefault();
-            const qNum = document.getElementById('qt-number-input')?.value || ('QT-' + Date.now());
-            const customer = document.getElementById('qt-customer-input')?.value.trim() || 'Client';
-            const total = parseFloat(document.getElementById('qt-summary-total')?.textContent) || 0;
-            if (!Array.isArray(window.state.quotations)) window.state.quotations = [];
-            window.state.quotations.unshift({
-                id: 'qt-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                quoteNumber: qNum,
-                customer,
-                total,
-                status: 'pending',
-                date: document.getElementById('qt-date-input')?.value || new Date().toISOString().split('T')[0]
-            });
-            saveState();
-            closeCreateQuotationForm();
-            renderQuotationsWorkspace();
-            showToast(`Quotation ${qNum} saved!`, 'success');
-        }
-        function renderQuotationsWorkspace() {
-            const box = document.getElementById('quotations-list-container');
-            if (!box) return;
-            const storeName = getCurrentStoreName();
-            const list = (window.state.quotations || []).filter(q => !q.businessName || q.businessName === storeName);
-            box.innerHTML = list.map(q => `
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between mb-2">
-                    <div>
-                        <div class="font-mono font-extrabold text-slate-900">${escapeHtml(q.quoteNumber)} &bull; ${escapeHtml(q.customer)}</div>
-                        <div class="text-[11px] text-slate-500">${escapeHtml(q.date)}</div>
-                    </div>
-                    <div class="font-extrabold text-violet-700 text-sm">RM ${Number(q.total || 0).toFixed(2)}</div>
-                </div>
-            `).join('') || '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-slate-400">No quotations created yet. Click <strong>Create Quotation</strong> above.</div>';
-        }
-        function shareQuotationViaDeviceApps() { showToast('Quotation share link copied to clipboard!', 'success'); }
-        function downloadQuotationFile(fmt) { showToast(`Exporting quotation as ${fmt}...`, 'info'); }
-
-        function openAdminExpensesModal() {
-            const storeName = getCurrentStoreName();
-            const badge = document.getElementById('exp-store-badge-name');
-            if (badge) badge.textContent = storeName;
-            const sel = document.getElementById('exp-category-select');
-            if (sel) {
-                sel.innerHTML = (window.state.expenseCategories || ['Utilities', 'Rent', 'Stock']).map(c =>
-                    `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`
-                ).join('');
-            }
-            renderExpensesTable();
-            document.getElementById('modal-admin-expenses')?.classList.remove('hidden');
-        }
-        function closeAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.add('hidden'); }
-        function toggleExpenseSubForm(mode) {
-            document.getElementById('exp-add-form')?.classList.toggle('hidden', mode !== 'ADD_EXPENSE');
-            document.getElementById('exp-add-cat-form')?.classList.toggle('hidden', mode !== 'ADD_CATEGORY');
-            document.getElementById('exp-all-cats-box')?.classList.toggle('hidden', mode !== 'ALL_CATEGORY');
-            const pills = document.getElementById('exp-cats-pills');
-            if (pills) {
-                pills.innerHTML = (window.state.expenseCategories || []).map(c =>
-                    `<span class="px-3 py-1 rounded-full bg-white border border-purple-200 font-bold text-purple-900">${escapeHtml(c)}</span>`
-                ).join('');
-            }
-        }
-        function handleSaveExpenseRecord(e) {
-            e.preventDefault();
-            const name = document.getElementById('exp-name-input')?.value.trim();
-            const cost = parseFloat(document.getElementById('exp-cost-input')?.value) || 0;
-            const category = document.getElementById('exp-category-select')?.value || 'General';
-            const detail = document.getElementById('exp-detail-input')?.value.trim() || '';
-            if (!Array.isArray(window.state.expenses)) window.state.expenses = [];
-            window.state.expenses.unshift({
-                id: 'exp-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                name,
-                cost,
-                category,
-                detail,
-                date: new Date().toISOString().split('T')[0]
-            });
-            saveState();
-            e.target.reset();
-            renderExpensesTable();
-            showToast(`Expense "${name}" saved!`, 'success');
-        }
-        function handleSaveExpenseCategory(e) {
-            e.preventDefault();
-            const cat = document.getElementById('exp-new-cat-name')?.value.trim();
-            if (!cat) return;
-            if (!Array.isArray(window.state.expenseCategories)) window.state.expenseCategories = [];
-            window.state.expenseCategories.push(cat);
-            saveState();
-            e.target.reset();
-            openAdminExpensesModal();
-            showToast(`Expense category "${cat}" added!`, 'success');
-        }
-        function renderExpensesTable() {
-            const tbody = document.getElementById('expenses-tbody');
-            if (!tbody) return;
-            const storeName = getCurrentStoreName();
-            const q = (document.getElementById('exp-search-input')?.value || '').toLowerCase();
-            const list = (window.state.expenses || []).filter(ex =>
-                (!ex.businessName || ex.businessName === storeName) &&
-                (!q || (ex.name || '').toLowerCase().includes(q))
-            );
-            tbody.innerHTML = list.map(ex => `
-                <tr>
-                    <td class="py-2.5 px-4 font-bold">${escapeHtml(ex.name)}</td>
-                    <td class="py-2.5 px-4 font-extrabold text-rose-700">RM ${Number(ex.cost || 0).toFixed(2)}</td>
-                    <td class="py-2.5 px-4">${escapeHtml(ex.detail || '-')}</td>
-                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold">${escapeHtml(ex.category)}</span></td>
-                    <td class="py-2.5 px-4">${escapeHtml(ex.date)}</td>
-                    <td class="py-2.5 px-4 text-right"><button type="button" onclick="window.state.expenses=window.state.expenses.filter(x=>x.id!=='${escapeHtml(ex.id)}'); saveState(); renderExpensesTable();" class="text-rose-600 font-bold">Delete</button></td>
-                </tr>
-            `).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">No expenses recorded yet.</td></tr>';
-        }
-
-        function openAdminIncomeModal() {
-            document.getElementById('income-list-view')?.classList.remove('hidden');
-            document.getElementById('income-add-form-view')?.classList.add('hidden');
-            renderIncomeListRegion();
-            document.getElementById('modal-admin-income')?.classList.remove('hidden');
-        }
-        function closeAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.add('hidden'); }
-        function openAddIncomeFormView() {
-            const d = document.getElementById('inc-date-input');
-            if (d) d.value = new Date().toISOString().split('T')[0];
-            document.getElementById('income-list-view')?.classList.add('hidden');
-            document.getElementById('income-add-form-view')?.classList.remove('hidden');
-        }
-        function closeAddIncomeFormView() {
-            document.getElementById('income-add-form-view')?.classList.add('hidden');
-            document.getElementById('income-list-view')?.classList.remove('hidden');
-        }
-        function handleSaveIncomeRecord(e) {
-            e.preventDefault();
-            const title = document.getElementById('inc-title-input')?.value.trim();
-            const amount = parseFloat(document.getElementById('inc-amount-input')?.value) || 0;
-            const customSrc = document.getElementById('inc-other-source-input')?.value.trim();
-            const source = customSrc || document.getElementById('inc-source-select')?.value || 'Sale';
-            const date = document.getElementById('inc-date-input')?.value || new Date().toISOString().split('T')[0];
-            const details = document.getElementById('inc-details-textarea')?.value.trim() || '';
-            if (!Array.isArray(window.state.incomes)) window.state.incomes = [];
-            window.state.incomes.unshift({
-                id: 'inc-' + Date.now(),
-                businessName: getCurrentStoreName(),
-                title,
-                amount,
-                source,
-                date,
-                details
-            });
-            saveState();
-            e.target.reset();
-            closeAddIncomeFormView();
-            renderIncomeListRegion();
-            showToast(`Income "${title}" (RM ${amount.toFixed(2)}) recorded!`, 'success');
-        }
-        function renderIncomeListRegion() {
-            const box = document.getElementById('income-list-region');
-            if (!box) return;
-            const storeName = getCurrentStoreName();
-            const list = (window.state.incomes || []).filter(i => !i.businessName || i.businessName === storeName);
-            box.innerHTML = list.map(i => `
-                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between mb-2">
-                    <div>
-                        <div class="font-extrabold text-slate-900">${escapeHtml(i.title)} <span class="text-[11px] font-semibold text-slate-500">(${escapeHtml(i.source)})</span></div>
-                        <div class="text-[11px] text-slate-500">${escapeHtml(i.date)} &bull; ${escapeHtml(i.details)}</div>
-                    </div>
-                    <div class="font-extrabold text-emerald-700 text-sm">+ RM ${Number(i.amount || 0).toFixed(2)}</div>
-                </div>
-            `).join('') || '<div class="text-center text-slate-400 py-6">No additional income entries yet. Click <strong>+ Add Income</strong> above.</div>';
-        }
-
-        function openCodDeliveryManagerModal() { document.getElementById('merchant-cod-delivery-section')?.scrollIntoView({ behavior: 'smooth' }); }
-        function selectMerchantCodMode(mode) {
-            const c1 = document.getElementById('cod-card-MERCHANT_SELF');
-            const c2 = document.getElementById('cod-card-HIRED_PARTNER');
-            if (c1 && c2) {
-                c1.className = mode === 'MERCHANT_SELF' ? 'p-4 rounded-2xl border-2 border-emerald-600 bg-emerald-50/40 space-y-3' : 'p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3';
-                c2.className = mode === 'HIRED_PARTNER' ? 'p-4 rounded-2xl border-2 border-amber-500 bg-amber-50/40 space-y-3' : 'p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3';
-            }
-        }
-        function saveMerchantCodSettings() {
-            const storeName = getCurrentStoreName();
-            const fee = parseFloat(document.getElementById('merchant-self-cod-fee')?.value) || 5.00;
-            if (!window.state.codSettings) window.state.codSettings = {};
-            window.state.codSettings[storeName] = { selfFee: fee };
-            saveState();
-            showToast(`Merchant COD fee saved (RM ${fee.toFixed(2)})!`, 'success');
-        }
-
-        function copyAdminShopMenuLink() {
-            const input = document.getElementById('admin-shop-menu-url');
+        function generateSubPageProductBarcode() {
+            const code = String(89010000 + Math.floor(Math.random() * 899999));
+            const input = document.getElementById('pm-barcode-input');
             if (input) {
-                input.select();
-                document.execCommand('copy');
-                showToast('Store link copied to clipboard!', 'success');
+                input.value = code;
+                renderProductBarcodePreview();
             }
         }
-        function downloadAdminShopQrPng() { showToast('Generating Store QR Code PNG...', 'info'); }
-        function resetAdminShopLinkDefault() { showToast('Store QR link refreshed!', 'success'); }
 
-        function setAdminPortfolioLayout(mode) { showToast(`Portfolio layout set to ${mode}`, 'info'); }
-        function setAdminPortfolioSize(size) { showToast(`Portfolio size set to ${size}`, 'info'); }
-        function handlePortfolioFileSelect(e) {
-            const file = e.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                pfTempImageUrl = ev.target?.result || '';
-                const lbl = document.getElementById('pf-item-file-label');
-                if (lbl) lbl.textContent = file.name;
-            };
-            reader.readAsDataURL(file);
-        }
-        function handleAddPortfolioItem(e) {
-            e.preventDefault();
-            const storeName = getCurrentStoreName();
-            const title = document.getElementById('pf-item-title')?.value.trim() || 'Showcase Item';
-            const url = document.getElementById('pf-item-url')?.value.trim() || pfTempImageUrl;
-            if (!url) {
-                showToast('Please upload an image or paste an image URL.', 'warning');
+        function renderProductBarcodePreview() {
+            const code = (document.getElementById('pm-barcode-input')?.value || '').trim();
+            const previewArea = document.getElementById('pe-barcode-preview-area');
+            const genArea = document.getElementById('generate-barcode-area');
+            if (!previewArea) return;
+            if (!code) {
+                previewArea.classList.add('hidden');
+                genArea?.classList.remove('hidden');
                 return;
             }
-            if (!window.state.portfolios) window.state.portfolios = {};
-            if (!Array.isArray(window.state.portfolios[storeName])) window.state.portfolios[storeName] = [];
-            window.state.portfolios[storeName].unshift({ id: 'pf-' + Date.now(), title, url });
-            pfTempImageUrl = '';
-            saveState();
-            e.target.reset();
-            const lbl = document.getElementById('pf-item-file-label');
-            if (lbl) lbl.textContent = 'Upload JPG/PNG';
-            renderAdminPortfolioGrid();
-            showToast('Portfolio item added!', 'success');
-        }
-        function renderAdminPortfolioGrid() {
-            const grid = document.getElementById('admin-portfolio-items-grid');
-            if (!grid) return;
-            const items = (window.state.portfolios || {})[getCurrentStoreName()] || [];
-            grid.innerHTML = items.map(it => `
-                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 text-xs">
-                    <img src="${escapeHtml(it.url)}" alt="${escapeHtml(it.title)}" class="w-full h-28 object-cover">
-                    <div class="p-2 font-bold truncate">${escapeHtml(it.title)}</div>
-                </div>
-            `).join('') || '<div class="col-span-full text-center text-xs text-slate-400 py-4">No portfolio showcase images added yet.</div>';
+            previewArea.classList.remove('hidden');
+            try {
+                if (typeof JsBarcode !== 'undefined' && document.getElementById('barcode-svg')) {
+                    JsBarcode('#barcode-svg', code, { format: 'CODE128', width: 1.8, height: 44, displayValue: true, fontSize: 12 });
+                }
+            } catch (_) {}
         }
 
-        function addRoleFormSubjectHeading() {
-            const storeName = getCurrentStoreName();
-            if (!window.state.roleForms) window.state.roleForms = {};
-            if (!Array.isArray(window.state.roleForms[storeName])) window.state.roleForms[storeName] = [];
-            window.state.roleForms[storeName].push({ id: 'rf-' + Date.now(), type: 'SUBJECT', label: 'New Section Heading' });
-            saveState();
-            renderAdminRoleFormEditor();
-        }
-        function addRoleFormBlankFillBar() {
-            const storeName = getCurrentStoreName();
-            if (!window.state.roleForms) window.state.roleForms = {};
-            if (!Array.isArray(window.state.roleForms[storeName])) window.state.roleForms[storeName] = [];
-            window.state.roleForms[storeName].push({ id: 'rf-' + Date.now(), type: 'INPUT', label: 'Customer Note / Request' });
-            saveState();
-            renderAdminRoleFormEditor();
-        }
-        function renderAdminRoleFormEditor() {
-            const box = document.getElementById('admin-role-form-fields-editor');
-            if (!box) return;
-            const fields = (window.state.roleForms || {})[getCurrentStoreName()] || [];
-            box.innerHTML = fields.map((f, idx) => `
-                <div class="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
-                    <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[10px]">${f.type}</span>
-                    <input type="text" value="${escapeHtml(f.label)}" onchange="window.state.roleForms[getCurrentStoreName()][${idx}].label=this.value; saveState();"
-                        class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
-                    <button type="button" onclick="window.state.roleForms[getCurrentStoreName()].splice(${idx},1); saveState(); renderAdminRoleFormEditor();"
-                        class="text-rose-600 font-extrabold px-2">Delete</button>
-                </div>
-            `).join('') || '<div class="text-xs text-slate-400 text-center py-4">Click <strong>+ Add Subject</strong> or <strong>+ Add Fill Bar</strong> to customize your customer intake form.</div>';
-        }
-        function publishRoleFormLiveToGuests() {
-            saveState();
-            showToast('Custom customer form published live to your storefront!', 'success');
+        function downloadSubPageBarcodeSvg() {
+            const svg = document.getElementById('barcode-svg');
+            const code = (document.getElementById('pm-barcode-input')?.value || 'barcode').trim();
+            if (!svg) return;
+            const serializer = new XMLSerializer();
+            const svgStr = serializer.serializeToString(svg);
+            const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `barcode_${code}.svg`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Barcode SVG downloaded!', 'success');
         }
 
-        function toggleChatWidget() { document.getElementById('cmpos-chat-panel')?.classList.toggle('hidden'); }
-        function renderChatMessages() {
-            const box = document.getElementById('cmpos-chat-messages');
-            if (!box) return;
-            const storeName = getCurrentStoreName();
-            const msgs = (window.state.chatMessages || []).filter(m => !m.shopName || m.shopName === storeName);
-            box.innerHTML = msgs.map(m => `
-                <div class="bg-white p-2.5 rounded-2xl border border-slate-200">
-                    <div class="flex justify-between text-[10px] font-bold text-slate-500 mb-0.5">
-                        <span>${escapeHtml(m.sender)}</span><span>${escapeHtml(m.time || '')}</span>
+        function handlePmImageFileChange(event) {
+            const files = Array.from(event.target?.files || []);
+            if (!files.length) return;
+            files.forEach(file => {
+                if (peTempImages.length >= 10) {
+                    showToast('Maximum number of images you can upload: 10', 'warning');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    if (ev.target?.result && peTempImages.length < 10) {
+                        peTempImages.push({ url: ev.target.result, rotate: 0 });
+                        renderPeImagesGallery();
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+
+        function addPeImageFromUrl() {
+            const input = document.getElementById('pm-image-url');
+            const url = (input?.value || '').trim();
+            if (!url) return;
+            if (peTempImages.length >= 10) {
+                showToast('Maximum number of images you can upload: 10', 'warning');
+                return;
+            }
+            peTempImages.push({ url, rotate: 0 });
+            input.value = '';
+            renderPeImagesGallery();
+        }
+
+        function modifyPeImage(index, operation) {
+            if (!peTempImages[index]) return;
+            if (operation === 'main') {
+                const [picked] = peTempImages.splice(index, 1);
+                peTempImages.unshift(picked);
+            } else if (operation === 'left' && index > 0) {
+                const tmp = peTempImages[index - 1];
+                peTempImages[index - 1] = peTempImages[index];
+                peTempImages[index] = tmp;
+            } else if (operation === 'right' && index < peTempImages.length - 1) {
+                const tmp = peTempImages[index + 1];
+                peTempImages[index + 1] = peTempImages[index];
+                peTempImages[index] = tmp;
+            } else if (operation === 'rotateanticlockwise') {
+                peTempImages[index].rotate = ((peTempImages[index].rotate || 0) - 90) % 360;
+            } else if (operation === 'rotateclockwise') {
+                peTempImages[index].rotate = ((peTempImages[index].rotate || 0) + 90) % 360;
+            } else if (operation === 'delete') {
+                peTempImages.splice(index, 1);
+            }
+            renderPeImagesGallery();
+        }
+
+        function renderPeImagesGallery() {
+            const gallery = document.getElementById('pe-images-gallery');
+            if (!gallery) return;
+            if (!peTempImages.length) {
+                gallery.innerHTML = '';
+                return;
+            }
+            gallery.innerHTML = peTempImages.map((imgObj, idx) => `
+                <div class="bg-white border border-slate-200 rounded-2xl p-2.5 flex flex-col items-center gap-2 relative shadow-2xs">
+                    <div class="w-full h-28 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center relative">
+                        <img src="${escapeHtml(imgObj.url)}" alt="Product Image ${idx + 1}"
+                            style="transform: rotate(${imgObj.rotate || 0}deg);"
+                            class="max-h-full max-w-full object-contain transition-transform">
+                        ${idx === 0 ? '<span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">Main</span>' : ''}
                     </div>
-                    <div class="text-slate-800">${escapeHtml(m.text)}</div>
+                    <div class="w-full space-y-1 text-[10px]">
+                        <div class="grid grid-cols-2 gap-1">
+                            <button type="button" onclick="modifyPeImage(${idx}, 'main')" class="py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold">Main</button>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'delete')" class="py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold">Delete</button>
+                        </div>
+                        <div class="grid grid-cols-4 gap-1">
+                            <button type="button" onclick="modifyPeImage(${idx}, 'left')" title="Move Left" class="py-1 rounded bg-slate-100 hover:bg-slate-200 font-bold"><i class="fa-solid fa-angle-left"></i></button>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'right')" title="Move Right" class="py-1 rounded bg-slate-100 hover:bg-slate-200 font-bold"><i class="fa-solid fa-angle-right"></i></button>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'rotateanticlockwise')" title="Rotate Left" class="py-1 rounded bg-slate-100 hover:bg-slate-200 font-bold"><i class="fa-solid fa-rotate-left"></i></button>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'rotateclockwise')" title="Rotate Right" class="py-1 rounded bg-slate-100 hover:bg-slate-200 font-bold"><i class="fa-solid fa-rotate-right"></i></button>
+                        </div>
+                    </div>
                 </div>
             `).join('');
         }
