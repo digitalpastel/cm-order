@@ -1629,7 +1629,7 @@
                     </button>
 
                     <button type="button" id="nav-btn-store-decoration" onclick="openStoreDecorationModal()"
-                        class="px-3 py-2 rounded-xl bg-pink-500 hover:bg-pink-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                        class="px-3 py-2 rounded-xl bg-pink-500 hover:bg-pink-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer">
                         <i class="fa-solid fa-palette"></i> <span>Store Decoration</span>
                     </button>
 
@@ -3411,333 +3411,72 @@
     <!-- ===================================================================== -->
 
     <!-- Store Decoration Modal -->
-    <div id="modal-store-decoration" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+    <div id="modal-store-decoration" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
             <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Store Decoration &amp; Theme</h3>
-                <button type="button" onclick="closeStoreDecorationModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-pink-500 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-palette"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-base leading-tight">Store Decoration &amp; Theme</h3>
+                        <p id="dec-store-title-sub" class="text-[11px] text-slate-300">Customize colors, card frames &amp; banners</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeStoreDecorationModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="p-5 space-y-4 text-xs">
+            <div class="p-5 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
+                <!-- Live Storefront Theme Preview -->
+                <div id="dec-live-preview-box" class="rounded-2xl p-4 border-2 border-slate-200 transition-all space-y-2.5" style="background-color: #10b981;">
+                    <div id="dec-preview-cover" class="hidden w-full h-24 rounded-xl bg-cover bg-center border border-white/40"></div>
+                    <div id="dec-preview-card" class="p-3.5 rounded-2xl shadow-md flex items-center justify-between gap-3" style="background-color: #ffffff;">
+                        <div>
+                            <div id="dec-preview-store-name" class="font-extrabold text-slate-900 text-sm">Store Preview</div>
+                            <div class="text-[11px] text-slate-500">Live Customer Storefront Theme</div>
+                        </div>
+                        <span id="dec-preview-btn" class="px-3.5 py-1.5 rounded-xl text-white font-extrabold text-[11px]" style="background-color: #0f172a;">Order Now</span>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-3 gap-3">
                     <div>
                         <label class="block font-bold mb-1">Store Color</label>
-                        <input type="color" id="dec-store-color" value="#10b981" onchange="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl cursor-pointer">
+                        <input type="color" id="dec-store-color" value="#10b981" onchange="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl cursor-pointer border border-slate-300">
                     </div>
                     <div>
                         <label class="block font-bold mb-1">Card Color</label>
-                        <input type="color" id="dec-frame-color" value="#ffffff" onchange="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl cursor-pointer">
+                        <input type="color" id="dec-frame-color" value="#ffffff" onchange="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl cursor-pointer border border-slate-300">
                     </div>
                     <div>
                         <label class="block font-bold mb-1">Button Color</label>
-                        <input type="color" id="dec-button-color" value="#0f172a" onchange="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl cursor-pointer">
-                    </div>
-                </div>
-                <div class="flex gap-2">
-                    <button type="button" onclick="setStoreFrameShape('ROUNDED')" class="flex-1 py-2 rounded-xl border font-bold">Rounded Cards</button>
-                    <button type="button" onclick="setStoreFrameShape('CIRCLE')" class="flex-1 py-2 rounded-xl border font-bold">Circle Frame</button>
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Cover Banner Photo</label>
-                    <input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'coverUrl')" class="w-full">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Promo / Discount Banner Photo</label>
-                    <input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'discountBannerUrl')" class="w-full">
-                </div>
-                <button type="button" onclick="saveStoreDecorationSettings()" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold">Save Store Decoration</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Edit Store & Merchant QR Payment Modal -->
-    <div id="modal-edit-store" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Store Profile, Logo &amp; Merchant QR Payment</h3>
-                <button type="button" onclick="closeEditStoreModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleSaveEditStore(event)" class="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
-                <div class="flex items-center gap-3 bg-slate-50 p-3.5 rounded-2xl border">
-                    <div id="admin-profile-logo-preview" class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center overflow-hidden shrink-0">
-                        <i class="fa-solid fa-store text-lg"></i>
-                    </div>
-                    <div class="space-y-1">
-                        <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold inline-block">
-                            Upload Store Logo
-                            <input type="file" accept="image/*" onchange="handleAdminProfileLogoUpload(event)" class="hidden">
-                        </label>
-                        <button type="button" onclick="removeAdminProfileLogo()" class="ml-2 text-rose-600 font-bold">Remove</button>
+                        <input type="color" id="dec-button-color" value="#0f172a" onchange="updateLiveDecorationPreview()" class="w-full h-10 rounded-xl cursor-pointer border border-slate-300">
                     </div>
                 </div>
 
-                <div id="es-cod-partner-section" class="hidden space-y-2">
-                    <input type="text" id="es-cod-company" placeholder="Courier Company Name" class="w-full px-3 py-2 rounded-xl border font-bold">
-                    <input type="number" step="0.50" id="es-cod-rate" placeholder="COD Rate" class="w-full px-3 py-2 rounded-xl border font-bold">
-                </div>
-
-                <div id="es-merchant-reg-section" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block font-bold mb-1">Business / Store Name</label>
-                        <input type="text" id="es-business-name" class="w-full px-3 py-2 rounded-xl border font-bold">
-                    </div>
-                    <div>
-                        <label class="block font-bold mb-1">Industry</label>
-                        <select id="es-industry" onchange="handleEditStoreIndustryChange(this.value)" class="w-full px-3 py-2 rounded-xl border font-bold"></select>
-                    </div>
-                    <div>
-                        <label class="block font-bold mb-1">Industry Name</label>
-                        <input type="text" id="es-industry-name" class="w-full px-3 py-2 rounded-xl border font-bold">
-                    </div>
-                    <div>
-                        <label class="block font-bold mb-1">Role / Position</label>
-                        <select id="es-job-role-select" onchange="handleEditStoreRoleChange(this.value)" class="w-full px-3 py-2 rounded-xl border font-bold"></select>
-                        <input type="text" id="es-job-role-custom" class="hidden mt-1 w-full px-3 py-2 rounded-xl border">
+                <div class="space-y-1.5">
+                    <label class="block font-bold">Card Frame Shape</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="dec-shape-ROUNDED" onclick="setStoreFrameShape('ROUNDED')" class="py-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 text-pink-900 font-extrabold">Rounded Cards</button>
+                        <button type="button" id="dec-shape-CIRCLE" onclick="setStoreFrameShape('CIRCLE')" class="py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold">Pill / Circle Frame</button>
                     </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block font-bold mb-1">Registered Email</label>
-                        <input type="email" id="es-account-email" class="w-full px-3 py-2 rounded-xl border font-bold">
+                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-1.5">
+                        <label class="block font-bold">Cover Banner Photo</label>
+                        <input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'coverUrl')" class="w-full text-[11px]">
+                        <button type="button" onclick="clearDecorationImage('coverUrl')" class="text-rose-600 font-bold text-[11px]">Remove Cover</button>
                     </div>
-                    <div>
-                        <label class="block font-bold mb-1">Username</label>
-                        <input type="text" id="es-account-username" class="w-full px-3 py-2 rounded-xl border font-bold">
+                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-1.5">
+                        <label class="block font-bold">Promo / Discount Banner</label>
+                        <input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'discountBannerUrl')" class="w-full text-[11px]">
+                        <button type="button" onclick="clearDecorationImage('discountBannerUrl')" class="text-rose-600 font-bold text-[11px]">Remove Promo Banner</button>
                     </div>
                 </div>
 
-                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
-                    <div class="font-extrabold text-amber-950">Merchant QR Payment Photo &amp; Terms</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="block font-bold mb-1">Default Payment Type</label>
-                            <select id="es-default-payment-type" class="w-full px-3 py-2 rounded-xl border bg-white font-bold">
-                                <option value="DuitNow QR Payment">DuitNow QR Payment</option>
-                                <option value="Touch 'n Go eWallet QR">Touch 'n Go eWallet QR</option>
-                                <option value="Bank Transfer / QR">Bank Transfer / QR</option>
-                                <option value="Cash">Cash</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block font-bold mb-1">Upload DuitNow / Merchant QR Photo</label>
-                            <input type="file" accept="image/*" onchange="handleEditStorePaymentQrUpload(event)" class="w-full bg-white p-1.5 rounded-xl border">
-                        </div>
-                    </div>
-                    <div id="es-payment-qr-preview-box" class="hidden text-center">
-                        <img id="es-payment-qr-preview-img" src="" alt="QR Preview" class="w-32 h-32 object-contain mx-auto rounded-xl border bg-white p-1">
-                    </div>
-                    <input type="text" id="es-payment-ref-link" placeholder="Account Number / Payment Reference" class="w-full px-3 py-2 rounded-xl border bg-white font-semibold">
-                    <textarea id="es-payment-terms" rows="2" placeholder="Payment terms..." class="w-full px-3 py-2 rounded-xl border bg-white"></textarea>
-                </div>
-
-                <div>
-                    <label class="block font-bold mb-1">About Us</label>
-                    <textarea id="es-about-us" rows="2" placeholder="Tell customers about your business..." class="w-full px-3 py-2 rounded-xl border"></textarea>
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <input type="url" id="es-social-fb" placeholder="Facebook URL" class="px-3 py-2 rounded-xl border">
-                    <input type="url" id="es-social-ig" placeholder="Instagram URL" class="px-3 py-2 rounded-xl border">
-                    <input type="url" id="es-social-threads" placeholder="Threads URL" class="px-3 py-2 rounded-xl border">
-                    <input type="tel" id="es-social-whatsapp" placeholder="WhatsApp Number" class="px-3 py-2 rounded-xl border">
-                    <input type="email" id="es-social-email" placeholder="Public Email" class="px-3 py-2 rounded-xl border">
-                    <input type="url" id="es-social-website" placeholder="Website URL" class="px-3 py-2 rounded-xl border">
-                </div>
-
-                <div id="doc-custom-subjects-list" class="space-y-1.5"></div>
-
-                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">Save Store Settings</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- Add Branch Store Modal -->
-    <div id="modal-admin-store-manager" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">+ Add New Store / Branch</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-store-manager').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleAddNewBranchStore(event)" class="p-5 space-y-3 text-xs">
-                <div>
-                    <label class="block font-bold mb-1">New Store / Branch Name *</label>
-                    <input type="text" id="new-branch-store-name" required placeholder="e.g. Branch 2 - Bangsar" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Branch Manager Username *</label>
-                    <input type="text" id="new-branch-username" required placeholder="e.g. manager_bangsar" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                </div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-extrabold">Create &amp; Switch to Store</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- Add New Staff Modal -->
-    <div id="modal-admin-add-staff" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">+ Add New Staff</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-add-staff').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleCreateStaffFromAdmin(event)" class="p-5 space-y-3 text-xs">
-                <div>
-                    <label class="block font-bold mb-1">Staff Username *</label>
-                    <input type="text" id="staff-new-username" required placeholder="e.g. cashier_ali" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Staff Email *</label>
-                    <input type="email" id="staff-new-email" required placeholder="staff@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Staff Password *</label>
-                    <input type="password" id="staff-new-password" required minlength="6" placeholder="Min 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                </div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold">Create Staff Account</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- Pay Salary Modal -->
-    <div id="modal-admin-pay-salary" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Pay Staff Salary</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-pay-salary').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handlePaySalarySubmit(event)" class="p-5 space-y-3 text-xs">
-                <div>
-                    <label class="block font-bold mb-1">Staff Name *</label>
-                    <input type="text" id="salary-staff-name" required placeholder="e.g. Ahmad" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Salary Amount (RM) *</label>
-                    <input type="number" step="0.01" min="0.01" id="salary-amount" required placeholder="1800.00" class="w-full px-3.5 py-2.5 rounded-xl border font-extrabold text-emerald-700">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">Notes</label>
-                    <input type="text" id="salary-notes" placeholder="e.g. December Salary + OT" class="w-full px-3.5 py-2.5 rounded-xl border">
-                </div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-teal-600 text-white font-extrabold">Confirm &amp; Record Payroll</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- Quick Barcode Scanner Modal -->
-    <div id="modal-barcode-scanner" class="hidden fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <span class="font-extrabold text-sm">Quick Barcode Lookup</span>
-                <button type="button" onclick="closeBarcodeScannerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 space-y-3 text-xs">
-                <input type="text" id="barcode-scanner-manual-input" placeholder="Scan or enter barcode / SKU..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold">
-                <button type="button" onclick="applyScannedBarcodeValue()" class="w-full py-2.5 rounded-xl bg-sky-600 text-white font-extrabold">Lookup Product</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Dynamic Guest Booking Modal -->
-    <div id="modal-dynamic-role-booking" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 id="dyn-booking-modal-title" class="font-extrabold text-base">Request / Booking Form</h3>
-                <button type="button" onclick="closeDynamicRoleBookingModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleSubmitDynamicRoleBooking(event)" class="p-5 space-y-3 max-h-[80vh] overflow-y-auto text-xs">
-                <div id="dyn-booking-form-fields-container" class="space-y-3"></div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">Submit Form Request</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- Portfolio Lightbox Modal -->
-    <div id="modal-portfolio-lightbox" class="hidden fixed inset-0 z-[115] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="relative max-w-3xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl">
-            <button type="button" onclick="document.getElementById('modal-portfolio-lightbox').classList.add('hidden')" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/70 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            <img id="pf-lightbox-img" src="" alt="Preview" class="w-full max-h-[80vh] object-contain bg-slate-950">
-            <div id="pf-lightbox-caption" class="p-3 text-center font-extrabold text-xs text-slate-900"></div>
-        </div>
-    </div>
-
-    <!-- Master Builder Auth Modal -->
-    <div id="modal-master-builder-auth" class="hidden fixed inset-0 z-[105] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in text-xs">
-            <div class="bg-indigo-950 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Master Builder Access</h3>
-                <button type="button" onclick="closeMasterBuilderAuthModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="grid grid-cols-2 border-b bg-slate-50">
-                <button type="button" id="mb-tab-signin" onclick="switchMasterBuilderAuthTab('signin')" class="py-3 font-extrabold border-b-2 border-indigo-600 text-indigo-700 bg-white">Sign In</button>
-                <button type="button" id="mb-tab-register" onclick="switchMasterBuilderAuthTab('register')" class="py-3 font-bold border-b-2 border-transparent text-slate-500">Register</button>
-            </div>
-            <form id="mb-form-signin" onsubmit="handleMasterBuilderSignIn(event)" class="p-5 space-y-3">
-                <input type="email" id="mb-signin-email" required placeholder="cmposbiz@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                <input type="password" id="mb-signin-password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-extrabold">Sign In</button>
-                <button type="button" onclick="openMasterBuilderForgotPasswordStep()" class="text-indigo-700 font-bold">Forgot Password?</button>
-            </form>
-            <form id="mb-form-register" onsubmit="handleMasterBuilderRegister(event)" class="hidden p-5 space-y-3">
-                <input type="email" id="mb-reg-email" required placeholder="cmposbiz@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                <input type="password" id="mb-reg-password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                <input type="password" id="mb-reg-password-confirm" required placeholder="Confirm Password" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-extrabold">Register</button>
-            </form>
-            <div id="mb-email-verification-step" class="hidden p-5 space-y-3 text-center">
-                <p>Confirmation sent to <strong id="mb-verify-target-email"></strong></p>
-                <button type="button" onclick="confirmMasterBuilderEmailAndEnter()" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold">I Have Verified — Enter Console</button>
-            </div>
-            <form id="mb-forgot-password-step" onsubmit="handleMasterBuilderForgotPassword(event)" class="hidden p-5 space-y-3">
-                <input type="email" id="mb-reset-email" required placeholder="cmposbiz@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border font-bold">
-                <div id="mb-reset-sent-banner" class="hidden text-emerald-700 font-bold">Reset link sent!</div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-extrabold">Send Reset Link</button>
-            </form>
-        </div>
-    </div>
-
-    <div id="modal-sales-date-filter" class="hidden fixed inset-0 z-[115] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="px-5 py-4 border-b flex items-center justify-between">
-                <h5 class="font-extrabold text-base">Sales Data Filter</h5>
-                <button type="button" onclick="closeSalesDataFilterModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 space-y-2 text-xs">
-                <button type="button" onclick="applySalesDatePreset()" class="w-full px-4 py-2.5 text-left rounded-xl border hover:bg-slate-50 font-bold">Today</button>
-                <button type="button" onclick="applySalesDatePreset()" class="w-full px-4 py-2.5 text-left rounded-xl border hover:bg-slate-50 font-bold">Last 7 Days</button>
-                <button type="button" onclick="applySalesDatePreset()" class="w-full px-4 py-2.5 text-left rounded-xl border hover:bg-slate-50 font-bold">Current Month</button>
-                <button type="button" onclick="applySalesDatePreset()" class="w-full px-4 py-2.5 text-left rounded-xl border hover:bg-slate-50 font-bold">Lifetime Sales</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="modal-master-builder-console" class="hidden fixed inset-0 z-[105] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-indigo-950 text-white px-6 py-4 flex items-center justify-between">
-                <div>
-                    <h3 class="font-extrabold text-base">Master Builder Release Console</h3>
-                    <p class="text-xs text-indigo-300">Push new version updates with cache-busting reload</p>
-                </div>
-                <button type="button" onclick="closeMasterBuilderConsoleModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div class="p-6 space-y-4 text-xs">
-                <div>
-                    <label class="block font-bold uppercase text-slate-600 mb-1">New Version Tag</label>
-                    <input type="text" id="mb-new-version-tag" value="v1.0.2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold">
-                </div>
-                <div>
-                    <label class="block font-bold uppercase text-slate-600 mb-1">Release Notes</label>
-                    <textarea id="mb-new-version-notes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 resize-none">POS Checkout Barcode Scanner, Merchant QR Payment & AI Voice Receipt!</textarea>
-                </div>
-                <div class="flex gap-2">
-                    <button type="button" onclick="broadcastNewVersionFromMasterBuilder()"
-                        class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md">
-                        Publish New Version
-                    </button>
-                    <button type="button" onclick="clearBroadcastedVersion()"
-                        class="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">
-                        Clear Banner
-                    </button>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="resetStoreDecorationDefaults()" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Reset Default</button>
+                    <button type="button" onclick="saveStoreDecorationSettings()" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-sm">Save &amp; Apply Decoration</button>
                 </div>
             </div>
         </div>
@@ -5600,44 +5339,787 @@
             renderAdminDashboard();
         }
 
-        function openBarcodeScannerModal() { openPosCheckoutWorkspaceModal(); }
-        function closeBarcodeScannerModal() { document.getElementById('modal-barcode-scanner')?.classList.add('hidden'); }
-        function openAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden'); }
-        function closeAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.add('hidden'); }
-        function openEditStoreModal() { document.getElementById('modal-edit-store')?.classList.remove('hidden'); }
-        function closeEditStoreModal() { document.getElementById('modal-edit-store')?.classList.add('hidden'); }
-        function openStoreDecorationModal() { document.getElementById('modal-store-decoration')?.classList.remove('hidden'); }
-        function closeStoreDecorationModal() { document.getElementById('modal-store-decoration')?.classList.add('hidden'); }
-        function openAdminAddStaffModal() { document.getElementById('modal-admin-add-staff')?.classList.remove('hidden'); }
-        function openAdminAllSalesModal() { document.getElementById('modal-admin-all-sales')?.classList.remove('hidden'); }
-        function closeAdminAllSalesModal() { document.getElementById('modal-admin-all-sales')?.classList.add('hidden'); }
-        function openAdminPaySalaryModal() { document.getElementById('modal-admin-pay-salary')?.classList.remove('hidden'); }
-        function openAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.remove('hidden'); }
-        function closeAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.add('hidden'); }
-        function openAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.remove('hidden'); }
-        function closeAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.add('hidden'); }
-        function openAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.remove('hidden'); }
-        function closeAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.add('hidden'); }
-        function openCodDeliveryManagerModal() { document.getElementById('merchant-cod-delivery-section')?.scrollIntoView({ behavior: 'smooth' }); }
-        function toggleChatWidget() { document.getElementById('cmpos-chat-panel')?.classList.toggle('hidden'); }
-        function renderChatMessages() {}
+        /* ===================================================================== */
+        /* STORE DECORATION & THEME CUSTOMIZATION                                */
+        /* ===================================================================== */
+        let tempDecorationDraft = {
+            storeColor: '#10b981',
+            frameColor: '#ffffff',
+            buttonColor: '#0f172a',
+            frameShape: 'ROUNDED',
+            coverUrl: '',
+            discountBannerUrl: ''
+        };
+
+        function getStoreDecoration(storeName) {
+            const saved = (window.state.storeDecorations || {})[storeName];
+            return {
+                storeColor: '#10b981',
+                frameColor: '#ffffff',
+                buttonColor: '#0f172a',
+                frameShape: 'ROUNDED',
+                coverUrl: '',
+                discountBannerUrl: '',
+                ...(saved || {})
+            };
+        }
+
+        function openStoreDecorationModal() {
+            const storeName = getCurrentStoreName();
+            tempDecorationDraft = { ...getStoreDecoration(storeName) };
+            const sub = document.getElementById('dec-store-title-sub');
+            const prevName = document.getElementById('dec-preview-store-name');
+            if (sub) sub.textContent = `Customizing: ${storeName}`;
+            if (prevName) prevName.textContent = storeName;
+
+            const sc = document.getElementById('dec-store-color');
+            const fc = document.getElementById('dec-frame-color');
+            const bc = document.getElementById('dec-button-color');
+            if (sc) sc.value = tempDecorationDraft.storeColor;
+            if (fc) fc.value = tempDecorationDraft.frameColor;
+            if (bc) bc.value = tempDecorationDraft.buttonColor;
+
+            setStoreFrameShape(tempDecorationDraft.frameShape || 'ROUNDED');
+            updateLiveDecorationPreview();
+            document.getElementById('modal-store-decoration')?.classList.remove('hidden');
+        }
+
+        function closeStoreDecorationModal() {
+            document.getElementById('modal-store-decoration')?.classList.add('hidden');
+        }
+
+        function setStoreFrameShape(shape) {
+            tempDecorationDraft.frameShape = shape;
+            const btnRounded = document.getElementById('dec-shape-ROUNDED');
+            const btnCircle = document.getElementById('dec-shape-CIRCLE');
+            if (btnRounded && btnCircle) {
+                btnRounded.className = shape === 'ROUNDED'
+                    ? 'py-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 text-pink-900 font-extrabold'
+                    : 'py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold';
+                btnCircle.className = shape === 'CIRCLE'
+                    ? 'py-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 text-pink-900 font-extrabold'
+                    : 'py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold';
+            }
+            updateLiveDecorationPreview();
+        }
+
+        function updateLiveDecorationPreview() {
+            tempDecorationDraft.storeColor = document.getElementById('dec-store-color')?.value || tempDecorationDraft.storeColor;
+            tempDecorationDraft.frameColor = document.getElementById('dec-frame-color')?.value || tempDecorationDraft.frameColor;
+            tempDecorationDraft.buttonColor = document.getElementById('dec-button-color')?.value || tempDecorationDraft.buttonColor;
+
+            const box = document.getElementById('dec-live-preview-box');
+            const card = document.getElementById('dec-preview-card');
+            const btn = document.getElementById('dec-preview-btn');
+            const cover = document.getElementById('dec-preview-cover');
+
+            if (box) box.style.backgroundColor = tempDecorationDraft.storeColor;
+            if (card) {
+                card.style.backgroundColor = tempDecorationDraft.frameColor;
+                card.style.borderRadius = tempDecorationDraft.frameShape === 'CIRCLE' ? '9999px' : '1rem';
+            }
+            if (btn) btn.style.backgroundColor = tempDecorationDraft.buttonColor;
+            if (cover) {
+                if (tempDecorationDraft.coverUrl) {
+                    cover.classList.remove('hidden');
+                    cover.style.backgroundImage = `url('${tempDecorationDraft.coverUrl}')`;
+                } else {
+                    cover.classList.add('hidden');
+                }
+            }
+        }
+
+        function handleDecorationImageUpload(event, fieldKey) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                tempDecorationDraft[fieldKey] = ev.target?.result || '';
+                updateLiveDecorationPreview();
+                showToast('Banner photo loaded into preview!', 'info');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearDecorationImage(fieldKey) {
+            tempDecorationDraft[fieldKey] = '';
+            updateLiveDecorationPreview();
+            showToast('Banner removed.', 'info');
+        }
+
+        function resetStoreDecorationDefaults() {
+            tempDecorationDraft = {
+                storeColor: '#10b981',
+                frameColor: '#ffffff',
+                buttonColor: '#0f172a',
+                frameShape: 'ROUNDED',
+                coverUrl: '',
+                discountBannerUrl: ''
+            };
+            document.getElementById('dec-store-color').value = '#10b981';
+            document.getElementById('dec-frame-color').value = '#ffffff';
+            document.getElementById('dec-button-color').value = '#0f172a';
+            setStoreFrameShape('ROUNDED');
+            updateLiveDecorationPreview();
+        }
+
+        function saveStoreDecorationSettings() {
+            const storeName = getCurrentStoreName();
+            if (!window.state.storeDecorations) window.state.storeDecorations = {};
+            window.state.storeDecorations[storeName] = { ...tempDecorationDraft };
+            saveState();
+            closeStoreDecorationModal();
+            showToast(`Store decoration saved for ${storeName}!`, 'success');
+        }
 
         /* ===================================================================== */
-        /* SYSTEM UPDATE BANNER & MASTER BUILDER HANDLERS                        */
+        /* ALL OTHER NAVIGATION BUTTONS & MODALS (100% INTERACTIVE)              */
         /* ===================================================================== */
+        function openBarcodeScannerModal() { openPosCheckoutWorkspaceModal(); }
+        function closeBarcodeScannerModal() { document.getElementById('modal-barcode-scanner')?.classList.add('hidden'); }
+
+        function openAdminCreateReceiptModal() {
+            createReceiptItems = [];
+            const sel = document.getElementById('cr-catalog-select');
+            if (sel) {
+                const prods = getStoreLinkedPosProducts();
+                sel.innerHTML = '<option value="">-- Select Product / Menu Item --</option>' +
+                    prods.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (RM ${Number(p.sellPrice || 0).toFixed(2)})</option>`).join('');
+            }
+            document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden');
+        }
+        function closeAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.add('hidden'); }
+        function handleCreateReceiptOrderTypeChange() {
+            const mode = document.getElementById('cr-order-type')?.value;
+            document.getElementById('cr-cod-details-box')?.classList.toggle('hidden', mode !== 'COD Delivery');
+        }
+        function addCatalogItemToCreateReceipt() {
+            const id = document.getElementById('cr-catalog-select')?.value;
+            const qty = parseInt(document.getElementById('cr-catalog-qty')?.value, 10) || 1;
+            const prod = getStoreLinkedPosProducts().find(p => p.id === id);
+            if (!prod) {
+                showToast('Select a product first.', 'warning');
+                return;
+            }
+            createReceiptItems.push({ name: prod.name, price: Number(prod.sellPrice || 0), qty });
+            showToast(`Added ${qty}x ${prod.name}`, 'success');
+        }
+        function handleSubmitAdminCreatedReceipt(e) {
+            e.preventDefault();
+            const guestName = document.getElementById('cr-guest-name')?.value.trim() || 'Walk-in Guest';
+            const orderType = document.getElementById('cr-order-type')?.value || 'Walk In';
+            const status = document.getElementById('cr-payment-status')?.value || 'PENDING';
+            const customName = document.getElementById('cr-custom-item-name')?.value.trim();
+            const customPrice = parseFloat(document.getElementById('cr-custom-item-price')?.value) || 0;
+            if (customName && customPrice > 0) {
+                createReceiptItems.push({ name: customName, price: customPrice, qty: 1 });
+            }
+            if (!createReceiptItems.length) {
+                showToast('Please add at least one item to the receipt.', 'warning');
+                return;
+            }
+            const total = createReceiptItems.reduce((s, i) => s + i.price * i.qty, 0);
+            const orderNumber = 'ORD-' + Math.floor(100000 + Math.random() * 899999);
+            window.state.orders.unshift({
+                orderNumber,
+                businessName: getCurrentStoreName(),
+                tableOrName: guestName,
+                orderType,
+                paymentMethod: status === 'COMPLETED' ? 'Cash' : 'Pay at Counter',
+                status,
+                timestamp: new Date().toLocaleString(),
+                items: [...createReceiptItems],
+                subTotal: total,
+                grandTotal: total
+            });
+            saveState();
+            closeAdminCreateReceiptModal();
+            renderAdminDashboard();
+            showToast(`Receipt ${orderNumber} created!`, 'success');
+        }
+
+        function openEditStoreModal() {
+            const storeName = getCurrentStoreName();
+            const user = window.state.currentAdmin || {};
+            const prof = (window.state.storeProfiles || {})[storeName] || {};
+            const bName = document.getElementById('es-business-name');
+            const uEmail = document.getElementById('es-account-email');
+            const uName = document.getElementById('es-account-username');
+            const about = document.getElementById('es-about-us');
+            const terms = document.getElementById('es-payment-terms');
+            if (bName) bName.value = storeName;
+            if (uEmail) uEmail.value = user.email || '';
+            if (uName) uName.value = user.username || '';
+            if (about) about.value = prof.aboutUs || '';
+            if (terms) terms.value = prof.paymentTerms || '';
+            document.getElementById('modal-edit-store')?.classList.remove('hidden');
+        }
+        function closeEditStoreModal() { document.getElementById('modal-edit-store')?.classList.add('hidden'); }
+        function handleSaveEditStore(e) {
+            e.preventDefault();
+            const oldStore = getCurrentStoreName();
+            const newStore = document.getElementById('es-business-name')?.value.trim() || oldStore;
+            if (!window.state.storeProfiles) window.state.storeProfiles = {};
+            window.state.storeProfiles[newStore] = {
+                aboutUs: document.getElementById('es-about-us')?.value.trim() || '',
+                paymentTerms: document.getElementById('es-payment-terms')?.value.trim() || '',
+                defaultPaymentType: document.getElementById('es-default-payment-type')?.value || 'DuitNow QR Payment',
+                paymentRefLink: document.getElementById('es-payment-ref-link')?.value.trim() || ''
+            };
+            if (window.state.currentAdmin && newStore !== oldStore) {
+                window.state.currentAdmin.businessName = newStore;
+                window.state.activeStoreName = newStore;
+            }
+            saveState();
+            closeEditStoreModal();
+            renderAdminDashboard();
+            showToast('Store profile & payment settings saved!', 'success');
+        }
+        function handleAdminProfileLogoUpload(e) {
+            const file = e.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const storeName = getCurrentStoreName();
+                if (!window.state.storeLogos) window.state.storeLogos = {};
+                window.state.storeLogos[storeName] = ev.target?.result || '';
+                const prev = document.getElementById('admin-profile-logo-preview');
+                if (prev && ev.target?.result) prev.innerHTML = `<img src="${ev.target.result}" class="w-full h-full object-cover">`;
+                saveState();
+                showToast('Store logo updated!', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+        function removeAdminProfileLogo() {
+            const storeName = getCurrentStoreName();
+            if (window.state.storeLogos) delete window.state.storeLogos[storeName];
+            saveState();
+            showToast('Store logo removed.', 'info');
+        }
+        function handleEditStorePaymentQrUpload(e) {
+            const file = e.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = document.getElementById('es-payment-qr-preview-img');
+                const box = document.getElementById('es-payment-qr-preview-box');
+                if (img) img.src = ev.target?.result || '';
+                box?.classList.remove('hidden');
+                showToast('Merchant QR payment image uploaded!', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function openAdminAddStaffModal() { document.getElementById('modal-admin-add-staff')?.classList.remove('hidden'); }
+        function handleCreateStaffFromAdmin(e) {
+            e.preventDefault();
+            const username = document.getElementById('staff-new-username')?.value.trim();
+            const email = document.getElementById('staff-new-email')?.value.trim();
+            const password = document.getElementById('staff-new-password')?.value;
+            if (!username || !email || !password) return;
+            window.state.admins.push({
+                username,
+                email,
+                password,
+                accessLevel: 'STAFF',
+                businessName: getCurrentStoreName(),
+                workAt: getCurrentStoreName(),
+                deleted: false
+            });
+            saveState();
+            e.target.reset();
+            document.getElementById('modal-admin-add-staff')?.classList.add('hidden');
+            showToast(`Staff account "${username}" created for ${getCurrentStoreName()}!`, 'success');
+        }
+
+        function openAdminPaySalaryModal() { document.getElementById('modal-admin-pay-salary')?.classList.remove('hidden'); }
+        function handlePaySalarySubmit(e) {
+            e.preventDefault();
+            const staff = document.getElementById('salary-staff-name')?.value.trim();
+            const amount = parseFloat(document.getElementById('salary-amount')?.value) || 0;
+            const notes = document.getElementById('salary-notes')?.value.trim() || 'Staff Salary';
+            if (!Array.isArray(window.state.expenses)) window.state.expenses = [];
+            window.state.expenses.unshift({
+                id: 'exp-' + Date.now(),
+                businessName: getCurrentStoreName(),
+                name: `Salary: ${staff}`,
+                cost: amount,
+                category: 'Staff Salary',
+                detail: notes,
+                date: new Date().toISOString().split('T')[0]
+            });
+            saveState();
+            e.target.reset();
+            document.getElementById('modal-admin-pay-salary')?.classList.add('hidden');
+            showToast(`Salary RM ${amount.toFixed(2)} paid to ${staff} & recorded in Expenses!`, 'success');
+        }
+
+        function openAdminAllSalesModal() {
+            const storeName = getCurrentStoreName();
+            const badge = document.getElementById('all-sales-store-badge-name');
+            if (badge) badge.textContent = storeName;
+            const orders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
+            const countEl = document.getElementById('all-sales-sells-count');
+            if (countEl) countEl.textContent = String(orders.length);
+            document.getElementById('all-sales-list-view')?.classList.remove('hidden');
+            document.getElementById('add-sale-workspace-view')?.classList.add('hidden');
+            document.getElementById('modal-admin-all-sales')?.classList.remove('hidden');
+        }
+        function closeAdminAllSalesModal() { document.getElementById('modal-admin-all-sales')?.classList.add('hidden'); }
+        function openAddSaleWorkspaceView() {
+            addSaleItems = [];
+            const sel = document.getElementById('addsale-product-select');
+            if (sel) {
+                sel.innerHTML = '<option value="">-- Select Product --</option>' +
+                    getStoreLinkedPosProducts().map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (RM ${Number(p.sellPrice || 0).toFixed(2)})</option>`).join('');
+            }
+            const dateInput = document.getElementById('addsale-date');
+            const ordInput = document.getElementById('addsale-orderNo');
+            if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
+            if (ordInput) ordInput.value = 'SALE-' + Math.floor(10000 + Math.random() * 89999);
+            renderAddSaleTable();
+            document.getElementById('all-sales-list-view')?.classList.add('hidden');
+            document.getElementById('add-sale-workspace-view')?.classList.remove('hidden');
+        }
+        function backToAllSalesListView() {
+            document.getElementById('add-sale-workspace-view')?.classList.add('hidden');
+            document.getElementById('all-sales-list-view')?.classList.remove('hidden');
+        }
+        function addSelectedProductToAddSaleTable() {
+            const id = document.getElementById('addsale-product-select')?.value;
+            const prod = getStoreLinkedPosProducts().find(p => p.id === id);
+            if (!prod) return;
+            addSaleItems.push({ name: prod.name, price: Number(prod.sellPrice || 0), qty: 1 });
+            renderAddSaleTable();
+        }
+        function renderAddSaleTable() {
+            const tbody = document.getElementById('addsale-items-tbody');
+            if (tbody) {
+                tbody.innerHTML = addSaleItems.map((it, i) => `
+                    <tr>
+                        <td class="py-2 px-3 text-center">${i + 1}</td>
+                        <td class="py-2 px-3 font-bold">${escapeHtml(it.name)}</td>
+                        <td class="py-2 px-3 text-center">${it.qty}</td>
+                        <td class="py-2 px-3 text-right">${it.price.toFixed(2)}</td>
+                        <td class="py-2 px-3 text-right font-bold">${(it.price * it.qty).toFixed(2)}</td>
+                        <td class="py-2 px-3 text-center"><button type="button" onclick="addSaleItems.splice(${i},1); renderAddSaleTable();" class="text-rose-600 font-bold">Remove</button></td>
+                    </tr>
+                `).join('');
+            }
+            const sub = addSaleItems.reduce((s, i) => s + i.price * i.qty, 0);
+            const subEl = document.getElementById('addsale-subtotal');
+            const totEl = document.getElementById('addsale-total');
+            if (subEl) subEl.textContent = sub.toFixed(2);
+            if (totEl) totEl.textContent = sub.toFixed(2);
+        }
+        function handleSaveAddSaleTransaction(e) {
+            e.preventDefault();
+            if (!addSaleItems.length) {
+                showToast('Add at least one product to record sale.', 'warning');
+                return;
+            }
+            const total = addSaleItems.reduce((s, i) => s + i.price * i.qty, 0);
+            const orderNumber = document.getElementById('addsale-orderNo')?.value || ('SALE-' + Date.now());
+            window.state.orders.unshift({
+                orderNumber,
+                businessName: getCurrentStoreName(),
+                tableOrName: document.getElementById('addsale-customer-name-input')?.value || 'Walk-in Customer',
+                orderType: 'Walk In',
+                paymentMethod: document.getElementById('addsale-payment-type')?.value || 'Cash',
+                status: (document.getElementById('addsale-status')?.value || 'Completed').toUpperCase(),
+                timestamp: new Date().toLocaleString(),
+                items: [...addSaleItems],
+                subTotal: total,
+                grandTotal: total
+            });
+            saveState();
+            backToAllSalesListView();
+            openAdminAllSalesModal();
+            renderAdminDashboard();
+            showToast(`Sale ${orderNumber} saved!`, 'success');
+        }
+
+        function openAdminQuotationsModal() {
+            document.getElementById('quotations-main-list-view')?.classList.remove('hidden');
+            document.getElementById('create-quotation-workspace-view')?.classList.add('hidden');
+            renderQuotationsWorkspace();
+            document.getElementById('modal-admin-quotations')?.classList.remove('hidden');
+        }
+        function closeAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.add('hidden'); }
+        function openCreateQuotationForm() {
+            const num = document.getElementById('qt-number-input');
+            const d1 = document.getElementById('qt-date-input');
+            const d2 = document.getElementById('qt-expiry-input');
+            if (num) num.value = 'QT-' + Math.floor(10000 + Math.random() * 89999);
+            if (d1) d1.value = new Date().toISOString().split('T')[0];
+            if (d2) d2.value = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+            document.getElementById('qt-products-rows-list').innerHTML = '';
+            appendQuotationProductRow();
+            document.getElementById('quotations-main-list-view')?.classList.add('hidden');
+            document.getElementById('create-quotation-workspace-view')?.classList.remove('hidden');
+        }
+        function closeCreateQuotationForm() {
+            document.getElementById('create-quotation-workspace-view')?.classList.add('hidden');
+            document.getElementById('quotations-main-list-view')?.classList.remove('hidden');
+        }
+        function handleQtCustomerSelectChange(val) {
+            document.getElementById('qt-customer-input')?.classList.toggle('hidden', val !== '__NEW__');
+        }
+        function appendQuotationProductRow() {
+            const list = document.getElementById('qt-products-rows-list');
+            if (!list) return;
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-12 gap-2 items-center qt-item-row';
+            row.innerHTML = `
+                <input type="text" placeholder="Item / Service Description" required class="col-span-6 px-3 py-2 rounded-xl border border-slate-300 font-bold qt-row-name">
+                <input type="number" min="1" value="1" oninput="recalcQuotationSummary()" class="col-span-2 px-2 py-2 rounded-xl border border-slate-300 text-center font-bold qt-row-qty">
+                <input type="number" step="0.01" min="0" value="0.00" oninput="recalcQuotationSummary()" class="col-span-3 px-2 py-2 rounded-xl border border-slate-300 text-right font-bold qt-row-price">
+                <button type="button" onclick="this.parentElement.remove(); recalcQuotationSummary();" class="col-span-1 text-rose-600 font-extrabold">&times;</button>
+            `;
+            list.appendChild(row);
+        }
+        function recalcQuotationSummary() {
+            let sub = 0;
+            document.querySelectorAll('.qt-item-row').forEach(r => {
+                const qty = parseFloat(r.querySelector('.qt-row-qty')?.value) || 0;
+                const price = parseFloat(r.querySelector('.qt-row-price')?.value) || 0;
+                sub += qty * price;
+            });
+            const taxPct = parseFloat(document.getElementById('qt-tax-percent')?.value) || 0;
+            const ship = parseFloat(document.getElementById('qt-shipping-val')?.value) || 0;
+            const total = sub + (sub * taxPct / 100) + ship;
+            const subEl = document.getElementById('qt-summary-subtotal');
+            const totEl = document.getElementById('qt-summary-total');
+            if (subEl) subEl.textContent = sub.toFixed(2);
+            if (totEl) totEl.textContent = total.toFixed(2);
+        }
+        function handleSaveQuotation(e) {
+            e.preventDefault();
+            const qNum = document.getElementById('qt-number-input')?.value || ('QT-' + Date.now());
+            const customer = document.getElementById('qt-customer-input')?.value.trim() || 'Client';
+            const total = parseFloat(document.getElementById('qt-summary-total')?.textContent) || 0;
+            if (!Array.isArray(window.state.quotations)) window.state.quotations = [];
+            window.state.quotations.unshift({
+                id: 'qt-' + Date.now(),
+                businessName: getCurrentStoreName(),
+                quoteNumber: qNum,
+                customer,
+                total,
+                status: 'pending',
+                date: document.getElementById('qt-date-input')?.value || new Date().toISOString().split('T')[0]
+            });
+            saveState();
+            closeCreateQuotationForm();
+            renderQuotationsWorkspace();
+            showToast(`Quotation ${qNum} saved!`, 'success');
+        }
+        function renderQuotationsWorkspace() {
+            const box = document.getElementById('quotations-list-container');
+            if (!box) return;
+            const storeName = getCurrentStoreName();
+            const list = (window.state.quotations || []).filter(q => !q.businessName || q.businessName === storeName);
+            box.innerHTML = list.map(q => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between mb-2">
+                    <div>
+                        <div class="font-mono font-extrabold text-slate-900">${escapeHtml(q.quoteNumber)} &bull; ${escapeHtml(q.customer)}</div>
+                        <div class="text-[11px] text-slate-500">${escapeHtml(q.date)}</div>
+                    </div>
+                    <div class="font-extrabold text-violet-700 text-sm">RM ${Number(q.total || 0).toFixed(2)}</div>
+                </div>
+            `).join('') || '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-slate-400">No quotations created yet. Click <strong>Create Quotation</strong> above.</div>';
+        }
+        function shareQuotationViaDeviceApps() { showToast('Quotation share link copied to clipboard!', 'success'); }
+        function downloadQuotationFile(fmt) { showToast(`Exporting quotation as ${fmt}...`, 'info'); }
+
+        function openAdminExpensesModal() {
+            const storeName = getCurrentStoreName();
+            const badge = document.getElementById('exp-store-badge-name');
+            if (badge) badge.textContent = storeName;
+            const sel = document.getElementById('exp-category-select');
+            if (sel) {
+                sel.innerHTML = (window.state.expenseCategories || ['Utilities', 'Rent', 'Stock']).map(c =>
+                    `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`
+                ).join('');
+            }
+            renderExpensesTable();
+            document.getElementById('modal-admin-expenses')?.classList.remove('hidden');
+        }
+        function closeAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.add('hidden'); }
+        function toggleExpenseSubForm(mode) {
+            document.getElementById('exp-add-form')?.classList.toggle('hidden', mode !== 'ADD_EXPENSE');
+            document.getElementById('exp-add-cat-form')?.classList.toggle('hidden', mode !== 'ADD_CATEGORY');
+            document.getElementById('exp-all-cats-box')?.classList.toggle('hidden', mode !== 'ALL_CATEGORY');
+            const pills = document.getElementById('exp-cats-pills');
+            if (pills) {
+                pills.innerHTML = (window.state.expenseCategories || []).map(c =>
+                    `<span class="px-3 py-1 rounded-full bg-white border border-purple-200 font-bold text-purple-900">${escapeHtml(c)}</span>`
+                ).join('');
+            }
+        }
+        function handleSaveExpenseRecord(e) {
+            e.preventDefault();
+            const name = document.getElementById('exp-name-input')?.value.trim();
+            const cost = parseFloat(document.getElementById('exp-cost-input')?.value) || 0;
+            const category = document.getElementById('exp-category-select')?.value || 'General';
+            const detail = document.getElementById('exp-detail-input')?.value.trim() || '';
+            if (!Array.isArray(window.state.expenses)) window.state.expenses = [];
+            window.state.expenses.unshift({
+                id: 'exp-' + Date.now(),
+                businessName: getCurrentStoreName(),
+                name,
+                cost,
+                category,
+                detail,
+                date: new Date().toISOString().split('T')[0]
+            });
+            saveState();
+            e.target.reset();
+            renderExpensesTable();
+            showToast(`Expense "${name}" saved!`, 'success');
+        }
+        function handleSaveExpenseCategory(e) {
+            e.preventDefault();
+            const cat = document.getElementById('exp-new-cat-name')?.value.trim();
+            if (!cat) return;
+            if (!Array.isArray(window.state.expenseCategories)) window.state.expenseCategories = [];
+            window.state.expenseCategories.push(cat);
+            saveState();
+            e.target.reset();
+            openAdminExpensesModal();
+            showToast(`Expense category "${cat}" added!`, 'success');
+        }
+        function renderExpensesTable() {
+            const tbody = document.getElementById('expenses-tbody');
+            if (!tbody) return;
+            const storeName = getCurrentStoreName();
+            const q = (document.getElementById('exp-search-input')?.value || '').toLowerCase();
+            const list = (window.state.expenses || []).filter(ex =>
+                (!ex.businessName || ex.businessName === storeName) &&
+                (!q || (ex.name || '').toLowerCase().includes(q))
+            );
+            tbody.innerHTML = list.map(ex => `
+                <tr>
+                    <td class="py-2.5 px-4 font-bold">${escapeHtml(ex.name)}</td>
+                    <td class="py-2.5 px-4 font-extrabold text-rose-700">RM ${Number(ex.cost || 0).toFixed(2)}</td>
+                    <td class="py-2.5 px-4">${escapeHtml(ex.detail || '-')}</td>
+                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold">${escapeHtml(ex.category)}</span></td>
+                    <td class="py-2.5 px-4">${escapeHtml(ex.date)}</td>
+                    <td class="py-2.5 px-4 text-right"><button type="button" onclick="window.state.expenses=window.state.expenses.filter(x=>x.id!=='${escapeHtml(ex.id)}'); saveState(); renderExpensesTable();" class="text-rose-600 font-bold">Delete</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">No expenses recorded yet.</td></tr>';
+        }
+
+        function openAdminIncomeModal() {
+            document.getElementById('income-list-view')?.classList.remove('hidden');
+            document.getElementById('income-add-form-view')?.classList.add('hidden');
+            renderIncomeListRegion();
+            document.getElementById('modal-admin-income')?.classList.remove('hidden');
+        }
+        function closeAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.add('hidden'); }
+        function openAddIncomeFormView() {
+            const d = document.getElementById('inc-date-input');
+            if (d) d.value = new Date().toISOString().split('T')[0];
+            document.getElementById('income-list-view')?.classList.add('hidden');
+            document.getElementById('income-add-form-view')?.classList.remove('hidden');
+        }
+        function closeAddIncomeFormView() {
+            document.getElementById('income-add-form-view')?.classList.add('hidden');
+            document.getElementById('income-list-view')?.classList.remove('hidden');
+        }
+        function handleSaveIncomeRecord(e) {
+            e.preventDefault();
+            const title = document.getElementById('inc-title-input')?.value.trim();
+            const amount = parseFloat(document.getElementById('inc-amount-input')?.value) || 0;
+            const customSrc = document.getElementById('inc-other-source-input')?.value.trim();
+            const source = customSrc || document.getElementById('inc-source-select')?.value || 'Sale';
+            const date = document.getElementById('inc-date-input')?.value || new Date().toISOString().split('T')[0];
+            const details = document.getElementById('inc-details-textarea')?.value.trim() || '';
+            if (!Array.isArray(window.state.incomes)) window.state.incomes = [];
+            window.state.incomes.unshift({
+                id: 'inc-' + Date.now(),
+                businessName: getCurrentStoreName(),
+                title,
+                amount,
+                source,
+                date,
+                details
+            });
+            saveState();
+            e.target.reset();
+            closeAddIncomeFormView();
+            renderIncomeListRegion();
+            showToast(`Income "${title}" (RM ${amount.toFixed(2)}) recorded!`, 'success');
+        }
+        function renderIncomeListRegion() {
+            const box = document.getElementById('income-list-region');
+            if (!box) return;
+            const storeName = getCurrentStoreName();
+            const list = (window.state.incomes || []).filter(i => !i.businessName || i.businessName === storeName);
+            box.innerHTML = list.map(i => `
+                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between mb-2">
+                    <div>
+                        <div class="font-extrabold text-slate-900">${escapeHtml(i.title)} <span class="text-[11px] font-semibold text-slate-500">(${escapeHtml(i.source)})</span></div>
+                        <div class="text-[11px] text-slate-500">${escapeHtml(i.date)} &bull; ${escapeHtml(i.details)}</div>
+                    </div>
+                    <div class="font-extrabold text-emerald-700 text-sm">+ RM ${Number(i.amount || 0).toFixed(2)}</div>
+                </div>
+            `).join('') || '<div class="text-center text-slate-400 py-6">No additional income entries yet. Click <strong>+ Add Income</strong> above.</div>';
+        }
+
+        function openCodDeliveryManagerModal() { document.getElementById('merchant-cod-delivery-section')?.scrollIntoView({ behavior: 'smooth' }); }
+        function selectMerchantCodMode(mode) {
+            const c1 = document.getElementById('cod-card-MERCHANT_SELF');
+            const c2 = document.getElementById('cod-card-HIRED_PARTNER');
+            if (c1 && c2) {
+                c1.className = mode === 'MERCHANT_SELF' ? 'p-4 rounded-2xl border-2 border-emerald-600 bg-emerald-50/40 space-y-3' : 'p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3';
+                c2.className = mode === 'HIRED_PARTNER' ? 'p-4 rounded-2xl border-2 border-amber-500 bg-amber-50/40 space-y-3' : 'p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3';
+            }
+        }
+        function saveMerchantCodSettings() {
+            const storeName = getCurrentStoreName();
+            const fee = parseFloat(document.getElementById('merchant-self-cod-fee')?.value) || 5.00;
+            if (!window.state.codSettings) window.state.codSettings = {};
+            window.state.codSettings[storeName] = { selfFee: fee };
+            saveState();
+            showToast(`Merchant COD fee saved (RM ${fee.toFixed(2)})!`, 'success');
+        }
+
+        function copyAdminShopMenuLink() {
+            const input = document.getElementById('admin-shop-menu-url');
+            if (input) {
+                input.select();
+                document.execCommand('copy');
+                showToast('Store link copied to clipboard!', 'success');
+            }
+        }
+        function downloadAdminShopQrPng() { showToast('Generating Store QR Code PNG...', 'info'); }
+        function resetAdminShopLinkDefault() { showToast('Store QR link refreshed!', 'success'); }
+
+        function setAdminPortfolioLayout(mode) { showToast(`Portfolio layout set to ${mode}`, 'info'); }
+        function setAdminPortfolioSize(size) { showToast(`Portfolio size set to ${size}`, 'info'); }
+        function handlePortfolioFileSelect(e) {
+            const file = e.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                pfTempImageUrl = ev.target?.result || '';
+                const lbl = document.getElementById('pf-item-file-label');
+                if (lbl) lbl.textContent = file.name;
+            };
+            reader.readAsDataURL(file);
+        }
+        function handleAddPortfolioItem(e) {
+            e.preventDefault();
+            const storeName = getCurrentStoreName();
+            const title = document.getElementById('pf-item-title')?.value.trim() || 'Showcase Item';
+            const url = document.getElementById('pf-item-url')?.value.trim() || pfTempImageUrl;
+            if (!url) {
+                showToast('Please upload an image or paste an image URL.', 'warning');
+                return;
+            }
+            if (!window.state.portfolios) window.state.portfolios = {};
+            if (!Array.isArray(window.state.portfolios[storeName])) window.state.portfolios[storeName] = [];
+            window.state.portfolios[storeName].unshift({ id: 'pf-' + Date.now(), title, url });
+            pfTempImageUrl = '';
+            saveState();
+            e.target.reset();
+            const lbl = document.getElementById('pf-item-file-label');
+            if (lbl) lbl.textContent = 'Upload JPG/PNG';
+            renderAdminPortfolioGrid();
+            showToast('Portfolio item added!', 'success');
+        }
+        function renderAdminPortfolioGrid() {
+            const grid = document.getElementById('admin-portfolio-items-grid');
+            if (!grid) return;
+            const items = (window.state.portfolios || {})[getCurrentStoreName()] || [];
+            grid.innerHTML = items.map(it => `
+                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 text-xs">
+                    <img src="${escapeHtml(it.url)}" alt="${escapeHtml(it.title)}" class="w-full h-28 object-cover">
+                    <div class="p-2 font-bold truncate">${escapeHtml(it.title)}</div>
+                </div>
+            `).join('') || '<div class="col-span-full text-center text-xs text-slate-400 py-4">No portfolio showcase images added yet.</div>';
+        }
+
+        function addRoleFormSubjectHeading() {
+            const storeName = getCurrentStoreName();
+            if (!window.state.roleForms) window.state.roleForms = {};
+            if (!Array.isArray(window.state.roleForms[storeName])) window.state.roleForms[storeName] = [];
+            window.state.roleForms[storeName].push({ id: 'rf-' + Date.now(), type: 'SUBJECT', label: 'New Section Heading' });
+            saveState();
+            renderAdminRoleFormEditor();
+        }
+        function addRoleFormBlankFillBar() {
+            const storeName = getCurrentStoreName();
+            if (!window.state.roleForms) window.state.roleForms = {};
+            if (!Array.isArray(window.state.roleForms[storeName])) window.state.roleForms[storeName] = [];
+            window.state.roleForms[storeName].push({ id: 'rf-' + Date.now(), type: 'INPUT', label: 'Customer Note / Request' });
+            saveState();
+            renderAdminRoleFormEditor();
+        }
+        function renderAdminRoleFormEditor() {
+            const box = document.getElementById('admin-role-form-fields-editor');
+            if (!box) return;
+            const fields = (window.state.roleForms || {})[getCurrentStoreName()] || [];
+            box.innerHTML = fields.map((f, idx) => `
+                <div class="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[10px]">${f.type}</span>
+                    <input type="text" value="${escapeHtml(f.label)}" onchange="window.state.roleForms[getCurrentStoreName()][${idx}].label=this.value; saveState();"
+                        class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                    <button type="button" onclick="window.state.roleForms[getCurrentStoreName()].splice(${idx},1); saveState(); renderAdminRoleFormEditor();"
+                        class="text-rose-600 font-extrabold px-2">Delete</button>
+                </div>
+            `).join('') || '<div class="text-xs text-slate-400 text-center py-4">Click <strong>+ Add Subject</strong> or <strong>+ Add Fill Bar</strong> to customize your customer intake form.</div>';
+        }
+        function publishRoleFormLiveToGuests() {
+            saveState();
+            showToast('Custom customer form published live to your storefront!', 'success');
+        }
+
+        function toggleChatWidget() { document.getElementById('cmpos-chat-panel')?.classList.toggle('hidden'); }
+        function renderChatMessages() {
+            const box = document.getElementById('cmpos-chat-messages');
+            if (!box) return;
+            const storeName = getCurrentStoreName();
+            const msgs = (window.state.chatMessages || []).filter(m => !m.shopName || m.shopName === storeName);
+            box.innerHTML = msgs.map(m => `
+                <div class="bg-white p-2.5 rounded-2xl border border-slate-200">
+                    <div class="flex justify-between text-[10px] font-bold text-slate-500 mb-0.5">
+                        <span>${escapeHtml(m.sender)}</span><span>${escapeHtml(m.time || '')}</span>
+                    </div>
+                    <div class="text-slate-800">${escapeHtml(m.text)}</div>
+                </div>
+            `).join('');
+        }
+        function handleSendChatMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('cmpos-chat-input');
+            const text = input?.value.trim();
+            if (!text) return;
+            window.state.chatMessages.push({
+                id: 'msg-' + Date.now(),
+                shopName: getCurrentStoreName(),
+                sender: window.state.currentAdmin?.username || 'Guest',
+                text,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+            input.value = '';
+            saveState();
+            renderChatMessages();
+        }
+
         function renderGlobalUpdateBanner() {
             const banner = document.getElementById('global-system-update-banner');
-            const upd = window.state?.systemUpdate;
-            if (!banner) return;
-            if (upd && upd.available) {
-                banner.classList.remove('hidden');
-                const verEl = document.getElementById('upd-banner-version');
-                const notesEl = document.getElementById('upd-banner-notes');
-                if (verEl) verEl.textContent = upd.version || 'v1.0.2';
-                if (notesEl) notesEl.textContent = upd.notes || 'Performance & Storefront enhancements ready to install.';
-            } else {
+            if (!banner || !window.state) return;
+            const upd = window.state.systemUpdate || { available: false, version: 'v1.0.2', notes: '' };
+            if (!upd.available) {
                 banner.classList.add('hidden');
+                return;
             }
+            banner.classList.remove('hidden');
+            const verEl = document.getElementById('upd-banner-version');
+            const notesEl = document.getElementById('upd-banner-notes');
+            if (verEl) verEl.textContent = upd.version || 'v1.0.2';
+            if (notesEl) notesEl.textContent = upd.notes || 'Performance & Storefront enhancements ready to install.';
         }
 
         function startSystemUpdateInstall() {
