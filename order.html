@@ -1767,6 +1767,254 @@
             </div>
         </header>
 
+        <!-- DEDICATED FULL-PAGE VIEW FOR PRODUCTS / STOCK / CATEGORIES / PURCHASES / SUPPLIERS -->
+        <section id="admin-dedicated-module-page" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 pt-6 pb-24 space-y-5">
+            <div class="bg-slate-900 text-white px-5 py-4 rounded-3xl shadow-md flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="closeDedicatedAdminModulePage()"
+                        class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-arrow-left"></i> <span>Back to Dashboard</span>
+                    </button>
+                    <div>
+                        <h2 id="dedicated-page-title" class="font-extrabold text-base sm:text-lg leading-tight">Products &amp; Inventory</h2>
+                        <p id="dedicated-page-subtitle" class="text-xs text-slate-300">Manage your store catalog, stock transfers, categories &amp; purchases</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-orange-400 hover:text-slate-950 font-bold transition">All Products</button>
+                    <button type="button" onclick="openDedicatedProductSubPage('ADD_PRODUCT')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-400 hover:text-slate-950 font-bold transition">+ Add Product</button>
+                    <button type="button" onclick="openDedicatedProductSubPage('STOCK_TRANSFER')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-indigo-400 hover:text-slate-950 font-bold transition">Stock Transfer</button>
+                    <button type="button" onclick="openDedicatedProductSubPage('CATEGORY_MANAGEMENT')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-sky-400 hover:text-slate-950 font-bold transition">Categories</button>
+                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PURCHASES')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-teal-400 hover:text-slate-950 font-bold transition">Purchases</button>
+                    <button type="button" onclick="openDedicatedProductSubPage('SUPPLIER_ORDERS')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-cyan-400 hover:text-slate-950 font-bold transition">Suppliers</button>
+                    <button type="button" onclick="openDedicatedProductSubPage('ADD_PURCHASE')" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 font-extrabold transition">+ Add Purchase</button>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 1: ALL PRODUCTS -->
+            <div id="page-sub-all-products" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="openDedicatedProductSubPage('ADD_PRODUCT')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">+ Add a Product</button>
+                        <button type="button" onclick="openDedicatedProductSubPage('CATEGORY_MANAGEMENT')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Category Management</button>
+                        <button type="button" onclick="openDedicatedProductSubPage('STOCK_TRANSFER')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold">Stock Transfer</button>
+                    </div>
+                    <div>
+                        <span id="pw-store-badge-name" class="font-extrabold text-slate-900">Store</span> &bull;
+                        <span id="pw-product-directory-count" class="text-slate-500">0 products</span>
+                    </div>
+                </div>
+
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 font-extrabold text-slate-600">
+                            <tr>
+                                <th class="py-3 px-3 text-center">#</th>
+                                <th class="py-3 px-3 text-center">Image</th>
+                                <th class="py-3 px-3">Product Name</th>
+                                <th class="py-3 px-3 text-center">Stock</th>
+                                <th class="py-3 px-3 text-right">Cost (RM)</th>
+                                <th class="py-3 px-3 text-right">Sell (RM)</th>
+                                <th class="py-3 px-3">Created</th>
+                                <th class="py-3 px-3 text-center">Expiry</th>
+                                <th class="py-3 px-3">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pm-products-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 2: + ADD A PRODUCT -->
+            <div id="page-sub-add-product" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="font-extrabold text-base text-slate-900">+ Add &amp; Publish New Product</h3>
+                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">View All Products</button>
+                </div>
+                <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-4">
+                    <input type="hidden" id="pe-editing-id" value="">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div><label class="block font-bold mb-1">Product Name *</label><input type="text" id="pm-prod-name" required placeholder="e.g. Signature Iced Latte" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
+                        <div><label class="block font-bold mb-1">SKU Code</label><input type="text" id="pm-sku-input" placeholder="e.g. SKU-2001" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
+                        <div><label class="block font-bold mb-1">Barcode ID (Auto-linked to POS)</label><input type="text" id="pm-barcode-input" placeholder="e.g. 89012399" oninput="renderProductBarcodePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono"></div>
+                    </div>
+                    <div id="pe-barcode-preview-area" class="hidden bg-slate-50 p-3 rounded-xl border text-center"><svg id="barcode-svg" class="mx-auto"></svg></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div><label class="block font-bold mb-1">Stock Quantity *</label><input type="number" id="pm-prod-qty" value="10" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
+                        <div><label class="block font-bold mb-1">Cost Price (RM) *</label><input type="number" step="0.01" id="pm-prod-cost" value="0.00" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
+                        <div><label class="block font-bold mb-1">Sell Price (RM) *</label><input type="number" step="0.01" id="pm-prod-sell-price" required placeholder="12.50" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-emerald-700"></div>
+                        <div><label class="block font-bold mb-1">Category</label><input type="text" id="pm-prod-category" value="General" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block font-bold">Product Image (Optional)</label>
+                        <div class="flex flex-wrap gap-2">
+                            <input type="file" id="pm-image-file" accept="image/*" onchange="handlePmImageFileChange(event)">
+                            <input type="url" id="pm-image-url" placeholder="Or paste image URL..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300">
+                        </div>
+                    </div>
+                    <button type="submit" class="px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">Save &amp; Publish Product</button>
+                </form>
+            </div>
+
+            <!-- SUB-PAGE 3: STOCK TRANSFER -->
+            <div id="page-sub-stock-transfer" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
+                <div class="border-b border-slate-100 pb-3">
+                    <h3 class="font-extrabold text-base text-slate-900">Branch Stock Transfer</h3>
+                    <p class="text-[11px] text-slate-500">Transfer stock strictly between your own registered branch stores (locked to your username &amp; email)</p>
+                </div>
+
+                <form onsubmit="handleExecuteStockTransfer(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 items-end">
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold text-slate-700 mb-1">From Store (Current)</label>
+                        <input type="text" id="st-from-store" readonly class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-100 font-extrabold text-slate-700">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold text-slate-700 mb-1">To Your Branch Store *</label>
+                        <select id="st-to-store" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold text-slate-700 mb-1">Select Product *</label>
+                        <select id="st-product-select" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+                    </div>
+                    <div class="sm:col-span-1">
+                        <label class="block font-bold text-slate-700 mb-1">Qty *</label>
+                        <input type="number" id="st-transfer-qty" min="1" value="1" required class="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="submit" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-xs">
+                            Transfer Stock
+                        </button>
+                    </div>
+                </form>
+
+                <div id="st-transfer-history-list" class="space-y-2"></div>
+            </div>
+
+            <!-- SUB-PAGE 4: CATEGORY MANAGEMENT -->
+            <div id="page-sub-category-management" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="font-extrabold text-base text-slate-900">Category Management</h3>
+                        <p class="text-[11px] text-slate-500">Organize your product catalog categories for <span id="cat-store-badge-name" class="font-bold text-emerald-700">Store</span></p>
+                    </div>
+                    <input type="text" id="categorySearch" oninput="renderProductCategoriesView()" placeholder="Search categories..." class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+                </div>
+
+                <form onsubmit="handleSaveProductCategory(event)" class="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div class="sm:col-span-4"><label class="block font-bold mb-1">Category Name *</label><input type="text" id="new-product-category-name" required placeholder="e.g. Beverages" class="w-full px-3 py-2 rounded-xl border bg-white font-bold"></div>
+                    <div class="sm:col-span-6"><label class="block font-bold mb-1">Description</label><input type="text" id="new-product-category-desc" placeholder="Category notes..." class="w-full px-3 py-2 rounded-xl border bg-white"></div>
+                    <div class="sm:col-span-2">
+                        <button type="submit" class="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">+ Add Category</button>
+                    </div>
+                </form>
+
+                <div id="cardView" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+            </div>
+
+            <!-- SUB-PAGE 5: ALL PURCHASES & + ADD A PURCHASE -->
+            <div id="page-sub-purchases" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="font-extrabold text-base text-slate-900">Purchases &amp; Stock Receiving</h3>
+                        <p class="text-[11px] text-slate-500">Store: <strong id="purchases-store-badge-name" class="text-slate-800">Store</strong></p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="toggleAddPurchaseInlineForm(true)" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">+ Add a Purchase</button>
+                        <button type="button" onclick="openDedicatedProductSubPage('SUPPLIER_ORDERS')" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold">Supplier / Delivery Orders</button>
+                    </div>
+                </div>
+
+                <form id="inline-add-purchase-form" onsubmit="handleSavePurchaseRecord(event)" class="bg-teal-50/70 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold mb-1">Supplier Name *</label>
+                        <input type="text" id="pur-supplier-input" required placeholder="e.g. Fresh Mart Wholesale" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold mb-1">Product / Item *</label>
+                        <input type="text" id="pur-item-input" required placeholder="e.g. Coffee Beans 5kg" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold mb-1">Qty *</label>
+                        <input type="number" id="pur-qty-input" min="1" value="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold mb-1">Total Cost (RM) *</label>
+                        <input type="number" step="0.01" min="0" id="pur-cost-input" required placeholder="120.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-teal-700">
+                    </div>
+                    <div class="sm:col-span-2 flex gap-1.5">
+                        <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Save Purchase</button>
+                    </div>
+                </form>
+
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 border-b font-extrabold text-slate-600">
+                            <tr>
+                                <th class="py-2.5 px-3">Date</th>
+                                <th class="py-2.5 px-3">Supplier</th>
+                                <th class="py-2.5 px-3">Product / Item</th>
+                                <th class="py-2.5 px-3 text-center">Qty</th>
+                                <th class="py-2.5 px-3 text-right">Total Cost (RM)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="purchases-tbody" class="divide-y"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SUB-PAGE 6: SUPPLIER / DELIVERY ORDERS -->
+            <div id="page-sub-supplier-orders" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="font-extrabold text-base text-slate-900">Supplier &amp; Delivery Orders</h3>
+                        <p class="text-[11px] text-slate-500">Create and track incoming supplier delivery orders for your store</p>
+                    </div>
+                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PURCHASES')" class="px-4 py-2 rounded-xl bg-teal-600 text-white font-extrabold">Back to All Purchases</button>
+                </div>
+
+                <form onsubmit="handleSaveSupplierDeliveryOrder(event)" class="bg-cyan-50/70 border border-cyan-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold mb-1">Supplier Company *</label>
+                        <input type="text" id="sup-ord-name" required placeholder="e.g. Syarikat Bekalan Makanan" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block font-bold mb-1">Delivery Items *</label>
+                        <input type="text" id="sup-ord-items" required placeholder="e.g. 20x Cooking Oil, 10x Sugar" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold mb-1">Amount (RM) *</label>
+                        <input type="number" step="0.01" min="0" id="sup-ord-amount" required placeholder="350.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-cyan-800">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold mb-1">Delivery Status</label>
+                        <select id="sup-ord-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            <option value="Scheduled">Scheduled</option>
+                            <option value="In Transit">In Transit</option>
+                            <option value="Delivered">Delivered</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="submit" class="w-full py-2 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold">+ Add Order</button>
+                    </div>
+                </form>
+
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 border-b font-extrabold text-slate-600">
+                            <tr>
+                                <th class="py-2.5 px-3">Order #</th>
+                                <th class="py-2.5 px-3">Supplier</th>
+                                <th class="py-2.5 px-3">Items</th>
+                                <th class="py-2.5 px-3 text-right">Amount (RM)</th>
+                                <th class="py-2.5 px-3 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="supplier-orders-tbody" class="divide-y"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
         <main id="admin-main-dashboard-content" class="flex-1 max-w-7xl w-full mx-auto px-4 pt-6 pb-24 space-y-6">
             <!-- Summary KPI Cards -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2024,11 +2272,11 @@
                     class="w-12 h-11 rounded-full flex items-center justify-center text-indigo-700 hover:bg-indigo-50">
                     <i class="fa-solid fa-barcode text-lg"></i>
                 </button>
-                <button type="button" onclick="openEditStoreModal()" aria-label="Merchant Profile"
+                    <button type="button" onclick="openEditStoreModal()" aria-label="Merchant Profile"
                     class="w-12 h-11 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100">
                     <i class="fa-solid fa-user text-lg"></i>
                 </button>
-                <button type="button" onclick="openAdminProductsManagerModal()" aria-label="Operations Menu"
+                <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" aria-label="Operations Menu"
                     class="w-16 h-11 rounded-full bg-sky-100 hover:bg-sky-200 flex items-center justify-center">
                     <span class="flex flex-col items-center justify-center gap-[3.5px]">
                         <span class="w-5 h-[2.5px] rounded-full bg-blue-600"></span>
@@ -3837,7 +4085,11 @@
             docCustomSubjects: {},
             codSettings: {},
             stockTransfers: [],
-            systemUpdate: { available: false, version: 'v1.0.2', notes: '' }
+            systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
+            lastViewId: 'view-landing',
+            lastDedicatedSubPage: null,
+            lastOpenModalId: null,
+            lastGuestShop: null
         };
 
         let guestState = {
@@ -3951,6 +4203,17 @@
                 const el = document.getElementById(id);
                 if (el) el.classList.toggle('hidden', id !== viewId);
             });
+            if (window.state) {
+                window.state.lastViewId = viewId;
+                if (viewId !== 'view-admin-dashboard') {
+                    window.state.lastDedicatedSubPage = null;
+                    window.state.lastOpenModalId = null;
+                }
+                if (viewId !== 'view-guest') {
+                    window.state.lastGuestShop = null;
+                }
+                window.persistLocalCacheOnly();
+            }
             const chatWidget = document.getElementById('cmpos-chat-widget');
             if (chatWidget) {
                 chatWidget.classList.toggle('hidden', viewId !== 'view-guest' && viewId !== 'view-admin-dashboard');
@@ -4422,12 +4685,18 @@
 
         function handleAdminLogout() {
             window.state.currentAdmin = null;
+            window.state.lastDedicatedSubPage = null;
+            window.state.lastOpenModalId = null;
+            window.state.lastViewId = 'view-landing';
+            saveState();
             showView('view-landing');
             showToast('Signed out successfully.', 'info');
         }
 
         /* ===================================================================== */
         /* PRODUCTS DROPDOWN MENU & SUB-WORKSPACES                               */
+        /* ===================================================================== */
+        /* PRODUCTS DROPDOWN MENU & DEDICATED FULL-PAGE VIEWS (NO POPUP MODALS)  */
         /* ===================================================================== */
         function toggleProductsDropdownMenu(e) {
             if (e) e.stopPropagation();
@@ -4442,46 +4711,88 @@
 
         function handleProductsDropdownAction(action) {
             closeProductsDropdownMenu();
-            if (action === 'ALL_PRODUCTS') {
-                openAdminProductsManagerModal();
-                showProductSubWorkspace('product-workspace-list-view');
-                renderAdminProductsTable();
-            } else if (action === 'ADD_PRODUCT') {
-                openAdminProductsManagerModal();
-                openProductEditorForm();
-            } else if (action === 'STOCK_TRANSFER') {
-                openAdminProductsManagerModal();
-                openStockTransferView();
-            } else if (action === 'CATEGORY_MANAGEMENT') {
-                openAdminProductsManagerModal();
-                openProductCategoryManagementView();
-            } else if (action === 'ALL_PURCHASES') {
-                openAdminPurchasesManagerModal();
-                toggleAddPurchaseInlineForm(false);
-            } else if (action === 'SUPPLIER_ORDERS') {
-                openAdminSupplierManagerModal();
-            } else if (action === 'ADD_PURCHASE') {
-                openAdminPurchasesManagerModal();
-                toggleAddPurchaseInlineForm(true);
+            openDedicatedProductSubPage(action);
+        }
+
+        function openDedicatedProductSubPage(subKey) {
+            document.getElementById('admin-main-dashboard-content')?.classList.add('hidden');
+            document.getElementById('admin-dedicated-module-page')?.classList.remove('hidden');
+
+            if (window.state) {
+                window.state.lastViewId = 'view-admin-dashboard';
+                window.state.lastDedicatedSubPage = subKey;
+                window.state.lastOpenModalId = null;
+                window.persistLocalCacheOnly();
             }
+
+            const subPages = [
+                'page-sub-all-products',
+                'page-sub-add-product',
+                'page-sub-stock-transfer',
+                'page-sub-category-management',
+                'page-sub-purchases',
+                'page-sub-supplier-orders'
+            ];
+            subPages.forEach(id => document.getElementById(id)?.classList.add('hidden'));
+
+            const titleEl = document.getElementById('dedicated-page-title');
+            const subEl = document.getElementById('dedicated-page-subtitle');
+
+            if (subKey === 'ALL_PRODUCTS') {
+                document.getElementById('page-sub-all-products')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Products - All Products';
+                if (subEl) subEl.textContent = 'Complete inventory list & pricing for ' + getCurrentStoreName();
+                renderAdminProductsTable();
+            } else if (subKey === 'ADD_PRODUCT') {
+                document.getElementById('page-sub-add-product')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Products - + Add a Product';
+                if (subEl) subEl.textContent = 'Create a new product and automatically link its barcode to POS Checkout';
+            } else if (subKey === 'STOCK_TRANSFER') {
+                document.getElementById('page-sub-stock-transfer')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Products - Stock Transfer';
+                if (subEl) subEl.textContent = 'Transfer inventory strictly between your registered branches';
+                prepareStockTransferSubPage();
+            } else if (subKey === 'CATEGORY_MANAGEMENT') {
+                document.getElementById('page-sub-category-management')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Category - Category Management';
+                if (subEl) subEl.textContent = 'Manage product categories for ' + getCurrentStoreName();
+                renderProductCategoriesView();
+            } else if (subKey === 'ALL_PURCHASES') {
+                document.getElementById('page-sub-purchases')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Purchases - All Purchases';
+                if (subEl) subEl.textContent = 'View all supplier stock purchases for ' + getCurrentStoreName();
+                document.getElementById('purchases-store-badge-name').textContent = getCurrentStoreName();
+                toggleAddPurchaseInlineForm(false);
+                renderPurchasesTable();
+            } else if (subKey === 'ADD_PURCHASE') {
+                document.getElementById('page-sub-purchases')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Purchases - + Add a Purchase';
+                if (subEl) subEl.textContent = 'Record a new incoming stock purchase order';
+                document.getElementById('purchases-store-badge-name').textContent = getCurrentStoreName();
+                toggleAddPurchaseInlineForm(true);
+                renderPurchasesTable();
+            } else if (subKey === 'SUPPLIER_ORDERS') {
+                document.getElementById('page-sub-supplier-orders')?.classList.remove('hidden');
+                if (titleEl) titleEl.textContent = 'Purchases - Supplier / Delivery Orders';
+                if (subEl) subEl.textContent = 'Manage supplier deliveries and restock schedules';
+                renderSupplierDeliveryOrdersTable();
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        function showProductSubWorkspace(activeViewId) {
-            [
-                'product-workspace-list-view',
-                'product-editor-form-view',
-                'product-category-management-view',
-                'product-shelf-labels-view',
-                'product-all-orders-view',
-                'product-stock-transfer-view'
-            ].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.classList.toggle('hidden', id !== activeViewId);
-            });
+        function closeDedicatedAdminModulePage() {
+            document.getElementById('admin-dedicated-module-page')?.classList.add('hidden');
+            document.getElementById('admin-main-dashboard-content')?.classList.remove('hidden');
+            if (window.state) {
+                window.state.lastDedicatedSubPage = null;
+                window.persistLocalCacheOnly();
+            }
+            renderAdminDashboard();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        function openStockTransferView() {
-            showProductSubWorkspace('product-stock-transfer-view');
+        function prepareStockTransferSubPage() {
             const currentStore = getCurrentStoreName();
             const ownBranches = getActiveMerchantStores().filter(s => s !== currentStore);
 
@@ -4505,11 +4816,6 @@
                 ).join('');
             }
             renderStockTransferHistory();
-        }
-
-        function closeStockTransferView() {
-            showProductSubWorkspace('product-workspace-list-view');
-            renderAdminProductsTable();
         }
 
         function handleExecuteStockTransfer(e) {
@@ -4565,7 +4871,7 @@
             });
 
             saveState();
-            openStockTransferView();
+            prepareStockTransferSubPage();
             showToast(`Transferred ${qty}x ${srcProd.name} from ${fromStore} to ${toStore}!`, 'success');
         }
 
@@ -4590,19 +4896,19 @@
         }
 
         function openAdminProductsManagerModal() {
-            document.getElementById('modal-admin-products-manager')?.classList.remove('hidden');
-            showProductSubWorkspace('product-workspace-list-view');
-            renderAdminProductsTable();
+            openDedicatedProductSubPage('ALL_PRODUCTS');
         }
 
         function closeAdminProductsManagerModal() {
-            document.getElementById('modal-admin-products-manager')?.classList.add('hidden');
+            closeDedicatedAdminModulePage();
         }
 
         function renderAdminProductsTable() {
             const prods = getStoreLinkedPosProducts();
-            document.getElementById('pw-store-badge-name').textContent = getCurrentStoreName();
-            document.getElementById('pw-product-directory-count').textContent = `${prods.length} products`;
+            const badge = document.getElementById('pw-store-badge-name');
+            const countEl = document.getElementById('pw-product-directory-count');
+            if (badge) badge.textContent = getCurrentStoreName();
+            if (countEl) countEl.textContent = `${prods.length} products`;
             const tbody = document.getElementById('pm-products-tbody');
             if (tbody) {
                 tbody.innerHTML = prods.map((p, idx) => `
@@ -4615,24 +4921,10 @@
                         <td class="py-2.5 px-3 text-right font-bold text-emerald-700">${Number(p.sellPrice || 0).toFixed(2)}</td>
                         <td class="py-2.5 px-3">${escapeHtml(p.createdAt || 'Today')}</td>
                         <td class="py-2.5 px-3 text-center">-</td>
-                        <td class="py-2.5 px-3"><button type="button" onclick="deleteProductFromPosDatabase('${escapeHtml(p.id)}'); renderAdminProductsTable();" class="text-rose-600 font-bold">Delete</button></td>
+                        <td class="py-2.5 px-3"><button type="button" onclick="deleteProductFromPosDatabase('${escapeHtml(p.id)}'); renderAdminProductsTable();" class="text-rose-600 font-bold hover:underline">Delete</button></td>
                     </tr>
                 `).join('');
             }
-        }
-
-        function openProductEditorForm() {
-            showProductSubWorkspace('product-editor-form-view');
-        }
-
-        function closeProductEditorForm() {
-            showProductSubWorkspace('product-workspace-list-view');
-            renderAdminProductsTable();
-        }
-
-        function closeProductEditorForm() {
-            document.getElementById('product-editor-form-view')?.classList.add('hidden');
-            document.getElementById('product-workspace-list-view')?.classList.remove('hidden');
         }
 
         function handleSaveAndPublishProduct(e) {
@@ -4667,38 +4959,104 @@
                 desc: `Barcode: ${barcode}`
             });
             saveState();
-            closeProductEditorForm();
-            renderAdminProductsTable();
+            e.target.reset();
+            openDedicatedProductSubPage('ALL_PRODUCTS');
             showToast(`Product "${name}" published & linked to POS barcode ${barcode}!`, 'success');
         }
 
         function renderProductBarcodePreview() {}
         function handlePmImageFileChange() {}
-        function addPeImageFromUrl() {}
-        function openProductCategoryManagementView() {
-            showProductSubWorkspace('product-category-management-view');
-        }
-        function closeProductCategoryManagementView() {
-            showProductSubWorkspace('product-workspace-list-view');
-            renderAdminProductsTable();
-        }
-        function openAddProductCategoryFormModal() {
-            document.getElementById('inline-add-category-form')?.classList.remove('hidden');
-        }
         function handleSaveProductCategory(e) {
             e.preventDefault();
-            showToast('Category saved!', 'success');
-            document.getElementById('inline-add-category-form')?.classList.add('hidden');
+            const name = document.getElementById('new-product-category-name')?.value.trim();
+            const desc = document.getElementById('new-product-category-desc')?.value.trim() || '';
+            if (!name) return;
+            if (!Array.isArray(window.state.productCategories)) window.state.productCategories = [];
+            window.state.productCategories.push({
+                id: 'cat-' + Date.now(),
+                businessName: getCurrentStoreName(),
+                name,
+                desc
+            });
+            saveState();
+            e.target.reset();
+            renderProductCategoriesView();
+            showToast(`Category "${name}" added!`, 'success');
         }
-        function setProductCategoryViewMode() {}
-        function renderProductCategoriesView() {}
+        function renderProductCategoriesView() {
+            const storeName = getCurrentStoreName();
+            const badge = document.getElementById('cat-store-badge-name');
+            if (badge) badge.textContent = storeName;
+            const search = (document.getElementById('categorySearch')?.value || '').toLowerCase();
+            const cats = (window.state.productCategories || []).filter(c =>
+                (!c.businessName || c.businessName === storeName) &&
+                (!search || c.name.toLowerCase().includes(search))
+            );
+            const grid = document.getElementById('cardView');
+            if (grid) {
+                grid.innerHTML = cats.map(c => `
+                    <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                        <div>
+                            <div class="font-extrabold text-slate-900">${escapeHtml(c.name)}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(c.desc || 'Product category')}</div>
+                        </div>
+                        <button type="button" onclick="deleteProductCategory('${escapeHtml(c.id)}')" class="text-rose-600 font-bold">Delete</button>
+                    </div>
+                `).join('') || '<div class="col-span-3 text-center text-slate-400 py-6">No categories found.</div>';
+            }
+        }
+        function deleteProductCategory(catId) {
+            window.state.productCategories = (window.state.productCategories || []).filter(c => c.id !== catId);
+            saveState();
+            renderProductCategoriesView();
+            showToast('Category deleted.', 'info');
+        }
 
         function openAdminPurchasesManagerModal() {
-            document.getElementById('modal-admin-purchases-manager')?.classList.remove('hidden');
-            document.getElementById('purchases-store-badge-name').textContent = getCurrentStoreName();
-            renderPurchasesTable();
+            openDedicatedProductSubPage('ALL_PURCHASES');
         }
-        function closeAdminPurchasesManagerModal() { document.getElementById('modal-admin-purchases-manager')?.classList.add('hidden'); }
+        function closeAdminPurchasesManagerModal() {
+            closeDedicatedAdminModulePage();
+        }
+        function openAdminSupplierManagerModal() {
+            openDedicatedProductSubPage('SUPPLIER_ORDERS');
+        }
+        function handleSaveSupplierDeliveryOrder(e) {
+            e.preventDefault();
+            const supplier = document.getElementById('sup-ord-name').value.trim();
+            const items = document.getElementById('sup-ord-items').value.trim();
+            const amount = parseFloat(document.getElementById('sup-ord-amount').value) || 0;
+            const status = document.getElementById('sup-ord-status').value;
+            if (!Array.isArray(window.state.supplierOrders)) window.state.supplierOrders = [];
+            window.state.supplierOrders.unshift({
+                id: 'so-' + Date.now(),
+                orderNumber: 'PO-' + Math.floor(10000 + Math.random() * 89999),
+                businessName: getCurrentStoreName(),
+                supplier,
+                items,
+                amount,
+                status
+            });
+            saveState();
+            e.target.reset();
+            renderSupplierDeliveryOrdersTable();
+            showToast('Supplier delivery order saved!', 'success');
+        }
+        function renderSupplierDeliveryOrdersTable() {
+            const tbody = document.getElementById('supplier-orders-tbody');
+            if (!tbody) return;
+            const storeName = getCurrentStoreName();
+            const list = (window.state.supplierOrders || []).filter(s => !s.businessName || s.businessName === storeName);
+            tbody.innerHTML = list.map(s => `
+                <tr>
+                    <td class="py-2.5 px-3 font-mono font-bold">${escapeHtml(s.orderNumber)}</td>
+                    <td class="py-2.5 px-3 font-bold">${escapeHtml(s.supplier)}</td>
+                    <td class="py-2.5 px-3">${escapeHtml(s.items)}</td>
+                    <td class="py-2.5 px-3 text-right font-extrabold text-cyan-800">RM ${Number(s.amount).toFixed(2)}</td>
+                    <td class="py-2.5 px-3 text-center"><span class="px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-900 font-bold">${escapeHtml(s.status)}</span></td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No supplier delivery orders yet.</td></tr>';
+        }
         function toggleAddPurchaseInlineForm(show) {
             const form = document.getElementById('inline-add-purchase-form');
             if (form) form.classList.toggle('hidden', !show);
@@ -4722,6 +5080,7 @@
                 date: new Date().toISOString().split('T')[0]
             });
             saveState();
+            e.target.reset();
             toggleAddPurchaseInlineForm(false);
             renderPurchasesTable();
             showToast(`Purchase recorded (${qty}x ${item})!`, 'success');
@@ -4745,51 +5104,583 @@
                 </tr>
             `).join('');
         }
-        function handleSendChatMessage(e) {
-            e.preventDefault();
-            const input = document.getElementById('cmpos-chat-input');
-            const text = input?.value.trim();
-            if (!text) return;
-            window.state.chatMessages.push({
-                id: 'msg-' + Date.now(),
-                sender: window.state.currentAdmin ? window.state.currentAdmin.username : 'Guest',
-                text,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            });
-            input.value = '';
-            saveState();
-            renderChatMessages();
+
+        /* ===================================================================== */
+        /* DELETE ACCOUNT & RESTORE ACCOUNT WORKFLOW                             */
+        /* ===================================================================== */
+        function openDeleteAccountConfirmModal() {
+            if (!window.state.currentAdmin) {
+                showToast('Please sign in first.', 'warning');
+                return;
+            }
+            document.getElementById('modal-confirm-delete-account')?.classList.remove('hidden');
         }
 
-        function openMasterBuilderAuthModal() { document.getElementById('modal-master-builder-auth')?.classList.remove('hidden'); }
-        function closeMasterBuilderAuthModal() { document.getElementById('modal-master-builder-auth')?.classList.add('hidden'); }
-        function switchMasterBuilderAuthTab(tab) {
-            document.getElementById('mb-form-signin')?.classList.toggle('hidden', tab !== 'signin');
-            document.getElementById('mb-form-register')?.classList.toggle('hidden', tab !== 'register');
+        function confirmSoftDeleteCurrentAdminAccount() {
+            const current = window.state.currentAdmin;
+            if (!current) return;
+            const uname = (current.username || '').toLowerCase();
+            const uemail = (current.email || '').toLowerCase();
+
+            (window.state.admins || []).forEach(a => {
+                if ((a.username || '').toLowerCase() === uname && (a.email || '').toLowerCase() === uemail) {
+                    a.deleted = true;
+                }
+            });
+
+            window.state.currentAdmin = null;
+            saveState();
+            document.getElementById('modal-confirm-delete-account')?.classList.add('hidden');
+            showView('view-landing');
+            showToast('Your account has been deleted. Sign back in anytime to restore it.', 'info');
         }
-        function handleMasterBuilderSignIn(e) {
+
+        function cancelRestoreDeletedAccount() {
+            pendingRestoreAccount = null;
+            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
+        }
+
+        function confirmRestoreDeletedAccount() {
+            if (!pendingRestoreAccount) return;
+            const uname = (pendingRestoreAccount.username || '').toLowerCase();
+            const uemail = (pendingRestoreAccount.email || '').toLowerCase();
+
+            (window.state.admins || []).forEach(a => {
+                if ((a.username || '').toLowerCase() === uname && (a.email || '').toLowerCase() === uemail) {
+                    a.deleted = false;
+                }
+            });
+            pendingRestoreAccount.deleted = false;
+            const restored = pendingRestoreAccount;
+            pendingRestoreAccount = null;
+
+            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
+            completeLoginIntoDashboard(restored);
+            showToast('Account restored! Your storefront is live again.', 'success');
+        }
+
+        /* ===================================================================== */
+        /* SMARTPOS CHECKOUT WORKSPACE & BARCODE SCANNER LOGIC                   */
+        /* ===================================================================== */
+        function getStoreLinkedPosProducts() {
+            const storeName = getCurrentStoreName();
+            return (window.state.skuProducts || []).filter(p => !p.businessName || p.businessName === storeName);
+        }
+
+        function openPosCheckoutWorkspaceModal() {
+            const modal = document.getElementById('modal-pos-checkout-workspace');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            if (window.state) {
+                window.state.lastOpenModalId = 'modal-pos-checkout-workspace';
+                window.persistLocalCacheOnly();
+            }
+            const storeLabel = document.getElementById('pos-ws-store-label');
+            if (storeLabel) storeLabel.textContent = `${getCurrentStoreName()} • Barcode-to-Price Database & Scanner`;
+            switchPosWorkspaceTab('pos');
+            renderPosBarcodeShelf();
+            renderPosDatabaseTable();
+            renderPosRegisterCart();
+            updateLiveBarcodePreview();
+            setTimeout(() => document.getElementById('barcode-input')?.focus(), 120);
+        }
+
+        function closePosCheckoutWorkspaceModal() {
+            stopPosCameraScanner();
+            document.getElementById('modal-pos-checkout-workspace')?.classList.add('hidden');
+            if (window.state && window.state.lastOpenModalId === 'modal-pos-checkout-workspace') {
+                window.state.lastOpenModalId = null;
+                window.persistLocalCacheOnly();
+            }
+        }
+
+        function quickLinkUnlinkedBarcode() {
+            switchPosWorkspaceTab('database');
+            const barcodeField = document.getElementById('new-barcode');
+            if (barcodeField && posLastUnlinkedBarcode) {
+                barcodeField.value = posLastUnlinkedBarcode;
+                updateLiveBarcodePreview();
+            }
+            document.getElementById('new-name')?.focus();
+        }
+
+        function generateRandomBarcodeNumber() {
+            const randomId = String(89010000 + Math.floor(Math.random() * 89999));
+            const field = document.getElementById('new-barcode');
+            if (field) {
+                field.value = randomId;
+                updateLiveBarcodePreview();
+            }
+        }
+
+        function updateLiveBarcodePreview() {
+            const code = (document.getElementById('new-barcode')?.value || '').trim() || '89012345';
+            const price = parseFloat(document.getElementById('new-price')?.value) || 0;
+            const label = document.getElementById('preview-label-text');
+            if (label) label.textContent = `Visual Label: RM ${price.toFixed(2)} (Linked to ID ${code})`;
+            try {
+                if (typeof JsBarcode !== 'undefined' && document.getElementById('live-barcode-svg')) {
+                    JsBarcode('#live-barcode-svg', code, { format: 'CODE128', width: 1.8, height: 42, displayValue: true, fontSize: 12 });
+                }
+            } catch (_) {}
+        }
+
+        function saveProductToPosDatabase(e) {
             e.preventDefault();
-            closeMasterBuilderAuthModal();
-            document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
+            const barcode = document.getElementById('new-barcode').value.trim();
+            const name = document.getElementById('new-name').value.trim();
+            const sellPrice = parseFloat(document.getElementById('new-price').value) || 0;
+            const category = document.getElementById('new-category').value.trim() || 'General';
+            const storeName = getCurrentStoreName();
+
+            const existing = (window.state.skuProducts || []).find(p =>
+                (!p.businessName || p.businessName === storeName) && p.barcode === barcode
+            );
+            if (existing) {
+                existing.name = name;
+                existing.sellPrice = sellPrice;
+                existing.category = category;
+            } else {
+                window.state.skuProducts.unshift({
+                    id: 'sku-' + Date.now(),
+                    businessName: storeName,
+                    barcode,
+                    skuCode: 'SKU-' + barcode,
+                    name,
+                    category,
+                    qty: 25,
+                    costPrice: 0,
+                    sellPrice,
+                    createdAt: new Date().toISOString().split('T')[0]
+                });
+            }
+
+            saveState();
+            e.target.reset();
+            renderPosBarcodeShelf();
+            renderPosDatabaseTable();
+            showToast(`Barcode ${barcode} linked to "${name}" (RM ${sellPrice.toFixed(2)})!`, 'success');
+            switchPosWorkspaceTab('pos');
         }
-        function handleMasterBuilderRegister(e) {
-            e.preventDefault();
-            closeMasterBuilderAuthModal();
-            document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
+
+        function deleteProductFromPosDatabase(prodId) {
+            window.state.skuProducts = (window.state.skuProducts || []).filter(p => p.id !== prodId);
+            saveState();
+            renderPosBarcodeShelf();
+            renderPosDatabaseTable();
+            showToast('Product removed from POS database.', 'info');
         }
-        function openMasterBuilderForgotPasswordStep() {
-            document.getElementById('mb-form-signin')?.classList.add('hidden');
-            document.getElementById('mb-forgot-password-step')?.classList.remove('hidden');
+
+        function renderPosBarcodeShelf() {
+            const shelf = document.getElementById('pos-barcode-shelf');
+            const badge = document.getElementById('db-count-badge');
+            const prods = getStoreLinkedPosProducts();
+            if (badge) badge.textContent = String(prods.length);
+            if (!shelf) return;
+
+            shelf.innerHTML = prods.map(p => `
+                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="font-extrabold text-slate-900 text-xs">${escapeHtml(p.name)}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(p.category || 'General')} &bull; ID: <span class="font-mono font-bold">${escapeHtml(p.barcode)}</span></div>
+                        </div>
+                        <span class="font-mono font-extrabold text-emerald-700 text-sm">RM ${Number(p.sellPrice || 0).toFixed(2)}</span>
+                    </div>
+                    <div class="bg-white rounded-xl p-1.5 border border-slate-200 flex items-center justify-center">
+                        <svg class="shelf-barcode-svg max-w-full" data-barcode="${escapeHtml(p.barcode)}"></svg>
+                    </div>
+                    <button type="button" onclick="processPosScannedBarcode('${escapeHtml(p.barcode)}')"
+                        class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-2xs transition">
+                        <i class="fa-solid fa-barcode"></i> <span>Simulate Scan</span>
+                    </button>
+                </div>
+            `).join('');
+
+            try {
+                if (typeof JsBarcode !== 'undefined') {
+                    document.querySelectorAll('.shelf-barcode-svg').forEach(svg => {
+                        const code = svg.getAttribute('data-barcode');
+                        if (code) JsBarcode(svg, code, { format: 'CODE128', width: 1.4, height: 32, displayValue: true, fontSize: 10, margin: 2 });
+                    });
+                }
+            } catch (_) {}
         }
-        function handleMasterBuilderForgotPassword(e) {
-            e.preventDefault();
-            document.getElementById('mb-reset-sent-banner')?.classList.remove('hidden');
+
+        function renderPosDatabaseTable() {
+            const tbody = document.getElementById('database-table-body');
+            const prods = getStoreLinkedPosProducts();
+            if (!tbody) return;
+            tbody.innerHTML = prods.map(p => `
+                <tr>
+                    <td class="py-2.5 px-4 font-mono font-bold text-slate-700">${escapeHtml(p.barcode)}</td>
+                    <td class="py-2.5 px-4">
+                        <div class="font-extrabold text-slate-900">${escapeHtml(p.name)}</div>
+                        <div class="text-[11px] text-slate-500">${escapeHtml(p.category || 'General')}</div>
+                    </td>
+                    <td class="py-2.5 px-4 font-mono font-extrabold text-emerald-700">RM ${Number(p.sellPrice || 0).toFixed(2)}</td>
+                    <td class="py-2.5 px-4 text-right space-x-2">
+                        <button type="button" onclick="processPosScannedBarcode('${escapeHtml(p.barcode)}'); switchPosWorkspaceTab('pos');" class="text-indigo-600 font-extrabold hover:underline">Scan</button>
+                        <button type="button" onclick="deleteProductFromPosDatabase('${escapeHtml(p.id)}')" class="text-rose-600 font-bold hover:underline">Remove</button>
+                    </td>
+                </tr>
+            `).join('');
         }
-        function confirmMasterBuilderEmailAndEnter() {
-            closeMasterBuilderAuthModal();
-            document.getElementById('modal-master-builder-console')?.classList.remove('hidden');
+
+        function renderPosRegisterCart() {
+            const container = document.getElementById('cart-items-container');
+            if (!container) return;
+            if (!posCart.length) {
+                container.innerHTML = '<div class="text-center text-slate-400 py-10 text-xs">Scan a barcode or click <strong>Simulate Scan</strong> to add items to the register receipt.</div>';
+            } else {
+                container.innerHTML = posCart.map((item, idx) => `
+                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-extrabold text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                            <div class="text-[11px] text-slate-500 font-mono">RM ${item.price.toFixed(2)} &times; ${item.qty}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="adjustPosCartQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-extrabold">-</button>
+                            <span class="w-6 text-center font-extrabold">${item.qty}</span>
+                            <button type="button" onclick="adjustPosCartQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-extrabold">+</button>
+                            <span class="w-20 text-right font-mono font-extrabold text-slate-900">RM ${(item.price * item.qty).toFixed(2)}</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            const totalQty = posCart.reduce((s, i) => s + i.qty, 0);
+            const subtotal = posCart.reduce((s, i) => s + i.price * i.qty, 0);
+            document.getElementById('cart-item-count').textContent = String(totalQty);
+            document.getElementById('cart-subtotal').textContent = `RM ${subtotal.toFixed(2)}`;
+            document.getElementById('cart-tax').textContent = 'RM 0.00';
+            document.getElementById('cart-total').textContent = `RM ${subtotal.toFixed(2)}`;
         }
-        function closeMasterBuilderConsoleModal() { document.getElementById('modal-master-builder-console')?.classList.add('hidden'); }
+
+        function adjustPosCartQty(idx, delta) {
+            if (!posCart[idx]) return;
+            posCart[idx].qty += delta;
+            if (posCart[idx].qty <= 0) posCart.splice(idx, 1);
+            renderPosRegisterCart();
+        }
+
+        function clearPosRegisterCart() {
+            posCart = [];
+            document.getElementById('last-scanned-banner')?.classList.add('hidden');
+            document.getElementById('unlinked-alert-banner')?.classList.add('hidden');
+            renderPosRegisterCart();
+        }
+
+        function completePosRegisterCheckout() {
+            if (!posCart.length) {
+                showToast('Scan at least one product before completing checkout.', 'warning');
+                return;
+            }
+            const customer = document.getElementById('pos-checkout-customer')?.value.trim() || 'Walk-in Customer';
+            const payMethod = document.getElementById('pos-checkout-pay-method')?.value || 'Cash';
+            const total = posCart.reduce((s, i) => s + i.price * i.qty, 0);
+            const orderNumber = 'POS-' + Math.floor(100000 + Math.random() * 899999);
+
+            const newOrder = {
+                orderNumber,
+                businessName: getCurrentStoreName(),
+                tableOrName: customer,
+                orderType: 'Walk In',
+                paymentMethod: payMethod,
+                status: 'COMPLETED',
+                timestamp: new Date().toLocaleString(),
+                items: posCart.map(i => ({ name: i.name, price: i.price, qty: i.qty })),
+                subTotal: total,
+                grandTotal: total
+            };
+
+            window.state.orders.unshift(newOrder);
+            saveState();
+            clearPosRegisterCart();
+            closePosCheckoutWorkspaceModal();
+            renderAdminDashboard();
+            showToast(`POS Sale ${orderNumber} completed (RM ${total.toFixed(2)})!`, 'success');
+        }
+
+        function togglePosCameraScanner() {
+            if (posIsCameraRunning) {
+                stopPosCameraScanner();
+            } else {
+                startPosCameraScanner();
+            }
+        }
+
+        function startPosCameraScanner() {
+            const wrapper = document.getElementById('camera-wrapper');
+            const label = document.getElementById('camera-btn-text');
+            if (!wrapper || typeof Html5Qrcode === 'undefined') {
+                showToast('Camera barcode scanner ready — type or use USB scanner if camera is unavailable.', 'info');
+                return;
+            }
+            wrapper.classList.remove('hidden');
+            if (label) label.textContent = 'Stop Camera Scanner';
+            posScannerInstance = new Html5Qrcode('reader');
+            posScannerInstance.start(
+                { facingMode: 'environment' },
+                { fps: 10, qrbox: { width: 240, height: 140 } },
+                (decodedText) => {
+                    processPosScannedBarcode(decodedText);
+                },
+                () => {}
+            ).then(() => {
+                posIsCameraRunning = true;
+            }).catch(() => {
+                wrapper.classList.add('hidden');
+                if (label) label.textContent = 'Open Camera Scanner';
+                showToast('Camera permission denied or unavailable. Use manual/USB scanner below.', 'warning');
+            });
+        }
+
+        function stopPosCameraScanner() {
+            const wrapper = document.getElementById('camera-wrapper');
+            const label = document.getElementById('camera-btn-text');
+            if (posScannerInstance && posIsCameraRunning) {
+                posScannerInstance.stop().catch(() => {});
+            }
+            posIsCameraRunning = false;
+            wrapper?.classList.add('hidden');
+            if (label) label.textContent = 'Open Camera Scanner';
+        }
+
+        /* ===================================================================== */
+        /* ADMIN DASHBOARD RENDERER & GUEST MODE HELPERS                         */
+        /* ===================================================================== */
+        function renderAdminDashboard() {
+            const storeName = getCurrentStoreName();
+            const user = window.state.currentAdmin;
+            const titleEl = document.getElementById('admin-business-title');
+            const badgeEl = document.getElementById('admin-header-store-badge-name');
+            const dispEl = document.getElementById('admin-display-name');
+            if (titleEl) titleEl.textContent = storeName;
+            if (badgeEl) badgeEl.textContent = storeName;
+            if (dispEl) dispEl.textContent = user ? `${user.username} (${user.email})` : 'Admin';
+
+            const storeOrders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
+            const pending = storeOrders.filter(o => o.status !== 'COMPLETED');
+            const completed = storeOrders.filter(o => o.status === 'COMPLETED');
+            const revenue = completed.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
+
+            document.getElementById('stat-total-orders').textContent = String(storeOrders.length);
+            document.getElementById('stat-pending-orders').textContent = String(pending.length);
+            document.getElementById('stat-completed-orders').textContent = String(completed.length);
+            document.getElementById('stat-total-revenue').textContent = `RM ${revenue.toFixed(2)}`;
+
+            const filter = window.state.adminOrderFilter || 'ALL';
+            const filtered = storeOrders.filter(o => {
+                if (filter === 'PENDING') return o.status !== 'COMPLETED';
+                if (filter === 'COMPLETED') return o.status === 'COMPLETED';
+                return true;
+            });
+
+            const grid = document.getElementById('admin-orders-grid');
+            if (grid) {
+                grid.innerHTML = filtered.map(o => `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</span>
+                            <span class="px-2.5 py-0.5 rounded-full font-extrabold ${o.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(o.status)}</span>
+                        </div>
+                        <div class="text-slate-600 font-semibold">${escapeHtml(o.tableOrName)} &bull; ${escapeHtml(o.orderType)}</div>
+                        <div class="border-t border-b border-slate-100 py-2 space-y-1">
+                            ${(o.items || []).map(it => `<div class="flex justify-between"><span>${it.qty}x ${escapeHtml(it.name)}</span><span class="font-mono">RM ${(it.price * it.qty).toFixed(2)}</span></div>`).join('')}
+                        </div>
+                        <div class="flex items-center justify-between font-extrabold text-sm">
+                            <span>Total</span>
+                            <span class="text-emerald-700">RM ${Number(o.grandTotal || 0).toFixed(2)}</span>
+                        </div>
+                    </div>
+                `).join('') || '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">No orders for this store yet. Use <strong>POS Checkout</strong> or share your store link to receive orders.</div>';
+            }
+        }
+
+        function setAdminFilter(filter) {
+            window.state.adminOrderFilter = filter;
+            ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
+                const btn = document.getElementById(`filter-btn-${f}`);
+                if (btn) {
+                    btn.className = f === filter
+                        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
+                        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100';
+                }
+            });
+            renderAdminDashboard();
+        }
+
+        function enterGuestMode(preselectedShop) {
+            showView('view-guest');
+            renderGuestMerchantDirectory();
+            if (preselectedShop) {
+                openGuestMerchantStore(preselectedShop);
+            }
+        }
+
+        function renderGuestMerchantDirectory() {
+            const grid = document.getElementById('guest-merchant-directory-grid');
+            if (!grid) return;
+            const merchants = getAllPublicMerchantStores();
+            grid.innerHTML = merchants.map(m => `
+                <button type="button" onclick="openGuestMerchantStore('${escapeHtml(m)}')"
+                    class="p-5 rounded-3xl bg-white border border-slate-200 hover:border-emerald-500 shadow-sm text-center space-y-2.5 transition-all">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-store"></i>
+                    </div>
+                    <div class="font-extrabold text-slate-900 text-sm underline decoration-emerald-500 underline-offset-4">${escapeHtml(m)}</div>
+                    <div class="text-[11px] text-slate-500">Tap to open store</div>
+                </button>
+            `).join('');
+        }
+
+        function openGuestMerchantStore(shopName) {
+            guestState.selectedShop = shopName;
+            if (window.state) {
+                window.state.lastViewId = 'view-guest';
+                window.state.lastGuestShop = shopName;
+                window.persistLocalCacheOnly();
+            }
+            document.getElementById('guest-merchant-directory-section')?.classList.add('hidden');
+            document.getElementById('guest-menu-workspace')?.classList.remove('hidden');
+            document.getElementById('active-shop-banner-name').textContent = shopName;
+            const items = (window.state.menuItems || []).filter(m => !m.businessName || m.businessName === shopName);
+            const grid = document.getElementById('menu-grid');
+            document.getElementById('menu-count-label').textContent = `${items.length} items`;
+            if (grid) {
+                grid.innerHTML = items.map(it => `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-2">
+                        <div>
+                            <div class="text-2xl mb-1">${it.icon || '🛍️'}</div>
+                            <div class="font-extrabold text-slate-900 text-sm">${escapeHtml(it.name)}</div>
+                            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(it.desc || '')}</div>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                            <span class="font-extrabold text-emerald-700">RM ${Number(it.price || 0).toFixed(2)}</span>
+                            <button type="button" onclick="addGuestItemToCart('${escapeHtml(it.id)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">+ Add</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function backToGuestMerchantDirectory() {
+            guestState.selectedShop = null;
+            if (window.state) {
+                window.state.lastGuestShop = null;
+                window.persistLocalCacheOnly();
+            }
+            document.getElementById('guest-menu-workspace')?.classList.add('hidden');
+            document.getElementById('guest-order-setup-section')?.classList.add('hidden');
+            document.getElementById('guest-merchant-directory-section')?.classList.remove('hidden');
+            renderGuestMerchantDirectory();
+        }
+
+        function addGuestItemToCart(itemId) {
+            const item = (window.state.menuItems || []).find(m => m.id === itemId);
+            if (!item) return;
+            const found = guestState.cart.find(c => c.id === item.id);
+            if (found) found.qty += 1;
+            else guestState.cart.push({ id: item.id, name: item.name, price: Number(item.price || 0), qty: 1 });
+            const totalQty = guestState.cart.reduce((s, c) => s + c.qty, 0);
+            document.getElementById('header-cart-count').textContent = String(totalQty);
+            showToast(`Added ${item.name} to cart!`, 'success');
+        }
+
+        function previewStoreAsGuestFromAdmin() {
+            const shop = getCurrentStoreName();
+            document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
+            enterGuestMode(shop);
+        }
+
+        function exitGuestPreviewToAdmin() {
+            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
+            showView('view-admin-dashboard');
+            renderAdminDashboard();
+        }
+
+        function openBarcodeScannerModal() { openPosCheckoutWorkspaceModal(); }
+        function closeBarcodeScannerModal() { document.getElementById('modal-barcode-scanner')?.classList.add('hidden'); }
+        function openAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden'); }
+        function closeAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.add('hidden'); }
+        function openEditStoreModal() { document.getElementById('modal-edit-store')?.classList.remove('hidden'); }
+        function closeEditStoreModal() { document.getElementById('modal-edit-store')?.classList.add('hidden'); }
+        function openStoreDecorationModal() { document.getElementById('modal-store-decoration')?.classList.remove('hidden'); }
+        function closeStoreDecorationModal() { document.getElementById('modal-store-decoration')?.classList.add('hidden'); }
+        function openAdminAddStaffModal() { document.getElementById('modal-admin-add-staff')?.classList.remove('hidden'); }
+        function openAdminAllSalesModal() { document.getElementById('modal-admin-all-sales')?.classList.remove('hidden'); }
+        function closeAdminAllSalesModal() { document.getElementById('modal-admin-all-sales')?.classList.add('hidden'); }
+        function openAdminPaySalaryModal() { document.getElementById('modal-admin-pay-salary')?.classList.remove('hidden'); }
+        function openAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.remove('hidden'); }
+        function closeAdminQuotationsModal() { document.getElementById('modal-admin-quotations')?.classList.add('hidden'); }
+        function openAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.remove('hidden'); }
+        function closeAdminExpensesModal() { document.getElementById('modal-admin-expenses')?.classList.add('hidden'); }
+        function openAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.remove('hidden'); }
+        function closeAdminIncomeModal() { document.getElementById('modal-admin-income')?.classList.add('hidden'); }
+        function openCodDeliveryManagerModal() { document.getElementById('merchant-cod-delivery-section')?.scrollIntoView({ behavior: 'smooth' }); }
+        function toggleChatWidget() { document.getElementById('cmpos-chat-panel')?.classList.toggle('hidden'); }
+        function renderChatMessages() {}
+
+        /* ===================================================================== */
+        /* SYSTEM UPDATE BANNER & MASTER BUILDER HANDLERS                        */
+        /* ===================================================================== */
+        function renderGlobalUpdateBanner() {
+            const banner = document.getElementById('global-system-update-banner');
+            const upd = window.state?.systemUpdate;
+            if (!banner) return;
+            if (upd && upd.available) {
+                banner.classList.remove('hidden');
+                const verEl = document.getElementById('upd-banner-version');
+                const notesEl = document.getElementById('upd-banner-notes');
+                if (verEl) verEl.textContent = upd.version || 'v1.0.2';
+                if (notesEl) notesEl.textContent = upd.notes || 'Performance & Storefront enhancements ready to install.';
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function startSystemUpdateInstall() {
+            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
+            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
+            let pct = 0;
+            const bar = document.getElementById('upd-progress-bar');
+            const pctLabel = document.getElementById('upd-progress-pct');
+            const timer = setInterval(() => {
+                pct += 25;
+                if (bar) bar.style.width = `${Math.min(pct, 100)}%`;
+                if (pctLabel) pctLabel.textContent = `${Math.min(pct, 100)}%`;
+                if (pct >= 100) {
+                    clearInterval(timer);
+                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
+                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
+                }
+            }, 180);
+        }
+
+        function completeSystemUpdateRestart() {
+            if (window.state?.systemUpdate) {
+                window.state.systemUpdate.available = false;
+                const footerVer = document.getElementById('app-footer-version');
+                if (footerVer) footerVer.textContent = window.state.systemUpdate.version || 'v1.0.2';
+                saveState();
+            }
+            renderGlobalUpdateBanner();
+            showToast('System updated to latest version!', 'success');
+        }
+
+        function openMasterBuilderAuthModal() {
+            document.getElementById('modal-master-builder-auth')?.classList.remove('hidden');
+        }
+
+        function closeMasterBuilderAuthModal() {
+            document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
+        }
+
+        function closeMasterBuilderConsoleModal() {
+            document.getElementById('modal-master-builder-console')?.classList.add('hidden');
+        }
+
         function broadcastNewVersionFromMasterBuilder() {
             const ver = document.getElementById('mb-new-version-tag')?.value.trim() || 'v1.0.2';
             const notes = document.getElementById('mb-new-version-notes')?.value.trim() || '';
@@ -4797,54 +5688,23 @@
             saveState();
             renderGlobalUpdateBanner();
             closeMasterBuilderConsoleModal();
+            showToast(`Broadcasted update ${ver}!`, 'success');
         }
+
         function clearBroadcastedVersion() {
             window.state.systemUpdate = { available: false, version: 'v1.0.2', notes: '' };
             saveState();
             renderGlobalUpdateBanner();
+            showToast('Update banner cleared.', 'info');
         }
-        window.renderGlobalUpdateBanner = function () {
-            const upd = window.state.systemUpdate;
-            const banner = document.getElementById('global-system-update-banner');
-            if (!banner) return;
-            if (upd?.available) {
-                document.getElementById('upd-banner-version').textContent = upd.version;
-                document.getElementById('upd-banner-notes').textContent = upd.notes;
-                banner.classList.remove('hidden');
-            } else {
-                banner.classList.add('hidden');
-            }
-        };
-        function startSystemUpdateInstall() {
-            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
-            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
-            let pct = 0;
-            const iv = setInterval(() => {
-                pct += 25;
-                document.getElementById('upd-progress-pct').textContent = pct + '%';
-                document.getElementById('upd-progress-bar').style.width = pct + '%';
-                if (pct >= 100) {
-                    clearInterval(iv);
-                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
-                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
-                }
-            }, 180);
-        }
-        function completeSystemUpdateRestart() {
-            window.state.systemUpdate.available = false;
-            saveState();
-            window.location.reload();
-        }
-
-        function openSalesDataFilterModal() { document.getElementById('modal-sales-date-filter')?.classList.remove('hidden'); }
-        function closeSalesDataFilterModal() { document.getElementById('modal-sales-date-filter')?.classList.add('hidden'); }
-        function applySalesDatePreset() { closeSalesDataFilterModal(); }
 
         /* Initialize App on Load */
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
             populateIndustryAndRoleDropdowns('signup-industry', 'signup-job-role');
             populateIndustryAndRoleDropdowns('es-industry', 'es-job-role-select');
+            selectSignupAccessLevel('ADMIN');
+            setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
 
             document.addEventListener('click', (e) => {
@@ -4854,10 +5714,27 @@
                 }
             });
 
-            const urlParams = new URLSearchParams(window.location.search);
-            const shopParam = urlParams.get('shop');
-            if (shopParam) {
-                enterGuestMode(shopParam);
+            if (window.state.currentAdmin) {
+                const savedView = window.state.lastViewId || 'view-admin-dashboard';
+                if (savedView === 'view-guest') {
+                    document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
+                    enterGuestMode(window.state.lastGuestShop || null);
+                } else {
+                    showView('view-admin-dashboard');
+                    renderAdminDashboard();
+                    if (window.state.lastDedicatedSubPage) {
+                        openDedicatedProductSubPage(window.state.lastDedicatedSubPage);
+                    }
+                    if (window.state.lastOpenModalId === 'modal-pos-checkout-workspace') {
+                        openPosCheckoutWorkspaceModal();
+                    }
+                }
+            } else if (window.state.lastViewId === 'view-guest') {
+                enterGuestMode(window.state.lastGuestShop || null);
+            } else if (window.state.lastViewId === 'view-admin-auth') {
+                showView('view-admin-auth');
+            } else {
+                showView('view-landing');
             }
         });
     </script>
