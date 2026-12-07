@@ -5118,8 +5118,26 @@
             }
         }
 
+        function computeEan13CheckDigit(first12Digits) {
+            let sum = 0;
+            for (let i = 0; i < 12; i++) {
+                const digit = parseInt(first12Digits[i], 10) || 0;
+                sum += (i % 2 === 0) ? digit : digit * 3;
+            }
+            const mod = sum % 10;
+            return mod === 0 ? 0 : 10 - mod;
+        }
+
+        function generate13DigitBarcode() {
+            let base12 = '955';
+            for (let i = 0; i < 9; i++) {
+                base12 += Math.floor(Math.random() * 10);
+            }
+            return base12 + String(computeEan13CheckDigit(base12));
+        }
+
         function generateSubPageProductBarcode() {
-            const code = String(89010000 + Math.floor(Math.random() * 899999));
+            const code = generate13DigitBarcode();
             const input = document.getElementById('pm-barcode-input');
             if (input) {
                 input.value = code;
@@ -5131,6 +5149,7 @@
             const code = (document.getElementById('pm-barcode-input')?.value || '').trim();
             const previewArea = document.getElementById('pe-barcode-preview-area');
             const genArea = document.getElementById('generate-barcode-area');
+            const svgEl = document.getElementById('barcode-svg');
             if (!previewArea) return;
             if (!code) {
                 previewArea.classList.add('hidden');
@@ -5139,11 +5158,35 @@
             }
             previewArea.classList.remove('hidden');
             genArea?.classList.add('hidden');
+
+            const isValidEan13 = /^\d{13}$/.test(code) &&
+                String(computeEan13CheckDigit(code.slice(0, 12))) === code[12];
+            const barcodeFormat = isValidEan13 ? 'EAN13' : 'CODE128';
+
             try {
-                if (typeof JsBarcode !== 'undefined' && document.getElementById('barcode-svg')) {
-                    JsBarcode('#barcode-svg', code, { format: 'CODE128', width: 1.8, height: 44, displayValue: true, fontSize: 12 });
+                if (typeof JsBarcode !== 'undefined' && svgEl) {
+                    JsBarcode('#barcode-svg', code, {
+                        format: barcodeFormat,
+                        width: 2,
+                        height: 52,
+                        displayValue: true,
+                        fontSize: 13,
+                        margin: 6,
+                        background: '#ffffff',
+                        lineColor: '#0f172a'
+                    });
                 }
-            } catch (_) {}
+            } catch (_) {
+                if (typeof JsBarcode !== 'undefined' && svgEl) {
+                    JsBarcode('#barcode-svg', code, {
+                        format: 'CODE128',
+                        width: 1.8,
+                        height: 48,
+                        displayValue: true,
+                        fontSize: 12
+                    });
+                }
+            }
         }
 
         function downloadSubPageBarcodeSvg() {
