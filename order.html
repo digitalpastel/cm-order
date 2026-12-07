@@ -1372,7 +1372,7 @@
 
                     <!-- PRODUCTS DROPDOWN BUTTON WITH SAFE TOP BLANK SPACER -->
                     <div class="relative inline-block" id="products-dropdown-wrapper">
-                        <button type="button" id="nav-btn-add-products" onclick="openDedicatedProductSubPage('ADD_PRODUCT')"
+                        <button type="button" id="nav-btn-add-products" onclick="startAddNewProductForm()"
                             class="px-3 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
                             <i class="fa-solid fa-plus"></i>
                             <span>+ Add a Product</span>
@@ -1416,7 +1416,7 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                     <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">All Products</button>
-                    <button type="button" onclick="openDedicatedProductSubPage('ADD_PRODUCT')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">+ Add a Product</button>
+                    <button type="button" onclick="startAddNewProductForm()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">+ Add a Product</button>
                     <button type="button" onclick="openDedicatedProductSubPage('CATEGORY_MANAGEMENT')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Categories</button>
                     <button type="button" onclick="openDedicatedProductSubPage('ALL_PURCHASES')" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Purchases</button>
                 </div>
@@ -1426,7 +1426,7 @@
             <div id="page-sub-all-products" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4 text-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <button type="button" onclick="openDedicatedProductSubPage('ADD_PRODUCT')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">+ Add a Product</button>
+                        <button type="button" onclick="startAddNewProductForm()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">+ Add a Product</button>
                         <button type="button" onclick="openDedicatedProductSubPage('CATEGORY_MANAGEMENT')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Category Management</button>
                         <button type="button" onclick="openDedicatedProductSubPage('STOCK_TRANSFER')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold">Stock Transfer</button>
                     </div>
@@ -4337,10 +4337,40 @@
 
         function handleProductsDropdownAction(action) {
             closeProductsDropdownMenu();
+            if (action === 'ADD_PRODUCT') {
+                startAddNewProductForm();
+                return;
+            }
             openDedicatedProductSubPage(action);
         }
 
-        function openDedicatedProductSubPage(subKey) {
+        function resetAddProductFormToNewMode() {
+            const editIdEl = document.getElementById('pe-editing-id');
+            if (editIdEl) editIdEl.value = '';
+            const formEl = document.getElementById('pm-add-product-form');
+            if (formEl) formEl.reset();
+            const barcodeEl = document.getElementById('pm-barcode-input');
+            if (barcodeEl) barcodeEl.value = '';
+            const storePriceEl = document.getElementById('pm-store-price');
+            if (storePriceEl) {
+                storePriceEl.value = '';
+                delete storePriceEl.dataset.manuallyEdited;
+            }
+            peTempImages = [];
+            renderPeImagesGallery();
+            renderProductBarcodePreview();
+            const headingEl = document.getElementById('pm-add-edit-heading');
+            if (headingEl) headingEl.textContent = '+ Add a Product';
+            const submitBtn = document.getElementById('pm-save-product-submit-btn');
+            if (submitBtn) submitBtn.textContent = 'Save & Publish Product';
+        }
+
+        function startAddNewProductForm() {
+            resetAddProductFormToNewMode();
+            openDedicatedProductSubPage('ADD_PRODUCT');
+        }
+
+        function openDedicatedProductSubPage(subKey, keepEditState = false) {
             document.getElementById('admin-main-dashboard-content')?.classList.add('hidden');
             document.getElementById('admin-dedicated-module-page')?.classList.remove('hidden');
 
@@ -4365,6 +4395,7 @@
             const subEl = document.getElementById('dedicated-page-subtitle');
 
             if (subKey === 'ALL_PRODUCTS') {
+                resetAddProductFormToNewMode();
                 document.getElementById('page-sub-all-products')?.classList.remove('hidden');
                 if (titleEl) titleEl.textContent = 'Products - All Products';
                 if (subEl) subEl.textContent = 'Complete inventory list & pricing for ' + getCurrentStoreName();
@@ -4372,15 +4403,15 @@
             } else if (subKey === 'ADD_PRODUCT') {
                 document.getElementById('page-sub-add-product')?.classList.remove('hidden');
                 populateProductFormCategoryDropdown();
+                if (!keepEditState) {
+                    resetAddProductFormToNewMode();
+                }
                 const editIdEl = document.getElementById('pe-editing-id');
                 const headingEl = document.getElementById('pm-add-edit-heading');
                 if (editIdEl && !editIdEl.value) {
-                    peTempImages = [];
-                    renderPeImagesGallery();
-                    renderProductBarcodePreview();
                     if (headingEl) headingEl.textContent = '+ Add a Product';
                     if (titleEl) titleEl.textContent = 'Products - + Add a Product';
-                    if (subEl) subEl.textContent = 'Create a new product and automatically link its barcode to POS Checkout';
+                    if (subEl) subEl.textContent = 'Create a new product and generate or link its barcode to POS Checkout';
                     const submitBtn = document.getElementById('pm-save-product-submit-btn');
                     if (submitBtn) submitBtn.textContent = 'Save & Publish Product';
                 } else {
@@ -4694,7 +4725,7 @@
 
             const submitBtn = document.getElementById('pm-save-product-submit-btn');
             if (submitBtn) submitBtn.textContent = 'Update Product';
-            openDedicatedProductSubPage('ADD_PRODUCT');
+            openDedicatedProductSubPage('ADD_PRODUCT', true);
         }
 
         function duplicateProductInStore(prodId) {
@@ -5107,6 +5138,7 @@
                 return;
             }
             previewArea.classList.remove('hidden');
+            genArea?.classList.add('hidden');
             try {
                 if (typeof JsBarcode !== 'undefined' && document.getElementById('barcode-svg')) {
                     JsBarcode('#barcode-svg', code, { format: 'CODE128', width: 1.8, height: 44, displayValue: true, fontSize: 12 });
