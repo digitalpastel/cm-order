@@ -214,14 +214,14 @@
                             window.state.admins = mergeByKey(
                                 window.state.admins,
                                 data.admins,
-                                a => (a.username || a.email || '').toLowerCase()
+                                a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
                             window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || (m.businessName + '_' + m.name));
                         }
                         if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || p.skuCode);
+                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
                         }
                         if (Array.isArray(data.purchases)) {
                             window.state.purchases = mergeByKey(window.state.purchases, data.purchases, p => p.id);
@@ -233,7 +233,7 @@
                             window.state.suppliers = mergeByKey(window.state.suppliers, data.suppliers, s => s.id || s.name);
                         }
                         if (Array.isArray(data.productCategories)) {
-                            window.state.productCategories = mergeByKey(window.state.productCategories, data.productCategories, c => c.id || c.name);
+                            window.state.productCategories = mergeByKey(window.state.productCategories, data.productCategories, c => c.id || `${c.businessName}_${c.name}`);
                         }
                         if (Array.isArray(data.quotations)) {
                             window.state.quotations = mergeByKey(window.state.quotations, data.quotations, q => q.id || q.quoteNumber);
@@ -307,7 +307,7 @@
                                 window.state.admins = mergeByKey(
                                     window.state.admins,
                                     remoteAccounts,
-                                    a => (a.username || a.email || '').toLowerCase()
+                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                                 );
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
@@ -339,7 +339,7 @@
                                 window.state.admins = mergeByKey(
                                     window.state.admins,
                                     accs,
-                                    a => (a.username || a.email || '').toLowerCase()
+                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                                 );
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
@@ -361,7 +361,7 @@
                         if (!auth?.currentUser) {
                             try { await signInAnonymously(auth); } catch (_) {}
                         }
-                        const docKey = (accountObj.username || accountObj.email || 'user_' + Date.now())
+                        const docKey = `${accountObj.username || accountObj.email || 'user'}_${accountObj.businessName || Date.now()}`
                             .toLowerCase()
                             .replace(/[^a-z0-9@._-]/g, '_');
                         await setDoc(doc(usersCollectionRef, docKey), {
@@ -1070,30 +1070,30 @@
     <!-- 3. GUEST STOREFRONT & MERCHANT DIRECTORY VIEW                         -->
     <!-- ===================================================================== -->
     <div id="view-guest" class="hidden flex-1 flex flex-col bg-slate-50">
-        <!-- Admin Preview Banner -->
+        <!-- Admin My Store View-Only Banner (Exact Guest View + Return to Admin Bar) -->
         <div id="admin-preview-exit-bar" class="hidden bg-amber-400 text-slate-950 px-4 py-2.5 text-xs font-extrabold flex items-center justify-between shadow-sm">
-            <span><i class="fa-solid fa-eye mr-1.5"></i> <span data-i18n="previewingStore">Previewing Live Storefront as Guest</span></span>
-            <button type="button" onclick="exitGuestPreviewToAdmin()" class="px-3 py-1 rounded-lg bg-slate-950 text-white hover:bg-slate-800">
-                <span data-i18n="exitPreview">Exit Preview (Back to Admin)</span>
+            <span><i class="fa-solid fa-eye mr-1.5"></i> <span data-i18n="previewingStore">My Store (Guest View Mode — View Only)</span></span>
+            <button type="button" onclick="exitGuestPreviewToAdmin()" class="px-3.5 py-1.5 rounded-lg bg-slate-950 text-white hover:bg-slate-800 shadow-2xs">
+                <i class="fa-solid fa-arrow-left mr-1"></i> <span data-i18n="exitPreview">Back to Admin Dashboard</span>
             </button>
         </div>
 
         <!-- Guest Top Header -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+        <header id="guest-standard-header" class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
             <div class="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
-                    <button type="button" onclick="showView('view-landing')" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+                    <button type="button" onclick="handleGuestHeaderBack()" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
                         <i class="fa-solid fa-arrow-left"></i>
                     </button>
                     <div>
                         <h1 class="font-extrabold text-base sm:text-lg text-slate-900 leading-none">My Business cmPOS</h1>
-                        <p data-i18n="guestMode" class="text-[11px] font-bold text-emerald-700 mt-0.5">Guest Mode</p>
+                        <p id="guest-header-mode-subtitle" data-i18n="guestMode" class="text-[11px] font-bold text-emerald-700 mt-0.5">Guest Mode</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button type="button" onclick="showView('view-admin-auth')"
+                    <button type="button" id="guest-header-admin-btn" onclick="handleGuestHeaderAdminButton()"
                         class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs">
-                        <i class="fa-solid fa-user-shield mr-1"></i> <span data-i18n="adminLogin">Admin Login</span>
+                        <i class="fa-solid fa-user-shield mr-1"></i> <span id="guest-header-admin-btn-label" data-i18n="adminLogin">Admin Login</span>
                     </button>
                 </div>
             </div>
@@ -1101,7 +1101,7 @@
 
         <!-- Guest Merchant Directory Content -->
         <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
-            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <div id="guest-merchant-directory-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
                     <div>
                         <h2 data-i18n="selectMerchantHeading" class="text-lg font-extrabold text-slate-900">Select a Merchant</h2>
@@ -1118,7 +1118,8 @@
             <div id="guest-storefront-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Left: Merchant Menu / Product Catalog (8 cols) -->
                 <div class="lg:col-span-8 space-y-4">
-                    <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3">
+                    <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3 transition-all">
+                        <div id="guest-store-cover-banner" class="hidden w-full h-36 rounded-2xl bg-cover bg-center border border-slate-200"></div>
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Merchant</div>
@@ -1198,7 +1199,7 @@
                                 </div>
                             </div>
 
-                            <button type="submit"
+                            <button type="submit" id="guest-place-order-submit-btn"
                                 class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2">
                                 <i class="fa-solid fa-paper-plane"></i>
                                 <span data-i18n="viewOrderCheckout">Place Order &amp; Get Receipt</span>
@@ -1315,11 +1316,11 @@
                         <div class="inline-flex items-center rounded-lg bg-slate-200/80 p-0.5 text-[10px] font-extrabold">
                             <button type="button" id="print-mode-bw" onclick="setReceiptPrintColorMode('BW')"
                                 class="px-2.5 py-1 rounded-md text-slate-700 transition-all">
-                                1. Black &amp; White
+1. Black &amp; White
                             </button>
                             <button type="button" id="print-mode-color" onclick="setReceiptPrintColorMode('COLOR')"
                                 class="px-2.5 py-1 rounded-md bg-slate-900 text-white shadow-xs transition-all">
-                                2. Colour
+2. Colour
                             </button>
                         </div>
                     </div>
@@ -1449,20 +1450,44 @@
                         <span>POS Checkout</span>
                     </button>
 
-                    <button type="button" id="nav-btn-view-merchant" onclick="previewStoreAsGuestFromAdmin()"
-                        class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-eye"></i> <span>View Merchant</span>
-                    </button>
+                    <!-- STORE DROPDOWN BUTTON: Store - My Store, Store - Store Decoration, Store - Edit Store -->
+                    <div class="relative inline-block" id="store-dropdown-wrapper">
+                        <button type="button" id="nav-btn-store-dropdown" onclick="toggleStoreDropdownMenu(event)"
+                            class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer">
+                            <i class="fa-solid fa-store"></i>
+                            <span>Store</span>
+                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                        </button>
 
-                    <button type="button" id="nav-btn-store-decoration" onclick="openStoreDecorationModal()"
-                        class="px-3 py-2 rounded-xl bg-pink-500 hover:bg-pink-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer">
-                        <i class="fa-solid fa-palette"></i> <span>Store Decoration</span>
-                    </button>
-
-                    <button type="button" id="nav-btn-edit-store" onclick="openEditStoreModal()"
-                        class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-store"></i> <span>Store</span>
-                    </button>
+                        <div id="store-dropdown-menu"
+                            class="hidden absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-slate-800 text-xs">
+                            <div class="px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Storefront &amp; Settings</div>
+                            <button type="button" onclick="handleStoreDropdownAction('MY_STORE')"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 font-bold flex items-center gap-2.5">
+                                <i class="fa-solid fa-eye text-amber-500 w-4 text-center"></i>
+                                <div>
+                                    <div>Store - My Store</div>
+                                    <div class="text-[10px] font-normal text-slate-400">View live store as Guest (View only)</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="handleStoreDropdownAction('STORE_DECORATION')"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 font-bold flex items-center gap-2.5">
+                                <i class="fa-solid fa-palette text-pink-500 w-4 text-center"></i>
+                                <div>
+                                    <div>Store - Store Decoration</div>
+                                    <div class="text-[10px] font-normal text-slate-400">Theme colors, banners &amp; frames</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="handleStoreDropdownAction('EDIT_STORE')"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 font-bold flex items-center gap-2.5">
+                                <i class="fa-solid fa-pen-to-square text-sky-600 w-4 text-center"></i>
+                                <div>
+                                    <div>Store - Edit Store</div>
+                                    <div class="text-[10px] font-normal text-slate-400">Store name, bio &amp; payment terms</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
 
                     <!-- PRODUCTS DROPDOWN BUTTON WITH ALL PRODUCTS & MORE -->
                     <div class="relative inline-block" id="products-dropdown-wrapper">
@@ -1477,7 +1502,7 @@
                             class="hidden absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-slate-800 text-xs">
                             <div class="px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Products &amp; Inventory</div>
                             <a href="https://digitalpastel.github.io/cm-order/allproducts.html"
-                                onclick="saveState(); closeProductsDropdownMenu();"
+                                onclick="prepareExternalAllProductsNavigation();"
                                 class="w-full px-3.5 py-2 text-left hover:bg-slate-50 font-bold flex items-center gap-2.5">
                                 <i class="fa-solid fa-boxes-stacked text-emerald-600 w-4 text-center"></i>
                                 <span>All Products</span>
@@ -1548,7 +1573,7 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <button type="button" onclick="openDedicatedProductSubPage('ALL_PRODUCTS')" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">All Products</button>
+                    <a href="https://digitalpastel.github.io/cm-order/allproducts.html" onclick="prepareExternalAllProductsNavigation();" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">All Products</a>
                     <button type="button" onclick="startAddNewProductForm()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">+ Add a Product</button>
                     <button type="button" onclick="openDedicatedProductSubPage('CATEGORY_MANAGEMENT')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Categories</button>
                     <button type="button" onclick="openDedicatedProductSubPage('ALL_PURCHASES')" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Purchases</button>
@@ -1594,7 +1619,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div class="flex items-center gap-3">
                         <a href="https://digitalpastel.github.io/cm-order/allproducts.html"
-                            onclick="saveState();"
+                            onclick="prepareExternalAllProductsNavigation();"
                             class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-2xs">
                             <i class="fa-solid fa-chevron-left"></i>
                             <span>Back</span>
@@ -1612,7 +1637,6 @@
                 <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-5">
                     <input type="hidden" id="pe-editing-id" value="">
 
-                    <!-- Row 1: Product Name & Quantity Type -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="pm-prod-name" class="block font-bold text-slate-700 mb-1">Product Name *</label>
@@ -1659,7 +1683,6 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: SKU, Barcode + Generator/Download, Expiry Date -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label for="pm-sku-input" class="block font-bold text-slate-700 mb-1">SKU</label>
@@ -1696,7 +1719,6 @@
                         </div>
                     </div>
 
-                    <!-- Row 3: Quantity & Product Cost -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="pm-prod-qty" class="block font-bold text-slate-700 mb-1">Quantity *</label>
@@ -1710,7 +1732,6 @@
                         </div>
                     </div>
 
-                    <!-- Row 4: Sell Price, Commission Rate (%), Product Limit Number -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label for="pm-prod-sell-price" class="block font-bold text-slate-700 mb-1">Sell Price (RM) *</label>
@@ -1731,7 +1752,6 @@
                         </div>
                     </div>
 
-                    <!-- Row 5: Category & Notes -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="pm-prod-category" class="block font-bold text-slate-700 mb-1">Category *</label>
@@ -1747,7 +1767,6 @@
                         </div>
                     </div>
 
-                    <!-- Fieldset: Store Details -->
                     <fieldset class="border border-slate-300 rounded-2xl p-4 sm:p-5 space-y-4 bg-slate-50/40">
                         <legend class="px-2.5 font-extrabold text-sm text-slate-800">Store Details</legend>
 
@@ -1772,7 +1791,6 @@
 
                         <hr class="border-slate-200">
 
-                        <!-- Multi-Image Uploader with Main / Left / Right / Rotate / Delete Controls -->
                         <div class="space-y-3">
                             <label class="block font-bold text-slate-700">
                                 Upload Product Images (<span class="text-sky-600 font-semibold">800 X 800 Size is Recommended for a better view</span>)
@@ -1802,7 +1820,7 @@
                             Save &amp; Publish Product
                         </button>
                         <a href="https://digitalpastel.github.io/cm-order/allproducts.html"
-                            onclick="saveState();"
+                            onclick="prepareExternalAllProductsNavigation();"
                             class="px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center">
                             Cancel
                         </a>
@@ -2124,7 +2142,7 @@
                                     class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
                                     <i class="fa-regular fa-copy"></i> Copy Link
                                 </button>
-                                <button type="button" onclick="previewStoreAsGuestFromAdmin()"
+                                <button type="button" onclick="openMyStoreAsGuestView()"
                                     class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
                                     Open
                                 </button>
@@ -2226,11 +2244,11 @@
                     class="w-12 h-11 rounded-full flex items-center justify-center text-indigo-700 hover:bg-indigo-50">
                     <i class="fa-solid fa-barcode text-lg"></i>
                 </button>
-                    <button type="button" onclick="openEditStoreModal()" aria-label="Merchant Profile"
+                <button type="button" onclick="openMyStoreAsGuestView()" aria-label="My Store"
                     class="w-12 h-11 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100">
-                    <i class="fa-solid fa-user text-lg"></i>
+                    <i class="fa-solid fa-store text-lg"></i>
                 </button>
-                <a href="https://digitalpastel.github.io/cm-order/allproducts.html" onclick="saveState();" aria-label="Operations Menu"
+                <a href="https://digitalpastel.github.io/cm-order/allproducts.html" onclick="prepareExternalAllProductsNavigation();" aria-label="Operations Menu"
                     class="w-16 h-11 rounded-full bg-sky-100 hover:bg-sky-200 flex items-center justify-center">
                     <span class="flex flex-col items-center justify-center gap-[3.5px]">
                         <span class="w-5 h-[2.5px] rounded-full bg-blue-600"></span>
@@ -2247,7 +2265,6 @@
     <!-- ===================================================================== -->
     <div id="modal-pos-checkout-workspace" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
         <div class="bg-slate-50 w-full max-w-7xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3 flex flex-col">
-            <!-- Top Navigation Bar -->
             <div class="bg-slate-900 text-white px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 relative">
                 <div class="flex items-center space-x-3">
                     <div class="bg-indigo-600 p-2.5 rounded-xl shadow-sm">
@@ -2261,7 +2278,6 @@
                     </div>
                 </div>
 
-                <!-- Navigation Tabs + Close X -->
                 <div class="flex items-center gap-2 pr-10 sm:pr-11">
                     <nav class="flex space-x-1 sm:space-x-2 bg-slate-800 p-1 rounded-xl border border-slate-700">
                         <button type="button" onclick="switchPosWorkspaceTab('pos')" id="pos-tab-btn-pos"
@@ -2289,7 +2305,6 @@
                 </button>
             </div>
 
-            <!-- Educational Banner -->
             <div class="bg-indigo-50 border-b border-indigo-100 px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs sm:text-sm">
                 <div class="flex items-start sm:items-center space-x-2.5 text-indigo-950">
                     <i class="fa-solid fa-circle-info text-indigo-600 shrink-0 mt-0.5 sm:mt-0"></i>
@@ -2302,13 +2317,9 @@
                 </button>
             </div>
 
-            <!-- MAIN WORKSPACE BODY -->
             <div class="p-4 sm:p-6 max-h-[82vh] overflow-y-auto">
-                <!-- TAB 1: POS CHECKOUT & BARCODE SCANNER -->
                 <section id="view-pos" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <!-- Left Column: Scanner & Linked Barcode Shelf (7 cols) -->
                     <div class="lg:col-span-7 space-y-6">
-                        <!-- Scanner Input Box -->
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                             <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
@@ -2322,7 +2333,6 @@
                                 </button>
                             </div>
 
-                            <!-- Camera Viewport -->
                             <div id="camera-wrapper" class="hidden mb-4 overflow-hidden rounded-xl border-2 border-indigo-500 bg-black relative">
                                 <div id="reader" class="w-full"></div>
                                 <div class="bg-slate-900 text-white text-xs p-2.5 text-center flex items-center justify-between">
@@ -2331,7 +2341,6 @@
                                 </div>
                             </div>
 
-                            <!-- Manual / USB Hardware Scanner Input -->
                             <form onsubmit="handleManualScan(event)" class="flex gap-2">
                                 <div class="relative flex-grow">
                                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
@@ -2355,7 +2364,6 @@
                             </p>
                         </div>
 
-                        <!-- Visual Barcode Shelf -->
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                             <div class="flex items-center justify-between mb-3">
                                 <div>
@@ -2367,10 +2375,8 @@
                         </div>
                     </div>
 
-                    <!-- Right Column: Active POS Receipt / Cart (5 cols) -->
                     <div class="lg:col-span-5">
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col">
-                            <!-- Receipt Header -->
                             <div class="p-5 border-b border-slate-100 flex items-center justify-between">
                                 <div>
                                     <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
@@ -2384,7 +2390,6 @@
                                 </button>
                             </div>
 
-                            <!-- Last Scanned Item Highlight Banner -->
                             <div id="last-scanned-banner" class="hidden bg-emerald-50 border-b border-emerald-100 px-5 py-3 flex items-center justify-between">
                                 <div class="flex items-center gap-2.5">
                                     <span class="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping"></span>
@@ -2396,7 +2401,6 @@
                                 <span class="font-mono font-bold text-lg text-emerald-700" id="last-scanned-price">RM 0.00</span>
                             </div>
 
-                            <!-- Unlinked Barcode Alert Banner -->
                             <div id="unlinked-alert-banner" class="hidden bg-amber-50 border-b border-amber-200 px-5 py-3.5">
                                 <div class="flex items-start gap-2.5">
                                     <i class="fa-solid fa-triangle-exclamation text-amber-600 shrink-0 mt-0.5"></i>
@@ -2412,10 +2416,8 @@
                                 </div>
                             </div>
 
-                            <!-- Scanned Cart Items List -->
                             <div id="cart-items-container" class="p-5 overflow-y-auto max-h-[340px] space-y-2.5"></div>
 
-                            <!-- Receipt Totals & Checkout Footer -->
                             <div class="p-5 bg-slate-50 border-t border-slate-200 space-y-3 rounded-b-2xl">
                                 <div class="grid grid-cols-2 gap-2 text-xs">
                                     <div>
@@ -2459,9 +2461,7 @@
                     </div>
                 </section>
 
-                <!-- TAB 2: POS DATABASE (LINK BARCODE ID TO PRODUCT & PRICE) -->
                 <section id="view-database" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <!-- Left: Add / Link New Barcode Form (5 cols) -->
                     <div class="lg:col-span-5">
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
                             <div>
@@ -2476,12 +2476,8 @@
                                 <div>
                                     <label for="new-barcode" class="block font-bold text-slate-700 mb-1">Barcode ID Number *</label>
                                     <div class="flex gap-2">
-                                        <input type="text" id="new-barcode" required placeholder="e.g. 89012345" oninput="updateLiveBarcodePreview()"
+                                        <input type="text" id="new-barcode" required placeholder="e.g. 89012345"
                                             class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-indigo-500">
-                                        <button type="button" onclick="generateRandomBarcodeNumber()"
-                                            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold shrink-0">
-                                            Generate
-                                        </button>
                                     </div>
                                 </div>
 
@@ -2494,7 +2490,7 @@
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
                                         <label for="new-price" class="block font-bold text-slate-700 mb-1">Selling Price (RM) *</label>
-                                        <input type="number" step="0.01" min="0.01" id="new-price" required placeholder="12.90" oninput="updateLiveBarcodePreview()"
+                                        <input type="number" step="0.01" min="0.01" id="new-price" required placeholder="12.90"
                                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-emerald-700 outline-none focus:border-indigo-500">
                                     </div>
                                     <div>
@@ -2502,12 +2498,6 @@
                                         <input type="text" id="new-category" value="General"
                                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-indigo-500">
                                     </div>
-                                </div>
-
-                                <!-- Live CODE128 Barcode Sticker Preview -->
-                                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-center space-y-1">
-                                    <svg id="live-barcode-svg" class="mx-auto max-w-full"></svg>
-                                    <div id="preview-label-text" class="text-[11px] font-bold text-slate-600">Visual Label: RM 0.00 (Linked in DB)</div>
                                 </div>
 
                                 <button type="submit"
@@ -2518,7 +2508,6 @@
                         </div>
                     </div>
 
-                    <!-- Right: Linked Products Table (7 cols) -->
                     <div class="lg:col-span-7">
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                             <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -2542,7 +2531,6 @@
                     </div>
                 </section>
 
-                <!-- TAB 3: HOW IT WORKS GUIDE -->
                 <section id="view-guide" class="hidden max-w-4xl mx-auto space-y-4">
                     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
                         <h3 class="text-lg font-extrabold text-slate-900">How SmartPOS Barcode-to-Price Sync Works</h3>
@@ -2565,696 +2553,6 @@
                         </div>
                     </div>
                 </section>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- ALL SALES & ADD SALE WORKSPACE MODAL                                  -->
-    <!-- ===================================================================== -->
-    <div id="modal-admin-all-sales" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-base">
-                        <i class="fa-solid fa-chart-line"></i>
-                    </div>
-                    <div>
-                        <h3 id="sales-modal-header-title" class="font-extrabold text-sm sm:text-base leading-tight">All Sales</h3>
-                        <p id="sales-modal-header-sub" class="text-[11px] text-slate-300">Track store sales, filter date ranges &amp; add new sales</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeAdminAllSalesModal()" aria-label="Close"
-                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div id="all-sales-list-view" class="p-3 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                        <button type="button" id="addSaleBtn" onclick="openAddSaleWorkspaceView()"
-                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                            <i class="fa-solid fa-plus"></i>
-                            <span>Add Sale</span>
-                        </button>
-                        <div class="text-xs text-slate-700">
-                            <strong id="all-sales-sells-count" class="font-extrabold text-slate-900">0</strong> Sells
-                        </div>
-                        <button type="button" onclick="openSalesDataFilterModal('ALL_SALES')"
-                            class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                            <i class="fa-solid fa-filter"></i>
-                            <span>Filter</span>
-                        </button>
-                    </div>
-
-                    <div class="p-5 sm:p-6 space-y-4">
-                        <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-slate-200 shadow-2xs">
-                            <span class="inline-flex items-center justify-center rounded-full w-7 h-7 bg-emerald-500/15 text-emerald-600 text-[13px] shrink-0">
-                                <i class="fa-solid fa-store"></i>
-                            </span>
-                            <span class="text-slate-500 text-xs font-medium">You are viewing store</span>
-                            <span id="all-sales-store-badge-name" class="font-bold text-slate-900 text-[13px]">Store</span>
-                        </div>
-
-                        <div id="all-sales-empty-quote-card" class="bg-sky-50 border border-sky-200 rounded-2xl p-5 sm:p-6 text-sky-950 space-y-3">
-                            <h4 class="font-extrabold text-base text-sky-900">Quote of the Day!</h4>
-                            <p class="text-sm italic text-sky-900 leading-relaxed">“If you really look closely, most overnight successes took a long time.” – Steve Jobs</p>
-                            <div class="pt-1 flex justify-center">
-                                <button type="button" onclick="openAddSaleWorkspaceView()"
-                                    class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-xs">
-                                    <i class="fa-solid fa-plus"></i>
-                                    <span>Record New Sale</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- VIEW 2: FULL ADD SALE TRANSACTION WORKSPACE -->
-            <div id="add-sale-workspace-view" class="hidden p-3 sm:p-5">
-                <div class="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
-                    <div class="bg-blue-600 text-white px-5 py-4 relative flex items-center justify-between">
-                        <div class="w-20"></div>
-                        <div class="text-center">
-                            <h3 class="text-lg sm:text-xl font-extrabold flex items-center justify-center gap-2">
-                                <i class="fa-solid fa-cart-plus"></i>
-                                <span>Add Sale</span>
-                            </h3>
-                            <p class="text-xs text-blue-100 mt-0.5">Add products and complete your sale transaction</p>
-                        </div>
-                        <button type="button" onclick="backToAllSalesListView()"
-                            class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm">
-                            <i class="fa-solid fa-arrow-left"></i>
-                            <span>Back</span>
-                        </button>
-                    </div>
-
-                    <div class="p-4 sm:p-6 space-y-5 text-xs">
-                        <form id="addsale-frm" onsubmit="handleSaveAddSaleTransaction(event)" class="space-y-5">
-                            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2.5">
-                                    <div class="font-extrabold text-blue-600 text-sm">Customer Selection</div>
-                                    <input type="text" id="addsale-customer-name-input" value="Walk-in Customer"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none">
-                                </div>
-                                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2.5">
-                                    <div class="font-extrabold text-emerald-600 text-sm">Product Selection</div>
-                                    <div class="flex gap-1.5">
-                                        <select id="addsale-product-select" class="flex-1 px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none">
-                                            <option value="">-- Select Product --</option>
-                                        </select>
-                                        <button type="button" onclick="addSelectedProductToAddSaleTable()"
-                                            class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Add</button>
-                                    </div>
-                                </div>
-                                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2.5">
-                                    <div class="font-extrabold text-sky-600 text-sm">Sale Date</div>
-                                    <input type="date" id="addsale-date" required
-                                        class="w-full px-3.5 py-2 rounded-xl border-2 border-sky-400 bg-white font-extrabold text-slate-900 outline-none">
-                                </div>
-                            </div>
-
-                            <div class="border border-slate-200 rounded-2xl overflow-hidden">
-                                <table class="w-full text-left border-collapse text-xs">
-                                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-extrabold">
-                                        <tr>
-                                            <th class="py-3 px-3 text-center w-12">#</th>
-                                            <th class="py-3 px-3">Detail</th>
-                                            <th class="py-3 px-3 text-center w-24">Qty</th>
-                                            <th class="py-3 px-3 text-right w-28">Price</th>
-                                            <th class="py-3 px-3 text-right w-32">Total</th>
-                                            <th class="py-3 px-3 text-center w-24">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="addsale-items-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
-                                    <tfoot>
-                                        <tr class="bg-slate-50 border-t border-slate-200">
-                                            <td colspan="4" class="py-3 px-4 text-right font-extrabold text-slate-700">Total</td>
-                                            <td class="py-3 px-4 text-right font-black text-lg text-emerald-600">RM<span id="addsale-subtotal">0.00</span></td>
-                                            <td></td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label class="block font-bold mb-1">Order No</label>
-                                    <input type="text" id="addsale-orderNo" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                                </div>
-                                <div>
-                                    <label class="block font-bold mb-1">Status</label>
-                                    <select id="addsale-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                                        <option value="Completed" selected>Completed</option>
-                                        <option value="Pending">Pending</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block font-bold mb-1">Payment Type</label>
-                                    <select id="addsale-payment-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
-                                        <option value="Cash" selected>Cash</option>
-                                        <option value="DuitNow QR Payment">DuitNow QR Payment</option>
-                                        <option value="Bank transfer">Bank transfer</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <span class="hidden">RM<span id="addsale-total">0.00</span></span>
-
-                            <div class="text-center pt-2">
-                                <button type="submit"
-                                    class="px-10 py-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg">
-                                    Save Sale
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- PRODUCTS MANAGER MODAL                                                -->
-    <!-- ===================================================================== -->
-    <div id="modal-admin-products-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Products &amp; Inventory Catalog</h3>
-                <button type="button" onclick="closeAdminProductsManagerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-
-            <div id="product-workspace-list-view" class="p-4 sm:p-5 bg-white space-y-4 text-xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <button type="button" onclick="openProductEditorForm(null)" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">+ Add Product</button>
-                        <button type="button" onclick="openProductCategoryManagementView()" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-extrabold">Categories</button>
-                    </div>
-                    <div>
-                        <span id="pw-store-badge-name" class="font-extrabold">Store</span> &bull;
-                        <span id="pw-product-directory-count" class="text-slate-500">0 products</span>
-                    </div>
-                </div>
-
-                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
-                        <thead class="bg-slate-50 border-b border-slate-200 font-extrabold text-slate-600">
-                            <tr>
-                                <th class="py-3 px-3 text-center">#</th>
-                                <th class="py-3 px-3 text-center">Image</th>
-                                <th class="py-3 px-3">Product Name</th>
-                                <th class="py-3 px-3 text-center">Stock</th>
-                                <th class="py-3 px-3 text-right">Cost (RM)</th>
-                                <th class="py-3 px-3 text-right">Sell (RM)</th>
-                                <th class="py-3 px-3">Created</th>
-                                <th class="py-3 px-3 text-center">Expiry</th>
-                                <th class="py-3 px-3">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="pm-products-tbody" class="divide-y divide-slate-100"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- VIEW B: ADD / EDIT PRODUCT -->
-            <div id="product-editor-form-view" class="hidden p-4 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-                    <button type="button" onclick="closeProductEditorForm()" class="px-4 py-2 rounded-xl bg-teal-600 text-white font-extrabold"><i class="fa-solid fa-chevron-left mr-1"></i> Back</button>
-                    <form id="pm-add-product-form" onsubmit="handleSaveAndPublishProduct(event)" class="space-y-4">
-                        <input type="hidden" id="pe-editing-id" value="">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div><label class="block font-bold mb-1">Product Name *</label><input type="text" id="pm-prod-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold"></div>
-                            <div><label class="block font-bold mb-1">SKU</label><input type="text" id="pm-sku-input" class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
-                            <div><label class="block font-bold mb-1">Barcode</label><input type="text" id="pm-barcode-input" oninput="renderProductBarcodePreview()" class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
-                        </div>
-                        <div id="pe-barcode-preview-area" class="hidden"><svg id="barcode-svg"></svg></div>
-                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                            <div><label class="block font-bold mb-1">Quantity *</label><input type="number" id="pm-prod-qty" value="10" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold"></div>
-                            <div><label class="block font-bold mb-1">Cost Price (RM) *</label><input type="number" step="0.01" id="pm-prod-cost" value="0.00" required class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
-                            <div><label class="block font-bold mb-1">Sell Price (RM) *</label><input type="number" step="0.01" id="pm-prod-sell-price" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-emerald-700"></div>
-                            <div><label class="block font-bold mb-1">Category</label><input type="text" id="pm-prod-category" value="General" class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
-                        </div>
-                        <div class="space-y-2">
-                            <label class="block font-bold">Product Image</label>
-                            <div id="pe-images-gallery" class="flex gap-2"></div>
-                            <div class="flex gap-2">
-                                <input type="file" id="pm-image-file" accept="image/*" onchange="handlePmImageFileChange(event)">
-                                <input type="url" id="pm-image-url" placeholder="Or paste image URL..." class="flex-1 px-3 py-1.5 rounded-xl border">
-                                <button type="button" onclick="addPeImageFromUrl()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold">Add URL</button>
-                            </div>
-                        </div>
-                        <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">Save &amp; Publish Product</button>
-                    </form>
-                </div>
-            </div>
-
-            <!-- VIEW C: CATEGORY MANAGEMENT INSIDE PRODUCTS -->
-            <div id="product-category-management-view" class="hidden p-4 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                    <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2">
-                            <button type="button" onclick="closeProductCategoryManagementView()" class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold"><i class="fa-solid fa-chevron-left mr-1"></i> Back</button>
-                            <button type="button" onclick="openAddProductCategoryFormModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold"><i class="fa-solid fa-plus mr-1"></i> Add Category</button>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <div class="inline-flex rounded-xl bg-slate-200/80 p-1 text-xs font-bold">
-                                <button type="button" id="btnCardView" onclick="setProductCategoryViewMode('CARDS')" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs">Cards</button>
-                                <button type="button" id="btnTableView" onclick="setProductCategoryViewMode('TABLE')" class="px-3 py-1.5 rounded-lg text-slate-600">Table</button>
-                            </div>
-                            <input type="text" id="categorySearch" oninput="renderProductCategoriesView()" placeholder="Search categories..." class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs">
-                        </div>
-                    </div>
-                    <div class="p-5 space-y-4">
-                        <span id="cat-store-badge-name" class="text-xs font-extrabold text-emerald-700">Store</span>
-                        <form id="inline-add-category-form" onsubmit="handleSaveProductCategory(event)" class="hidden bg-blue-50/70 border border-blue-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
-                            <div class="sm:col-span-4"><label class="block font-bold mb-1">Category Name *</label><input type="text" id="new-product-category-name" required class="w-full px-3 py-2 rounded-xl border bg-white font-bold"></div>
-                            <div class="sm:col-span-6"><label class="block font-bold mb-1">Description</label><input type="text" id="new-product-category-desc" class="w-full px-3 py-2 rounded-xl border bg-white"></div>
-                            <div class="sm:col-span-2 flex gap-1.5">
-                                <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-blue-600 text-white font-extrabold">Save</button>
-                                <button type="button" onclick="document.getElementById('inline-add-category-form').classList.add('hidden')" class="px-2.5 py-2 rounded-xl bg-slate-200 font-bold">&times;</button>
-                            </div>
-                        </form>
-                        <div id="cardView"></div>
-                        <div id="tableView" class="hidden"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div id="product-shelf-labels-view" class="hidden p-4"></div>
-            <div id="product-all-orders-view" class="hidden p-4"></div>
-
-            <!-- VIEW D: STOCK TRANSFER WORKSPACE (OWN BRANCHES ONLY) -->
-            <div id="product-stock-transfer-view" class="hidden p-4 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                        <div class="flex items-center gap-2.5">
-                            <button type="button" onclick="closeStockTransferView()"
-                                class="px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold">
-                                <i class="fa-solid fa-chevron-left mr-1"></i> Back
-                            </button>
-                            <div>
-                                <h4 class="font-extrabold text-sm text-slate-900">Branch Stock Transfer</h4>
-                                <p class="text-[11px] text-slate-500">Transfer inventory strictly between your own registered branch stores</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <form onsubmit="handleExecuteStockTransfer(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-indigo-50/60 border border-indigo-200 rounded-2xl p-4 items-end">
-                        <div class="sm:col-span-3">
-                            <label class="block font-bold text-slate-700 mb-1">From Store (Current)</label>
-                            <input type="text" id="st-from-store" readonly class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 font-extrabold text-slate-700">
-                        </div>
-                        <div class="sm:col-span-3">
-                            <label class="block font-bold text-slate-700 mb-1">To Your Branch Store *</label>
-                            <select id="st-to-store" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
-                        </div>
-                        <div class="sm:col-span-3">
-                            <label class="block font-bold text-slate-700 mb-1">Select Product *</label>
-                            <select id="st-product-select" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
-                        </div>
-                        <div class="sm:col-span-1">
-                            <label class="block font-bold text-slate-700 mb-1">Qty *</label>
-                            <input type="number" id="st-transfer-qty" min="1" value="1" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <button type="submit" class="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold shadow-xs">
-                                Transfer Stock
-                            </button>
-                        </div>
-                    </form>
-
-                    <div id="st-transfer-history-list" class="space-y-2"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- PURCHASES MODAL -->
-    <div id="modal-admin-purchases-manager" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Purchases &amp; Stock Receiving</h3>
-                <button type="button" onclick="closeAdminPurchasesManagerModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div id="purchases-list-view" class="p-5 bg-white space-y-4 text-xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="toggleAddPurchaseInlineForm(true)" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">+ Add a Purchase</button>
-                        <button type="button" onclick="closeAdminPurchasesManagerModal(); openAdminSupplierManagerModal();" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Supplier / Delivery Orders</button>
-                    </div>
-                    <span id="purchases-store-badge-name" class="font-extrabold text-slate-800">Store</span>
-                </div>
-
-                <!-- INLINE + ADD A PURCHASE FORM -->
-                <form id="inline-add-purchase-form" onsubmit="handleSavePurchaseRecord(event)" class="hidden bg-teal-50/70 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                    <div class="sm:col-span-3">
-                        <label class="block font-bold mb-1">Supplier Name *</label>
-                        <input type="text" id="pur-supplier-input" required placeholder="e.g. Fresh Mart Wholesale" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                    </div>
-                    <div class="sm:col-span-3">
-                        <label class="block font-bold mb-1">Product / Item *</label>
-                        <input type="text" id="pur-item-input" required placeholder="e.g. Coffee Beans 5kg" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block font-bold mb-1">Qty *</label>
-                        <input type="number" id="pur-qty-input" min="1" value="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block font-bold mb-1">Total Cost (RM) *</label>
-                        <input type="number" step="0.01" min="0" id="pur-cost-input" required placeholder="120.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-teal-700">
-                    </div>
-                    <div class="sm:col-span-2 flex gap-1.5">
-                        <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-teal-600 text-white font-extrabold">Save</button>
-                        <button type="button" onclick="toggleAddPurchaseInlineForm(false)" class="px-2.5 py-2 rounded-xl bg-slate-200 font-bold">&times;</button>
-                    </div>
-                </form>
-
-                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-950">Your Cost and Sell Calculation is Set to <strong>Last Added Cost</strong> purchase orders.</div>
-
-                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead class="bg-slate-50 border-b font-extrabold text-slate-600">
-                            <tr>
-                                <th class="py-2.5 px-3">Date</th>
-                                <th class="py-2.5 px-3">Supplier</th>
-                                <th class="py-2.5 px-3">Product / Item</th>
-                                <th class="py-2.5 px-3 text-center">Qty</th>
-                                <th class="py-2.5 px-3 text-right">Total Cost (RM)</th>
-                            </tr>
-                        </thead>
-                        <tbody id="purchases-tbody" class="divide-y"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- QUOTATIONS MODAL -->
-    <div id="modal-admin-quotations" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-6xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div id="qt-header-merchant-logo" class="w-10 h-10 rounded-xl bg-violet-500 text-white flex items-center justify-center overflow-hidden">
-                        <i class="fa-solid fa-file-contract"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-extrabold text-sm sm:text-base">Quotations Management</h3>
-                        <p class="text-[11px] text-slate-300">Branded with your Merchant Logo &bull; Print, Share Link &amp; Download (PDF, PNG, JPG, Excel, Word)</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeAdminQuotationsModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-4 sm:p-5 space-y-4 text-xs">
-                <div id="create-quotation-workspace-view" class="hidden space-y-4">
-                    <div class="flex items-center justify-between">
-                        <button type="button" onclick="closeCreateQuotationForm()"
-                            class="px-4 py-2 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5">
-                            <i class="fa-solid fa-chevron-left"></i>
-                            <span>Back to Quotations</span>
-                        </button>
-                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Create Quotation</span>
-                    </div>
-
-                    <form id="create-quotation-form" onsubmit="handleSaveQuotation(event)" class="space-y-4">
-                        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <div>
-                                    <label for="qt-customer-select" class="block font-bold text-slate-700 mb-1">Customer *</label>
-                                    <select id="qt-customer-select" onchange="handleQtCustomerSelectChange(this.value)"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800 outline-none">
-                                        <option value="">Select Customer</option>
-                                        <option value="__NEW__">+ Type New Customer Name...</option>
-                                    </select>
-                                    <input type="text" id="qt-customer-input" placeholder="Enter customer name..."
-                                        class="hidden mt-2 w-full px-3.5 py-2 rounded-xl border border-emerald-400 bg-emerald-50/40 font-bold text-slate-900 outline-none">
-                                </div>
-                                <div>
-                                    <label for="qt-number-input" class="block font-bold text-slate-700 mb-1">Quotation Number</label>
-                                    <input type="text" id="qt-number-input" readonly
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 font-mono font-bold outline-none">
-                                </div>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3.5">
-                                <div>
-                                    <label for="qt-date-input" class="block font-bold text-slate-700 mb-1">Quotation Date</label>
-                                    <input type="date" id="qt-date-input" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
-                                </div>
-                                <div>
-                                    <label for="qt-expiry-input" class="block font-bold text-slate-700 mb-1">Expiry Date</label>
-                                    <input type="date" id="qt-expiry-input" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
-                                </div>
-                            </div>
-                            <div>
-                                <label for="qt-notes-input" class="block font-bold text-slate-700 mb-1">Notes</label>
-                                <textarea id="qt-notes-input" rows="2" placeholder="Enter quotation terms or notes..."
-                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white"></textarea>
-                            </div>
-                        </div>
-
-                        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
-                            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">PRODUCTS</span>
-                                <button type="button" onclick="appendQuotationProductRow()"
-                                    class="px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
-                                    <i class="fa-solid fa-plus"></i>
-                                    <span>Add Product</span>
-                                </button>
-                            </div>
-                            <div id="qt-products-rows-list" class="space-y-2.5"></div>
-                        </div>
-
-                        <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-2.5">
-                            <div class="flex items-center justify-between">
-                                <span class="font-semibold text-slate-600">Subtotal</span>
-                                <span class="font-extrabold text-slate-900">RM<span id="qt-summary-subtotal">0.00</span></span>
-                            </div>
-                            <div class="flex items-center justify-between gap-3">
-                                <label for="qt-tax-percent" class="font-semibold text-slate-600">Tax (%)</label>
-                                <input type="number" id="qt-tax-percent" min="0" step="0.01" value="0" oninput="recalcQuotationSummary()" class="w-28 px-3 py-1.5 rounded-xl border border-slate-300 text-right font-bold">
-                            </div>
-                            <div class="flex items-center justify-between gap-3">
-                                <label for="qt-discount-val" class="font-semibold text-slate-600">Discount</label>
-                                <div class="flex items-center gap-1.5">
-                                    <input type="number" id="qt-discount-val" min="0" step="0.01" value="0" oninput="recalcQuotationSummary()" class="w-24 px-3 py-1.5 rounded-xl border border-slate-300 text-right font-bold">
-                                    <select id="qt-discount-type" onchange="recalcQuotationSummary()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-slate-50 font-extrabold">
-                                        <option value="PERCENT" selected>%</option>
-                                        <option value="FLAT">RM</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="flex items-center justify-between gap-3">
-                                <label for="qt-shipping-val" class="font-semibold text-slate-600">Shipping (RM)</label>
-                                <input type="number" id="qt-shipping-val" min="0" step="0.01" value="0" oninput="recalcQuotationSummary()" class="w-28 px-3 py-1.5 rounded-xl border border-slate-300 text-right font-bold">
-                            </div>
-                            <div class="pt-3 border-t border-slate-200 flex items-center justify-between text-base font-black text-slate-900">
-                                <span>Total</span>
-                                <span>RM<span id="qt-summary-total">0.00</span></span>
-                            </div>
-                        </div>
-
-                        <div class="pt-2 pb-2 flex justify-center">
-                            <button type="submit" class="px-14 py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shadow-lg">
-                                Save
-                            </button>
-                        </div>
-                    </form>
-                </div>
-
-                <div id="quotations-main-list-view" class="space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <button type="button" onclick="openCreateQuotationForm()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-violet-50 text-slate-900 border border-slate-200 font-extrabold shadow-2xs inline-flex items-center gap-2">
-                            <i class="fa-solid fa-plus text-violet-600"></i> <span>Create Quotation</span>
-                        </button>
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <button type="button" onclick="shareQuotationViaDeviceApps()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold inline-flex items-center gap-1.5">
-                                <i class="fa-solid fa-share-nodes"></i> <span>Print / Share Link</span>
-                            </button>
-                            <button type="button" onclick="downloadQuotationFile('PDF')" class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-extrabold">PDF</button>
-                            <button type="button" onclick="downloadQuotationFile('PNG')" class="px-2.5 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 font-extrabold">PNG</button>
-                            <button type="button" onclick="downloadQuotationFile('JPG')" class="px-2.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-extrabold">JPG</button>
-                            <button type="button" onclick="downloadQuotationFile('EXCEL')" class="px-2.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold">Excel</button>
-                            <button type="button" onclick="downloadQuotationFile('WORD')" class="px-2.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-extrabold">Word</button>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-                        <input type="text" id="searchInput" oninput="renderQuotationsWorkspace()" placeholder="Search quotations by number, customer, or amount" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <select id="statusFilter" onchange="renderQuotationsWorkspace()" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
-                            <select id="dateRangeFilter" onchange="handleQuotationDateRangeChange(this.value)" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Time</option><option value="today">Today</option><option value="custom">Custom Range</option></select>
-                            <select id="customerFilter" onchange="renderQuotationsWorkspace()" class="px-3 py-2 rounded-xl border bg-white font-bold"><option value="all">All Customers</option></select>
-                        </div>
-                    </div>
-
-                    <div id="quotations-list-container"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- EXPENSES MODAL -->
-    <div id="modal-admin-expenses" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Expenses &amp; Operating Costs</h3>
-                <button type="button" onclick="closeAdminExpensesModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 bg-white space-y-4 text-xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="toggleExpenseSubForm('ADD_EXPENSE')" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-extrabold">+ Add Expense</button>
-                        <button type="button" onclick="toggleExpenseSubForm('ADD_CATEGORY')" class="px-4 py-2 rounded-xl bg-purple-600 text-white font-extrabold">+ Add Category</button>
-                        <button type="button" onclick="toggleExpenseSubForm('ALL_CATEGORY')" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 font-bold">Categories</button>
-                    </div>
-                    <span id="exp-store-badge-name" class="font-extrabold">Store</span>
-                </div>
-
-                <form id="exp-add-form" onsubmit="handleSaveExpenseRecord(event)" class="hidden grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-sky-50/70 p-4 rounded-2xl border border-sky-200">
-                    <input type="text" id="exp-name-input" required placeholder="Expense Name *" class="sm:col-span-3 px-3 py-2 rounded-xl border bg-white font-bold">
-                    <input type="number" step="0.01" id="exp-cost-input" required placeholder="Cost (RM) *" class="sm:col-span-2 px-3 py-2 rounded-xl border bg-white font-bold">
-                    <select id="exp-category-select" class="sm:col-span-3 px-3 py-2 rounded-xl border bg-white font-bold"></select>
-                    <input type="text" id="exp-detail-input" placeholder="Details / Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border bg-white">
-                    <button type="submit" class="sm:col-span-2 py-2 px-3 rounded-xl bg-sky-600 text-white font-extrabold">Save</button>
-                </form>
-
-                <form id="exp-add-cat-form" onsubmit="handleSaveExpenseCategory(event)" class="hidden flex gap-2 bg-purple-50 p-3 rounded-2xl border border-purple-200">
-                    <input type="text" id="exp-new-cat-name" required placeholder="New Expense Category Name" class="flex-1 px-3 py-2 rounded-xl border bg-white font-bold">
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-purple-600 text-white font-extrabold">Save Category</button>
-                </form>
-
-                <div id="exp-all-cats-box" class="hidden bg-purple-50/60 p-3 rounded-2xl border border-purple-200">
-                    <div id="exp-cats-pills" class="flex flex-wrap gap-2"></div>
-                </div>
-
-                <input type="text" id="exp-search-input" oninput="renderExpensesTable()" placeholder="Search expenses..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-
-                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead class="bg-slate-50 border-b font-extrabold text-slate-600">
-                            <tr>
-                                <th class="py-3 px-4">Expense</th>
-                                <th class="py-3 px-4">Cost</th>
-                                <th class="py-3 px-4">Details</th>
-                                <th class="py-3 px-4">Category</th>
-                                <th class="py-3 px-4">Date</th>
-                                <th class="py-3 px-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="expenses-tbody" class="divide-y"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- INCOME WORKSPACE MODAL                                                -->
-    <!-- ===================================================================== -->
-    <div id="modal-admin-income" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-        <div class="bg-slate-100 w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-3">
-            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-lime-400 text-slate-950 flex items-center justify-center text-base">
-                        <i class="fa-solid fa-coins"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-extrabold text-sm sm:text-base leading-tight">Other Income Sources</h3>
-                        <p class="text-[11px] text-slate-300">Record income from salary, interests, commissions &amp; other sources</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeAdminIncomeModal()" aria-label="Close"
-                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div id="income-list-view" class="p-3 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                        <button type="button" onclick="openAddIncomeFormView()"
-                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                            <i class="fa-solid fa-plus"></i>
-                            <span>Add Income</span>
-                        </button>
-                    </div>
-
-                    <div class="p-5 space-y-4 text-xs">
-                        <div id="income-list-region"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div id="income-add-form-view" class="hidden p-3 sm:p-5">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                        <button type="button" onclick="closeAddIncomeFormView()"
-                            class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-2xs">
-                            <i class="fa-solid fa-chevron-left"></i>
-                            <span>Back</span>
-                        </button>
-                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Add Income</span>
-                    </div>
-
-                    <div class="p-5 sm:p-6">
-                        <form id="add-income-form" onsubmit="handleSaveIncomeRecord(event)" class="space-y-4 text-xs">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label for="inc-title-input" class="block font-bold text-slate-700 mb-1">Income Name *</label>
-                                    <input type="text" id="inc-title-input" required placeholder="Income Name"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-teal-500">
-                                </div>
-                                <div>
-                                    <label for="inc-amount-input" class="block font-bold text-slate-700 mb-1">Amount *</label>
-                                    <input type="number" step="0.01" min="0" id="inc-amount-input" required placeholder="Amount"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-emerald-700 outline-none focus:border-teal-500">
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div class="space-y-2">
-                                    <label for="inc-source-select" class="block font-bold text-slate-700">Income Source *</label>
-                                    <select id="inc-source-select" required
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-teal-500">
-                                        <option value="Checks, coupons">Checks, coupons</option>
-                                        <option value="Child Support">Child Support</option>
-                                        <option value="Dues & grants">Dues &amp; grants</option>
-                                        <option value="Gifts">Gifts</option>
-                                        <option value="Interests, dividends">Interests, dividends</option>
-                                        <option value="Lending, renting">Lending, renting</option>
-                                        <option value="Lottery, gambling">Lottery, gambling</option>
-                                        <option value="Refunds (tax, purchase)">Refunds (tax, purchase)</option>
-                                        <option value="Rental Income">Rental Income</option>
-                                        <option value="Salary">Salary</option>
-                                        <option value="Sale">Sale</option>
-                                        <option value="Wage, invoices">Wage, invoices</option>
-                                    </select>
-                                    <input type="text" id="inc-other-source-input" placeholder="Type Your Income Source"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-teal-500">
-                                </div>
-                                <div>
-                                    <label for="inc-date-input" class="block font-bold text-slate-700 mb-1">Date *</label>
-                                    <input type="date" id="inc-date-input" required
-                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-teal-500">
-                                </div>
-                            </div>
-
-                            <div>
-                                <label for="inc-details-textarea" class="block font-bold text-slate-700 mb-1">Income Details *</label>
-                                <textarea id="inc-details-textarea" rows="3" required placeholder="Enter income details..."
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white outline-none focus:border-teal-500"></textarea>
-                            </div>
-
-                            <div class="pt-1">
-                                <button type="submit"
-                                    class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm">
-                                    Save
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
@@ -3340,43 +2638,11 @@
         </div>
     </div>
 
-    <!-- Add Staff Modal -->
-    <div id="modal-admin-add-staff" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">+ Add New Staff</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-add-staff').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handleCreateStaffFromAdmin(event)" class="p-5 space-y-3 text-xs">
-                <div><label class="block font-bold mb-1">Staff Username *</label><input type="text" id="staff-new-username" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
-                <div><label class="block font-bold mb-1">Staff Email *</label><input type="email" id="staff-new-email" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
-                <div><label class="block font-bold mb-1">Staff Password *</label><input type="password" id="staff-new-password" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold">Create Staff Account</button>
-            </form>
-        </div>
-    </div>
-
-    <!-- Pay Salary Modal -->
-    <div id="modal-admin-pay-salary" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Pay Staff Salary</h3>
-                <button type="button" onclick="document.getElementById('modal-admin-pay-salary').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <form onsubmit="handlePaySalarySubmit(event)" class="p-5 space-y-3 text-xs">
-                <div><label class="block font-bold mb-1">Staff Name *</label><input type="text" id="salary-staff-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold"></div>
-                <div><label class="block font-bold mb-1">Amount (RM) *</label><input type="number" step="0.01" id="salary-amount" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-extrabold text-emerald-700"></div>
-                <div><label class="block font-bold mb-1">Notes</label><input type="text" id="salary-notes" placeholder="e.g. Monthly Salary" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></div>
-                <button type="submit" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Record Salary Payment</button>
-            </form>
-        </div>
-    </div>
-
     <!-- Edit Store Profile Modal -->
     <div id="modal-edit-store" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
             <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-                <h3 class="font-extrabold text-base">Store Profile &amp; Payment Info</h3>
+                <h3 class="font-extrabold text-base">Store - Edit Store Profile &amp; Payment Info</h3>
                 <button type="button" onclick="closeEditStoreModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleSaveEditStore(event)" class="p-5 space-y-3 text-xs">
@@ -3423,10 +2689,6 @@
         </div>
     </div>
 
-    <!-- ===================================================================== -->
-    <!-- ADDITIONAL ADMIN & STOREFRONT MODALS                                  -->
-    <!-- ===================================================================== -->
-
     <!-- Store Decoration Modal -->
     <div id="modal-store-decoration" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
@@ -3436,14 +2698,13 @@
                         <i class="fa-solid fa-palette"></i>
                     </div>
                     <div>
-                        <h3 class="font-extrabold text-base leading-tight">Store Decoration &amp; Theme</h3>
+                        <h3 class="font-extrabold text-base leading-tight">Store - Store Decoration &amp; Theme</h3>
                         <p id="dec-store-title-sub" class="text-[11px] text-slate-300">Customize colors, card frames &amp; banners</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeStoreDecorationModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-5 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
-                <!-- Live Storefront Theme Preview -->
                 <div id="dec-live-preview-box" class="rounded-2xl p-4 border-2 border-slate-200 transition-all space-y-2.5" style="background-color: #10b981;">
                     <div id="dec-preview-cover" class="hidden w-full h-24 rounded-xl bg-cover bg-center border border-white/40"></div>
                     <div id="dec-preview-card" class="p-3.5 rounded-2xl shadow-md flex items-center justify-between gap-3" style="background-color: #ffffff;">
@@ -3470,27 +2731,6 @@
                     </div>
                 </div>
 
-                <div class="space-y-1.5">
-                    <label class="block font-bold">Card Frame Shape</label>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" id="dec-shape-ROUNDED" onclick="setStoreFrameShape('ROUNDED')" class="py-2.5 rounded-xl border-2 border-pink-500 bg-pink-50 text-pink-900 font-extrabold">Rounded Cards</button>
-                        <button type="button" id="dec-shape-CIRCLE" onclick="setStoreFrameShape('CIRCLE')" class="py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold">Pill / Circle Frame</button>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-1.5">
-                        <label class="block font-bold">Cover Banner Photo</label>
-                        <input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'coverUrl')" class="w-full text-[11px]">
-                        <button type="button" onclick="clearDecorationImage('coverUrl')" class="text-rose-600 font-bold text-[11px]">Remove Cover</button>
-                    </div>
-                    <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-1.5">
-                        <label class="block font-bold">Promo / Discount Banner</label>
-                        <input type="file" accept="image/*" onchange="handleDecorationImageUpload(event, 'discountBannerUrl')" class="w-full text-[11px]">
-                        <button type="button" onclick="clearDecorationImage('discountBannerUrl')" class="text-rose-600 font-bold text-[11px]">Remove Promo Banner</button>
-                    </div>
-                </div>
-
                 <div class="flex gap-2 pt-1">
                     <button type="button" onclick="resetStoreDecorationDefaults()" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Reset Default</button>
                     <button type="button" onclick="saveStoreDecorationSettings()" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-sm">Save &amp; Apply Decoration</button>
@@ -3500,30 +2740,8 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 12. DELETE ACCOUNT, RESTORE ACCOUNT & STORE SWITCHER MODALS           -->
+    <!-- STORE SWITCHER & RESTORE ACCOUNT MODALS                               -->
     <!-- ===================================================================== -->
-    <div id="modal-confirm-delete-account" class="hidden fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-rose-200 p-6 space-y-4 text-center animate-pop-in">
-            <div class="w-14 h-14 mx-auto rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl">
-                <i class="fa-solid fa-triangle-exclamation"></i>
-            </div>
-            <h3 class="text-lg font-extrabold text-slate-900">Delete Account</h3>
-            <p class="text-xs text-slate-600 leading-relaxed">
-                Are you sure you want to delete your account? Your storefront will be hidden from Guest users until you sign back in and restore it.
-            </p>
-            <div class="grid grid-cols-2 gap-2.5 pt-2">
-                <button type="button" onclick="document.getElementById('modal-confirm-delete-account').classList.add('hidden')"
-                    class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">
-                    Cancel
-                </button>
-                <button type="button" onclick="confirmSoftDeleteCurrentAdminAccount()"
-                    class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs">
-                    Yes, Delete Account
-                </button>
-            </div>
-        </div>
-    </div>
-
     <div id="modal-confirm-restore-account" class="hidden fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-emerald-200 p-6 space-y-4 text-center animate-pop-in">
             <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl">
@@ -3534,7 +2752,7 @@
                 This account (<strong id="restore-account-name-label">Merchant</strong>) was previously deleted. Restore your account back?
             </p>
             <div class="grid grid-cols-2 gap-2.5 pt-2">
-                <button type="button" onclick="cancelRestoreDeletedAccount()"
+                <button type="button" onclick="document.getElementById('modal-confirm-restore-account').classList.add('hidden')"
                     class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">
                     Cancel
                 </button>
@@ -3651,21 +2869,13 @@
                 registerTitle: 'Register Business / COD Partner',
                 registerSub: 'Register as a Store Owner (Admin), Staff, or Registered COD Delivery Partner',
                 completeReg: 'Complete Registration',
-                previewingStore: 'Previewing Live Storefront as Guest',
-                exitPreview: 'Exit Preview (Back to Admin)',
+                previewingStore: 'My Store (Guest View Mode — View Only)',
+                exitPreview: 'Back to Admin Dashboard',
                 guestMode: 'Guest Mode',
                 adminLogin: 'Admin Login',
-                cartHistory: 'Cart History',
-                cart: 'Cart',
                 selectMerchantHeading: 'Select a Merchant',
                 selectMerchantSub: 'Click an underlined merchant name below to view their store, catalog, or custom intake form',
-                allMerchants: 'All Merchants',
-                aboutUs: 'About Us',
-                paymentTerms: 'Payment Terms',
-                portfolioShowcase: 'Portfolio & Work Showcase',
                 selectedMerchant: 'Selected Merchant',
-                requestBookingForm: 'Request / Booking Form',
-                viewOrderCheckout: 'View Order & Checkout',
                 yourOrderDetails: 'Your Order Details',
                 orderAccepted: 'Order Accepted!',
                 yourOrderNumber: 'Your Order Number',
@@ -3696,21 +2906,13 @@
                 registerTitle: 'Daftar Perniagaan / Rakan COD',
                 registerSub: 'Daftar sebagai Pemilik Kedai (Admin), Staf, atau Rakan Penghantaran COD',
                 completeReg: 'Lengkapkan Pendaftaran',
-                previewingStore: 'Pratonton Kedai Secara Langsung sebagai Tetamu',
-                exitPreview: 'Keluar Pratonton (Kembali ke Admin)',
+                previewingStore: 'Kedai Saya (Paparan Tetamu — Lihat Sahaja)',
+                exitPreview: 'Kembali ke Papan Pemuka Admin',
                 guestMode: 'Mod Tetamu',
                 adminLogin: 'Log Masuk Admin',
-                cartHistory: 'Sejarah Troli',
-                cart: 'Troli',
                 selectMerchantHeading: 'Pilih Peniaga',
                 selectMerchantSub: 'Klik nama peniaga di bawah untuk melihat kedai, katalog atau borang tempahan mereka',
-                allMerchants: 'Semua Peniaga',
-                aboutUs: 'Tentang Kami',
-                paymentTerms: 'Terma Pembayaran',
-                portfolioShowcase: 'Portfolio & Pameran Kerja',
                 selectedMerchant: 'Peniaga Dipilih',
-                requestBookingForm: 'Borang Permintaan / Tempahan',
-                viewOrderCheckout: 'Lihat Pesanan & Bayar',
                 yourOrderDetails: 'Butiran Pesanan Anda',
                 orderAccepted: 'Pesanan Diterima!',
                 yourOrderNumber: 'Nombor Pesanan Anda',
@@ -3741,21 +2943,13 @@
                 registerTitle: '注册商家 / COD 配送伙伴',
                 registerSub: '注册为店主 (Admin)、员工或认证 COD 配送伙伴',
                 completeReg: '完成注册',
-                previewingStore: '正在以访客视角预览店铺',
-                exitPreview: '退出预览 (返回后台)',
+                previewingStore: '我的店铺（访客视角 — 仅限查看）',
+                exitPreview: '返回管理后台',
                 guestMode: '访客模式',
                 adminLogin: '管理员登录',
-                cartHistory: '订单记录',
-                cart: '购物车',
                 selectMerchantHeading: '选择商家',
                 selectMerchantSub: '点击下方带下划线的商家名称浏览店铺、商品目录或预约表单',
-                allMerchants: '所有商家',
-                aboutUs: '关于我们',
-                paymentTerms: '付款条款',
-                portfolioShowcase: '作品与案例展示',
                 selectedMerchant: '当前商家',
-                requestBookingForm: '预约 / 申请表单',
-                viewOrderCheckout: '查看购物车并结账',
                 yourOrderDetails: '您的订单详情',
                 orderAccepted: '订单已接受！',
                 yourOrderNumber: '您的订单编号',
@@ -3845,7 +3039,8 @@
             lastViewId: 'view-landing',
             lastDedicatedSubPage: null,
             lastOpenModalId: null,
-            lastGuestShop: null
+            lastGuestShop: null,
+            isMyStoreGuestView: false
         };
 
         let guestState = {
@@ -3865,17 +3060,8 @@
         let signupSelectedAccessLevel = 'ADMIN';
         let pendingVerificationAccount = null;
         let pendingRestoreAccount = null;
-        let lastSpokenReceiptText = '';
-        let guestQrScannerInstance = null;
-        let guestQrCameraRunning = false;
         let createReceiptItems = [];
-        let addSaleItems = [];
-        let addSaleDiscountMode = 'FLAT';
-        let addSaleTaxMode = 'FLAT';
         let peTempImages = [];
-        let pfTempImageUrl = '';
-        let productCategoryViewMode = 'CARDS';
-        let allSalesState = { page: 1, pageSize: 25 };
         let productWorkspaceState = {
             statusFilter: 'ALL',
             sortBy: 'NAME_ASC',
@@ -3885,8 +3071,46 @@
         /* SmartPOS Checkout Workspace State */
         let posCart = [];
         let posLastUnlinkedBarcode = '';
-        let posScannerInstance = null;
-        let posIsCameraRunning = false;
+
+        /* ===================================================================== */
+        /* PER-ACCOUNT STORE & PRODUCT ISOLATION HELPERS                         */
+        /* ===================================================================== */
+        function normalizeAccountKey(user) {
+            if (!user) return '';
+            const u = (user.username || '').trim().toLowerCase();
+            const e = (user.email || '').trim().toLowerCase();
+            return `${u}__${e}`;
+        }
+
+        function syncPerAccountScopedStorage() {
+            const user = window.state?.currentAdmin;
+            const storeName = getCurrentStoreName();
+            const ownerKey = normalizeAccountKey(user);
+            const storeProducts = (window.state?.skuProducts || []).filter(p =>
+                p && p.businessName === storeName &&
+                (!p.ownerKey || !ownerKey || p.ownerKey === ownerKey)
+            );
+            try {
+                // Save strict account-isolated context so external pages like allproducts.html
+                // never leak or stick another user's store or products
+                localStorage.setItem('cmpos_active_account_context', JSON.stringify({
+                    ownerKey,
+                    username: user?.username || '',
+                    email: user?.email || '',
+                    accessLevel: user?.accessLevel || '',
+                    activeStoreName: storeName,
+                    ownedStores: getActiveMerchantStores(),
+                    products: storeProducts,
+                    updatedAt: Date.now()
+                }));
+            } catch (_) {}
+        }
+
+        function prepareExternalAllProductsNavigation() {
+            closeProductsDropdownMenu();
+            syncPerAccountScopedStorage();
+            saveState();
+        }
 
         function loadSavedState() {
             try {
@@ -3911,6 +3135,7 @@
         window.persistLocalCacheOnly = function () {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
+                syncPerAccountScopedStorage();
             } catch (e) {
                 console.warn('Local cache save warning:', e);
             }
@@ -3972,6 +3197,7 @@
                 }
                 if (viewId !== 'view-guest') {
                     window.state.lastGuestShop = null;
+                    window.state.isMyStoreGuestView = false;
                 }
                 window.persistLocalCacheOnly();
             }
@@ -4010,6 +3236,87 @@
             if (icon) {
                 icon.className = isPwd ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
             }
+        }
+
+        /* ===================================================================== */
+        /* STORE DROPDOWN MENU: Store - My Store, Store Decoration, Edit Store   */
+        /* ===================================================================== */
+        function toggleStoreDropdownMenu(e) {
+            if (e) e.stopPropagation();
+            closeProductsDropdownMenu();
+            const menu = document.getElementById('store-dropdown-menu');
+            if (menu) menu.classList.toggle('hidden');
+        }
+
+        function closeStoreDropdownMenu() {
+            document.getElementById('store-dropdown-menu')?.classList.add('hidden');
+        }
+
+        function handleStoreDropdownAction(action) {
+            closeStoreDropdownMenu();
+            if (action === 'MY_STORE') {
+                openMyStoreAsGuestView();
+            } else if (action === 'STORE_DECORATION') {
+                openStoreDecorationModal();
+            } else if (action === 'EDIT_STORE') {
+                openEditStoreModal();
+            }
+        }
+
+        function openMyStoreAsGuestView() {
+            const myStoreName = getCurrentStoreName();
+            window.state.isMyStoreGuestView = true;
+            window.state.lastGuestShop = myStoreName;
+            guestState.selectedShop = myStoreName;
+            guestState.selectedCategory = 'ALL';
+            guestState.cart = [];
+
+            showView('view-guest');
+
+            // Show the Admin "My Store (Guest View Mode — View Only)" return bar
+            document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
+
+            // Hide directory switcher so Admin views their exact store just like a guest
+            document.getElementById('guest-merchant-directory-card')?.classList.add('hidden');
+            const sub = document.getElementById('guest-header-mode-subtitle');
+            if (sub) sub.textContent = 'My Store — Guest View (View Only)';
+            const hdrBtnLabel = document.getElementById('guest-header-admin-btn-label');
+            if (hdrBtnLabel) hdrBtnLabel.textContent = 'Back to Admin';
+
+            renderGuestStorefront();
+        }
+
+        function handleGuestHeaderBack() {
+            if (window.state?.isMyStoreGuestView && window.state?.currentAdmin) {
+                exitGuestPreviewToAdmin();
+            } else {
+                showView('view-landing');
+            }
+        }
+
+        function handleGuestHeaderAdminButton() {
+            if (window.state?.isMyStoreGuestView && window.state?.currentAdmin) {
+                exitGuestPreviewToAdmin();
+            } else {
+                showView('view-admin-auth');
+            }
+        }
+
+        function exitGuestPreviewToAdmin() {
+            window.state.isMyStoreGuestView = false;
+            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
+            document.getElementById('guest-merchant-directory-card')?.classList.remove('hidden');
+            const sub = document.getElementById('guest-header-mode-subtitle');
+            if (sub) sub.textContent = 'Guest Mode';
+            const hdrBtnLabel = document.getElementById('guest-header-admin-btn-label');
+            if (hdrBtnLabel) hdrBtnLabel.textContent = 'Admin Login';
+
+            showView('view-admin-dashboard');
+            renderAdminDashboard();
+        }
+
+        function previewStoreAsGuestFromAdmin() {
+            openMyStoreAsGuestView();
         }
 
         /* ===================================================================== */
@@ -4068,14 +3375,19 @@
         }
 
         function getCurrentStoreName() {
+            const currentUser = window.state.currentAdmin;
             const allowed = getActiveMerchantStores();
-            if (window.state.currentAdmin && allowed.length > 0) {
+            if (currentUser && allowed.length > 0) {
                 if (window.state.activeStoreName && allowed.includes(window.state.activeStoreName)) {
                     return window.state.activeStoreName;
                 }
+                window.state.activeStoreName = allowed[0];
                 return allowed[0];
             }
-            return window.state.activeStoreName || window.state.currentAdmin?.businessName || getAllPublicMerchantStores()[0];
+            if (currentUser && currentUser.businessName) {
+                return currentUser.businessName;
+            }
+            return window.state.activeStoreName || getAllPublicMerchantStores()[0];
         }
 
         function openStoreSwitcherModal() {
@@ -4146,7 +3458,6 @@
             const storeName = document.getElementById('new-branch-store-name').value.trim();
             if (!storeName) return;
 
-            // Enforce 1 user = 1 exact username and 1 exact email
             const ownerUsername = currentUser.username;
             const ownerEmail = currentUser.email;
 
@@ -4194,19 +3505,6 @@
             if (wrap) wrap.classList.toggle('hidden', role !== 'Other');
         }
 
-        function handleEditStoreIndustryChange(industry) {
-            const roleSel = document.getElementById('es-job-role-select');
-            if (!roleSel) return;
-            const roles = INDUSTRY_ROLES_MAP[industry] || ['Ownership', 'Manager', 'Staff', 'Other'];
-            roleSel.innerHTML = roles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
-            handleEditStoreRoleChange(roleSel.value);
-        }
-
-        function handleEditStoreRoleChange(role) {
-            const customInput = document.getElementById('es-job-role-custom');
-            if (customInput) customInput.classList.toggle('hidden', role !== 'Other');
-        }
-
         function populateIndustryAndRoleDropdowns(industrySelectId, roleSelectId) {
             const indSelect = document.getElementById(industrySelectId);
             const roleSelect = document.getElementById(roleSelectId);
@@ -4241,7 +3539,7 @@
 
             if (level === 'STAFF') {
                 const sel = document.getElementById('signup-work-at-select');
-                const merchants = getActiveMerchantStores();
+                const merchants = getAllPublicMerchantStores();
                 if (sel) {
                     sel.innerHTML = merchants.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
                 }
@@ -4322,7 +3620,7 @@
                 newAccount.codCompanyName = company;
                 newAccount.codRate = rate;
             } else if (signupSelectedAccessLevel === 'STAFF') {
-                const workAt = document.getElementById('signup-work-at-select')?.value || getActiveMerchantStores()[0] || 'Kopi & Nasi Lemak Heritage';
+                const workAt = document.getElementById('signup-work-at-select')?.value || getAllPublicMerchantStores()[0] || 'Kopi & Nasi Lemak Heritage';
                 newAccount.businessName = workAt;
                 newAccount.workAt = workAt;
             } else {
@@ -4436,13 +3734,23 @@
         }
 
         function completeLoginIntoDashboard(account) {
-            window.state.currentAdmin = account;
-            if (account && account.businessName) {
-                window.state.activeStoreName = account.businessName;
-            }
-            window.state.lastViewId = 'view-admin-dashboard';
+            // Reset transient UI state from any previous user session so nothing sticks across accounts
+            posCart = [];
+            createReceiptItems = [];
+            peTempImages = [];
+            productWorkspaceState.selectedIds.clear();
+            window.state.isMyStoreGuestView = false;
+            window.state.lastGuestShop = null;
             window.state.lastDedicatedSubPage = null;
             window.state.lastOpenModalId = null;
+
+            window.state.currentAdmin = account;
+            // Always bind activeStoreName strictly to this newly signed-in account's own store
+            const ownStores = getActiveMerchantStores();
+            window.state.activeStoreName = ownStores[0] || account?.businessName || '';
+            window.state.lastViewId = 'view-admin-dashboard';
+
+            syncPerAccountScopedStorage();
             saveState();
 
             if (account && account.accessLevel === 'ADMIN') {
@@ -4463,6 +3771,7 @@
                     window.state.lastDedicatedSubPage = null;
                     window.state.lastOpenModalId = null;
                 }
+                syncPerAccountScopedStorage();
                 saveState();
                 return true;
             }
@@ -4475,12 +3784,6 @@
             document.getElementById('admin-dedicated-module-page')?.classList.add('hidden');
             document.getElementById('admin-main-dashboard-content')?.classList.remove('hidden');
             document.getElementById('modal-pos-checkout-workspace')?.classList.add('hidden');
-            document.getElementById('modal-admin-all-sales')?.classList.add('hidden');
-            document.getElementById('modal-admin-products-manager')?.classList.add('hidden');
-            document.getElementById('modal-admin-purchases-manager')?.classList.add('hidden');
-            document.getElementById('modal-admin-quotations')?.classList.add('hidden');
-            document.getElementById('modal-admin-expenses')?.classList.add('hidden');
-            document.getElementById('modal-admin-income')?.classList.add('hidden');
             document.getElementById('modal-admin-create-receipt')?.classList.add('hidden');
             document.getElementById('modal-edit-store')?.classList.add('hidden');
             document.getElementById('modal-store-decoration')?.classList.add('hidden');
@@ -4497,22 +3800,35 @@
         }
 
         function handleAdminLogout() {
+            // Clear all active user session & store pointers so the next user starts completely fresh
+            posCart = [];
+            createReceiptItems = [];
+            peTempImages = [];
+            productWorkspaceState.selectedIds.clear();
+
             window.state.currentAdmin = null;
+            window.state.activeStoreName = '';
+            window.state.isMyStoreGuestView = false;
+            window.state.lastGuestShop = null;
             window.state.lastDedicatedSubPage = null;
             window.state.lastOpenModalId = null;
             window.state.lastViewId = 'view-landing';
+
+            try {
+                localStorage.removeItem('cmpos_active_account_context');
+            } catch (_) {}
+
             saveState();
             showView('view-landing');
             showToast('Signed out successfully.', 'info');
         }
 
         /* ===================================================================== */
-        /* PRODUCTS DROPDOWN MENU & SUB-WORKSPACES                               */
-        /* ===================================================================== */
-        /* PRODUCTS DROPDOWN MENU & DEDICATED FULL-PAGE VIEWS (NO POPUP MODALS)  */
+        /* PRODUCTS DROPDOWN MENU & DEDICATED FULL-PAGE VIEWS                    */
         /* ===================================================================== */
         function toggleProductsDropdownMenu(e) {
             if (e) e.stopPropagation();
+            closeStoreDropdownMenu();
             const menu = document.getElementById('products-dropdown-menu');
             if (!menu) return;
             menu.classList.toggle('hidden');
@@ -4525,7 +3841,7 @@
         function handleProductsDropdownAction(action) {
             closeProductsDropdownMenu();
             if (action === 'ALL_PRODUCTS') {
-                saveState();
+                prepareExternalAllProductsNavigation();
                 window.location.href = 'https://digitalpastel.github.io/cm-order/allproducts.html';
                 return;
             }
@@ -4564,7 +3880,7 @@
 
         function openDedicatedProductSubPage(subKey, keepEditState = false) {
             if (subKey === 'ALL_PRODUCTS') {
-                saveState();
+                prepareExternalAllProductsNavigation();
                 window.location.href = 'https://digitalpastel.github.io/cm-order/allproducts.html';
                 return;
             }
@@ -4591,13 +3907,7 @@
             const titleEl = document.getElementById('dedicated-page-title');
             const subEl = document.getElementById('dedicated-page-subtitle');
 
-            if (subKey === 'ALL_PRODUCTS') {
-                resetAddProductFormToNewMode();
-                document.getElementById('page-sub-all-products')?.classList.remove('hidden');
-                if (titleEl) titleEl.textContent = 'Products - All Products';
-                if (subEl) subEl.textContent = 'Complete inventory list & pricing for ' + getCurrentStoreName();
-                renderAdminProductsTable();
-            } else if (subKey === 'ADD_PRODUCT') {
+            if (subKey === 'ADD_PRODUCT') {
                 document.getElementById('page-sub-add-product')?.classList.remove('hidden');
                 populateProductFormCategoryDropdown();
                 if (!keepEditState) {
@@ -4631,14 +3941,12 @@
                 if (titleEl) titleEl.textContent = 'Purchases - All Purchases';
                 if (subEl) subEl.textContent = 'View all supplier stock purchases for ' + getCurrentStoreName();
                 document.getElementById('purchases-store-badge-name').textContent = getCurrentStoreName();
-                toggleAddPurchaseInlineForm(false);
                 renderPurchasesTable();
             } else if (subKey === 'ADD_PURCHASE') {
                 document.getElementById('page-sub-purchases')?.classList.remove('hidden');
                 if (titleEl) titleEl.textContent = 'Purchases - + Add a Purchase';
                 if (subEl) subEl.textContent = 'Record a new incoming stock purchase order';
                 document.getElementById('purchases-store-badge-name').textContent = getCurrentStoreName();
-                toggleAddPurchaseInlineForm(true);
                 renderPurchasesTable();
             } else if (subKey === 'SUPPLIER_ORDERS') {
                 document.getElementById('page-sub-supplier-orders')?.classList.remove('hidden');
@@ -4700,9 +4008,9 @@
             }
             if (!prodId || qty <= 0) return;
 
-            const srcProd = (window.state.skuProducts || []).find(p => p.id === prodId);
+            const srcProd = (window.state.skuProducts || []).find(p => p.id === prodId && p.businessName === fromStore);
             if (!srcProd) {
-                showToast('Selected product not found.', 'error');
+                showToast('Selected product not found in current store.', 'error');
                 return;
             }
 
@@ -4713,6 +4021,7 @@
             }
 
             srcProd.qty = currentQty - qty;
+            const ownerKey = normalizeAccountKey(window.state.currentAdmin);
 
             const destProd = (window.state.skuProducts || []).find(p =>
                 p.businessName === toStore && (p.name === srcProd.name || (srcProd.barcode && p.barcode === srcProd.barcode))
@@ -4724,6 +4033,7 @@
                     ...srcProd,
                     id: 'sku-' + Date.now(),
                     businessName: toStore,
+                    ownerKey,
                     qty: qty,
                     createdAt: new Date().toISOString().split('T')[0]
                 });
@@ -4764,336 +4074,6 @@
             `).join('');
         }
 
-        function openAdminProductsManagerModal() {
-            openDedicatedProductSubPage('ALL_PRODUCTS');
-        }
-
-        function closeAdminProductsManagerModal() {
-            closeDedicatedAdminModulePage();
-        }
-
-        function toggleProductToolsPopover(e) {
-            if (e) e.stopPropagation();
-            document.getElementById('product-tools-popover-menu')?.classList.toggle('hidden');
-        }
-
-        function closeProductToolsPopover() {
-            document.getElementById('product-tools-popover-menu')?.classList.add('hidden');
-        }
-
-        function toggleProductFilterPanel() {
-            const panel = document.getElementById('productFilterPanel');
-            const chev = document.getElementById('filterChevron');
-            if (!panel) return;
-            const willShow = panel.classList.contains('hidden');
-            panel.classList.toggle('hidden', !willShow);
-            if (chev) chev.style.transform = willShow ? 'rotate(180deg)' : 'rotate(0deg)';
-        }
-
-        function setProductWorkspaceStatusFilter(status) {
-            productWorkspaceState.statusFilter = status;
-            document.querySelectorAll('.pw-status-pill').forEach(btn => {
-                const active = btn.getAttribute('data-pw-status') === status;
-                btn.className = active
-                    ? 'pw-status-pill px-3 py-1 rounded-lg bg-blue-600 text-white font-extrabold inline-flex items-center gap-1.5'
-                    : 'pw-status-pill px-3 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 inline-flex items-center gap-1.5';
-            });
-            renderAdminProductsTable();
-        }
-
-        function setProductWorkspaceSort(sortBy) {
-            productWorkspaceState.sortBy = sortBy;
-            document.querySelectorAll('.pw-sort-pill').forEach(btn => {
-                const active = btn.getAttribute('data-pw-sort') === sortBy;
-                btn.className = active
-                    ? 'pw-sort-pill px-3 py-1 rounded-lg bg-slate-900 text-white font-extrabold'
-                    : 'pw-sort-pill px-3 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200';
-            });
-            renderAdminProductsTable();
-        }
-
-        function handleProductWorkspaceFilterChange() {
-            renderAdminProductsTable();
-        }
-
-        function getExpiryStatusInfo(expiryDateStr) {
-            if (!expiryDateStr) return { status: 'NONE', label: 'No Expiry' };
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const exp = new Date(expiryDateStr);
-            if (Number.isNaN(exp.getTime())) return { status: 'NONE', label: expiryDateStr };
-            const diffDays = Math.ceil((exp - today) / 86400000);
-            if (diffDays < 0) return { status: 'EXPIRED', label: expiryDateStr };
-            if (diffDays <= 30) return { status: 'EXPIRING_SOON', label: expiryDateStr };
-            return { status: 'VALID', label: expiryDateStr };
-        }
-
-        function toggleProductRowCheckbox(prodId, checked) {
-            if (checked) productWorkspaceState.selectedIds.add(prodId);
-            else productWorkspaceState.selectedIds.delete(prodId);
-            updateBulkDeleteBar();
-        }
-
-        function toggleSelectAllProducts(checked) {
-            const checkboxes = document.querySelectorAll('.pw-row-checkbox');
-            checkboxes.forEach(cb => {
-                cb.checked = checked;
-                const id = cb.getAttribute('data-prod-id');
-                if (id) {
-                    if (checked) productWorkspaceState.selectedIds.add(id);
-                    else productWorkspaceState.selectedIds.delete(id);
-                }
-            });
-            updateBulkDeleteBar();
-        }
-
-        function updateBulkDeleteBar() {
-            const bar = document.getElementById('deleteSelectedContainer');
-            const countEl = document.getElementById('selectedCount');
-            const count = productWorkspaceState.selectedIds.size;
-            if (countEl) countEl.textContent = String(count);
-            if (bar) bar.classList.toggle('hidden', count === 0);
-        }
-
-        function deleteSelectedProducts() {
-            const ids = productWorkspaceState.selectedIds;
-            if (!ids.size) return;
-            window.state.skuProducts = (window.state.skuProducts || []).filter(p => !ids.has(p.id));
-            ids.clear();
-            saveState();
-            updateBulkDeleteBar();
-            renderAdminProductsTable();
-            showToast('Selected products deleted.', 'info');
-        }
-
-        function toggleProductExpiryVisibility(prodId, enabled) {
-            const prod = (window.state.skuProducts || []).find(p => p.id === prodId);
-            if (!prod) return;
-            prod.trackExpiry = enabled;
-            saveState();
-            renderAdminProductsTable();
-        }
-
-        function editProductInSubPage(prodId) {
-            const prod = (window.state.skuProducts || []).find(p => p.id === prodId);
-            if (!prod) return;
-            populateProductFormCategoryDropdown();
-            document.getElementById('pe-editing-id').value = prod.id;
-            document.getElementById('pm-prod-name').value = prod.name || '';
-            const qtyTypeEl = document.getElementById('pm-quantity-type');
-            if (qtyTypeEl) qtyTypeEl.value = prod.quantityType || 'Set';
-            document.getElementById('pm-sku-input').value = prod.skuCode || '';
-            document.getElementById('pm-barcode-input').value = prod.barcode || '';
-            document.getElementById('pm-prod-qty').value = prod.qty ?? 0;
-            document.getElementById('pm-prod-cost').value = Number(prod.costPrice || 0).toFixed(2);
-            document.getElementById('pm-prod-sell-price').value = Number(prod.sellPrice || 0).toFixed(2);
-            const commEl = document.getElementById('pm-commission-rate');
-            if (commEl) commEl.value = prod.commissionRate !== undefined && prod.commissionRate !== '' ? prod.commissionRate : '';
-            const limitEl = document.getElementById('pm-limit-num');
-            if (limitEl) limitEl.value = prod.limitNum ?? 5;
-            const catEl = document.getElementById('pm-prod-category');
-            if (catEl) {
-                const targetCat = prod.category || 'Not Applicable';
-                if (!Array.from(catEl.options).some(o => o.value === targetCat)) {
-                    const opt = document.createElement('option');
-                    opt.value = targetCat;
-                    opt.textContent = targetCat;
-                    catEl.appendChild(opt);
-                }
-                catEl.value = targetCat;
-            }
-            const notesEl = document.getElementById('pm-prod-notes');
-            if (notesEl) notesEl.value = prod.notes || '';
-            const shortEl = document.getElementById('pm-short-desc');
-            if (shortEl) shortEl.value = prod.shortDesc || '';
-            const detailEl = document.getElementById('pm-detail-desc');
-            if (detailEl) detailEl.value = prod.detailDesc || '';
-            const storePriceEl = document.getElementById('pm-store-price');
-            if (storePriceEl) storePriceEl.value = prod.storePrice !== undefined ? prod.storePrice : Number(prod.sellPrice || 0).toFixed(2);
-
-            const expInput = document.getElementById('pm-prod-expiry');
-            if (expInput) expInput.value = prod.expiryDate ? String(prod.expiryDate).split(' ')[0] : '';
-
-            peTempImages = Array.isArray(prod.images)
-                ? prod.images.map(img => typeof img === 'string' ? { url: img, rotate: 0 } : { url: img.url, rotate: img.rotate || 0 })
-                : [];
-            renderPeImagesGallery();
-            renderProductBarcodePreview();
-
-            const submitBtn = document.getElementById('pm-save-product-submit-btn');
-            if (submitBtn) submitBtn.textContent = 'Update Product';
-            openDedicatedProductSubPage('ADD_PRODUCT', true);
-        }
-
-        function duplicateProductInStore(prodId) {
-            const prod = (window.state.skuProducts || []).find(p => p.id === prodId);
-            if (!prod) return;
-            const newBarcode = String(89000000 + Math.floor(Math.random() * 999999));
-            window.state.skuProducts.unshift({
-                ...prod,
-                id: 'sku-' + Date.now(),
-                name: `${prod.name} (Copy)`,
-                barcode: newBarcode,
-                skuCode: 'SKU-' + newBarcode,
-                createdAt: new Date().toISOString().split('T')[0]
-            });
-            saveState();
-            renderAdminProductsTable();
-            showToast(`Duplicated "${prod.name}"!`, 'success');
-        }
-
-        function exportProductsCsvExcel() {
-            const prods = getStoreLinkedPosProducts();
-            const rows = [
-                ['Product Name', 'SKU', 'Barcode', 'Quantity', 'Cost (RM)', 'Sell (RM)', 'Expiry Date'],
-                ...prods.map(p => [p.name, p.skuCode || '', p.barcode || '', p.qty ?? 0, Number(p.costPrice || 0).toFixed(2), Number(p.sellPrice || 0).toFixed(2), p.expiryDate || ''])
-            ];
-            const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${getCurrentStoreName().replace(/\s+/g, '_')}_products.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('Products exported as CSV / Excel!', 'success');
-        }
-
-        function openProductBulkCsvModal() {
-            showToast('Bulk CSV upload is available on Pro plan — use + Add Product to add items instantly.', 'info');
-        }
-
-        function renderAdminProductsTable() {
-            const allStoreProds = getStoreLinkedPosProducts();
-            const badge = document.getElementById('pw-store-badge-name');
-            const countEl = document.getElementById('pw-product-directory-count');
-            if (badge) badge.textContent = getCurrentStoreName();
-
-            let expiredCount = 0;
-            let soonCount = 0;
-            allStoreProds.forEach(p => {
-                const info = getExpiryStatusInfo(p.expiryDate);
-                if (info.status === 'EXPIRED') expiredCount++;
-                if (info.status === 'EXPIRING_SOON') soonCount++;
-            });
-            const expBadge = document.getElementById('expiredBadgeCount');
-            const soonBadge = document.getElementById('soonBadgeCount');
-            if (expBadge) expBadge.textContent = String(expiredCount);
-            if (soonBadge) {
-                soonBadge.textContent = String(soonCount);
-                soonBadge.classList.toggle('hidden', soonCount === 0);
-            }
-
-            const query = (document.getElementById('productWorkspaceSearch')?.value || '').trim().toLowerCase();
-            const pageSize = parseInt(document.getElementById('productWorkspacePageSize')?.value || '25', 10) || 25;
-
-            let filtered = allStoreProds.filter(p => {
-                const qty = Number(p.qty ?? 0);
-                const expInfo = getExpiryStatusInfo(p.expiryDate);
-                if (productWorkspaceState.statusFilter === 'IN_STOCK' && qty <= 0) return false;
-                if (productWorkspaceState.statusFilter === 'STOCK_OUT' && qty > 0) return false;
-                if (productWorkspaceState.statusFilter === 'EXPIRED' && expInfo.status !== 'EXPIRED') return false;
-                if (productWorkspaceState.statusFilter === 'EXPIRING_SOON' && expInfo.status !== 'EXPIRING_SOON') return false;
-                if (query) {
-                    const hay = `${p.name || ''} ${p.skuCode || ''} ${p.barcode || ''}`.toLowerCase();
-                    if (!hay.includes(query)) return false;
-                }
-                return true;
-            });
-
-            filtered.sort((a, b) => {
-                if (productWorkspaceState.sortBy === 'SKU_ASC') {
-                    return String(a.skuCode || a.barcode || '').localeCompare(String(b.skuCode || b.barcode || ''));
-                }
-                if (productWorkspaceState.sortBy === 'STOCK_LOW') {
-                    return Number(a.qty ?? 0) - Number(b.qty ?? 0);
-                }
-                return String(a.name || '').localeCompare(String(b.name || ''));
-            });
-
-            if (countEl) countEl.textContent = `${filtered.length} product${filtered.length === 1 ? '' : 's'}`;
-
-            const visible = filtered.slice(0, pageSize);
-            const tbody = document.getElementById('pm-products-tbody');
-            if (tbody) {
-                tbody.innerHTML = visible.map(p => {
-                    const qty = Number(p.qty ?? 0);
-                    const imgSrc = (Array.isArray(p.images) && p.images[0]) ? p.images[0] : '';
-                    const expInfo = getExpiryStatusInfo(p.expiryDate);
-                    const trackExpiry = p.trackExpiry !== false;
-                    const checked = productWorkspaceState.selectedIds.has(p.id) ? 'checked' : '';
-
-                    let expiryBadgeHtml = '<span class="text-slate-400 text-[11px]">No expiry</span>';
-                    if (p.expiryDate) {
-                        if (!trackExpiry) {
-                            expiryBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-dashed border-slate-300 text-[11px]"><i class="fa-solid fa-eye-slash text-[10px]"></i> Hidden</span>`;
-                        } else if (expInfo.status === 'EXPIRED') {
-                            expiryBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-extrabold text-[11px]"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(p.expiryDate)}</span>`;
-                        } else if (expInfo.status === 'EXPIRING_SOON') {
-                            expiryBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-[11px]"><i class="fa-solid fa-clock"></i> ${escapeHtml(p.expiryDate)}</span>`;
-                        } else {
-                            expiryBadgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">${escapeHtml(p.expiryDate)}</span>`;
-                        }
-                    }
-
-                    return `
-                        <tr class="hover:bg-slate-50/80 transition-colors">
-                            <td class="py-2.5 px-3 text-center">
-                                <input type="checkbox" data-prod-id="${escapeHtml(p.id)}" ${checked}
-                                    onchange="toggleProductRowCheckbox('${escapeHtml(p.id)}', this.checked)"
-                                    class="pw-row-checkbox w-4 h-4 rounded accent-blue-600 cursor-pointer">
-                            </td>
-                            <td class="py-2.5 px-3 text-center">
-                                ${imgSrc
-                                    ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(p.name)}" class="w-11 h-11 rounded-full object-cover mx-auto border border-slate-200">`
-                                    : `<div class="w-11 h-11 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center mx-auto">${escapeHtml((p.name || 'PR').slice(0, 3).toUpperCase())}</div>`}
-                            </td>
-                            <td class="py-2.5 px-3">
-                                <div class="font-extrabold text-slate-900">${escapeHtml(p.name)}</div>
-                                <div class="text-[10px] font-mono text-slate-400">SKU: ${escapeHtml(p.skuCode || '-')} &bull; Barcode: ${escapeHtml(p.barcode || '-')}</div>
-                            </td>
-                            <td class="py-2.5 px-3 text-center">
-                                <span class="px-2.5 py-0.5 rounded-full font-extrabold ${qty <= 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'}">${qty}</span>
-                            </td>
-                            <td class="py-2.5 px-3 text-right font-mono text-slate-600">${Number(p.costPrice || 0).toFixed(2)}</td>
-                            <td class="py-2.5 px-3 text-right font-mono font-extrabold text-slate-900">${Number(p.sellPrice || 0).toFixed(2)}</td>
-                            <td class="py-2.5 px-3 text-slate-500">
-                                <div>${escapeHtml(p.createdAt || 'Today')}</div>
-                            </td>
-                            <td class="py-2.5 px-3 text-center">
-                                <div class="inline-flex items-center justify-center gap-2">
-                                    ${expiryBadgeHtml}
-                                    ${p.expiryDate ? `
-                                        <input type="checkbox" ${trackExpiry ? 'checked' : ''}
-                                            onchange="toggleProductExpiryVisibility('${escapeHtml(p.id)}', this.checked)"
-                                            title="Toggle expiry tracking visibility"
-                                            class="w-3.5 h-3.5 accent-emerald-600 cursor-pointer">
-                                    ` : ''}
-                                </div>
-                            </td>
-                            <td class="py-2.5 px-3">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    <button type="button" onclick="editProductInSubPage('${escapeHtml(p.id)}')"
-                                        class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold inline-flex items-center gap-1">
-                                        <i class="fa-solid fa-pen-to-square"></i> <span>Edit</span>
-                                    </button>
-                                    <button type="button" onclick="duplicateProductInStore('${escapeHtml(p.id)}')"
-                                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold inline-flex items-center gap-1">
-                                        <i class="fa-solid fa-copy"></i> <span>Duplicate</span>
-                                    </button>
-                                    <button type="button" onclick="openAdminAllSalesModal()"
-                                        class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold inline-flex items-center gap-1">
-                                        <i class="fa-solid fa-dollar-sign"></i> <span>Orders</span>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                }).join('') || '<tr><td colspan="9" class="py-8 text-center text-slate-400">No products match your search or filter criteria.</td></tr>';
-            }
-            updateBulkDeleteBar();
-        }
-
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
             const editingId = document.getElementById('pe-editing-id')?.value || '';
@@ -5115,6 +4095,7 @@
             const storePriceRaw = document.getElementById('pm-store-price')?.value;
             const storePrice = storePriceRaw !== '' && storePriceRaw !== undefined ? parseFloat(storePriceRaw) : sellPrice;
             const storeName = getCurrentStoreName();
+            const ownerKey = normalizeAccountKey(window.state.currentAdmin);
 
             const urlInputVal = document.getElementById('pm-image-url')?.value.trim();
             if (urlInputVal && peTempImages.length < 10) {
@@ -5123,7 +4104,7 @@
             const imageUrls = peTempImages.map(item => item.url);
 
             if (editingId) {
-                const existing = (window.state.skuProducts || []).find(p => p.id === editingId);
+                const existing = (window.state.skuProducts || []).find(p => p.id === editingId && p.businessName === storeName);
                 if (existing) {
                     existing.name = name;
                     existing.quantityType = quantityType;
@@ -5141,20 +4122,21 @@
                     existing.detailDesc = detailDesc;
                     existing.storePrice = storePrice;
                     existing.images = imageUrls;
+                    existing.ownerKey = ownerKey;
                     existing.updatedAt = new Date().toISOString();
                 }
                 document.getElementById('pe-editing-id').value = '';
                 peTempImages = [];
                 saveState();
                 e.target.reset();
-                openDedicatedProductSubPage('ALL_PRODUCTS');
-                showToast(`Product "${name}" updated & synced to Firestore!`, 'success');
+                window.location.href = 'https://digitalpastel.github.io/cm-order/allproducts.html';
                 return;
             }
 
             const newProductDoc = {
                 id: 'sku-' + Date.now(),
                 businessName: storeName,
+                ownerKey,
                 barcode,
                 skuCode: skuInput || ('SKU-' + barcode),
                 name,
@@ -5180,6 +4162,7 @@
             window.state.menuItems.push({
                 id: 'm-' + Date.now(),
                 businessName: storeName,
+                ownerKey,
                 name,
                 price: storePrice,
                 category,
@@ -5189,13 +4172,17 @@
             peTempImages = [];
             saveState();
             e.target.reset();
-            openDedicatedProductSubPage('ALL_PRODUCTS');
-            showToast(`Product "${name}" saved to Firestore & linked to barcode ${barcode}!`, 'success');
+            window.location.href = 'https://digitalpastel.github.io/cm-order/allproducts.html';
         }
 
         function getStoreLinkedPosProducts() {
             const storeName = getCurrentStoreName();
-            return (window.state.skuProducts || []).filter(p => !p.businessName || p.businessName === storeName);
+            const ownerKey = normalizeAccountKey(window.state.currentAdmin);
+            // Strictly isolate products to the currently signed-in account's active store
+            return (window.state.skuProducts || []).filter(p =>
+                p && p.businessName === storeName &&
+                (!p.ownerKey || !ownerKey || p.ownerKey === ownerKey)
+            );
         }
 
         function renderAdminDashboard() {
@@ -5247,7 +4234,15 @@
             guestState.selectedCategory = 'ALL';
             if (window.state) {
                 window.state.lastGuestShop = guestState.selectedShop;
+                window.state.isMyStoreGuestView = false;
             }
+            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
+            document.getElementById('guest-merchant-directory-card')?.classList.remove('hidden');
+            const sub = document.getElementById('guest-header-mode-subtitle');
+            if (sub) sub.textContent = 'Guest Mode';
+            const hdrBtnLabel = document.getElementById('guest-header-admin-btn-label');
+            if (hdrBtnLabel) hdrBtnLabel.textContent = 'Admin Login';
+
             showView('view-guest');
             renderGuestMerchantDirectory();
             renderGuestStorefront();
@@ -5291,16 +4286,41 @@
             const storeName = guestState.selectedShop || getAllPublicMerchantStores()[0];
             const adminObj = (window.state.admins || []).find(a => !a.deleted && a.businessName === storeName) || {};
             const profile = (window.state.storeProfiles || {})[storeName] || {};
+            const deco = (window.state.storeDecorations || {})[storeName] || {};
+            const isReadOnlyAdminPreview = Boolean(window.state?.isMyStoreGuestView && window.state?.currentAdmin);
 
             const badge = document.getElementById('guest-active-merchant-badge');
             const heading = document.getElementById('guest-store-name-heading');
             const about = document.getElementById('guest-store-about-text');
             const catPill = document.getElementById('guest-store-category-pill');
+            const heroCard = document.getElementById('guest-store-hero-card');
 
             if (badge) badge.textContent = storeName;
             if (heading) heading.textContent = storeName;
             if (about) about.textContent = profile.aboutUs || 'Browse items, add to cart & place your order instantly.';
-            if (catPill) catPill.textContent = adminObj.businessType || 'Storefront';
+            if (catPill) {
+                catPill.textContent = adminObj.businessType || 'Storefront';
+                if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
+            }
+            if (heroCard) {
+                heroCard.style.backgroundColor = deco.cardColor || '#ffffff';
+                heroCard.style.borderColor = deco.storeColor || '#e2e8f0';
+            }
+
+            // If Admin is viewing "Store - My Store", lock order submission so it is purely view-only
+            const placeOrderBtn = document.getElementById('guest-place-order-submit-btn');
+            if (placeOrderBtn) {
+                if (isReadOnlyAdminPreview) {
+                    placeOrderBtn.disabled = true;
+                    placeOrderBtn.className = 'w-full py-3.5 px-4 rounded-2xl bg-slate-300 text-slate-600 font-extrabold text-sm cursor-not-allowed flex items-center justify-center gap-2';
+                    placeOrderBtn.innerHTML = '<i class="fa-solid fa-lock"></i> <span>Guest View Only (Cannot Edit or Submit)</span>';
+                } else {
+                    placeOrderBtn.disabled = false;
+                    placeOrderBtn.className = 'w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2';
+                    placeOrderBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Place Order &amp; Get Receipt</span>';
+                    if (deco.buttonColor) placeOrderBtn.style.backgroundColor = deco.buttonColor;
+                }
+            }
 
             const menuItems = (window.state.menuItems || []).filter(m => m.businessName === storeName);
             const skuItems = (window.state.skuProducts || [])
@@ -5443,6 +4463,10 @@
 
         function submitGuestOrder(e) {
             e.preventDefault();
+            if (window.state?.isMyStoreGuestView && window.state?.currentAdmin) {
+                showToast('My Store is in View-Only Guest Preview mode. Use Store - Edit Store to make changes.', 'info');
+                return;
+            }
             if (!guestState.cart.length) {
                 showToast('Please add at least one item to your cart.', 'warning');
                 return;
@@ -5561,7 +4585,7 @@
 
         function renderAdminOrdersGrid() {
             const storeName = getCurrentStoreName();
-            const allStoreOrders = (window.state.orders || []).filter(o => !o.businessName || o.businessName === storeName);
+            const allStoreOrders = (window.state.orders || []).filter(o => o.businessName === storeName);
             const pendingCount = allStoreOrders.filter(o => o.status !== 'COMPLETED').length;
             const completedCount = allStoreOrders.filter(o => o.status === 'COMPLETED').length;
             const totalRevenue = allStoreOrders
@@ -5683,7 +4707,7 @@
                             </button>
                         </div>
                     </div>
-                `).join('');
+                `).join('') || '<div class="col-span-full text-center text-xs text-slate-400 py-6">No products linked to this store yet. Add products via Products &rarr; + Add a Product.</div>';
             }
 
             const tbody = document.getElementById('database-table-body');
@@ -5698,7 +4722,7 @@
                                 class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold">+ Scan</button>
                         </td>
                     </tr>
-                `).join('');
+                `).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">No linked barcodes for this store yet.</td></tr>';
             }
         }
 
@@ -5747,6 +4771,7 @@
             window.state.skuProducts.unshift({
                 id: 'sku-' + Date.now(),
                 businessName: getCurrentStoreName(),
+                ownerKey: normalizeAccountKey(window.state.currentAdmin),
                 barcode,
                 skuCode: 'SKU-' + barcode,
                 name,
@@ -5864,7 +4889,13 @@
         }
 
         function openStoreDecorationModal() {
-            document.getElementById('dec-preview-store-name').textContent = getCurrentStoreName();
+            const storeName = getCurrentStoreName();
+            const deco = (window.state.storeDecorations || {})[storeName] || {};
+            document.getElementById('dec-preview-store-name').textContent = storeName;
+            document.getElementById('dec-store-color').value = deco.storeColor || '#10b981';
+            document.getElementById('dec-frame-color').value = deco.cardColor || '#ffffff';
+            document.getElementById('dec-button-color').value = deco.buttonColor || '#0f172a';
+            updateLiveDecorationPreview();
             document.getElementById('modal-store-decoration')?.classList.remove('hidden');
         }
 
@@ -5882,6 +4913,13 @@
             if (box) box.style.backgroundColor = storeCol;
             if (card) card.style.backgroundColor = cardCol;
             if (btn) btn.style.backgroundColor = btnCol;
+        }
+
+        function resetStoreDecorationDefaults() {
+            document.getElementById('dec-store-color').value = '#10b981';
+            document.getElementById('dec-frame-color').value = '#ffffff';
+            document.getElementById('dec-button-color').value = '#0f172a';
+            updateLiveDecorationPreview();
         }
 
         function saveStoreDecorationSettings() {
@@ -5968,22 +5006,11 @@
             openReceiptModal(orderNumber);
         }
 
-        function exitGuestPreviewToAdmin() {
-            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
-            showView('view-admin-dashboard');
-            renderAdminDashboard();
-        }
-
-        function previewStoreAsGuestFromAdmin() {
-            document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
-            enterGuestMode(getCurrentStoreName());
-        }
-
         function populateProductFormCategoryDropdown() {
             const sel = document.getElementById('pm-prod-category');
             if (!sel) return;
             const storeName = getCurrentStoreName();
-            const cats = (window.state.productCategories || []).filter(c => !c.businessName || c.businessName === storeName);
+            const cats = (window.state.productCategories || []).filter(c => c.businessName === storeName);
             sel.innerHTML = '<option value="Not Applicable">Not Applicable</option>' +
                 cats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
         }
@@ -6169,6 +5196,7 @@
                 </div>
             `).join('');
         }
+
         function handleSendChatMessage(e) {
             e.preventDefault();
             const input = document.getElementById('cmpos-chat-input');
@@ -6230,59 +5258,46 @@
             showToast('System updated to latest version!', 'success');
         }
 
-        function openMasterBuilderAuthModal() {
-            document.getElementById('modal-master-builder-auth')?.classList.remove('hidden');
-        }
-
-        function closeMasterBuilderAuthModal() {
-            document.getElementById('modal-master-builder-auth')?.classList.add('hidden');
-        }
-
-        function closeMasterBuilderConsoleModal() {
-            document.getElementById('modal-master-builder-console')?.classList.add('hidden');
-        }
-
-        function broadcastNewVersionFromMasterBuilder() {
-            const ver = document.getElementById('mb-new-version-tag')?.value.trim() || 'v1.0.2';
-            const notes = document.getElementById('mb-new-version-notes')?.value.trim() || '';
-            window.state.systemUpdate = { available: true, version: ver, notes };
-            saveState();
-            renderGlobalUpdateBanner();
-            closeMasterBuilderConsoleModal();
-            showToast(`Broadcasted update ${ver}!`, 'success');
-        }
-
-        function clearBroadcastedVersion() {
-            window.state.systemUpdate = { available: false, version: 'v1.0.2', notes: '' };
-            saveState();
-            renderGlobalUpdateBanner();
-            showToast('Update banner cleared.', 'info');
+        function confirmRestoreDeletedAccount() {
+            if (!pendingRestoreAccount) return;
+            pendingRestoreAccount.deleted = false;
+            const acc = pendingRestoreAccount;
+            pendingRestoreAccount = null;
+            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
+            completeLoginIntoDashboard(acc);
         }
 
         /* Initialize App on Load */
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
             populateIndustryAndRoleDropdowns('signup-industry', 'signup-job-role');
-            populateIndustryAndRoleDropdowns('es-industry', 'es-job-role-select');
             selectSignupAccessLevel('ADMIN');
             setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
 
             document.addEventListener('click', (e) => {
-                const wrapper = document.getElementById('products-dropdown-wrapper');
-                if (wrapper && !wrapper.contains(e.target)) {
+                const prodWrapper = document.getElementById('products-dropdown-wrapper');
+                if (prodWrapper && !prodWrapper.contains(e.target)) {
                     closeProductsDropdownMenu();
                 }
-                const toolsWrap = document.getElementById('product-tools-dropdown-wrap');
-                if (toolsWrap && !toolsWrap.contains(e.target)) {
-                    closeProductToolsPopover();
+                const storeWrapper = document.getElementById('store-dropdown-wrapper');
+                if (storeWrapper && !storeWrapper.contains(e.target)) {
+                    closeStoreDropdownMenu();
                 }
             });
 
             if (window.state.currentAdmin) {
+                // Ensure activeStoreName always matches the currently authenticated user's own store
+                const ownStores = getActiveMerchantStores();
+                if (!window.state.activeStoreName || !ownStores.includes(window.state.activeStoreName)) {
+                    window.state.activeStoreName = ownStores[0] || window.state.currentAdmin.businessName || '';
+                }
+                syncPerAccountScopedStorage();
+
                 const savedView = window.state.lastViewId || 'view-admin-dashboard';
-                if (savedView === 'view-guest') {
-                    document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
+                if (savedView === 'view-guest' && window.state.isMyStoreGuestView) {
+                    openMyStoreAsGuestView();
+                } else if (savedView === 'view-guest') {
                     enterGuestMode(window.state.lastGuestShop || null);
                 } else {
                     showView('view-admin-dashboard');
