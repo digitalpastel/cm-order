@@ -55,15 +55,35 @@
 
         let isApplyingRemote = false;
         let cloudDocRef = null;
+        let lastLocalMutationAt = 0;
+
+        function parseTimestamp(val) {
+            if (!val) return 0;
+            if (typeof val === 'number') return val;
+            const t = Date.parse(val);
+            return Number.isNaN(t) ? 0 : t;
+        }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
             const map = new Map();
-            (Array.isArray(localArr) ? localArr : []).forEach(item => { if (item) map.set(keyFn(item), item); });
+            (Array.isArray(localArr) ? localArr : []).forEach(item => {
+                if (item) map.set(keyFn(item), item);
+            });
             (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
-                if (item) {
-                    const k = keyFn(item);
-                    const prev = map.get(k);
-                    map.set(k, prev ? { ...prev, ...item } : item);
+                if (!item) return;
+                const k = keyFn(item);
+                const prev = map.get(k);
+                if (!prev) {
+                    map.set(k, item);
+                } else {
+                    const localTime = parseTimestamp(prev.updatedAt);
+                    const remoteTime = parseTimestamp(item.updatedAt);
+                    // Preserve newer local edits (including image edits) over stale remote snapshots
+                    if (localTime > remoteTime) {
+                        map.set(k, prev);
+                    } else {
+                        map.set(k, { ...prev, ...item });
+                    }
                 }
             });
             return Array.from(map.values());
@@ -71,6 +91,9 @@
 
         window.cmposCloud = {
             ready: false,
+            markLocalEdit: function () {
+                lastLocalMutationAt = Date.now();
+            },
             save: async function () {}
         };
 
@@ -96,6 +119,9 @@
 
                 const applyPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
+                    // Ignore remote snapshot echoes within 4 seconds of a local edit
+                    if (Date.now() - lastLocalMutationAt < 4000) return;
+
                     isApplyingRemote = true;
                     try {
                         if (Array.isArray(data.skuProducts)) {
@@ -126,11 +152,16 @@
 
                 const snap = await getDoc(cloudDocRef);
                 if (snap.exists()) applyPayload(snap.data());
-                onSnapshot(cloudDocRef, s => { if (s.exists()) applyPayload(s.data()); }, () => {});
+                onSnapshot(cloudDocRef, s => {
+                    if (s.exists() && !s.metadata.hasPendingWrites) {
+                        applyPayload(s.data());
+                    }
+                }, () => {});
 
                 window.cmposCloud.ready = true;
                 window.cmposCloud.save = async function () {
                     if (isApplyingRemote || !window.state || !cloudDocRef) return;
+                    lastLocalMutationAt = Date.now();
                     try {
                         await setDoc(cloudDocRef, {
                             skuProducts: window.state.skuProducts || [],
@@ -141,7 +172,9 @@
                             suppliers: window.state.suppliers || [],
                             updatedAt: Date.now()
                         }, { merge: true });
-                    } catch (_) {}
+                    } catch (saveErr) {
+                        console.warn('Cloud sync warning:', saveErr);
+                    }
                 };
             } catch (err) {
                 console.warn('Offline/Local storage mode:', err);
@@ -1170,7 +1203,7 @@
         };
 
         /* ===================================================================== */
-        /* IMAGE EXTRACTION & NORMALIZATION (FIXES [object Object] & SYNC)       */
+        /* IMAGE EXTRACTION & NORMALIZATION (FIXES [object Object] & REVERTS)    */
         /* ===================================================================== */
         function extractImageUrl(entry) {
             if (!entry) return '';
@@ -1211,20 +1244,17 @@
             if (Array.isArray(window.state.menuItems)) {
                 window.state.menuItems.forEach(m => {
                     if (!m) return;
-                    const cleanUrls = getCleanProductImageList(m);
-                    if (cleanUrls.length) {
+                    // Respect explicit empty images array if user removed all images
+                    if (Array.isArray(m.images)) {
+                        const cleanUrls = m.images.map(extractImageUrl).filter(Boolean);
                         m.images = cleanUrls;
-                        m.image = cleanUrls[0];
-                        m.imageUrl = cleanUrls[0];
+                        m.image = cleanUrls[0] || '';
+                        m.imageUrl = cleanUrls[0] || '';
                     } else {
-                        const matchedSku = (window.state.skuProducts || []).find(s =>
-                            s && s.businessName === m.businessName &&
-                            (s.id === m.skuProductId || (s.name || '').trim().toLowerCase() === (m.name || '').trim().toLowerCase())
-                        );
-                        const fallbackUrls = getCleanProductImageList(matchedSku);
-                        m.images = fallbackUrls;
-                        m.image = fallbackUrls[0] || '';
-                        m.imageUrl = fallbackUrls[0] || '';
+                        const cleanUrls = getCleanProductImageList(m);
+                        m.images = cleanUrls;
+                        m.image = cleanUrls[0] || '';
+                        m.imageUrl = cleanUrls[0] || '';
                     }
                 });
             }
@@ -1304,9 +1334,23 @@
         }
 
         window.persistLocalCacheOnly = function () {
+            window.normalizeAllProductImages();
+            const serialized = JSON.stringify(window.state);
             try {
-                window.normalizeAllProductImages();
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
+                localStorage.setItem(STORAGE_KEY, serialized);
+            } catch (err) {
+                console.warn('Storage quota warning on main key, compacting old receipts/logs:', err);
+                try {
+                    if (Array.isArray(window.state.sales) && window.state.sales.length > 50) {
+                        window.state.sales = window.state.sales.slice(0, 50);
+                    }
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
+                } catch (err2) {
+                    showToast('Browser storage full. Use smaller images or image URLs.', 'warning');
+                }
+            }
+
+            try {
                 const storeName = getCurrentStoreName();
                 const ownerKey = normalizeAccountKey(window.state.currentAdmin);
                 const storeProducts = getStoreProducts();
@@ -1322,12 +1366,13 @@
                     menuItems: storeMenuItems,
                     updatedAt: Date.now()
                 }));
-            } catch (err) {
-                console.warn('Storage quota or save warning:', err);
-            }
+            } catch (_) {}
         };
 
         function saveState() {
+            if (window.cmposCloud && typeof window.cmposCloud.markLocalEdit === 'function') {
+                window.cmposCloud.markLocalEdit();
+            }
             window.persistLocalCacheOnly();
             if (window.cmposCloud && typeof window.cmposCloud.save === 'function') {
                 window.cmposCloud.save();
@@ -1700,8 +1745,8 @@
             URL.revokeObjectURL(url);
         }
 
-        // Compress uploaded images to clean 800x800 DataURL so localStorage and Cloud Sync never exceed quota
-        function compressImageFileToDataUrl(file, maxDim = 800, quality = 0.82) {
+        // Compress uploaded images to clean 500x500 DataURL so localStorage and Cloud Sync stay well under size limits
+        function compressImageFileToDataUrl(file, maxDim = 500, quality = 0.78) {
             return new Promise((resolve) => {
                 const reader = new FileReader();
                 reader.onload = (ev) => {
@@ -1743,7 +1788,7 @@
             const files = Array.from(event.target?.files || []);
             for (const file of files) {
                 if (peTempImages.length >= 10) break;
-                const dataUrl = await compressImageFileToDataUrl(file, 800, 0.82);
+                const dataUrl = await compressImageFileToDataUrl(file, 500, 0.78);
                 if (dataUrl && peTempImages.length < 10) {
                     peTempImages.push({ url: dataUrl, rotate: 0 });
                     renderPeImagesGallery();
@@ -1814,6 +1859,7 @@
             const storePrice = storePriceRaw !== '' && storePriceRaw !== undefined ? parseFloat(storePriceRaw) : sellPrice;
             const storeName = getCurrentStoreName();
             const ownerKey = normalizeAccountKey(window.state.currentAdmin);
+            const nowTs = Date.now();
 
             const urlInputVal = document.getElementById('pm-image-url')?.value.trim();
             if (urlInputVal && peTempImages.length < 10) {
@@ -1847,35 +1893,37 @@
                         image: primaryImage,
                         imageUrl: primaryImage,
                         ownerKey,
-                        updatedAt: new Date().toISOString()
+                        updatedAt: nowTs
                     });
                 }
 
-                // Sync image, price, category & description to Customer Storefront menuItems
+                // Sync image, price, category & description to ALL matching Customer Storefront menuItems
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
-                const matchedMenu = window.state.menuItems.find(m =>
+                const matchedMenus = window.state.menuItems.filter(m =>
                     m && m.businessName === storeName &&
                     (m.skuProductId === editingId ||
                      (m.name || '').trim().toLowerCase() === (previousName || '').trim().toLowerCase() ||
                      (m.name || '').trim().toLowerCase() === name.toLowerCase())
                 );
-                if (matchedMenu) {
-                    Object.assign(matchedMenu, {
-                        skuProductId: editingId,
-                        name,
-                        price: storePrice,
-                        sellPrice,
-                        category,
-                        images: imageUrls,
-                        image: primaryImage,
-                        imageUrl: primaryImage,
-                        desc: shortDesc || matchedMenu.desc || `Barcode: ${barcode}`,
-                        detailDesc,
-                        updatedAt: new Date().toISOString()
+                if (matchedMenus.length > 0) {
+                    matchedMenus.forEach(matchedMenu => {
+                        Object.assign(matchedMenu, {
+                            skuProductId: editingId,
+                            name,
+                            price: storePrice,
+                            sellPrice,
+                            category,
+                            images: imageUrls,
+                            image: primaryImage,
+                            imageUrl: primaryImage,
+                            desc: shortDesc || matchedMenu.desc || `Barcode: ${barcode}`,
+                            detailDesc,
+                            updatedAt: nowTs
+                        });
                     });
                 } else {
                     window.state.menuItems.push({
-                        id: 'm-' + Date.now(),
+                        id: 'm-' + nowTs,
                         skuProductId: editingId,
                         businessName: storeName,
                         ownerKey,
@@ -1888,12 +1936,13 @@
                         image: primaryImage,
                         imageUrl: primaryImage,
                         desc: shortDesc || `Barcode: ${barcode}`,
-                        detailDesc
+                        detailDesc,
+                        updatedAt: nowTs
                     });
                 }
                 showToast(`${t('toastUpdated')} "${name}"!`, 'success');
             } else {
-                const newSkuId = 'sku-' + Date.now();
+                const newSkuId = 'sku-' + nowTs;
                 window.state.skuProducts.unshift({
                     id: newSkuId,
                     businessName: storeName,
@@ -1917,11 +1966,11 @@
                     image: primaryImage,
                     imageUrl: primaryImage,
                     createdAt: new Date().toISOString().split('T')[0],
-                    updatedAt: new Date().toISOString()
+                    updatedAt: nowTs
                 });
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
                 window.state.menuItems.push({
-                    id: 'm-' + Date.now(),
+                    id: 'm-' + (nowTs + 1),
                     skuProductId: newSkuId,
                     businessName: storeName,
                     ownerKey,
@@ -1934,7 +1983,8 @@
                     image: primaryImage,
                     imageUrl: primaryImage,
                     desc: shortDesc || `Barcode: ${barcode}`,
-                    detailDesc
+                    detailDesc,
+                    updatedAt: nowTs
                 });
                 showToast(`${t('toastPublished')} "${name}" ${t('toastTo')} ${storeName}!`, 'success');
             }
@@ -2002,17 +2052,21 @@
                 return;
             }
             src.qty = Number(src.qty) - qty;
+            src.updatedAt = Date.now();
             const ownerKey = normalizeAccountKey(window.state.currentAdmin);
             const dest = (window.state.skuProducts || []).find(p => p.businessName === toStore && p.name === src.name);
-            if (dest) dest.qty = Number(dest.qty || 0) + qty;
-            else {
+            if (dest) {
+                dest.qty = Number(dest.qty || 0) + qty;
+                dest.updatedAt = Date.now();
+            } else {
                 window.state.skuProducts.unshift({
                     ...src,
                     id: 'sku-' + Date.now(),
                     businessName: toStore,
                     ownerKey,
                     qty,
-                    createdAt: new Date().toISOString().split('T')[0]
+                    createdAt: new Date().toISOString().split('T')[0],
+                    updatedAt: Date.now()
                 });
             }
             if (!Array.isArray(window.state.stockTransfers)) window.state.stockTransfers = [];
@@ -2116,6 +2170,7 @@
                 if (qty > 0 && totalCost > 0) {
                     matchedProd.costPrice = Number((totalCost / qty).toFixed(2));
                 }
+                matchedProd.updatedAt = Date.now();
             }
 
             e.target.reset();
