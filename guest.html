@@ -177,7 +177,14 @@
                             window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
                         }
                         if (Array.isArray(data.chatMessages)) {
-                            window.state.chatMessages = data.chatMessages;
+                            window.state.chatMessages = mergeByKey(
+                                window.state.chatMessages,
+                                data.chatMessages,
+                                m => m.id || `${m.shopName || ''}_${m.sender || ''}_${m.time || ''}_${m.text || ''}`
+                            );
+                        }
+                        if (data.hiredCodPartners && typeof data.hiredCodPartners === 'object') {
+                            window.state.hiredCodPartners = { ...window.state.hiredCodPartners, ...data.hiredCodPartners };
                         }
                         if (data.storeDecorations && typeof data.storeDecorations === 'object') {
                             window.state.storeDecorations = { ...window.state.storeDecorations, ...data.storeDecorations };
@@ -637,27 +644,32 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- SCOPED LIVE CHAT WIDGET                                               -->
+    <!-- SCOPED LIVE CHAT WIDGET (HIDDEN UNTIL GUEST SELECTS A STORE)          -->
     <!-- ===================================================================== -->
-    <div id="cmpos-chat-widget" class="fixed bottom-5 right-4 z-[90]">
-        <button type="button" onclick="toggleChatWidget()" class="w-13 h-13 px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all">
+    <div id="cmpos-chat-widget" class="hidden fixed bottom-5 right-4 z-[90]">
+        <button type="button" onclick="toggleChatWidget()" class="px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all">
             <i class="fa-solid fa-comments text-emerald-400 text-base"></i>
-            <span id="chat-widget-btn-label" data-i18n="liveChat">Live Chat</span>
+            <span id="chat-widget-btn-label">Chat with Store</span>
         </button>
 
         <div id="cmpos-chat-panel" class="hidden absolute bottom-14 right-0 w-80 sm:w-96 bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
-            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs">Store &amp; COD Live Chat</span>
+            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+                        <span id="cmpos-chat-header-title" class="font-extrabold text-xs truncate">Store Live Chat</span>
+                    </div>
+                    <div id="cmpos-chat-cod-badge" class="hidden mt-1 text-[10px] font-bold text-amber-300 truncate">
+                        <i class="fa-solid fa-motorcycle mr-1"></i> <span id="cmpos-chat-cod-partner-names">COD Partner Connected</span>
+                    </div>
                 </div>
-                <button type="button" onclick="toggleChatWidget()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center">
+                <button type="button" onclick="toggleChatWidget()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0">
                     <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
             </div>
             <div id="cmpos-chat-messages" class="h-64 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50 text-xs"></div>
             <form onsubmit="handleSendChatMessage(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
-                <input type="text" id="cmpos-chat-input" required placeholder="Message store or COD rider..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
+                <input type="text" id="cmpos-chat-input" required placeholder="Message this store..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
                 <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
                     <i class="fa-solid fa-paper-plane"></i>
                 </button>
@@ -731,6 +743,7 @@
             skuProducts: [],
             orders: [],
             chatMessages: [],
+            hiredCodPartners: {},
             storeDecorations: {},
             storeProfiles: {},
             storeLogos: {},
@@ -783,7 +796,8 @@
                             menuItems: Array.isArray(parsed.menuItems) ? parsed.menuItems : [],
                             skuProducts: Array.isArray(parsed.skuProducts) ? parsed.skuProducts : [],
                             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-                            chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : []
+                            chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
+                            hiredCodPartners: (parsed.hiredCodPartners && typeof parsed.hiredCodPartners === 'object') ? parsed.hiredCodPartners : {}
                         };
                     }
                 }
@@ -900,6 +914,7 @@
                     btn.classList.add('text-slate-500');
                 }
             });
+            updateStoreScopedChatWidget();
         }
 
         function getAllPublicMerchantStores() {
@@ -946,6 +961,43 @@
             });
 
             return Array.from(map.values());
+        }
+
+        function getHiredCodPartnersForStore(storeName) {
+            const cleanStore = String(storeName || '').trim();
+            const storeKey = cleanStore.toLowerCase();
+            if (!storeKey) return [];
+
+            const partners = new Map();
+
+            // 1. Check explicit hiredCodPartners mapping on state
+            const hiredMap = window.state.hiredCodPartners || {};
+            Object.entries(hiredMap).forEach(([k, list]) => {
+                if (k.trim().toLowerCase() === storeKey && Array.isArray(list)) {
+                    list.forEach(item => {
+                        const name = typeof item === 'string'
+                            ? item.trim()
+                            : String(item?.codCompanyName || item?.businessName || item?.username || '').trim();
+                        if (name) partners.set(name.toLowerCase(), name);
+                    });
+                }
+            });
+
+            // 2. Check registered COD_PARTNER accounts working at or hired by this store
+            (window.state.admins || []).forEach(a => {
+                if (!a || a.deleted) return;
+                if (a.accessLevel === 'COD_PARTNER') {
+                    const workAtMatch = String(a.workAt || '').trim().toLowerCase() === storeKey;
+                    const hiredStoresMatch = Array.isArray(a.hiredByStores) && a.hiredByStores.some(s => String(s || '').trim().toLowerCase() === storeKey);
+                    const assignedStoreMatch = String(a.assignedStore || '').trim().toLowerCase() === storeKey;
+                    if (workAtMatch || hiredStoresMatch || assignedStoreMatch) {
+                        const label = String(a.codCompanyName || a.businessName || a.username || '').trim();
+                        if (label) partners.set(label.toLowerCase(), label);
+                    }
+                }
+            });
+
+            return Array.from(partners.values());
         }
 
         window.ensureValidGuestSelectedShop = function () {
@@ -1057,12 +1109,64 @@
                 window.state.lastGuestShop = storeName;
                 window.persistLocalCacheOnly();
             }
+            // Close chat panel when switching between different stores so each store opens fresh
+            document.getElementById('cmpos-chat-panel')?.classList.add('hidden');
             renderGuestMerchantDirectory();
             renderGuestStorefront();
             const workspace = document.getElementById('guest-storefront-workspace');
             if (workspace) {
                 workspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
+        }
+
+        function updateStoreScopedChatWidget() {
+            const widget = document.getElementById('cmpos-chat-widget');
+            const panel = document.getElementById('cmpos-chat-panel');
+            const btnLabel = document.getElementById('chat-widget-btn-label');
+            const headerTitle = document.getElementById('cmpos-chat-header-title');
+            const codBadge = document.getElementById('cmpos-chat-cod-badge');
+            const codNamesEl = document.getElementById('cmpos-chat-cod-partner-names');
+            const chatInput = document.getElementById('cmpos-chat-input');
+
+            const storeName = (guestState.selectedShop || '').trim();
+            if (!widget) return;
+
+            // Hide chat widget completely when no store is selected
+            if (!storeName) {
+                widget.classList.add('hidden');
+                if (panel) panel.classList.add('hidden');
+                return;
+            }
+
+            // Show store-specific chat widget once a store is selected
+            widget.classList.remove('hidden');
+
+            const hiredCodList = getHiredCodPartnersForStore(storeName);
+            const hasHiredCod = hiredCodList.length > 0;
+
+            if (btnLabel) {
+                btnLabel.textContent = `Chat • ${storeName}`;
+            }
+            if (headerTitle) {
+                headerTitle.textContent = hasHiredCod
+                    ? `${storeName} & COD Chat`
+                    : `${storeName} Live Chat`;
+            }
+            if (codBadge && codNamesEl) {
+                if (hasHiredCod) {
+                    codBadge.classList.remove('hidden');
+                    codNamesEl.textContent = `COD Partner: ${hiredCodList.join(', ')}`;
+                } else {
+                    codBadge.classList.add('hidden');
+                }
+            }
+            if (chatInput) {
+                chatInput.placeholder = hasHiredCod
+                    ? `Message ${storeName} or ${hiredCodList[0]}...`
+                    : `Message ${storeName}...`;
+            }
+
+            renderChatMessages();
         }
 
         function renderGuestStorefront() {
@@ -1073,10 +1177,11 @@
             const badge = document.getElementById('guest-active-merchant-badge');
             const workspace = document.getElementById('guest-storefront-workspace');
 
-            // Hide items & storefront completely until the guest clicks a registered store
+            // Hide items, storefront & chat widget completely until the guest clicks a registered store
             if (!storeName) {
                 if (badge) badge.textContent = 'Click a Store Below';
                 if (workspace) workspace.classList.add('hidden');
+                updateStoreScopedChatWidget();
                 return;
             }
 
@@ -1244,6 +1349,7 @@
             renderGuestMoreInfoSection(storeName, adminObj, profile);
             switchGuestStoreSection(guestState.activeSection || 'MENU');
             renderGuestCart();
+            updateStoreScopedChatWidget();
         }
 
         function renderGuestPortfolioSection(storeName) {
@@ -1507,27 +1613,57 @@
         function renderChatMessages() {
             const box = document.getElementById('cmpos-chat-messages');
             if (!box) return;
-            const currentShopKey = String(guestState.selectedShop || '').trim().toLowerCase();
-            const msgs = (window.state.chatMessages || []).filter(m =>
-                !currentShopKey || !m.shopName || String(m.shopName).trim().toLowerCase() === currentShopKey
-            );
-            if (!msgs.length) {
-                box.innerHTML = '<p class="text-slate-400 text-center py-8">No messages yet. Say hello to the store!</p>';
+            const currentShop = (guestState.selectedShop || '').trim();
+            const currentShopKey = currentShop.toLowerCase();
+            if (!currentShopKey) {
+                box.innerHTML = '';
                 return;
             }
-            box.innerHTML = msgs.map(m => `
-                <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
-                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
-                        <strong class="text-slate-700">${escapeHtml(m.sender || 'User')}</strong>
-                        <span>${escapeHtml(m.time || '')}</span>
+
+            const hiredCodList = getHiredCodPartnersForStore(currentShop);
+            const hiredCodKeys = new Set(hiredCodList.map(c => c.toLowerCase()));
+
+            // Strictly show messages belonging ONLY to this selected store (and its hired COD partners)
+            const msgs = (window.state.chatMessages || []).filter(m => {
+                if (!m || !m.shopName) return false;
+                const msgShopKey = String(m.shopName).trim().toLowerCase();
+                if (msgShopKey !== currentShopKey) return false;
+                if (m.senderRole === 'COD_PARTNER') {
+                    const senderKey = String(m.sender || '').trim().toLowerCase();
+                    return hiredCodKeys.size === 0 || hiredCodKeys.has(senderKey) || m.codPartnerStore === currentShop;
+                }
+                return true;
+            });
+
+            if (!msgs.length) {
+                const codHint = hiredCodList.length
+                    ? ` &amp; COD Partner (${escapeHtml(hiredCodList.join(', '))})`
+                    : '';
+                box.innerHTML = `<p class="text-slate-400 text-center py-8">Start a conversation with <strong>${escapeHtml(currentShop)}</strong>${codHint}.</p>`;
+                return;
+            }
+
+            box.innerHTML = msgs.map(m => {
+                const isGuest = (m.senderRole === 'GUEST') || (String(m.sender || '').toLowerCase() === 'guest');
+                const isCodPartner = m.senderRole === 'COD_PARTNER' || hiredCodKeys.has(String(m.sender || '').trim().toLowerCase());
+                const badgeTag = isCodPartner
+                    ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">COD Delivery</span>'
+                    : (!isGuest ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold">${escapeHtml(currentShop)}</span>` : '');
+                return `
+                    <div class="${isGuest ? 'bg-emerald-50 border-emerald-200 ml-4' : 'bg-white border-slate-200 mr-4'} p-2.5 rounded-2xl border shadow-2xs">
+                        <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5 gap-1">
+                            <span class="truncate"><strong class="text-slate-700">${escapeHtml(m.sender || 'User')}</strong>${badgeTag}</span>
+                            <span class="shrink-0">${escapeHtml(m.time || '')}</span>
+                        </div>
+                        <p class="text-slate-800">${escapeHtml(m.text || '')}</p>
                     </div>
-                    <p class="text-slate-800">${escapeHtml(m.text || '')}</p>
-                </div>
-            `).join('');
+                `;
+            }).join('');
             box.scrollTop = box.scrollHeight;
         }
 
         function toggleChatWidget() {
+            if (!guestState.selectedShop) return;
             const panel = document.getElementById('cmpos-chat-panel');
             if (!panel) return;
             panel.classList.toggle('hidden');
@@ -1536,13 +1672,18 @@
 
         function handleSendChatMessage(e) {
             e.preventDefault();
+            if (!guestState.selectedShop) return;
             const input = document.getElementById('cmpos-chat-input');
             const text = input?.value.trim();
             if (!text) return;
+            const currentShop = guestState.selectedShop.trim();
+            const hiredCodList = getHiredCodPartnersForStore(currentShop);
             window.state.chatMessages.push({
                 id: 'msg-' + Date.now(),
-                shopName: guestState.selectedShop || '',
+                shopName: currentShop,
+                hiredCodPartners: hiredCodList,
                 sender: 'Guest',
+                senderRole: 'GUEST',
                 text,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             });
@@ -1600,7 +1741,6 @@
             window.ensureValidGuestSelectedShop();
             renderGuestMerchantDirectory();
             renderGuestStorefront();
-            renderChatMessages();
         });
     </script>
 </body>
