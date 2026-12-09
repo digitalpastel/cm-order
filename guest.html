@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html lang="en">
+<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -143,6 +144,18 @@
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
 
+                const refreshGuestSelectionAndViews = () => {
+                    if (typeof window.ensureValidGuestSelectedShop === 'function') {
+                        window.ensureValidGuestSelectedShop();
+                    }
+                    if (typeof window.renderGuestMerchantDirectory === 'function') {
+                        window.renderGuestMerchantDirectory();
+                    }
+                    if (typeof window.renderGuestStorefront === 'function') {
+                        window.renderGuestStorefront();
+                    }
+                };
+
                 const applyCloudPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
                     isApplyingRemote = true;
@@ -180,12 +193,7 @@
                             window.persistLocalCacheOnly();
                         }
                         if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
-                        if (typeof window.renderGuestMerchantDirectory === 'function') {
-                            window.renderGuestMerchantDirectory();
-                        }
-                        if (typeof window.renderGuestStorefront === 'function') {
-                            window.renderGuestStorefront();
-                        }
+                        refreshGuestSelectionAndViews();
                     } finally {
                         isApplyingRemote = false;
                     }
@@ -210,6 +218,7 @@
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
                                 }
+                                refreshGuestSelectionAndViews();
                             } finally {
                                 isApplyingRemote = false;
                             }
@@ -242,9 +251,7 @@
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
                                 }
-                                if (typeof window.renderGuestMerchantDirectory === 'function') {
-                                    window.renderGuestMerchantDirectory();
-                                }
+                                refreshGuestSelectionAndViews();
                             } finally {
                                 isApplyingRemote = false;
                             }
@@ -339,7 +346,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- GUEST STOREFRONT & MERCHANT DIRECTORY VIEW                            -->
+    <!-- GUEST STOREFRONT & REGISTERED STORES DIRECTORY VIEW                   -->
     <!-- ===================================================================== -->
     <div id="view-guest" class="flex-1 flex flex-col bg-slate-50">
         <!-- Guest Top Header -->
@@ -367,36 +374,36 @@
             </div>
         </header>
 
-        <!-- Guest Merchant Directory Content -->
+        <!-- Guest Registered Store Directory Content -->
         <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
             <div id="guest-merchant-directory-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
                     <div>
                         <h2 data-i18n="selectMerchantHeading" class="text-lg font-extrabold text-slate-900">Select a Registered Store</h2>
-                        <p data-i18n="selectMerchantSub" class="text-xs text-slate-500 mt-0.5">Click an underlined registered store name below to view their store, catalog, or custom intake form</p>
+                        <p data-i18n="selectMerchantSub" class="text-xs text-slate-500 mt-0.5">Click an underlined registered store name below to browse their applied menu &amp; place an order</p>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold">
-                        <i class="fa-solid fa-store mr-1"></i> <span id="guest-active-merchant-badge">Kopi &amp; Nasi Lemak Heritage</span>
+                        <i class="fa-solid fa-store mr-1"></i> <span id="guest-active-merchant-badge">No Store Selected</span>
                     </span>
                 </div>
                 <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
             </div>
 
-            <!-- Selected Registered Store Storefront & Catalog -->
+            <!-- Selected Registered Store Storefront & Applied Catalog -->
             <div id="guest-storefront-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Left: Store Menu / Product Catalog (8 cols) -->
+                <!-- Left: Store Applied Menu / Product Catalog (8 cols) -->
                 <div class="lg:col-span-8 space-y-4">
                     <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3 transition-all" style="background-color: rgb(255, 255, 255); border-color: rgb(226, 232, 240);">
                         <div id="guest-store-cover-banner" class="hidden w-full h-36 rounded-2xl bg-cover bg-center border border-slate-200"></div>
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Registered Store</div>
-                                <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900">Kopi &amp; Nasi Lemak Heritage</h3>
-                                <p id="guest-store-about-text" class="text-xs text-slate-500 mt-1">Browse items, add to cart &amp; place your order instantly.</p>
+                                <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900">No Registered Store Selected</h3>
+                                <p id="guest-store-about-text" class="text-xs text-slate-500 mt-1">Browse items applied by this store &amp; place your order instantly.</p>
                             </div>
-                            <span id="guest-store-category-pill" class="px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-bold">F&amp;B</span>
+                            <span id="guest-store-category-pill" class="px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-bold">Storefront</span>
                         </div>
-                        <div id="guest-category-pills" class="flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
+                        <div id="guest-category-pills" class="hidden flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
                     </div>
 
                     <div id="guest-catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
@@ -413,7 +420,9 @@
                             <span id="guest-cart-count-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">0</span>
                         </div>
 
-                        <div id="guest-cart-items-list" class="space-y-2.5 max-h-64 overflow-y-auto text-xs"><p class="text-slate-400 text-center py-6">Your cart is empty. Tap "+ Add" on any item.</p></div>
+                        <div id="guest-cart-items-list" class="space-y-2.5 max-h-64 overflow-y-auto text-xs">
+                            <p class="text-slate-400 text-center py-6">Your cart is empty. Tap "+ Add" on any item.</p>
+                        </div>
 
                         <form onsubmit="submitGuestOrder(event)" class="space-y-3 pt-3 border-t border-slate-100 text-xs">
                             <div>
@@ -429,7 +438,7 @@
 
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1">Table No. or Your Name *</label>
-                                <input type="text" id="guest-table-or-name" required="" placeholder="e.g. Table 4 or Ahmad" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                                <input type="text" id="guest-table-or-name" required placeholder="e.g. Table 4 or Ahmad" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
                             </div>
 
                             <div id="guest-cod-address-wrap" class="hidden">
@@ -560,7 +569,7 @@
             <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs">Merchant &amp; COD Live Chat</span>
+                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs">Store &amp; COD Live Chat</span>
                 </div>
                 <button type="button" onclick="toggleChatWidget()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center">
                     <i class="fa-solid fa-xmark text-xs"></i>
@@ -568,7 +577,7 @@
             </div>
             <div id="cmpos-chat-messages" class="h-64 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50 text-xs"></div>
             <form onsubmit="handleSendChatMessage(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
-                <input type="text" id="cmpos-chat-input" required="" placeholder="Message merchant or COD rider..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
+                <input type="text" id="cmpos-chat-input" required placeholder="Message store or COD rider..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
                 <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
                     <i class="fa-solid fa-paper-plane"></i>
                 </button>
@@ -577,18 +586,19 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- GUEST STOREFRONT JAVASCRIPT LOGIC                                     -->
+    <!-- GUEST STOREFRONT JAVASCRIPT LOGIC (STRICTLY APPLIED STORE MENU ONLY)  -->
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
         const PORTAL_URL  = 'https://digitalpastel.github.io/cm-order/portal.html';
+        const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
 
         const I18N_DICTIONARY = {
             en: {
                 guestMode: 'Guest Mode',
                 adminLogin: 'Admin Login',
                 selectMerchantHeading: 'Select a Registered Store',
-                selectMerchantSub: 'Click an underlined registered store name below to view their store, catalog, or custom intake form',
+                selectMerchantSub: 'Click an underlined registered store name below to browse their applied menu & place an order',
                 selectedMerchant: 'Selected Registered Store',
                 yourOrderDetails: 'Your Order Details',
                 orderAccepted: 'Order Accepted!',
@@ -604,7 +614,7 @@
                 guestMode: 'Mod Tetamu',
                 adminLogin: 'Log Masuk Admin',
                 selectMerchantHeading: 'Pilih Kedai Berdaftar',
-                selectMerchantSub: 'Klik nama kedai berdaftar di bawah untuk melihat kedai, katalog atau borang tempahan mereka',
+                selectMerchantSub: 'Klik nama kedai berdaftar di bawah untuk melihat menu yang ditetapkan & buat pesanan',
                 selectedMerchant: 'Kedai Berdaftar Dipilih',
                 yourOrderDetails: 'Butiran Pesanan Anda',
                 orderAccepted: 'Pesanan Diterima!',
@@ -620,7 +630,7 @@
                 guestMode: '访客模式',
                 adminLogin: '管理员登录',
                 selectMerchantHeading: '选择已注册店铺',
-                selectMerchantSub: '点击下方带下划线的已注册店铺名称浏览店铺、商品目录或预约表单',
+                selectMerchantSub: '点击下方带下划线的已注册店铺名称浏览该店铺已发布的菜单并下单',
                 selectedMerchant: '当前已注册店铺',
                 yourOrderDetails: '您的订单详情',
                 orderAccepted: '订单已接受！',
@@ -634,46 +644,13 @@
             }
         };
 
-        const DEFAULT_MENU_ITEMS = [
-            { id: 'm-1', businessName: 'Kopi & Nasi Lemak Heritage', name: 'Nasi Lemak Ayam Berempah', price: 12.90, category: 'Main Meals', icon: '🍛', desc: 'Fragrant coconut rice, crispy spiced chicken, sambal, anchovies & egg' },
-            { id: 'm-2', businessName: 'Kopi & Nasi Lemak Heritage', name: 'Kopi O Kaw (Iced)', price: 4.50, category: 'Beverages', icon: '🧋', desc: 'Traditional roasted Malaysian black coffee with ice' },
-            { id: 'm-3', businessName: 'Kopi & Nasi Lemak Heritage', name: 'Kaya Butter Toast Set', price: 6.80, category: 'Snacks', icon: '🍞', desc: 'Crispy charcoal toast with homemade pandan kaya & cold butter' },
-            { id: 'm-4', businessName: 'Kopi & Nasi Lemak Heritage', name: 'Teh Tarik Special', price: 4.20, category: 'Beverages', icon: '🍵', desc: 'Pulled frothy milk tea brewed fresh' }
-        ];
-
-        const DEFAULT_SKU_PRODUCTS = [
-            { id: 'sku-1', businessName: 'Kopi & Nasi Lemak Heritage', barcode: '89012345', skuCode: 'SKU-1001', name: 'Artisanal Cold Brew Coffee', category: 'Beverages', qty: 48, costPrice: 3.20, sellPrice: 6.50, expiryDate: '', images: [], createdAt: '2026-01-10' },
-            { id: 'sku-2', businessName: 'Kopi & Nasi Lemak Heritage', barcode: '89012346', skuCode: 'SKU-1002', name: 'Sourdough Country Loaf', category: 'Bakery', qty: 24, costPrice: 4.00, sellPrice: 8.25, expiryDate: '', images: [], createdAt: '2026-01-10' },
-            { id: 'sku-3', businessName: 'Kopi & Nasi Lemak Heritage', barcode: '89012347', skuCode: 'SKU-1003', name: 'Organic Honeycrisp Apples (1kg)', category: 'Produce', qty: 60, costPrice: 2.50, sellPrice: 4.99, expiryDate: '', images: [], createdAt: '2026-01-10' },
-            { id: 'sku-4', businessName: 'Kopi & Nasi Lemak Heritage', barcode: '89012348', skuCode: 'SKU-1004', name: 'Matcha Green Tea Tin', category: 'Beverages', qty: 18, costPrice: 12.00, sellPrice: 24.00, expiryDate: '', images: [], createdAt: '2026-01-10' }
-        ];
-
-        const DEFAULT_ADMINS = [
-            {
-                username: 'demo_merchant',
-                email: 'demo@cmpos.my',
-                password: 'password123',
-                accessLevel: 'ADMIN',
-                businessName: 'Kopi & Nasi Lemak Heritage',
-                industry: 'Food & Hospitality',
-                industryName: 'Cafe & Restaurant',
-                jobRole: 'Restaurant Owner',
-                businessType: 'F&B',
-                merchantTypes: ['Physical Merchant', 'Online Shop'],
-                serviceModes: ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking'],
-                deleted: false
-            }
-        ];
-
         window.state = {
             lang: 'en',
-            admins: [...DEFAULT_ADMINS],
-            menuItems: [...DEFAULT_MENU_ITEMS],
-            skuProducts: [...DEFAULT_SKU_PRODUCTS],
+            admins: [],
+            menuItems: [],
+            skuProducts: [],
             orders: [],
-            chatMessages: [
-                { id: 'msg-1', shopName: 'Kopi & Nasi Lemak Heritage', sender: 'Store Concierge', role: 'ADMIN', text: 'Welcome! Ask us anything about our menu, QR payment, or COD delivery.', time: '10:00 AM' }
-            ],
+            chatMessages: [],
             storeDecorations: {},
             storeProfiles: {},
             systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
@@ -681,13 +658,33 @@
         };
 
         let guestState = {
-            selectedShop: null,
+            selectedShop: '',
             selectedCategory: 'ALL',
             orderType: 'Dine In',
             tableOrName: '',
             guestAddress: '',
             cart: []
         };
+
+        function isLegacySampleStore(name) {
+            return String(name || '').trim().toLowerCase() === REMOVED_LEGACY_SAMPLE_STORE;
+        }
+
+        function sanitizeLegacySampleData() {
+            if (!window.state) return;
+            window.state.admins = (window.state.admins || []).filter(a =>
+                a && !isLegacySampleStore(a.businessName) && !isLegacySampleStore(a.workAt)
+            );
+            window.state.menuItems = (window.state.menuItems || []).filter(m =>
+                m && !isLegacySampleStore(m.businessName)
+            );
+            window.state.skuProducts = (window.state.skuProducts || []).filter(p =>
+                p && !isLegacySampleStore(p.businessName)
+            );
+            if (isLegacySampleStore(window.state.lastGuestShop)) {
+                window.state.lastGuestShop = null;
+            }
+        }
 
         function loadSavedState() {
             try {
@@ -698,12 +695,47 @@
                         window.state = {
                             ...window.state,
                             ...parsed,
-                            admins: Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : [...DEFAULT_ADMINS],
-                            menuItems: Array.isArray(parsed.menuItems) && parsed.menuItems.length ? parsed.menuItems : [...DEFAULT_MENU_ITEMS],
-                            skuProducts: Array.isArray(parsed.skuProducts) && parsed.skuProducts.length ? parsed.skuProducts : [...DEFAULT_SKU_PRODUCTS]
+                            admins: Array.isArray(parsed.admins) ? parsed.admins : [],
+                            menuItems: Array.isArray(parsed.menuItems) ? parsed.menuItems : [],
+                            skuProducts: Array.isArray(parsed.skuProducts) ? parsed.skuProducts : [],
+                            orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+                            chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : []
                         };
                     }
                 }
+
+                // Also read active account context if Admin/Staff just registered or added products on this device
+                const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                if (ctxRaw) {
+                    const ctx = JSON.parse(ctxRaw);
+                    if (ctx && ctx.activeStoreName && !isLegacySampleStore(ctx.activeStoreName)) {
+                        const exists = (window.state.admins || []).some(a =>
+                            !a.deleted && (a.businessName || '').trim().toLowerCase() === ctx.activeStoreName.trim().toLowerCase()
+                        );
+                        if (!exists) {
+                            window.state.admins.push({
+                                username: ctx.username || 'admin',
+                                email: ctx.email || '',
+                                accessLevel: ctx.accessLevel || 'ADMIN',
+                                businessName: ctx.activeStoreName.trim(),
+                                deleted: false
+                            });
+                        }
+                        if (Array.isArray(ctx.products) && ctx.products.length > 0) {
+                            ctx.products.forEach(cp => {
+                                if (!cp || isLegacySampleStore(cp.businessName)) return;
+                                const idx = window.state.skuProducts.findIndex(sp => sp.id === cp.id);
+                                if (idx >= 0) {
+                                    window.state.skuProducts[idx] = { ...window.state.skuProducts[idx], ...cp };
+                                } else {
+                                    window.state.skuProducts.push(cp);
+                                }
+                            });
+                        }
+                    }
+                }
+
+                sanitizeLegacySampleData();
             } catch (e) {
                 console.warn('Local cache load error:', e);
             }
@@ -711,6 +743,7 @@
 
         window.persistLocalCacheOnly = function () {
             try {
+                sanitizeLegacySampleData();
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
             } catch (e) {
                 console.warn('Local cache save warning:', e);
@@ -786,36 +819,103 @@
         }
 
         function getAllPublicMerchantStores() {
-            const set = new Set();
+            sanitizeLegacySampleData();
+            const map = new Map();
             (window.state.admins || []).forEach(a => {
                 if (!a || a.deleted) return;
-                // Include stores registered by both Admin and Staff accounts
                 if (a.accessLevel === 'ADMIN' || a.accessLevel === 'STAFF') {
-                    if (Array.isArray(a.ownedStores) && a.ownedStores.length) {
-                        a.ownedStores.forEach(s => { if (s && s.trim()) set.add(s.trim()); });
+                    if (Array.isArray(a.ownedStores)) {
+                        a.ownedStores.forEach(s => {
+                            const clean = String(s || '').trim();
+                            if (clean && !isLegacySampleStore(clean)) {
+                                map.set(clean.toLowerCase(), clean);
+                            }
+                        });
                     }
-                    if (a.businessName && a.businessName.trim()) {
-                        set.add(a.businessName.trim());
+                    if (a.businessName) {
+                        const clean = String(a.businessName).trim();
+                        if (clean && !isLegacySampleStore(clean)) {
+                            map.set(clean.toLowerCase(), clean);
+                        }
                     }
-                    if (a.workAt && a.workAt.trim()) {
-                        set.add(a.workAt.trim());
+                    if (a.workAt) {
+                        const clean = String(a.workAt).trim();
+                        if (clean && !isLegacySampleStore(clean)) {
+                            map.set(clean.toLowerCase(), clean);
+                        }
                     }
                 }
             });
-            if (set.size === 0) set.add('Kopi & Nasi Lemak Heritage');
-            return Array.from(set);
+
+            // Also include any store that has explicitly applied menuItems or skuProducts
+            (window.state.menuItems || []).forEach(m => {
+                const clean = String(m?.businessName || '').trim();
+                if (clean && !isLegacySampleStore(clean) && !map.has(clean.toLowerCase())) {
+                    map.set(clean.toLowerCase(), clean);
+                }
+            });
+            (window.state.skuProducts || []).forEach(p => {
+                const clean = String(p?.businessName || '').trim();
+                if (clean && !isLegacySampleStore(clean) && !map.has(clean.toLowerCase())) {
+                    map.set(clean.toLowerCase(), clean);
+                }
+            });
+
+            return Array.from(map.values());
         }
+
+        window.ensureValidGuestSelectedShop = function () {
+            const urlParams = new URLSearchParams(window.location.search);
+            const shopParam = (urlParams.get('shop') || '').trim();
+            const merchants = getAllPublicMerchantStores();
+
+            if (shopParam && !isLegacySampleStore(shopParam)) {
+                const matched = merchants.find(m => m.toLowerCase() === shopParam.toLowerCase());
+                guestState.selectedShop = matched || shopParam;
+                return;
+            }
+
+            if (guestState.selectedShop && merchants.some(m => m.toLowerCase() === guestState.selectedShop.toLowerCase())) {
+                return;
+            }
+
+            if (window.state.lastGuestShop && merchants.some(m => m.toLowerCase() === window.state.lastGuestShop.toLowerCase())) {
+                const matched = merchants.find(m => m.toLowerCase() === window.state.lastGuestShop.toLowerCase());
+                guestState.selectedShop = matched;
+                return;
+            }
+
+            guestState.selectedShop = merchants[0] || '';
+        };
 
         function renderGuestMerchantDirectory() {
             const grid = document.getElementById('guest-merchant-directory-grid');
             if (!grid) return;
             const merchants = getAllPublicMerchantStores();
+            if (!merchants.length) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-slate-50 rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+                        <div class="w-11 h-11 mx-auto rounded-xl bg-slate-200/80 text-slate-500 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-store"></i>
+                        </div>
+                        <h4 class="font-extrabold text-sm text-slate-800">No Registered Stores Available Yet</h4>
+                        <p class="text-xs text-slate-500 max-w-md mx-auto">
+                            Once an Admin or Staff registers a store and applies their menu or products, their store will automatically appear here.
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
             grid.innerHTML = merchants.map(storeName => {
+                const storeKey = storeName.toLowerCase();
                 const adminObj = (window.state.admins || []).find(a =>
                     !a.deleted &&
-                    (a.businessName === storeName || a.workAt === storeName || (Array.isArray(a.ownedStores) && a.ownedStores.includes(storeName)))
+                    ((a.businessName || '').trim().toLowerCase() === storeKey ||
+                     (a.workAt || '').trim().toLowerCase() === storeKey ||
+                     (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeKey)))
                 ) || {};
-                const isSelected = storeName === guestState.selectedShop;
+                const isSelected = storeKey === String(guestState.selectedShop || '').trim().toLowerCase();
                 const badgeType = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
@@ -846,8 +946,45 @@
         }
 
         function renderGuestStorefront() {
-            const storeName = guestState.selectedShop || getAllPublicMerchantStores()[0];
-            const storeKey = String(storeName || '').trim().toLowerCase();
+            window.ensureValidGuestSelectedShop();
+            const storeName = guestState.selectedShop || '';
+            const storeKey = storeName.trim().toLowerCase();
+
+            const badge = document.getElementById('guest-active-merchant-badge');
+            const heading = document.getElementById('guest-store-name-heading');
+            const about = document.getElementById('guest-store-about-text');
+            const catPill = document.getElementById('guest-store-category-pill');
+            const heroCard = document.getElementById('guest-store-hero-card');
+            const placeOrderBtn = document.getElementById('guest-place-order-submit-btn');
+            const catContainer = document.getElementById('guest-category-pills');
+            const catalogGrid = document.getElementById('guest-catalog-grid');
+
+            if (!storeName) {
+                if (badge) badge.textContent = 'No Store Selected';
+                if (heading) heading.textContent = 'No Registered Store Selected';
+                if (about) about.textContent = 'Select a registered store above once an Admin or Staff publishes their store.';
+                if (catPill) catPill.textContent = 'Storefront';
+                if (catContainer) {
+                    catContainer.innerHTML = '';
+                    catContainer.classList.add('hidden');
+                }
+                if (catalogGrid) {
+                    catalogGrid.innerHTML = `
+                        <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+                            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-store-slash"></i>
+                            </div>
+                            <h4 class="font-extrabold text-sm text-slate-800">No Store Menu Available</h4>
+                            <p class="text-xs text-slate-500 max-w-md mx-auto">
+                                No registered store has applied a menu yet.
+                            </p>
+                        </div>
+                    `;
+                }
+                renderGuestCart();
+                return;
+            }
+
             const adminObj = (window.state.admins || []).find(a =>
                 !a.deleted &&
                 ((a.businessName || '').trim().toLowerCase() === storeKey ||
@@ -857,16 +994,9 @@
             const profile = (window.state.storeProfiles || {})[storeName] || {};
             const deco = (window.state.storeDecorations || {})[storeName] || {};
 
-            const badge = document.getElementById('guest-active-merchant-badge');
-            const heading = document.getElementById('guest-store-name-heading');
-            const about = document.getElementById('guest-store-about-text');
-            const catPill = document.getElementById('guest-store-category-pill');
-            const heroCard = document.getElementById('guest-store-hero-card');
-            const placeOrderBtn = document.getElementById('guest-place-order-submit-btn');
-
             if (badge) badge.textContent = storeName;
             if (heading) heading.textContent = storeName;
-            if (about) about.textContent = profile.aboutUs || 'Browse items, add to cart & place your order instantly.';
+            if (about) about.textContent = profile.aboutUs || 'Browse items applied by this store & place your order instantly.';
             if (catPill) {
                 catPill.textContent = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
@@ -879,7 +1009,7 @@
                 placeOrderBtn.style.backgroundColor = deco.buttonColor;
             }
 
-            // Strictly load ONLY menu items & products belonging to this exact registered store
+            // Strictly load ONLY menu items & products belonging to THIS exact registered store
             const menuItems = (window.state.menuItems || []).filter(m =>
                 m && (m.businessName || '').trim().toLowerCase() === storeKey
             );
@@ -898,10 +1028,11 @@
 
             const combined = [...menuItems];
             skuItems.forEach(s => {
-                if (!combined.some(m => m.name === s.name)) combined.push(s);
+                if (!combined.some(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase())) {
+                    combined.push(s);
+                }
             });
 
-            const catContainer = document.getElementById('guest-category-pills');
             if (catContainer) {
                 if (!combined.length) {
                     catContainer.innerHTML = '';
@@ -925,7 +1056,6 @@
                 ? combined
                 : combined.filter(i => (i.category || 'General') === guestState.selectedCategory);
 
-            const catalogGrid = document.getElementById('guest-catalog-grid');
             if (catalogGrid) {
                 if (!combined.length) {
                     catalogGrid.innerHTML = `
@@ -1041,11 +1171,15 @@
 
         function submitGuestOrder(e) {
             e.preventDefault();
+            if (!guestState.selectedShop) {
+                showToast('Please select a registered store first.', 'warning');
+                return;
+            }
             if (!guestState.cart.length) {
                 showToast('Please add at least one item to your cart.', 'warning');
                 return;
             }
-            const storeName = guestState.selectedShop || getAllPublicMerchantStores()[0];
+            const storeName = guestState.selectedShop;
             const orderType = document.getElementById('guest-order-type-select')?.value || 'Dine In';
             const tableOrName = document.getElementById('guest-table-or-name')?.value.trim() || 'Guest';
             const codAddress = document.getElementById('guest-cod-address')?.value.trim() || '';
@@ -1116,7 +1250,14 @@
         function renderChatMessages() {
             const box = document.getElementById('cmpos-chat-messages');
             if (!box) return;
-            const msgs = window.state.chatMessages || [];
+            const currentShopKey = String(guestState.selectedShop || '').trim().toLowerCase();
+            const msgs = (window.state.chatMessages || []).filter(m =>
+                !currentShopKey || !m.shopName || String(m.shopName).trim().toLowerCase() === currentShopKey
+            );
+            if (!msgs.length) {
+                box.innerHTML = '<p class="text-slate-400 text-center py-8">No messages yet. Say hello to the store!</p>';
+                return;
+            }
             box.innerHTML = msgs.map(m => `
                 <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
                     <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
@@ -1143,7 +1284,7 @@
             if (!text) return;
             window.state.chatMessages.push({
                 id: 'msg-' + Date.now(),
-                shopName: guestState.selectedShop || getAllPublicMerchantStores()[0],
+                shopName: guestState.selectedShop || '',
                 sender: 'Guest',
                 text,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -1199,20 +1340,11 @@
             loadSavedState();
             setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
-
-            const urlParams = new URLSearchParams(window.location.search);
-            const shopParam = urlParams.get('shop');
-            const merchants = getAllPublicMerchantStores();
-            const initialShop = (shopParam && merchants.includes(shopParam))
-                ? shopParam
-                : (window.state.lastGuestShop && merchants.includes(window.state.lastGuestShop))
-                    ? window.state.lastGuestShop
-                    : merchants[0];
-
-            guestState.selectedShop = initialShop;
+            window.ensureValidGuestSelectedShop();
             renderGuestMerchantDirectory();
             renderGuestStorefront();
             renderChatMessages();
         });
     </script>
-</body></html>
+</body>
+</html>
