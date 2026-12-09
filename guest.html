@@ -183,6 +183,13 @@
                                 m => m.id || `${m.shopName || ''}_${m.sender || ''}_${m.time || ''}_${m.text || ''}`
                             );
                         }
+                        if (Array.isArray(data.activeGuests)) {
+                            window.state.activeGuests = mergeByKey(
+                                window.state.activeGuests,
+                                data.activeGuests,
+                                g => g.id || g.guestId || g.name
+                            );
+                        }
                         if (data.hiredCodPartners && typeof data.hiredCodPartners === 'object') {
                             window.state.hiredCodPartners = { ...window.state.hiredCodPartners, ...data.hiredCodPartners };
                         }
@@ -301,12 +308,18 @@
                         await setDoc(cloudDocRef, {
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
+                            activeGuests: window.state.activeGuests || [],
                             updatedAt: Date.now()
                         }, { merge: true });
                     } catch (saveErr) {
                         console.warn('Firestore save notice:', saveErr);
                     }
                 };
+
+                // Immediately push active guest presence to Firestore once connected
+                if (typeof window.registerCurrentGuestPresence === 'function') {
+                    window.registerCurrentGuestPresence(true);
+                }
 
                 return true;
             } catch (err) {
@@ -705,6 +718,7 @@
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
+        const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const PORTAL_URL  = 'https://digitalpastel.github.io/cm-order/portal.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
 
@@ -766,6 +780,7 @@
             skuProducts: [],
             orders: [],
             chatMessages: [],
+            activeGuests: [],
             hiredCodPartners: {},
             storeDecorations: {},
             storeProfiles: {},
@@ -784,6 +799,69 @@
             tableOrName: '',
             guestAddress: '',
             cart: []
+        };
+
+        let currentGuestIdentity = null;
+
+        function getOrCreatePortalGuestIdentity() {
+            if (currentGuestIdentity) return currentGuestIdentity;
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramId = (urlParams.get('guestId') || '').trim();
+            const paramName = (urlParams.get('guestName') || urlParams.get('name') || '').trim();
+
+            let stored = null;
+            try {
+                const raw = localStorage.getItem(PORTAL_GUEST_SESSION_KEY);
+                if (raw) stored = JSON.parse(raw);
+            } catch (_) {}
+
+            const fallbackCode = String(Date.now()).slice(-4);
+            const gId = paramId || stored?.id || stored?.guestId || `guest-${Date.now()}-${fallbackCode}`;
+            const gName = paramName || stored?.name || stored?.guestName || `Guest #${fallbackCode}`;
+            const joinedAt = stored?.joinedAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            currentGuestIdentity = {
+                id: gId,
+                name: gName,
+                joinedAt
+            };
+            return currentGuestIdentity;
+        }
+
+        window.registerCurrentGuestPresence = function (syncCloud = false) {
+            if (!window.state) return;
+            if (!Array.isArray(window.state.activeGuests)) {
+                window.state.activeGuests = [];
+            }
+
+            const identity = getOrCreatePortalGuestIdentity();
+            const shopName = (guestState.selectedShop || '').trim();
+            const record = {
+                id: identity.id,
+                name: identity.name,
+                shopName,
+                status: 'ONLINE',
+                joinedAt: identity.joinedAt,
+                lastSeen: Date.now(),
+                active: true
+            };
+
+            const existingIdx = window.state.activeGuests.findIndex(g => (g.id || g.guestId) === identity.id);
+            if (existingIdx >= 0) {
+                window.state.activeGuests[existingIdx] = { ...window.state.activeGuests[existingIdx], ...record };
+            } else {
+                window.state.activeGuests.push(record);
+            }
+
+            try {
+                localStorage.setItem(PORTAL_GUEST_SESSION_KEY, JSON.stringify(record));
+            } catch (_) {}
+
+            if (syncCloud) {
+                saveState();
+            } else {
+                window.persistLocalCacheOnly();
+            }
         };
 
         function isLegacySampleStore(name) {
@@ -820,6 +898,7 @@
                             skuProducts: Array.isArray(parsed.skuProducts) ? parsed.skuProducts : [],
                             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
                             chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
+                            activeGuests: Array.isArray(parsed.activeGuests) ? parsed.activeGuests : [],
                             hiredCodPartners: (parsed.hiredCodPartners && typeof parsed.hiredCodPartners === 'object') ? parsed.hiredCodPartners : {},
                             storeDecorations: (parsed.storeDecorations && typeof parsed.storeDecorations === 'object') ? parsed.storeDecorations : {},
                             storeProfiles: (parsed.storeProfiles && typeof parsed.storeProfiles === 'object') ? parsed.storeProfiles : {},
@@ -1067,6 +1146,7 @@
             guestState.activeSection = 'MENU';
             guestState.selectedCategory = 'ALL';
             guestState.cart = [];
+            window.registerCurrentGuestPresence(true);
             renderGuestMerchantDirectory();
             renderGuestStorefront();
         }
@@ -1148,8 +1228,8 @@
             guestState.cart = [];
             if (window.state) {
                 window.state.lastGuestShop = storeName;
-                window.persistLocalCacheOnly();
             }
+            window.registerCurrentGuestPresence(true);
             // Close chat panel when switching between different stores so each store opens fresh
             document.getElementById('cmpos-chat-panel')?.classList.add('hidden');
             renderGuestMerchantDirectory();
@@ -1776,6 +1856,13 @@
             const codAddress = document.getElementById('guest-cod-address')?.value.trim() || '';
             const payMethod = document.getElementById('guest-payment-method')?.value || 'Pay at Counter';
 
+            // Update guest display name in activeGuests if they typed their name
+            if (tableOrName && tableOrName.toLowerCase() !== 'guest') {
+                const identity = getOrCreatePortalGuestIdentity();
+                identity.name = tableOrName;
+                window.registerCurrentGuestPresence(false);
+            }
+
             const isCod = String(orderType || '').toLowerCase().includes('cod');
             const subTotal = guestState.cart.reduce((s, i) => s + (i.price * i.qty), 0);
             const codFee = isCod ? Number(guestState.codFeeRate || 0) : 0;
@@ -1865,14 +1952,17 @@
                 return;
             }
 
+            const identity = getOrCreatePortalGuestIdentity();
             const hiredCodList = getHiredCodPartnersForStore(currentShop);
             const hiredCodKeys = new Set(hiredCodList.map(c => c.toLowerCase()));
 
-            // Strictly show messages belonging ONLY to this selected store (and its hired COD partners)
+            // Strictly show messages belonging ONLY to this selected store and this guest (or general store broadcasts)
             const msgs = (window.state.chatMessages || []).filter(m => {
                 if (!m || !m.shopName) return false;
                 const msgShopKey = String(m.shopName).trim().toLowerCase();
                 if (msgShopKey !== currentShopKey) return false;
+                if (m.targetGuestId && m.targetGuestId !== identity.id) return false;
+                if (m.guestId && m.guestId !== identity.id) return false;
                 if (m.senderRole === 'COD_PARTNER') {
                     const senderKey = String(m.sender || '').trim().toLowerCase();
                     return hiredCodKeys.size === 0 || hiredCodKeys.has(senderKey) || m.codPartnerStore === currentShop;
@@ -1889,7 +1979,7 @@
             }
 
             box.innerHTML = msgs.map(m => {
-                const isGuest = (m.senderRole === 'GUEST') || (String(m.sender || '').toLowerCase() === 'guest');
+                const isGuest = (m.senderRole === 'GUEST') || (m.guestId === identity.id) || (String(m.sender || '').toLowerCase() === 'guest');
                 const isCodPartner = m.senderRole === 'COD_PARTNER' || hiredCodKeys.has(String(m.sender || '').trim().toLowerCase());
                 const badgeTag = isCodPartner
                     ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">COD Delivery</span>'
@@ -1897,7 +1987,7 @@
                 return `
                     <div class="${isGuest ? 'bg-emerald-50 border-emerald-200 ml-4' : 'bg-white border-slate-200 mr-4'} p-2.5 rounded-2xl border shadow-2xs">
                         <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5 gap-1">
-                            <span class="truncate"><strong class="text-slate-700">${escapeHtml(m.sender || 'User')}</strong>${badgeTag}</span>
+                            <span class="truncate"><strong class="text-slate-700">${escapeHtml(m.sender || identity.name)}</strong>${badgeTag}</span>
                             <span class="shrink-0">${escapeHtml(m.time || '')}</span>
                         </div>
                         <p class="text-slate-800">${escapeHtml(m.text || '')}</p>
@@ -1912,7 +2002,10 @@
             const panel = document.getElementById('cmpos-chat-panel');
             if (!panel) return;
             panel.classList.toggle('hidden');
-            if (!panel.classList.contains('hidden')) renderChatMessages();
+            if (!panel.classList.contains('hidden')) {
+                window.registerCurrentGuestPresence(true);
+                renderChatMessages();
+            }
         }
 
         function handleSendChatMessage(e) {
@@ -1921,14 +2014,20 @@
             const input = document.getElementById('cmpos-chat-input');
             const text = input?.value.trim();
             if (!text) return;
+
+            const identity = getOrCreatePortalGuestIdentity();
             const currentShop = guestState.selectedShop.trim();
             const hiredCodList = getHiredCodPartnersForStore(currentShop);
+
+            window.registerCurrentGuestPresence(false);
             window.state.chatMessages.push({
                 id: 'msg-' + Date.now(),
                 shopName: currentShop,
                 hiredCodPartners: hiredCodList,
-                sender: 'Guest',
+                sender: identity.name,
                 senderRole: 'GUEST',
+                guestId: identity.id,
+                guestName: identity.name,
                 text,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             });
@@ -1979,11 +2078,20 @@
             showToast('System updated to latest version!', 'success');
         }
 
+        // Sync live replies from Admin in mystore.html across browser tabs
+        window.addEventListener('storage', (e) => {
+            if (e.key === STORAGE_KEY) {
+                loadSavedState();
+                renderChatMessages();
+            }
+        });
+
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
             setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
             window.ensureValidGuestSelectedShop();
+            window.registerCurrentGuestPresence(true);
             renderGuestMerchantDirectory();
             renderGuestStorefront();
         });
