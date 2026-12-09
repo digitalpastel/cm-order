@@ -78,7 +78,6 @@
                 } else {
                     const localTime = parseTimestamp(prev.updatedAt);
                     const remoteTime = parseTimestamp(item.updatedAt);
-                    // Preserve newer local edits (including image edits) over stale remote snapshots
                     if (localTime > remoteTime) {
                         map.set(k, prev);
                     } else {
@@ -119,7 +118,6 @@
 
                 const applyPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
-                    // Ignore remote snapshot echoes within 4 seconds of a local edit
                     if (Date.now() - lastLocalMutationAt < 4000) return;
 
                     isApplyingRemote = true;
@@ -186,6 +184,24 @@
 
     <!-- Toast Container -->
     <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Image Preview Lightbox Modal -->
+    <div id="image-lightbox-modal" onclick="closeImageLightbox()" class="hidden fixed inset-0 z-[130] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white rounded-3xl p-4 max-w-md w-full shadow-2xl space-y-3 animate-pop-in">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 id="lightbox-title" class="font-extrabold text-sm text-slate-900 truncate">Product Image</h3>
+                <button type="button" onclick="closeImageLightbox()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="w-full h-72 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden p-2">
+                <img id="lightbox-img" src="" alt="Product Preview" class="max-h-full max-w-full object-contain rounded-xl">
+            </div>
+            <p class="text-[11px] text-center text-emerald-700 font-bold">
+                <i class="fa-solid fa-circle-check mr-1"></i> Synced with My Storefront &amp; POS
+            </p>
+        </div>
+    </div>
 
     <!-- ===================================================================== -->
     <!-- TOP HEADER: PRODUCTS & INVENTORY + PURCHASES & SUPPLIERS ONLY         -->
@@ -1203,7 +1219,7 @@
         };
 
         /* ===================================================================== */
-        /* IMAGE EXTRACTION & NORMALIZATION (FIXES [object Object] & REVERTS)    */
+        /* IMAGE EXTRACTION & MYSTORE SYNCHRONIZATION                            */
         /* ===================================================================== */
         function extractImageUrl(entry) {
             if (!entry) return '';
@@ -1212,7 +1228,7 @@
                 return (trimmed && trimmed !== '[object Object]') ? trimmed : '';
             }
             if (typeof entry === 'object') {
-                const candidate = entry.url || entry.src || entry.dataUrl || entry.image || entry.path || '';
+                const candidate = entry.url || entry.src || entry.dataUrl || entry.image || entry.imageUrl || entry.photo || entry.thumbnail || entry.path || '';
                 return (typeof candidate === 'string' && candidate.trim() && candidate !== '[object Object]')
                     ? candidate.trim()
                     : '';
@@ -1220,15 +1236,38 @@
             return '';
         }
 
+        function getDirectImageList(item) {
+            if (!item) return [];
+            const collected = [];
+            const pushUrl = (val) => {
+                const u = extractImageUrl(val);
+                if (u && !collected.includes(u)) collected.push(u);
+            };
+            if (Array.isArray(item.images)) item.images.forEach(pushUrl);
+            pushUrl(item.image);
+            pushUrl(item.imageUrl);
+            pushUrl(item.photo);
+            pushUrl(item.thumbnail);
+            return collected;
+        }
+
+        // Resolves product images from either the SKU record or its linked MyStore (menuItems) item
         function getCleanProductImageList(prod) {
             if (!prod) return [];
-            const rawList = Array.isArray(prod.images) ? prod.images : (prod.image ? [prod.image] : []);
-            const cleaned = rawList.map(extractImageUrl).filter(Boolean);
-            if (!cleaned.length && prod.imageUrl) {
-                const fallback = extractImageUrl(prod.imageUrl);
-                if (fallback) cleaned.push(fallback);
+            const direct = getDirectImageList(prod);
+            if (direct.length > 0) return direct;
+
+            const storeName = prod.businessName || getCurrentStoreName();
+            const prodNameLower = (prod.name || '').trim().toLowerCase();
+            const linkedMenu = (window.state.menuItems || []).find(m =>
+                m && (!m.businessName || m.businessName === storeName) &&
+                ((prod.id && m.skuProductId === prod.id) ||
+                 (prodNameLower && (m.name || '').trim().toLowerCase() === prodNameLower))
+            );
+            if (linkedMenu) {
+                return getDirectImageList(linkedMenu);
             }
-            return cleaned;
+            return [];
         }
 
         window.normalizeAllProductImages = function () {
@@ -1244,21 +1283,36 @@
             if (Array.isArray(window.state.menuItems)) {
                 window.state.menuItems.forEach(m => {
                     if (!m) return;
-                    // Respect explicit empty images array if user removed all images
-                    if (Array.isArray(m.images)) {
-                        const cleanUrls = m.images.map(extractImageUrl).filter(Boolean);
-                        m.images = cleanUrls;
-                        m.image = cleanUrls[0] || '';
-                        m.imageUrl = cleanUrls[0] || '';
-                    } else {
-                        const cleanUrls = getCleanProductImageList(m);
-                        m.images = cleanUrls;
-                        m.image = cleanUrls[0] || '';
-                        m.imageUrl = cleanUrls[0] || '';
+                    let cleanUrls = getDirectImageList(m);
+                    if (!cleanUrls.length) {
+                        const mNameLower = (m.name || '').trim().toLowerCase();
+                        const linkedSku = (window.state.skuProducts || []).find(p =>
+                            p && (!p.businessName || !m.businessName || p.businessName === m.businessName) &&
+                            ((m.skuProductId && p.id === m.skuProductId) ||
+                             (mNameLower && (p.name || '').trim().toLowerCase() === mNameLower))
+                        );
+                        if (linkedSku) cleanUrls = getDirectImageList(linkedSku);
                     }
+                    m.images = cleanUrls;
+                    m.image = cleanUrls[0] || '';
+                    m.imageUrl = cleanUrls[0] || '';
                 });
             }
         };
+
+        function openImageLightbox(url, title) {
+            if (!url) return;
+            const modal = document.getElementById('image-lightbox-modal');
+            const img = document.getElementById('lightbox-img');
+            const ttl = document.getElementById('lightbox-title');
+            if (img) img.src = url;
+            if (ttl) ttl.textContent = title || 'Product Image';
+            modal?.classList.remove('hidden');
+        }
+
+        function closeImageLightbox() {
+            document.getElementById('image-lightbox-modal')?.classList.add('hidden');
+        }
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -1325,6 +1379,21 @@
                     const ctx = JSON.parse(ctxRaw);
                     if (ctx && ctx.activeStoreName) {
                         window.state.activeStoreName = ctx.activeStoreName;
+                    }
+                    // Hydrate missing images from active store context if available
+                    if (ctx && Array.isArray(ctx.menuItems) && Array.isArray(window.state.menuItems)) {
+                        ctx.menuItems.forEach(cm => {
+                            if (!cm) return;
+                            const cmImg = extractImageUrl(cm.image || cm.imageUrl || (Array.isArray(cm.images) ? cm.images[0] : ''));
+                            if (cmImg) {
+                                const localM = window.state.menuItems.find(m => m && (m.id === cm.id || (m.name || '').toLowerCase() === (cm.name || '').toLowerCase()));
+                                if (localM && !getDirectImageList(localM).length) {
+                                    localM.images = [cmImg];
+                                    localM.image = cmImg;
+                                    localM.imageUrl = cmImg;
+                                }
+                            }
+                        });
                     }
                 }
                 window.normalizeAllProductImages();
@@ -1507,7 +1576,7 @@
         }
 
         /* ===================================================================== */
-        /* 1. ALL PRODUCTS TABLE & ACTIONS                                       */
+        /* 1. ALL PRODUCTS TABLE & ACTIONS (MATCHING MYSTORE ITEM IMAGE)         */
         /* ===================================================================== */
         function renderAllProductsTable() {
             const storeName = getCurrentStoreName();
@@ -1560,9 +1629,15 @@
 
                 const cleanImgs = getCleanProductImageList(p);
                 const primaryImg = cleanImgs[0] || '';
+                const extraBadge = cleanImgs.length > 1
+                    ? `<span class="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-slate-900 text-white text-[9px] font-extrabold border border-white">+${cleanImgs.length - 1}</span>`
+                    : '';
                 const thumb = primaryImg
-                    ? `<img src="${escapeHtml(primaryImg)}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.outerHTML='<div class=\\'w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto\\'><i class=\\'fa-solid fa-box\\'></i></div>';" class="w-10 h-10 rounded-xl object-cover mx-auto border border-slate-200">`
-                    : `<div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto"><i class="fa-solid fa-box"></i></div>`;
+                    ? `<button type="button" onclick="openImageLightbox('${escapeHtml(primaryImg)}', '${escapeHtml(p.name)}')" title="Click to preview MyStore image" class="relative w-12 h-12 rounded-xl overflow-visible mx-auto block group focus:outline-none">
+                           <img src="${escapeHtml(primaryImg)}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.parentElement.outerHTML='<div class=\\'w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto border border-slate-200\\'><i class=\\'fa-solid fa-box\\'></i></div>';" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shadow-xs group-hover:scale-105 transition">
+                           ${extraBadge}
+                       </button>`
+                    : `<div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto border border-slate-200"><i class="fa-solid fa-box"></i></div>`;
 
                 return `
                     <tr class="hover:bg-slate-50/80 transition">
@@ -1745,7 +1820,6 @@
             URL.revokeObjectURL(url);
         }
 
-        // Compress uploaded images to clean 500x500 DataURL so localStorage and Cloud Sync stay well under size limits
         function compressImageFileToDataUrl(file, maxDim = 500, quality = 0.78) {
             return new Promise((resolve) => {
                 const reader = new FileReader();
@@ -1897,7 +1971,7 @@
                     });
                 }
 
-                // Sync image, price, category & description to ALL matching Customer Storefront menuItems
+                // Sync image, price, category & description to ALL matching Customer Storefront (MyStore) menuItems
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
                 const matchedMenus = window.state.menuItems.filter(m =>
                     m && m.businessName === storeName &&
