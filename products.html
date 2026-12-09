@@ -55,6 +55,7 @@
 
         let isApplyingRemote = false;
         let cloudDocRef = null;
+        let imageVaultDocRef = null;
         let lastLocalMutationAt = 0;
 
         function parseTimestamp(val) {
@@ -62,6 +63,21 @@
             if (typeof val === 'number') return val;
             const t = Date.parse(val);
             return Number.isNaN(t) ? 0 : t;
+        }
+
+        function getLocalImageVault() {
+            try {
+                const raw = localStorage.getItem('cmpos_product_images_vault_v1');
+                return raw ? JSON.parse(raw) : {};
+            } catch (_) {
+                return {};
+            }
+        }
+
+        function setLocalImageVault(vault) {
+            try {
+                localStorage.setItem('cmpos_product_images_vault_v1', JSON.stringify(vault || {}));
+            } catch (_) {}
         }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
@@ -78,14 +94,15 @@
                 } else {
                     const localTime = parseTimestamp(prev.updatedAt);
                     const remoteTime = parseTimestamp(item.updatedAt);
+                    const remoteHasImg = (Array.isArray(item.images) && item.images.length > 0) || Boolean(item.image) || Boolean(item.imageUrl);
+                    const localHasImg = (Array.isArray(prev.images) && prev.images.length > 0) || Boolean(prev.image) || Boolean(prev.imageUrl);
+
                     if (localTime > remoteTime) {
                         map.set(k, prev);
                     } else {
                         const merged = { ...prev, ...item };
-                        // Preserve local images if remote item has empty images unless remote is explicitly newer
-                        const remoteHasImg = (Array.isArray(item.images) && item.images.length > 0) || Boolean(item.image) || Boolean(item.imageUrl);
-                        const localHasImg = (Array.isArray(prev.images) && prev.images.length > 0) || Boolean(prev.image) || Boolean(prev.imageUrl);
-                        if (!remoteHasImg && localHasImg && remoteTime <= localTime) {
+                        // Never allow other pages (like home.html) syncing empty image arrays to wipe saved images
+                        if (!remoteHasImg && localHasImg && !prev._imagesExplicitlyCleared) {
                             merged.images = prev.images;
                             merged.image = prev.image;
                             merged.imageUrl = prev.imageUrl;
@@ -124,6 +141,28 @@
                 }
 
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                imageVaultDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'product_images');
+
+                const applyImageVaultPayload = (vaultData) => {
+                    if (!vaultData || typeof vaultData !== 'object' || !vaultData.items) return;
+                    const localVault = getLocalImageVault();
+                    let changed = false;
+                    Object.entries(vaultData.items).forEach(([k, entry]) => {
+                        if (entry && Array.isArray(entry.images) && entry.images.length > 0) {
+                            const localEntry = localVault[k];
+                            if (!localEntry || (entry.updatedAt || 0) >= (localEntry.updatedAt || 0)) {
+                                localVault[k] = entry;
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed) {
+                        setLocalImageVault(localVault);
+                        if (typeof window.normalizeAllProductImages === 'function') window.normalizeAllProductImages();
+                        if (typeof window.persistLocalCacheOnly === 'function') window.persistLocalCacheOnly();
+                        if (typeof window.refreshActiveTabUI === 'function') window.refreshActiveTabUI();
+                    }
+                };
 
                 const applyPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
@@ -157,8 +196,16 @@
                     }
                 };
 
-                const snap = await getDoc(cloudDocRef);
+                const [snap, vaultSnap] = await Promise.all([getDoc(cloudDocRef), getDoc(imageVaultDocRef)]);
+                if (vaultSnap.exists()) applyImageVaultPayload(vaultSnap.data());
                 if (snap.exists()) applyPayload(snap.data());
+
+                onSnapshot(imageVaultDocRef, s => {
+                    if (s.exists() && !s.metadata.hasPendingWrites) {
+                        applyImageVaultPayload(s.data());
+                    }
+                }, () => {});
+
                 onSnapshot(cloudDocRef, s => {
                     if (s.exists() && !s.metadata.hasPendingWrites) {
                         applyPayload(s.data());
@@ -170,7 +217,7 @@
                     if (isApplyingRemote || !window.state || !cloudDocRef) return;
                     lastLocalMutationAt = Date.now();
                     try {
-                        // Ensure Firestore document stays well within 1MB limit by keeping compact images
+                        const vault = getLocalImageVault();
                         const compactSkus = (window.state.skuProducts || []).map(p => {
                             if (!p) return p;
                             const imgs = Array.isArray(p.images) ? p.images.slice(0, 4) : (p.image ? [p.image] : []);
@@ -181,15 +228,21 @@
                             const imgs = Array.isArray(m.images) ? m.images.slice(0, 4) : (m.image ? [m.image] : []);
                             return { ...m, images: imgs, image: imgs[0] || '', imageUrl: imgs[0] || '' };
                         });
-                        await setDoc(cloudDocRef, {
-                            skuProducts: compactSkus,
-                            menuItems: compactMenus,
-                            productCategories: window.state.productCategories || [],
-                            purchases: window.state.purchases || [],
-                            supplierOrders: window.state.supplierOrders || [],
-                            suppliers: window.state.suppliers || [],
-                            updatedAt: Date.now()
-                        }, { merge: true });
+                        await Promise.all([
+                            setDoc(cloudDocRef, {
+                                skuProducts: compactSkus,
+                                menuItems: compactMenus,
+                                productCategories: window.state.productCategories || [],
+                                purchases: window.state.purchases || [],
+                                supplierOrders: window.state.supplierOrders || [],
+                                suppliers: window.state.suppliers || [],
+                                updatedAt: Date.now()
+                            }, { merge: true }),
+                            imageVaultDocRef ? setDoc(imageVaultDocRef, {
+                                items: vault,
+                                updatedAt: Date.now()
+                            }, { merge: true }) : Promise.resolve()
+                        ]);
                     } catch (saveErr) {
                         console.warn('Cloud sync warning:', saveErr);
                     }
@@ -1269,18 +1322,22 @@
             const storeName = getCurrentStoreName();
             const imageUrls = peTempImages.map(extractImageUrl).filter(Boolean);
             const primaryImage = imageUrls[0] || '';
+            const explicitlyCleared = imageUrls.length === 0;
             const existing = (window.state.skuProducts || []).find(p => p.id === editingId && p.businessName === storeName);
             if (existing) {
                 existing.images = imageUrls;
                 existing.image = primaryImage;
                 existing.imageUrl = primaryImage;
+                existing._imagesExplicitlyCleared = explicitlyCleared;
                 existing.updatedAt = Date.now();
+                saveImagesToVault(existing, imageUrls, explicitlyCleared);
             }
             (window.state.menuItems || []).forEach(m => {
                 if (m && m.businessName === storeName && (m.skuProductId === editingId || (existing && (m.name || '').trim().toLowerCase() === (existing.name || '').trim().toLowerCase()))) {
                     m.images = imageUrls;
                     m.image = primaryImage;
                     m.imageUrl = primaryImage;
+                    m._imagesExplicitlyCleared = explicitlyCleared;
                     m.updatedAt = Date.now();
                 }
             });
@@ -1343,8 +1400,65 @@
         };
 
         /* ===================================================================== */
-        /* IMAGE EXTRACTION & MYSTORE SYNCHRONIZATION                            */
+        /* IMAGE EXTRACTION, PERSISTENT VAULT & MYSTORE SYNCHRONIZATION          */
         /* ===================================================================== */
+        const IMAGE_VAULT_KEY = 'cmpos_product_images_vault_v1';
+
+        function readImageVault() {
+            try {
+                const raw = localStorage.getItem(IMAGE_VAULT_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch (_) {
+                return {};
+            }
+        }
+
+        function writeImageVault(vault) {
+            try {
+                localStorage.setItem(IMAGE_VAULT_KEY, JSON.stringify(vault || {}));
+            } catch (_) {}
+        }
+
+        function getVaultKeysForProduct(prod) {
+            if (!prod) return [];
+            const keys = [];
+            if (prod.id) keys.push(`id:${prod.id}`);
+            if (prod.skuProductId) keys.push(`id:${prod.skuProductId}`);
+            const store = (prod.businessName || getCurrentStoreName() || '').trim().toLowerCase();
+            const name = (prod.name || '').trim().toLowerCase();
+            if (store && name) keys.push(`name:${store}::${name}`);
+            if (prod.barcode) keys.push(`bc:${store}::${String(prod.barcode).trim()}`);
+            return keys;
+        }
+
+        function saveImagesToVault(prod, imageUrls, explicitlyCleared = false) {
+            if (!prod) return;
+            const vault = readImageVault();
+            const keys = getVaultKeysForProduct(prod);
+            const clean = Array.isArray(imageUrls) ? imageUrls.map(extractImageUrl).filter(Boolean).slice(0, 4) : [];
+            keys.forEach(k => {
+                if (explicitlyCleared) {
+                    delete vault[k];
+                } else if (clean.length > 0) {
+                    vault[k] = { images: clean, updatedAt: Date.now() };
+                }
+            });
+            writeImageVault(vault);
+        }
+
+        function lookupImagesFromVault(prod) {
+            if (!prod || prod._imagesExplicitlyCleared) return [];
+            const vault = readImageVault();
+            const keys = getVaultKeysForProduct(prod);
+            for (const k of keys) {
+                if (vault[k] && Array.isArray(vault[k].images) && vault[k].images.length > 0) {
+                    const urls = vault[k].images.map(extractImageUrl).filter(Boolean);
+                    if (urls.length > 0) return urls;
+                }
+            }
+            return [];
+        }
+
         function extractImageUrl(entry) {
             if (!entry) return '';
             if (typeof entry === 'string') {
@@ -1375,11 +1489,16 @@
             return collected;
         }
 
-        // Resolves product images from either the SKU record or its linked MyStore (menuItems) item
+        // Resolves product images from SKU record, persistent vault, or linked MyStore (menuItems)
         function getCleanProductImageList(prod) {
             if (!prod) return [];
+            if (prod._imagesExplicitlyCleared) return [];
+
             const direct = getDirectImageList(prod);
             if (direct.length > 0) return direct;
+
+            const vaulted = lookupImagesFromVault(prod);
+            if (vaulted.length > 0) return vaulted;
 
             const storeName = prod.businessName || getCurrentStoreName();
             const prodNameLower = (prod.name || '').trim().toLowerCase();
@@ -1389,7 +1508,10 @@
                  (prodNameLower && (m.name || '').trim().toLowerCase() === prodNameLower))
             );
             if (linkedMenu) {
-                return getDirectImageList(linkedMenu);
+                const menuDirect = getDirectImageList(linkedMenu);
+                if (menuDirect.length > 0) return menuDirect;
+                const menuVaulted = lookupImagesFromVault(linkedMenu);
+                if (menuVaulted.length > 0) return menuVaulted;
             }
             return [];
         }
@@ -1402,12 +1524,16 @@
                     p.images = cleanUrls;
                     p.image = cleanUrls[0] || '';
                     p.imageUrl = cleanUrls[0] || '';
+                    if (cleanUrls.length > 0) {
+                        saveImagesToVault(p, cleanUrls, false);
+                    }
                 });
             }
             if (Array.isArray(window.state.menuItems)) {
                 window.state.menuItems.forEach(m => {
                     if (!m) return;
                     let cleanUrls = getDirectImageList(m);
+                    if (!cleanUrls.length) cleanUrls = lookupImagesFromVault(m);
                     if (!cleanUrls.length) {
                         const mNameLower = (m.name || '').trim().toLowerCase();
                         const linkedSku = (window.state.skuProducts || []).find(p =>
@@ -1415,11 +1541,14 @@
                             ((m.skuProductId && p.id === m.skuProductId) ||
                              (mNameLower && (p.name || '').trim().toLowerCase() === mNameLower))
                         );
-                        if (linkedSku) cleanUrls = getDirectImageList(linkedSku);
+                        if (linkedSku) cleanUrls = getCleanProductImageList(linkedSku);
                     }
                     m.images = cleanUrls;
                     m.image = cleanUrls[0] || '';
                     m.imageUrl = cleanUrls[0] || '';
+                    if (cleanUrls.length > 0) {
+                        saveImagesToVault(m, cleanUrls, false);
+                    }
                 });
             }
         };
@@ -1845,6 +1974,9 @@
         function deleteProductById(prodId) {
             const storeName = getCurrentStoreName();
             const targetProd = (window.state.skuProducts || []).find(p => p.id === prodId && p.businessName === storeName);
+            if (targetProd) {
+                saveImagesToVault(targetProd, [], true);
+            }
             window.state.skuProducts = (window.state.skuProducts || []).filter(p => !(p.id === prodId && p.businessName === storeName));
             if (targetProd) {
                 window.state.menuItems = (window.state.menuItems || []).filter(m =>
@@ -2066,6 +2198,7 @@
             }
             const imageUrls = peTempImages.map(extractImageUrl).filter(Boolean);
             const primaryImage = imageUrls[0] || '';
+            const explicitlyCleared = imageUrls.length === 0;
 
             if (editingId) {
                 const existing = (window.state.skuProducts || []).find(p => p.id === editingId && p.businessName === storeName);
@@ -2090,9 +2223,11 @@
                         images: imageUrls,
                         image: primaryImage,
                         imageUrl: primaryImage,
+                        _imagesExplicitlyCleared: explicitlyCleared,
                         ownerKey,
                         updatedAt: nowTs
                     });
+                    saveImagesToVault(existing, imageUrls, explicitlyCleared);
                 }
 
                 // Sync image, price, category & description to ALL matching Customer Storefront (MyStore) menuItems
@@ -2114,13 +2249,15 @@
                             images: imageUrls,
                             image: primaryImage,
                             imageUrl: primaryImage,
+                            _imagesExplicitlyCleared: explicitlyCleared,
                             desc: shortDesc || matchedMenu.desc || `Barcode: ${barcode}`,
                             detailDesc,
                             updatedAt: nowTs
                         });
+                        saveImagesToVault(matchedMenu, imageUrls, explicitlyCleared);
                     });
                 } else {
-                    window.state.menuItems.push({
+                    const newMenuObj = {
                         id: 'm-' + nowTs,
                         skuProductId: editingId,
                         businessName: storeName,
@@ -2133,15 +2270,18 @@
                         images: imageUrls,
                         image: primaryImage,
                         imageUrl: primaryImage,
+                        _imagesExplicitlyCleared: explicitlyCleared,
                         desc: shortDesc || `Barcode: ${barcode}`,
                         detailDesc,
                         updatedAt: nowTs
-                    });
+                    };
+                    window.state.menuItems.push(newMenuObj);
+                    saveImagesToVault(newMenuObj, imageUrls, explicitlyCleared);
                 }
                 showToast(`${t('toastUpdated')} "${name}"!`, 'success');
             } else {
                 const newSkuId = 'sku-' + nowTs;
-                window.state.skuProducts.unshift({
+                const newSkuObj = {
                     id: newSkuId,
                     businessName: storeName,
                     ownerKey,
@@ -2163,11 +2303,15 @@
                     images: imageUrls,
                     image: primaryImage,
                     imageUrl: primaryImage,
+                    _imagesExplicitlyCleared: explicitlyCleared,
                     createdAt: new Date().toISOString().split('T')[0],
                     updatedAt: nowTs
-                });
+                };
+                window.state.skuProducts.unshift(newSkuObj);
+                saveImagesToVault(newSkuObj, imageUrls, explicitlyCleared);
+
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
-                window.state.menuItems.push({
+                const newMenuObj = {
                     id: 'm-' + (nowTs + 1),
                     skuProductId: newSkuId,
                     businessName: storeName,
@@ -2180,10 +2324,13 @@
                     images: imageUrls,
                     image: primaryImage,
                     imageUrl: primaryImage,
+                    _imagesExplicitlyCleared: explicitlyCleared,
                     desc: shortDesc || `Barcode: ${barcode}`,
                     detailDesc,
                     updatedAt: nowTs
-                });
+                };
+                window.state.menuItems.push(newMenuObj);
+                saveImagesToVault(newMenuObj, imageUrls, explicitlyCleared);
                 showToast(`${t('toastPublished')} "${name}" ${t('toastTo')} ${storeName}!`, 'success');
             }
 
