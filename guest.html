@@ -185,6 +185,15 @@
                         if (data.storeProfiles && typeof data.storeProfiles === 'object') {
                             window.state.storeProfiles = { ...window.state.storeProfiles, ...data.storeProfiles };
                         }
+                        if (data.storeLogos && typeof data.storeLogos === 'object') {
+                            window.state.storeLogos = { ...window.state.storeLogos, ...data.storeLogos };
+                        }
+                        if (data.portfolios && typeof data.portfolios === 'object') {
+                            window.state.portfolios = { ...window.state.portfolios, ...data.portfolios };
+                        }
+                        if (data.roleForms && typeof data.roleForms === 'object') {
+                            window.state.roleForms = { ...window.state.roleForms, ...data.roleForms };
+                        }
                         if (data.systemUpdate && typeof data.systemUpdate === 'object') {
                             window.state.systemUpdate = data.systemUpdate;
                             if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
@@ -346,7 +355,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- GUEST STOREFRONT & REGISTERED STORES DIRECTORY VIEW                   -->
+    <!-- GUEST STOREFRONT & MERCHANT DIRECTORY VIEW                            -->
     <!-- ===================================================================== -->
     <div id="view-guest" class="flex-1 flex flex-col bg-slate-50">
         <!-- Guest Top Header -->
@@ -374,7 +383,7 @@
             </div>
         </header>
 
-        <!-- Guest Registered Store Directory Content -->
+        <!-- Guest Merchant Directory Content -->
         <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
             <div id="guest-merchant-directory-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
@@ -383,30 +392,101 @@
                         <p data-i18n="selectMerchantSub" class="text-xs text-slate-500 mt-0.5">Click an underlined registered store name below to browse their applied menu &amp; place an order</p>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold">
-                        <i class="fa-solid fa-store mr-1"></i> <span id="guest-active-merchant-badge">No Store Selected</span>
+                        <i class="fa-solid fa-store mr-1"></i> <span id="guest-active-merchant-badge">Click a Store Below</span>
                     </span>
                 </div>
                 <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
             </div>
 
-            <!-- Selected Registered Store Storefront & Applied Catalog -->
-            <div id="guest-storefront-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Left: Store Applied Menu / Product Catalog (8 cols) -->
+            <!-- Selected Registered Store Storefront & Applied Catalog (Hidden until guest clicks a store) -->
+            <div id="guest-storefront-workspace" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pop-in">
+                <!-- Left: Store Profile, Cover Photo, Action Buttons & Active Section (8 cols) -->
                 <div class="lg:col-span-8 space-y-4">
-                    <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3 transition-all" style="background-color: rgb(255, 255, 255); border-color: rgb(226, 232, 240);">
-                        <div id="guest-store-cover-banner" class="hidden w-full h-36 rounded-2xl bg-cover bg-center border border-slate-200"></div>
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Registered Store</div>
-                                <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900">No Registered Store Selected</h3>
-                                <p id="guest-store-about-text" class="text-xs text-slate-500 mt-1">Browse items applied by this store &amp; place your order instantly.</p>
-                            </div>
-                            <span id="guest-store-category-pill" class="px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-bold">Storefront</span>
+                    <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all" style="background-color: rgb(255, 255, 255); border-color: rgb(226, 232, 240);">
+                        <!-- Cover Photo Banner -->
+                        <div id="guest-store-cover-banner" class="w-full h-40 sm:h-52 bg-gradient-to-r from-slate-800 via-emerald-900 to-slate-900 bg-cover bg-center relative">
+                            <button type="button" onclick="clearSelectedGuestMerchant()"
+                                class="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-slate-950/70 hover:bg-slate-950 text-white backdrop-blur-xs text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+                                <i class="fa-solid fa-grid-2"></i> <span>All Stores</span>
+                            </button>
                         </div>
-                        <div id="guest-category-pills" class="hidden flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
+
+                        <div class="p-5 sm:p-6 pt-0 space-y-4">
+                            <!-- Profile Photo & Store Title Row -->
+                            <div class="flex flex-wrap items-end justify-between gap-4 -mt-10 sm:-mt-12 relative z-10">
+                                <div class="flex items-end gap-3.5">
+                                    <div id="guest-store-profile-avatar" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white border-4 border-white shadow-lg overflow-hidden flex items-center justify-center text-3xl font-extrabold text-emerald-700 shrink-0">
+                                        <i class="fa-solid fa-store"></i>
+                                    </div>
+                                    <div class="pb-1">
+                                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Registered Store</div>
+                                        <h3 id="guest-store-name-heading" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">Store Name</h3>
+                                    </div>
+                                </div>
+                                <span id="guest-store-category-pill" class="px-3.5 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-2xs">Storefront</span>
+                            </div>
+
+                            <!-- Store Bio / About Us & Edit Store Details -->
+                            <div class="space-y-2">
+                                <p id="guest-store-about-text" class="text-xs sm:text-sm text-slate-600 leading-relaxed">Browse items applied by this store &amp; place your order instantly.</p>
+                                <div id="guest-store-meta-badges" class="flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600"></div>
+                            </div>
+
+                            <!-- View Menu / View Portfolio / View Form / More Action Buttons -->
+                            <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                                <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')"
+                                    class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all">
+                                    <i class="fa-solid fa-utensils"></i> <span>View Menu</span>
+                                </button>
+                                <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')"
+                                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    <i class="fa-solid fa-images"></i> <span>View Portfolio</span>
+                                </button>
+                                <button type="button" id="guest-tab-btn-FORM" onclick="switchGuestStoreSection('FORM')"
+                                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    <i class="fa-solid fa-file-signature"></i> <span>View Form</span>
+                                </button>
+                                <button type="button" id="guest-tab-btn-INFO" onclick="switchGuestStoreSection('INFO')"
+                                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    <i class="fa-solid fa-circle-info"></i> <span>More Info</span>
+                                </button>
+                            </div>
+
+                            <div id="guest-category-pills" class="hidden flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
+                        </div>
                     </div>
 
-                    <div id="guest-catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+                    <!-- SECTION 1: APPLIED MENU & PRODUCTS CATALOG -->
+                    <div id="guest-section-MENU" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+
+                    <!-- SECTION 2: PORTFOLIO & WORK SHOWCASE -->
+                    <div id="guest-section-PORTFOLIO" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h4 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-images text-purple-600"></i>
+                                <span>Portfolio &amp; Work Showcase</span>
+                            </h4>
+                        </div>
+                        <div id="guest-portfolio-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+                    </div>
+
+                    <!-- SECTION 3: ROLE-TAILORED GUEST INTAKE / BOOKING FORM -->
+                    <div id="guest-section-FORM" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+                        <div class="border-b border-slate-100 pb-3">
+                            <h4 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-file-signature text-amber-500"></i>
+                                <span id="guest-role-form-title">Store Booking &amp; Inquiry Form</span>
+                            </h4>
+                            <p class="text-xs text-slate-500 mt-0.5">Fill in the form details provided by this store</p>
+                        </div>
+                        <form id="guest-dynamic-role-form" onsubmit="submitGuestCustomRoleForm(event)" class="space-y-3 text-xs"></form>
+                    </div>
+
+                    <!-- SECTION 4: MORE STORE INFO & PAYMENT TERMS -->
+                    <div id="guest-section-INFO" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
+                        <h4 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Store Details &amp; Terms</h4>
+                        <div id="guest-store-more-info-content" class="space-y-3"></div>
+                    </div>
                 </div>
 
                 <!-- Right: Guest Cart & Checkout Form (4 cols) -->
@@ -653,12 +733,16 @@
             chatMessages: [],
             storeDecorations: {},
             storeProfiles: {},
+            storeLogos: {},
+            portfolios: {},
+            roleForms: {},
             systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
             lastGuestShop: null
         };
 
         let guestState = {
             selectedShop: '',
+            activeSection: 'MENU',
             selectedCategory: 'ALL',
             orderType: 'Dine In',
             tableOrName: '',
@@ -704,7 +788,7 @@
                     }
                 }
 
-                // Also read active account context if Admin/Staff just registered or added products on this device
+                // Read active account context if Admin/Staff registered or added products on this device
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
@@ -869,24 +953,48 @@
             const shopParam = (urlParams.get('shop') || '').trim();
             const merchants = getAllPublicMerchantStores();
 
+            // Only pre-select a store if explicitly opened via ?shop=... QR link
             if (shopParam && !isLegacySampleStore(shopParam)) {
                 const matched = merchants.find(m => m.toLowerCase() === shopParam.toLowerCase());
                 guestState.selectedShop = matched || shopParam;
                 return;
             }
 
+            // If user already clicked a store in this session, keep it if still valid
             if (guestState.selectedShop && merchants.some(m => m.toLowerCase() === guestState.selectedShop.toLowerCase())) {
                 return;
             }
 
-            if (window.state.lastGuestShop && merchants.some(m => m.toLowerCase() === window.state.lastGuestShop.toLowerCase())) {
-                const matched = merchants.find(m => m.toLowerCase() === window.state.lastGuestShop.toLowerCase());
-                guestState.selectedShop = matched;
-                return;
-            }
-
-            guestState.selectedShop = merchants[0] || '';
+            // Otherwise keep unselected so items and storefront stay hidden until guest clicks a registered store
+            guestState.selectedShop = '';
         };
+
+        function clearSelectedGuestMerchant() {
+            guestState.selectedShop = '';
+            guestState.activeSection = 'MENU';
+            guestState.selectedCategory = 'ALL';
+            guestState.cart = [];
+            renderGuestMerchantDirectory();
+            renderGuestStorefront();
+        }
+
+        function switchGuestStoreSection(sectionKey) {
+            guestState.activeSection = sectionKey;
+            ['MENU', 'PORTFOLIO', 'FORM', 'INFO'].forEach(sec => {
+                const panel = document.getElementById(`guest-section-${sec}`);
+                if (panel) panel.classList.toggle('hidden', sec !== sectionKey);
+                const btn = document.getElementById(`guest-tab-btn-${sec}`);
+                if (btn) {
+                    btn.className = sec === sectionKey
+                        ? 'px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all'
+                        : 'px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all';
+                }
+            });
+            const catPills = document.getElementById('guest-category-pills');
+            if (catPills) {
+                catPills.classList.toggle('hidden', sectionKey !== 'MENU' || !catPills.innerHTML.trim());
+            }
+        }
 
         function renderGuestMerchantDirectory() {
             const grid = document.getElementById('guest-merchant-directory-grid');
@@ -915,6 +1023,8 @@
                      (a.workAt || '').trim().toLowerCase() === storeKey ||
                      (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeKey)))
                 ) || {};
+                const profile = (window.state.storeProfiles || {})[storeName] || {};
+                const logoUrl = (window.state.storeLogos || {})[storeName] || profile.profilePhoto || profile.logoUrl || '';
                 const isSelected = storeKey === String(guestState.selectedShop || '').trim().toLowerCase();
                 const badgeType = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
@@ -922,12 +1032,17 @@
                     : 'Dine In • Walk In • Takeaway';
                 return `
                     <button type="button" onclick="selectGuestMerchant('${escapeHtml(storeName)}')"
-                        class="p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between gap-2 ${isSelected ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-400'}">
-                        <div class="flex items-start justify-between gap-2">
-                            <span class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 underline-offset-4">${escapeHtml(storeName)}</span>
-                            <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(badgeType)}</span>
+                        class="p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3.5 ${isSelected ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-400'}">
+                        ${logoUrl
+                            ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0">`
+                            : `<div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-extrabold shrink-0"><i class="fa-solid fa-store"></i></div>`}
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex items-start justify-between gap-2">
+                                <span class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 underline-offset-4 truncate">${escapeHtml(storeName)}</span>
+                                <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(badgeType)}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(modes)}</div>
                         </div>
-                        <div class="text-[11px] text-slate-500">${escapeHtml(modes)}</div>
                     </button>
                 `;
             }).join('');
@@ -935,6 +1050,7 @@
 
         function selectGuestMerchant(storeName) {
             guestState.selectedShop = storeName;
+            guestState.activeSection = 'MENU';
             guestState.selectedCategory = 'ALL';
             guestState.cart = [];
             if (window.state) {
@@ -943,6 +1059,10 @@
             }
             renderGuestMerchantDirectory();
             renderGuestStorefront();
+            const workspace = document.getElementById('guest-storefront-workspace');
+            if (workspace) {
+                workspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         }
 
         function renderGuestStorefront() {
@@ -951,39 +1071,27 @@
             const storeKey = storeName.trim().toLowerCase();
 
             const badge = document.getElementById('guest-active-merchant-badge');
+            const workspace = document.getElementById('guest-storefront-workspace');
+
+            // Hide items & storefront completely until the guest clicks a registered store
+            if (!storeName) {
+                if (badge) badge.textContent = 'Click a Store Below';
+                if (workspace) workspace.classList.add('hidden');
+                return;
+            }
+
+            if (workspace) workspace.classList.remove('hidden');
+
             const heading = document.getElementById('guest-store-name-heading');
             const about = document.getElementById('guest-store-about-text');
             const catPill = document.getElementById('guest-store-category-pill');
             const heroCard = document.getElementById('guest-store-hero-card');
+            const coverBanner = document.getElementById('guest-store-cover-banner');
+            const profileAvatar = document.getElementById('guest-store-profile-avatar');
+            const metaBadges = document.getElementById('guest-store-meta-badges');
             const placeOrderBtn = document.getElementById('guest-place-order-submit-btn');
             const catContainer = document.getElementById('guest-category-pills');
-            const catalogGrid = document.getElementById('guest-catalog-grid');
-
-            if (!storeName) {
-                if (badge) badge.textContent = 'No Store Selected';
-                if (heading) heading.textContent = 'No Registered Store Selected';
-                if (about) about.textContent = 'Select a registered store above once an Admin or Staff publishes their store.';
-                if (catPill) catPill.textContent = 'Storefront';
-                if (catContainer) {
-                    catContainer.innerHTML = '';
-                    catContainer.classList.add('hidden');
-                }
-                if (catalogGrid) {
-                    catalogGrid.innerHTML = `
-                        <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
-                                <i class="fa-solid fa-store-slash"></i>
-                            </div>
-                            <h4 class="font-extrabold text-sm text-slate-800">No Store Menu Available</h4>
-                            <p class="text-xs text-slate-500 max-w-md mx-auto">
-                                No registered store has applied a menu yet.
-                            </p>
-                        </div>
-                    `;
-                }
-                renderGuestCart();
-                return;
-            }
+            const catalogGrid = document.getElementById('guest-section-MENU');
 
             const adminObj = (window.state.admins || []).find(a =>
                 !a.deleted &&
@@ -993,10 +1101,12 @@
             ) || {};
             const profile = (window.state.storeProfiles || {})[storeName] || {};
             const deco = (window.state.storeDecorations || {})[storeName] || {};
+            const logoUrl = (window.state.storeLogos || {})[storeName] || profile.profilePhoto || profile.logoUrl || '';
+            const coverUrl = deco.coverPhoto || deco.bannerUrl || profile.coverPhoto || profile.bannerUrl || '';
 
             if (badge) badge.textContent = storeName;
             if (heading) heading.textContent = storeName;
-            if (about) about.textContent = profile.aboutUs || 'Browse items applied by this store & place your order instantly.';
+            if (about) about.textContent = profile.aboutUs || profile.bio || 'Welcome to our official store! Browse our applied menu, portfolio, and services.';
             if (catPill) {
                 catPill.textContent = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
@@ -1005,8 +1115,41 @@
                 heroCard.style.backgroundColor = deco.cardColor || '#ffffff';
                 heroCard.style.borderColor = deco.storeColor || '#e2e8f0';
             }
+            if (coverBanner) {
+                if (coverUrl) {
+                    coverBanner.style.backgroundImage = `url('${coverUrl.replace(/'/g, "\\'")}')`;
+                    coverBanner.style.backgroundColor = deco.storeColor || '#0f172a';
+                } else {
+                    coverBanner.style.backgroundImage = '';
+                    coverBanner.style.backgroundColor = deco.storeColor || '#0f172a';
+                }
+            }
+            if (profileAvatar) {
+                if (logoUrl) {
+                    profileAvatar.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover">`;
+                } else {
+                    profileAvatar.innerHTML = `<i class="fa-solid fa-store"></i>`;
+                }
+            }
+            if (metaBadges) {
+                const badges = [];
+                if (adminObj.industryName) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-briefcase mr-1 text-slate-500"></i>${escapeHtml(adminObj.industryName)}</span>`);
+                if (profile.address) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-location-dot mr-1 text-rose-500"></i>${escapeHtml(profile.address)}</span>`);
+                if (profile.phone) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
+                if (profile.operatingHours) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-regular fa-clock mr-1 text-amber-600"></i>${escapeHtml(profile.operatingHours)}</span>`);
+                metaBadges.innerHTML = badges.join('');
+            }
             if (placeOrderBtn && deco.buttonColor) {
                 placeOrderBtn.style.backgroundColor = deco.buttonColor;
+            }
+
+            // Populate Service Modes applied by Admin/Staff
+            const orderModeSelect = document.getElementById('guest-order-type-select');
+            if (orderModeSelect && Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length) {
+                orderModeSelect.innerHTML = adminObj.serviceModes
+                    .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+                    .join('');
+                handleGuestOrderTypeChange(orderModeSelect.value);
             }
 
             // Strictly load ONLY menu items & products belonging to THIS exact registered store
@@ -1034,7 +1177,7 @@
             });
 
             if (catContainer) {
-                if (!combined.length) {
+                if (!combined.length || guestState.activeSection !== 'MENU') {
                     catContainer.innerHTML = '';
                     catContainer.classList.add('hidden');
                 } else {
@@ -1095,7 +1238,121 @@
                     `).join('');
                 }
             }
+
+            renderGuestPortfolioSection(storeName);
+            renderGuestRoleFormSection(storeName);
+            renderGuestMoreInfoSection(storeName, adminObj, profile);
+            switchGuestStoreSection(guestState.activeSection || 'MENU');
             renderGuestCart();
+        }
+
+        function renderGuestPortfolioSection(storeName) {
+            const grid = document.getElementById('guest-portfolio-grid');
+            if (!grid) return;
+            const portfolioData = (window.state.portfolios || {})[storeName];
+            const items = Array.isArray(portfolioData)
+                ? portfolioData
+                : Array.isArray(portfolioData?.items)
+                    ? portfolioData.items
+                    : [];
+            if (!items.length) {
+                grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400">No portfolio items published by ${escapeHtml(storeName)} yet.</div>`;
+                return;
+            }
+            grid.innerHTML = items.map(item => `
+                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
+                    ${item.url || item.image
+                        ? `<img src="${escapeHtml(item.url || item.image)}" alt="${escapeHtml(item.title || 'Portfolio')}" class="w-full h-44 object-cover">`
+                        : ''}
+                    <div class="p-3">
+                        <div class="font-extrabold text-xs text-slate-900">${escapeHtml(item.title || 'Showcase Item')}</div>
+                        ${item.desc ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.desc)}</p>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderGuestRoleFormSection(storeName) {
+            const formEl = document.getElementById('guest-dynamic-role-form');
+            if (!formEl) return;
+            const formCfg = (window.state.roleForms || {})[storeName];
+            const fields = Array.isArray(formCfg)
+                ? formCfg
+                : Array.isArray(formCfg?.fields)
+                    ? formCfg.fields
+                    : [];
+            if (!fields.length) {
+                formEl.innerHTML = `<div class="text-center py-8 text-slate-400">No custom booking or intake form published by ${escapeHtml(storeName)} yet.</div>`;
+                return;
+            }
+            formEl.innerHTML = fields.map((f, idx) => {
+                if (f.type === 'SUBJECT' || f.isSubject) {
+                    return `<div class="pt-2 font-extrabold text-sm text-indigo-900 border-b border-indigo-100 pb-1">${escapeHtml(f.label || f.title || 'Section')}</div>`;
+                }
+                return `
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">${escapeHtml(f.label || `Field ${idx + 1}`)}</label>
+                        <input type="text" name="custom_field_${idx}" data-field-label="${escapeHtml(f.label || `Field ${idx + 1}`)}"
+                            placeholder="${escapeHtml(f.placeholder || 'Enter details...')}"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
+                    </div>
+                `;
+            }).join('') + `
+                <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-xs">
+                    Submit Form to ${escapeHtml(storeName)}
+                </button>
+            `;
+        }
+
+        function submitGuestCustomRoleForm(e) {
+            e.preventDefault();
+            const inputs = e.target.querySelectorAll('input[data-field-label]');
+            const summary = Array.from(inputs)
+                .map(inp => `${inp.getAttribute('data-field-label')}: ${inp.value.trim()}`)
+                .filter(line => !line.endsWith(': '))
+                .join(' | ');
+            if (!summary) {
+                showToast('Please fill in at least one field.', 'warning');
+                return;
+            }
+            const orderNumber = 'FRM-' + Math.floor(100000 + Math.random() * 900000);
+            window.state.orders.unshift({
+                orderNumber,
+                businessName: guestState.selectedShop,
+                tableOrName: summary.slice(0, 60),
+                orderType: 'Booking / Form',
+                paymentMethod: 'Form Submission',
+                status: 'PENDING',
+                items: [{ name: summary, qty: 1, price: 0 }],
+                subTotal: 0,
+                grandTotal: 0,
+                timestamp: new Date().toLocaleString()
+            });
+            saveState();
+            e.target.reset();
+            showToast(`Form submitted to ${guestState.selectedShop}!`, 'success');
+        }
+
+        function renderGuestMoreInfoSection(storeName, adminObj, profile) {
+            const box = document.getElementById('guest-store-more-info-content');
+            if (!box) return;
+            box.innerHTML = `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div class="font-extrabold text-slate-900">About ${escapeHtml(storeName)}</div>
+                    <p class="text-slate-600">${escapeHtml(profile.aboutUs || 'Registered merchant on My Business cmPOS.')}</p>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div class="font-extrabold text-slate-900">Payment Terms &amp; Notes</div>
+                    <p class="text-slate-600">${escapeHtml(profile.paymentTerms || 'Pay at Counter, Merchant QR, or Cash on Delivery (COD).')}</p>
+                </div>
+                ${Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length ? `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div class="font-extrabold text-slate-900">Available Service Modes</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${adminObj.serviceModes.map(m => `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">${escapeHtml(m)}</span>`).join('')}
+                    </div>
+                </div>` : ''}
+            `;
         }
 
         function filterGuestCatalogCategory(cat) {
