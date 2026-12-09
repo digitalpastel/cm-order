@@ -297,6 +297,7 @@
                                 <div class="pt-10 sm:pt-12">
                                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Merchant</div>
                                     <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900 leading-tight">Storefront</h3>
+                                    <div id="guest-store-meta-badges" class="flex flex-wrap items-center gap-1.5 mt-1"></div>
                                 </div>
                             </div>
 
@@ -327,7 +328,7 @@
 
                     <form onsubmit="submitGuestOrder(event)" class="space-y-3 pt-3 border-t border-slate-100 text-xs">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Order / Service Mode *</label>
+                            <label for="guest-order-type-select" class="block font-bold text-slate-700 mb-1">Order / Service Mode *</label>
                             <select id="guest-order-type-select" onchange="handleGuestOrderTypeChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
                                 <option value="Dine In">Dine In</option>
                                 <option value="Walk In">Walk In</option>
@@ -338,24 +339,25 @@
                         </div>
 
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Table No. or Your Name *</label>
+                            <label for="guest-table-or-name" class="block font-bold text-slate-700 mb-1">Table No. or Your Name *</label>
                             <input type="text" id="guest-table-or-name" required="" placeholder="e.g. Table 4 or Ahmad" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
                         </div>
 
                         <div id="guest-cod-address-wrap" class="hidden">
-                            <label class="block font-bold text-amber-900 mb-1">COD Delivery Address *</label>
+                            <label for="guest-cod-address" class="block font-bold text-amber-900 mb-1">COD Delivery Address *</label>
                             <textarea id="guest-cod-address" rows="2" placeholder="Enter full delivery address &amp; phone..." class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 font-semibold outline-none"></textarea>
                         </div>
 
                         <div>
                             <label for="guest-payment-method" class="block font-bold text-slate-700 mb-1">Payment Method *</label>
-                            <select id="guest-payment-method" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                            <select id="guest-payment-method" onchange="handleGuestPaymentMethodChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
                                 <option value="Cash (pay at counter)">Cash (pay at counter)</option>
                                 <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
                                 <option value="Online transfer">Online transfer</option>
                                 <option value="QR bank payment (pay at counter)">QR bank payment (pay at counter)</option>
                             </select>
-                            <p id="guest-payment-terms-hint" class="hidden text-[11px] text-slate-500 mt-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5"></p>
+                            <div id="guest-accepted-payments-badges" class="flex flex-wrap gap-1 mt-1.5"></div>
+                            <p id="guest-payment-terms-hint" class="hidden text-[11px] text-slate-600 mt-1.5 bg-amber-50/70 border border-amber-200 rounded-xl px-2.5 py-1.5"></p>
                         </div>
 
                         <div class="bg-slate-50 rounded-2xl p-3 space-y-1 border border-slate-200">
@@ -734,38 +736,80 @@
             window.renderMyStorePage();
         }
 
-        function syncStorePaymentMethodOptions(storeName, profile) {
-            const paySelect = document.getElementById('guest-payment-method');
-            const termsHint = document.getElementById('guest-payment-terms-hint');
-            if (!paySelect) return;
-
-            const defaultMethods = [
-                'Cash (pay at counter)',
-                'Cash on Delivery (COD)',
-                'Online transfer',
-                'QR bank payment (pay at counter)'
-            ];
-            const configuredMethod = (profile?.paymentMethod || '').trim();
-            const methods = configuredMethod
-                ? [configuredMethod, ...defaultMethods.filter(m => m !== configuredMethod)]
-                : defaultMethods;
-
-            paySelect.innerHTML = methods
-                .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
-                .join('');
-
-            if (configuredMethod) {
-                paySelect.value = configuredMethod;
+        function syncStoreServiceModesAndPayment(storeName, adminObj, profile) {
+            // 1. Sync Order / Service Modes from Admin/Staff Edit Store
+            const modeSelect = document.getElementById('guest-order-type-select');
+            if (modeSelect) {
+                const defaultModes = ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking'];
+                const configuredModes = Array.isArray(adminObj?.serviceModes) && adminObj.serviceModes.length
+                    ? adminObj.serviceModes
+                    : defaultModes;
+                const previousMode = modeSelect.value;
+                modeSelect.innerHTML = configuredModes
+                    .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+                    .join('');
+                if (configuredModes.includes(previousMode)) {
+                    modeSelect.value = previousMode;
+                } else {
+                    modeSelect.value = configuredModes[0];
+                }
+                guestState.orderType = modeSelect.value;
+                document.getElementById('guest-cod-address-wrap')?.classList.toggle('hidden', modeSelect.value !== 'COD Delivery');
             }
 
+            // 2. Sync Payment Methods (checkbox selections from Edit Store)
+            const paySelect = document.getElementById('guest-payment-method');
+            const badgesWrap = document.getElementById('guest-accepted-payments-badges');
+            const termsHint = document.getElementById('guest-payment-terms-hint');
+            if (paySelect) {
+                const defaultMethods = [
+                    'Cash (pay at counter)',
+                    'Cash on Delivery (COD)',
+                    'Online transfer',
+                    'QR bank payment (pay at counter)'
+                ];
+                const configuredMethods = Array.isArray(profile?.paymentMethods) && profile.paymentMethods.length
+                    ? profile.paymentMethods
+                    : (profile?.paymentMethod ? [profile.paymentMethod] : defaultMethods);
+
+                const previousPay = paySelect.value;
+                paySelect.innerHTML = configuredMethods
+                    .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+                    .join('');
+
+                if (configuredMethods.includes(previousPay)) {
+                    paySelect.value = previousPay;
+                } else {
+                    paySelect.value = configuredMethods[0];
+                }
+
+                if (badgesWrap) {
+                    badgesWrap.innerHTML = configuredMethods.map(m =>
+                        `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">${escapeHtml(m)}</span>`
+                    ).join('');
+                }
+            }
+
+            // 3. Sync Payment Terms from Edit Store
             if (termsHint) {
                 const terms = (profile?.paymentTerms || '').trim();
                 if (terms) {
-                    termsHint.textContent = terms;
+                    termsHint.innerHTML = `<i class="fa-solid fa-circle-info text-amber-600 mr-1"></i><strong>Payment Terms:</strong> ${escapeHtml(terms)}`;
                     termsHint.classList.remove('hidden');
                 } else {
                     termsHint.textContent = '';
                     termsHint.classList.add('hidden');
+                }
+            }
+        }
+
+        function handleGuestPaymentMethodChange(val) {
+            const modeSelect = document.getElementById('guest-order-type-select');
+            if (val === 'Cash on Delivery (COD)' && modeSelect) {
+                const hasCodMode = Array.from(modeSelect.options).some(o => o.value === 'COD Delivery');
+                if (hasCodMode && modeSelect.value !== 'COD Delivery') {
+                    modeSelect.value = 'COD Delivery';
+                    handleGuestOrderTypeChange('COD Delivery');
                 }
             }
         }
@@ -821,12 +865,18 @@
                 }).join('');
             }
 
+            // Always pick up the latest active store name if admin edited their store name
+            if (isAdminPreview && window.state.activeStoreName) {
+                guestState.selectedShop = window.state.activeStoreName;
+            }
             const storeName = guestState.selectedShop || merchants[0];
-            const adminObj = (window.state.admins || []).find(a => !a.deleted && a.businessName === storeName) || {};
+            const adminObj = (window.state.admins || []).find(a => !a.deleted && a.businessName === storeName)
+                || (isAdminPreview ? window.state.currentAdmin : {})
+                || {};
             const profile = (window.state.storeProfiles || {})[storeName] || {};
             const deco = (window.state.storeDecorations || {})[storeName] || {};
 
-            syncStorePaymentMethodOptions(storeName, profile);
+            syncStoreServiceModesAndPayment(storeName, adminObj, profile);
 
             const coverUrl = (window.state.storeCovers || {})[storeName] || deco.coverImage || adminObj.coverPhoto || '';
             const avatarUrl = (window.state.storeLogos || {})[storeName] || deco.logoImage || adminObj.profilePicture || '';
@@ -834,12 +884,24 @@
 
             const badge = document.getElementById('guest-active-merchant-badge');
             const heading = document.getElementById('guest-store-name-heading');
+            const metaBadges = document.getElementById('guest-store-meta-badges');
             const about = document.getElementById('guest-store-about-text');
             const catPill = document.getElementById('guest-store-category-pill');
             const heroCard = document.getElementById('guest-store-hero-card');
 
             if (badge) badge.textContent = storeName;
             if (heading) heading.textContent = storeName;
+            if (metaBadges) {
+                const tags = [];
+                if (adminObj.industryName) tags.push(adminObj.industryName);
+                else if (adminObj.industry) tags.push(adminObj.industry);
+                if (Array.isArray(adminObj.merchantTypes)) {
+                    adminObj.merchantTypes.forEach(t => tags.push(t));
+                }
+                metaBadges.innerHTML = tags.map(t =>
+                    `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`
+                ).join('');
+            }
             if (about) about.textContent = profile.aboutUs || 'Browse items, add to cart & place your order instantly.';
             if (catPill) {
                 catPill.textContent = adminObj.businessType || 'Storefront';
@@ -955,6 +1017,11 @@
         function handleGuestOrderTypeChange(val) {
             guestState.orderType = val;
             document.getElementById('guest-cod-address-wrap')?.classList.toggle('hidden', val !== 'COD Delivery');
+            const paySelect = document.getElementById('guest-payment-method');
+            if (val === 'COD Delivery' && paySelect) {
+                const hasCodOpt = Array.from(paySelect.options).some(o => o.value === 'Cash on Delivery (COD)');
+                if (hasCodOpt) paySelect.value = 'Cash on Delivery (COD)';
+            }
             renderGuestCart();
         }
 
@@ -1105,6 +1172,14 @@
             saveState();
             window.renderChatMessages();
         }
+
+        // Live sync across tabs/windows when Admin/Staff updates Edit Store info
+        window.addEventListener('storage', (e) => {
+            if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context') {
+                loadSavedState();
+                window.renderMyStorePage();
+            }
+        });
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
