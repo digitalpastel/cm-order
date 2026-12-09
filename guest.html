@@ -383,6 +383,9 @@
                         <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-2.5 py-1 rounded-full text-slate-500 hover:text-slate-800 transition-all">BM</button>
                         <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-2.5 py-1 rounded-full text-slate-500 hover:text-slate-800 transition-all">中文</button>
                     </div>
+                    <button type="button" id="guest-header-all-stores-btn" onclick="clearSelectedGuestMerchant()" class="hidden px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-store"></i> <span>All Stores</span>
+                    </button>
                     <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalPage(event)" id="guest-header-admin-btn" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs inline-flex items-center">
                         <i class="fa-solid fa-user-shield mr-1"></i> <span id="guest-header-admin-btn-label" data-i18n="adminLogin">Admin Login</span>
                     </a>
@@ -496,7 +499,7 @@
                     </div>
                 </div>
 
-                <!-- Right: Store-Customized Guest Cart & Checkout Form (4 cols) -->
+                <!-- Right: Store-Customized Guest Cart & Checkout Form (Synced with mystore.html) (4 cols) -->
                 <div class="lg:col-span-4">
                     <div id="guest-order-details-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4 sticky top-20 transition-all">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -505,7 +508,7 @@
                                     <i id="guest-order-details-icon" class="fa-solid fa-cart-shopping text-emerald-600"></i>
                                     <span data-i18n="yourOrderDetails">Your Order Details</span>
                                 </h3>
-                                <p id="guest-order-details-store-sub" class="text-[11px] font-semibold text-slate-500 mt-0.5">Ordering from Store</p>
+                                <p id="guest-order-details-store-sub" class="text-[11px] font-semibold text-slate-500 mt-0.5">Store: Selected Store</p>
                             </div>
                             <span id="guest-cart-count-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">0</span>
                         </div>
@@ -518,11 +521,9 @@
                             <div>
                                 <label for="guest-order-type-select" class="block font-bold text-slate-700 mb-1">Order / Service Mode *</label>
                                 <select id="guest-order-type-select" onchange="handleGuestOrderTypeChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
-                                    <option value="Dine In">Dine In</option>
                                     <option value="Walk In">Walk In</option>
-                                    <option value="Takeaway">Takeaway</option>
-                                    <option value="COD Delivery">COD Delivery</option>
                                     <option value="Booking">Booking</option>
+                                    <option value="COD Delivery">COD Delivery</option>
                                 </select>
                             </div>
 
@@ -537,12 +538,14 @@
                             </div>
 
                             <div>
-                                <label for="guest-payment-method" class="block font-bold text-slate-700 mb-1">Payment Method</label>
-                                <select id="guest-payment-method" onchange="handleGuestPaymentMethodChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none">
-                                    <option value="Pay at Counter">Pay at Counter</option>
-                                    <option value="DuitNow / Merchant QR">DuitNow / Merchant QR</option>
+                                <label for="guest-payment-method" class="block font-bold text-slate-700 mb-1">Payment Method *</label>
+                                <select id="guest-payment-method" onchange="handleGuestPaymentMethodChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                    <option value="Cash (pay at counter)">Cash (pay at counter)</option>
                                     <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
+                                    <option value="Online transfer">Online transfer</option>
                                 </select>
+                                <div id="guest-accepted-payments-badges" class="flex flex-wrap gap-1 mt-1.5"></div>
+                                <p id="guest-payment-terms-hint" class="hidden text-[11px] text-slate-600 mt-1.5 bg-amber-50/70 border border-amber-200 rounded-xl px-2.5 py-1.5"></p>
                             </div>
 
                             <!-- Store Merchant QR Preview when Admin/Staff uploaded a QR code -->
@@ -817,7 +820,14 @@
                             skuProducts: Array.isArray(parsed.skuProducts) ? parsed.skuProducts : [],
                             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
                             chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
-                            hiredCodPartners: (parsed.hiredCodPartners && typeof parsed.hiredCodPartners === 'object') ? parsed.hiredCodPartners : {}
+                            hiredCodPartners: (parsed.hiredCodPartners && typeof parsed.hiredCodPartners === 'object') ? parsed.hiredCodPartners : {},
+                            storeDecorations: (parsed.storeDecorations && typeof parsed.storeDecorations === 'object') ? parsed.storeDecorations : {},
+                            storeProfiles: (parsed.storeProfiles && typeof parsed.storeProfiles === 'object') ? parsed.storeProfiles : {},
+                            storeSettings: (parsed.storeSettings && typeof parsed.storeSettings === 'object') ? parsed.storeSettings : {},
+                            paymentSettings: (parsed.paymentSettings && typeof parsed.paymentSettings === 'object') ? parsed.paymentSettings : {},
+                            storeLogos: (parsed.storeLogos && typeof parsed.storeLogos === 'object') ? parsed.storeLogos : {},
+                            portfolios: (parsed.portfolios && typeof parsed.portfolios === 'object') ? parsed.portfolios : {},
+                            roleForms: (parsed.roleForms && typeof parsed.roleForms === 'object') ? parsed.roleForms : {}
                         };
                     }
                 }
@@ -847,6 +857,17 @@
                                     window.state.skuProducts[idx] = { ...window.state.skuProducts[idx], ...cp };
                                 } else {
                                     window.state.skuProducts.push(cp);
+                                }
+                            });
+                        }
+                        if (Array.isArray(ctx.menuItems) && ctx.menuItems.length > 0) {
+                            ctx.menuItems.forEach(cm => {
+                                if (!cm || isLegacySampleStore(cm.businessName)) return;
+                                const idx = window.state.menuItems.findIndex(mi => mi.id === cm.id);
+                                if (idx >= 0) {
+                                    window.state.menuItems[idx] = { ...window.state.menuItems[idx], ...cm };
+                                } else {
+                                    window.state.menuItems.push(cm);
                                 }
                             });
                         }
@@ -1195,16 +1216,23 @@
             const storeKey = storeName.trim().toLowerCase();
 
             const badge = document.getElementById('guest-active-merchant-badge');
+            const directoryCard = document.getElementById('guest-merchant-directory-card');
+            const headerAllStoresBtn = document.getElementById('guest-header-all-stores-btn');
             const workspace = document.getElementById('guest-storefront-workspace');
 
-            // Hide items, storefront & chat widget completely until the guest clicks a registered store
+            // Show directory card & hide storefront/chat when no store is selected;
+            // Hide directory card completely once guest clicks a registered store
             if (!storeName) {
                 if (badge) badge.textContent = 'Click a Store Below';
+                if (directoryCard) directoryCard.classList.remove('hidden');
+                if (headerAllStoresBtn) headerAllStoresBtn.classList.add('hidden');
                 if (workspace) workspace.classList.add('hidden');
                 updateStoreScopedChatWidget();
                 return;
             }
 
+            if (directoryCard) directoryCard.classList.add('hidden');
+            if (headerAllStoresBtn) headerAllStoresBtn.classList.remove('hidden');
             if (workspace) workspace.classList.remove('hidden');
 
             const heading = document.getElementById('guest-store-name-heading');
@@ -1268,7 +1296,7 @@
                 metaBadges.innerHTML = badges.join('');
             }
 
-            // Apply Admin/Staff Store Edits to "Your Order Details" Card
+            // Apply Admin/Staff Store Edits to "Your Order Details" Card (Synced with mystore.html)
             const orderCard = document.getElementById('guest-order-details-card');
             const orderSub = document.getElementById('guest-order-details-store-sub');
             const orderIcon = document.getElementById('guest-order-details-icon');
@@ -1277,6 +1305,8 @@
             const customerFieldLabel = document.getElementById('guest-table-or-name-label');
             const customerFieldInput = document.getElementById('guest-table-or-name');
             const checkoutNoteEl = document.getElementById('guest-store-checkout-note');
+            const acceptedBadgesEl = document.getElementById('guest-accepted-payments-badges');
+            const paymentTermsHintEl = document.getElementById('guest-payment-terms-hint');
 
             if (orderCard) {
                 orderCard.style.backgroundColor = deco.cardColor || '#ffffff';
@@ -1306,32 +1336,14 @@
                 placeOrderBtnText.textContent = settings.orderButtonText || profile.orderButtonText || 'Place Order & Get Receipt';
             }
 
-            // Customize Customer Identifier Label & Placeholder based on Store Business Category / Admin Settings
-            const bizType = String(adminObj.businessType || '').toLowerCase();
+            // Customize Customer Identifier Label & Placeholder based on Store Settings / Business Type
             if (customerFieldLabel && customerFieldInput) {
                 if (settings.customerInputLabel || profile.customerInputLabel) {
                     customerFieldLabel.textContent = settings.customerInputLabel || profile.customerInputLabel;
-                    customerFieldInput.placeholder = settings.customerInputPlaceholder || profile.customerInputPlaceholder || 'Enter details...';
-                } else if (bizType === 'services' || bizType === 'performer') {
-                    customerFieldLabel.textContent = 'Your Name & Contact / Booking Slot *';
-                    customerFieldInput.placeholder = 'e.g. Sarah (012-3456789) - 3:00 PM';
-                } else if (bizType === 'non f&b') {
-                    customerFieldLabel.textContent = 'Your Name / Phone Number *';
-                    customerFieldInput.placeholder = 'e.g. Ahmad (012-3456789)';
+                    customerFieldInput.placeholder = settings.customerInputPlaceholder || profile.customerInputPlaceholder || 'e.g. Table 4 or Ahmad';
                 } else {
                     customerFieldLabel.textContent = 'Table No. or Your Name *';
                     customerFieldInput.placeholder = 'e.g. Table 4 or Ahmad';
-                }
-            }
-
-            // Checkout Note / Store Instruction edited by Admin/Staff
-            const customOrderNote = settings.checkoutNote || profile.paymentTerms || '';
-            if (checkoutNoteEl) {
-                if (customOrderNote) {
-                    checkoutNoteEl.textContent = customOrderNote;
-                    checkoutNoteEl.classList.remove('hidden');
-                } else {
-                    checkoutNoteEl.classList.add('hidden');
                 }
             }
 
@@ -1355,7 +1367,7 @@
                 ? settings.serviceModes
                 : (Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes
-                    : ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking']);
+                    : ['Walk In', 'Booking', 'COD Delivery']);
             if (orderModeSelect) {
                 const prevMode = orderModeSelect.value;
                 orderModeSelect.innerHTML = editedModes
@@ -1367,27 +1379,56 @@
                 handleGuestOrderTypeChange(orderModeSelect.value);
             }
 
-            // Populate Payment Methods edited/applied by Admin/Staff
+            // Populate Payment Methods & Accepted Payment Badges synced with mystore.html
             const paySelect = document.getElementById('guest-payment-method');
             const qrImgUrl = payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '';
             const qrNoteText = payCfg.qrNote || settings.qrNote || profile.qrNote || '';
-            if (paySelect) {
-                const prevPay = paySelect.value;
-                let methods = Array.isArray(payCfg.paymentMethods) && payCfg.paymentMethods.length
+            const acceptedMethods = Array.isArray(profile.acceptedPayments) && profile.acceptedPayments.length
+                ? [...profile.acceptedPayments]
+                : (Array.isArray(payCfg.paymentMethods) && payCfg.paymentMethods.length
                     ? [...payCfg.paymentMethods]
                     : (Array.isArray(settings.paymentMethods) && settings.paymentMethods.length
                         ? [...settings.paymentMethods]
-                        : ['Pay at Counter', 'DuitNow / Merchant QR', 'Cash on Delivery (COD)']);
-                if (qrImgUrl && !methods.some(m => m.toLowerCase().includes('qr'))) {
-                    methods.splice(1, 0, 'DuitNow / Merchant QR');
-                }
-                paySelect.innerHTML = methods
+                        : ['Cash (pay at counter)', 'Cash on Delivery (COD)', 'Online transfer']));
+            if (qrImgUrl && !acceptedMethods.some(m => m.toLowerCase().includes('qr'))) {
+                acceptedMethods.push('DuitNow / Merchant QR');
+            }
+
+            if (paySelect) {
+                const prevPay = paySelect.value;
+                paySelect.innerHTML = acceptedMethods
                     .map(pm => `<option value="${escapeHtml(pm)}">${escapeHtml(pm)}</option>`)
                     .join('');
-                if (methods.includes(prevPay)) {
+                if (acceptedMethods.includes(prevPay)) {
                     paySelect.value = prevPay;
                 }
                 handleGuestPaymentMethodChange(paySelect.value, qrImgUrl, qrNoteText);
+            }
+
+            if (acceptedBadgesEl) {
+                acceptedBadgesEl.innerHTML = acceptedMethods
+                    .map(pm => `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">${escapeHtml(pm)}</span>`)
+                    .join('');
+            }
+
+            const paymentTermsText = profile.paymentTerms || payCfg.paymentTerms || '';
+            if (paymentTermsHintEl) {
+                if (paymentTermsText) {
+                    paymentTermsHintEl.textContent = paymentTermsText;
+                    paymentTermsHintEl.classList.remove('hidden');
+                } else {
+                    paymentTermsHintEl.classList.add('hidden');
+                }
+            }
+
+            const customOrderNote = settings.checkoutNote || '';
+            if (checkoutNoteEl) {
+                if (customOrderNote) {
+                    checkoutNoteEl.textContent = customOrderNote;
+                    checkoutNoteEl.classList.remove('hidden');
+                } else {
+                    checkoutNoteEl.classList.add('hidden');
+                }
             }
 
             // Strictly load ONLY menu items & products belonging to THIS exact registered store
