@@ -3519,7 +3519,10 @@
         function setGuestLanguage(lang) {
             window.state.lang = lang;
             const dict = I18N_DICTIONARY[lang] || I18N_DICTIONARY.en;
+            const isAdminDashboardActive = !document.getElementById('view-admin-dashboard')?.classList.contains('hidden');
+
             document.querySelectorAll('[data-i18n]').forEach(el => {
+                if (isAdminDashboardActive && !el.closest('#cmpos-chat-widget')) return;
                 const key = el.getAttribute('data-i18n');
                 if (dict[key]) el.textContent = dict[key];
             });
@@ -3533,6 +3536,7 @@
                     btn.classList.add('text-slate-500');
                 }
             });
+            if (typeof renderChatMessages === 'function') renderChatMessages();
             saveState();
         }
 
@@ -4622,7 +4626,59 @@
             const headerTitle = document.getElementById('cmpos-chat-header-title');
             const badgeEl = document.getElementById('chat-active-guest-badge');
             const inputEl = document.getElementById('cmpos-chat-input');
+            const guestLabelSpan = document.querySelector('label[for="cmpos-chat-guest-select"] span');
             if (!box) return;
+
+            const lang = window.state?.lang || 'en';
+            const chatI18n = {
+                en: {
+                    liveChatBtn: 'Live Chat',
+                    merchantHeader: 'Merchant & COD Live Chat',
+                    guestHeader: 'Live Chat',
+                    guestLabel: 'Guest:',
+                    allGuests: 'All Active Guests',
+                    adminPlaceholder: 'Message active guest or COD rider...',
+                    replyPlaceholder: 'Reply to',
+                    guestPlaceholder: 'Message',
+                    emptyMsg: 'No messages yet. Start the conversation below.'
+                },
+                ms: {
+                    liveChatBtn: 'Sembang Langsung',
+                    merchantHeader: 'Sembang Langsung Peniaga & COD',
+                    guestHeader: 'Sembang Langsung',
+                    guestLabel: 'Tetamu:',
+                    allGuests: 'Semua Tetamu Aktif',
+                    adminPlaceholder: 'Mesej tetamu aktif atau penghantar COD...',
+                    replyPlaceholder: 'Balas kepada',
+                    guestPlaceholder: 'Mesej',
+                    emptyMsg: 'Tiada mesej lagi. Mulakan perbualan di bawah.'
+                },
+                zh: {
+                    liveChatBtn: '在线客服',
+                    merchantHeader: '商家与 COD 在线客服',
+                    guestHeader: '在线客服',
+                    guestLabel: '访客：',
+                    allGuests: '所有在线访客',
+                    adminPlaceholder: '发送消息给在线访客或 COD 骑手...',
+                    replyPlaceholder: '回复',
+                    guestPlaceholder: '发送消息给',
+                    emptyMsg: '暂无消息，请在下方开始对话。'
+                }
+            }[lang] || {
+                liveChatBtn: 'Live Chat',
+                merchantHeader: 'Merchant & COD Live Chat',
+                guestHeader: 'Live Chat',
+                guestLabel: 'Guest:',
+                allGuests: 'All Active Guests',
+                adminPlaceholder: 'Message active guest or COD rider...',
+                replyPlaceholder: 'Reply to',
+                guestPlaceholder: 'Message',
+                emptyMsg: 'No messages yet. Start the conversation below.'
+            };
+
+            const btnLabelEl = document.getElementById('chat-widget-btn-label');
+            if (btnLabelEl) btnLabelEl.textContent = chatI18n.liveChatBtn;
+            if (guestLabelSpan) guestLabelSpan.textContent = chatI18n.guestLabel;
 
             const isAdminMode = Boolean(window.state?.currentAdmin && !window.state?.isMyStoreGuestView);
             const activeStore = isAdminMode
@@ -4631,8 +4687,8 @@
 
             if (headerTitle) {
                 headerTitle.textContent = isAdminMode
-                    ? `Merchant & COD Live Chat (${activeStore})`
-                    : `Live Chat • ${activeStore}`;
+                    ? `${chatI18n.merchantHeader} (${activeStore})`
+                    : `${chatI18n.guestHeader} • ${activeStore}`;
             }
 
             let scopedMessages = (window.state.chatMessages || []).filter(m => m && m.shopName === activeStore);
@@ -4652,7 +4708,7 @@
 
                 if (guestSelect) {
                     const optionsHtml = [
-                        `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>All Active Guests (${activeGuests.length})</option>`,
+                        `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>${escapeHtml(chatI18n.allGuests)} (${activeGuests.length})</option>`,
                         ...activeGuests.map(g =>
                             `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)} (${escapeHtml(g.lastSeenTime)})</option>`
                         )
@@ -4662,10 +4718,10 @@
 
                 if (inputEl) {
                     if (selectedAdminChatGuestId === 'ALL') {
-                        inputEl.placeholder = 'Message active guest or COD rider...';
+                        inputEl.placeholder = chatI18n.adminPlaceholder;
                     } else {
                         const targetGuest = activeGuests.find(g => g.guestSessionId === selectedAdminChatGuestId);
-                        inputEl.placeholder = `Reply to ${targetGuest ? targetGuest.guestLabel : 'Guest'}...`;
+                        inputEl.placeholder = `${chatI18n.replyPlaceholder} ${targetGuest ? targetGuest.guestLabel : 'Guest'}...`;
                     }
                 }
 
@@ -4680,7 +4736,7 @@
                 badgeEl?.classList.add('hidden');
                 const mySess = getOrCreateLocalGuestChatSession();
                 if (inputEl) {
-                    inputEl.placeholder = `Message ${activeStore}...`;
+                    inputEl.placeholder = `${chatI18n.guestPlaceholder} ${activeStore}...`;
                 }
                 scopedMessages = scopedMessages.filter(m =>
                     m.guestSessionId === mySess.guestSessionId ||
@@ -4690,7 +4746,7 @@
             }
 
             if (!scopedMessages.length) {
-                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">No messages yet. Start the conversation below.</div>`;
+                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">${escapeHtml(chatI18n.emptyMsg)}</div>`;
                 return;
             }
 
@@ -5997,6 +6053,7 @@
                     window.location.href = GUEST_PAGE_URL;
                 } else {
                     showView('view-admin-dashboard');
+                    setGuestLanguage(window.state.lang || 'en');
                     renderAdminDashboard();
                     if (window.state.lastDedicatedSubPage) {
                         openDedicatedProductSubPage(window.state.lastDedicatedSubPage);
