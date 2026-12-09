@@ -474,20 +474,22 @@
             </div>
 
             <!-- Active Guest Selector Dropdown -->
-            <div class="bg-slate-100 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div id="cmpos-chat-guest-selector-bar" class="bg-slate-100 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <label for="cmpos-chat-guest-select" class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
                     <i class="fa-solid fa-user-check text-emerald-600"></i>
                     <span>Guest:</span>
                 </label>
                 <select id="cmpos-chat-guest-select" onchange="handleChatGuestSelectChange(this.value)"
                     class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:border-emerald-500">
-                    <option value="ALL">All Guests / General Chat</option>
+                    <option value="ALL">All Active Guests (0)</option>
                 </select>
             </div>
 
-            <div id="cmpos-chat-messages" class="h-64 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50 text-xs"></div>
+            <div id="cmpos-chat-messages" class="h-64 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50 text-xs">
+                <div class="text-center text-slate-400 py-8 text-[11px]">No messages yet. Start the conversation below.</div>
+            </div>
             <form onsubmit="handleSendChatMessage(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
-                <input type="text" id="cmpos-chat-input" required placeholder="Message merchant or COD rider..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
+                <input type="text" id="cmpos-chat-input" required placeholder="Message active guest or COD rider..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
                 <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
                     <i class="fa-solid fa-paper-plane"></i>
                 </button>
@@ -593,110 +595,61 @@
             }, 3000);
         }
 
-        function registerPortalGuestSessionIfPresent() {
+        function preparePortalGuestSessionLocally() {
             const urlParams = new URLSearchParams(window.location.search);
             const isGuestParam = urlParams.get('guest') === '1' || urlParams.get('role') === 'guest';
             const guestNameParam = urlParams.get('guestName') || urlParams.get('name');
             const guestIdParam = urlParams.get('guestId');
 
-            let portalSession = null;
-            try {
-                const rawSession = localStorage.getItem(PORTAL_GUEST_SESSION_KEY);
-                if (rawSession) portalSession = JSON.parse(rawSession);
-            } catch (_) {}
-
-            if (!Array.isArray(window.state.activeGuests)) {
-                window.state.activeGuests = [];
-            }
-
-            const now = Date.now();
-            let updated = false;
-
-            // Register from portal localStorage session (set when clicking "Continue as Guest" at portal)
-            if (portalSession && portalSession.active !== false) {
-                const gId = portalSession.id || portalSession.guestId || ('guest-' + (portalSession.name || 'portal'));
-                const gName = portalSession.name || portalSession.guestName || 'Guest User';
-                const gShop = portalSession.shopName || guestState.selectedShop || window.state.activeStoreName || '';
-                const existingIdx = window.state.activeGuests.findIndex(g => (g.id || g.guestId) === gId);
-                const record = {
-                    id: gId,
-                    name: gName,
-                    shopName: gShop,
-                    status: 'ONLINE',
-                    joinedAt: portalSession.joinedAt || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    lastSeen: now
-                };
-                if (existingIdx >= 0) {
-                    window.state.activeGuests[existingIdx] = { ...window.state.activeGuests[existingIdx], ...record };
-                } else {
-                    window.state.activeGuests.push(record);
-                }
-                updated = true;
-            }
-
-            // Register from URL query params if portal navigated directly with ?guest=1
+            // Only store locally for sender identification when/if the guest sends a chat message.
+            // Do NOT push to window.state.activeGuests yet so active chat guests stay at 0 until they actually chat.
             if (isGuestParam || guestNameParam || guestIdParam) {
+                const now = Date.now();
                 const gId = guestIdParam || ('guest-' + (guestNameParam || now));
                 const gName = guestNameParam || ('Guest #' + String(now).slice(-4));
                 const gShop = guestState.selectedShop || window.state.activeStoreName || '';
-                const existingIdx = window.state.activeGuests.findIndex(g => (g.id || g.guestId) === gId);
-                const record = {
-                    id: gId,
-                    name: gName,
-                    shopName: gShop,
-                    status: 'ONLINE',
-                    joinedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    lastSeen: now
-                };
-                if (existingIdx >= 0) {
-                    window.state.activeGuests[existingIdx] = { ...window.state.activeGuests[existingIdx], ...record };
-                } else {
-                    window.state.activeGuests.push(record);
-                }
                 try {
-                    localStorage.setItem(PORTAL_GUEST_SESSION_KEY, JSON.stringify({ ...record, active: true }));
+                    localStorage.setItem(PORTAL_GUEST_SESSION_KEY, JSON.stringify({
+                        id: gId,
+                        name: gName,
+                        shopName: gShop,
+                        active: true
+                    }));
                 } catch (_) {}
-                updated = true;
-            }
-
-            if (updated) {
-                saveState();
             }
         }
 
         function getActiveGuestsForCurrentStore() {
             const storeName = guestState.selectedShop || window.state.activeStoreName || '';
-            const allGuests = Array.isArray(window.state.activeGuests) ? window.state.activeGuests : [];
             const activeList = [];
             const seen = new Set();
 
-            allGuests.forEach(g => {
-                if (!g || g.status === 'OFFLINE') return;
-                if (g.shopName && storeName && g.shopName !== storeName) return;
-                const id = g.id || g.guestId || g.name;
-                if (!id || seen.has(id)) return;
-                seen.add(id);
-                activeList.push({
-                    id,
-                    name: g.name || 'Guest',
-                    joinedAt: g.joinedAt || ''
-                });
-            });
-
-            // Also include recent guest chat senders for this store who aren't admin/staff
             const adminNames = new Set(
                 (window.state.admins || []).map(a => (a.username || a.email || '').toLowerCase()).filter(Boolean)
             );
+            const adminDisplayNames = new Set(
+                (window.state.admins || []).map(a => (a.businessName || '').toLowerCase()).filter(Boolean)
+            );
+
+            // Only count guests who have actually initiated/sent a chat message in this store
             (window.state.chatMessages || []).forEach(m => {
+                if (!m || !m.text) return;
                 if (m.shopName && storeName && m.shopName !== storeName) return;
-                if (m.guestId && !seen.has(m.guestId)) {
+
+                const senderLower = (m.sender || '').toLowerCase();
+                const isSenderAdmin = adminNames.has(senderLower) || adminDisplayNames.has(senderLower);
+
+                // Ignore merchant/admin-only messages that were not sent by a guest
+                if (isSenderAdmin && !m.guestId) return;
+
+                if (m.guestId && !isSenderAdmin && !seen.has(m.guestId)) {
                     seen.add(m.guestId);
                     activeList.push({
                         id: m.guestId,
                         name: m.guestName || m.sender || 'Guest',
                         joinedAt: m.time || ''
                     });
-                } else if (m.sender && m.sender.toLowerCase().startsWith('guest') && !adminNames.has(m.sender.toLowerCase()) && !seen.has(m.sender)) {
+                } else if (!isSenderAdmin && m.sender && !seen.has(m.sender)) {
                     seen.add(m.sender);
                     activeList.push({
                         id: m.sender,
@@ -712,6 +665,15 @@
         window.refreshActiveGuestDropdown = function () {
             const selectEl = document.getElementById('cmpos-chat-guest-select');
             const badgeEl = document.getElementById('chat-active-guest-count');
+            const headerTitleEl = document.getElementById('cmpos-chat-header-title');
+            const storeName = guestState.selectedShop || window.state.activeStoreName || '';
+
+            if (headerTitleEl) {
+                headerTitleEl.textContent = storeName
+                    ? `Merchant & COD Live Chat (${storeName})`
+                    : 'Merchant & COD Live Chat';
+            }
+
             if (!selectEl) return;
 
             const activeGuests = getActiveGuestsForCurrentStore();
@@ -728,7 +690,7 @@
 
             const prevVal = selectedChatGuestId || selectEl.value || 'ALL';
             const optionsHtml = [
-                `<option value="ALL">${activeGuests.length ? `All Active Guests (${activeGuests.length})` : 'No Active Guests (General Chat)'}</option>`,
+                `<option value="ALL">All Active Guests (${activeGuests.length})</option>`,
                 ...activeGuests.map(g =>
                     `<option value="${escapeHtml(g.id)}">🟢 ${escapeHtml(g.name)}${g.joinedAt ? ` (${escapeHtml(g.joinedAt)})` : ''}</option>`
                 )
@@ -809,7 +771,7 @@
                 guestState.selectedShop = window.state.activeStoreName || window.state.currentAdmin?.businessName || 'Kopi & Nasi Lemak Heritage';
             }
 
-            registerPortalGuestSessionIfPresent();
+            preparePortalGuestSessionLocally();
         }
 
         window.persistLocalCacheOnly = function () {
@@ -1411,6 +1373,27 @@
                 ? targetGuest.name
                 : (!isAdminUser ? senderName : undefined);
 
+            const msgTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            // Only register the guest into activeGuests once they actually send a chat message
+            if (!isAdminUser && guestId) {
+                if (!Array.isArray(window.state.activeGuests)) window.state.activeGuests = [];
+                const idx = window.state.activeGuests.findIndex(g => (g.id || g.guestId) === guestId);
+                const guestRecord = {
+                    id: guestId,
+                    name: guestName || senderName,
+                    shopName: guestState.selectedShop,
+                    status: 'ONLINE',
+                    joinedAt: msgTime,
+                    lastSeen: Date.now()
+                };
+                if (idx >= 0) {
+                    window.state.activeGuests[idx] = { ...window.state.activeGuests[idx], ...guestRecord };
+                } else {
+                    window.state.activeGuests.push(guestRecord);
+                }
+            }
+
             window.state.chatMessages.push({
                 id: 'msg-' + Date.now(),
                 shopName: guestState.selectedShop,
@@ -1420,7 +1403,7 @@
                 targetGuestId: targetGuest ? targetGuest.id : undefined,
                 targetGuestName: targetGuest ? targetGuest.name : undefined,
                 text,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                time: msgTime
             });
             input.value = '';
             saveState();
@@ -1428,7 +1411,7 @@
             window.renderChatMessages();
         }
 
-        // Live sync across tabs/windows when Admin/Staff updates Edit Store info or a Guest continues as guest at portal
+        // Live sync across tabs/windows when Admin/Staff updates Edit Store info or a Guest sends a chat message
         window.addEventListener('storage', (e) => {
             if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context' || e.key === PORTAL_GUEST_SESSION_KEY) {
                 loadSavedState();
