@@ -2854,13 +2854,28 @@
                         <textarea id="es-about-us" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-sky-500 outline-none"></textarea>
                     </div>
 
-                    <div>
-                        <label for="es-payment-method" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Payment Method *</label>
-                        <select id="es-payment-method" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
-                            <option value="Cash (pay at counter)">Cash (pay at counter)</option>
-                            <option value="Online transfer">Online transfer</option>
-                            <option value="QR bank payment (pay at counter)">QR bank payment (pay at counter)</option>
-                        </select>
+                    <div class="bg-sky-50/60 border border-sky-200 rounded-2xl p-3.5 space-y-2">
+                        <span class="block text-[10px] font-extrabold uppercase tracking-wider text-sky-950">
+                            Payment Method (Select All That Apply) *
+                        </span>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold">
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="es-payment-methods" value="Cash (pay at counter)" checked class="accent-sky-600">
+                                <span>Cash (pay at counter)</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="es-payment-methods" value="Cash on Delivery (COD)" class="accent-sky-600">
+                                <span>Cash on Delivery (COD)</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="es-payment-methods" value="Online transfer" class="accent-sky-600">
+                                <span>Online transfer</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="es-payment-methods" value="QR bank payment (pay at counter)" class="accent-sky-600">
+                                <span>QR bank payment (pay at counter)</span>
+                            </label>
+                        </div>
                     </div>
 
                     <div>
@@ -5177,10 +5192,12 @@
             }
 
             document.getElementById('es-about-us').value = profile.aboutUs || '';
-            const payMethodSel = document.getElementById('es-payment-method');
-            if (payMethodSel && profile.paymentMethod) {
-                payMethodSel.value = profile.paymentMethod;
-            }
+            const savedPayMethods = Array.isArray(profile.paymentMethods)
+                ? profile.paymentMethods
+                : (profile.paymentMethod ? [profile.paymentMethod] : ['Cash (pay at counter)']);
+            document.querySelectorAll('input[name="es-payment-methods"]').forEach(cb => {
+                cb.checked = savedPayMethods.includes(cb.value);
+            });
             document.getElementById('es-payment-terms').value = profile.paymentTerms || '';
             document.getElementById('modal-edit-store')?.classList.remove('hidden');
         }
@@ -5233,12 +5250,16 @@
                 updatedFields.serviceModes = serviceModes.length ? serviceModes : ['Dine In', 'Walk In', 'Takeaway'];
             }
 
+            const selectedPaymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked')).map(c => c.value);
+            const finalPaymentMethods = selectedPaymentMethods.length ? selectedPaymentMethods : ['Cash (pay at counter)'];
+
             const finalStoreName = updatedFields.businessName;
             const prevProfile = (window.state.storeProfiles || {})[oldStore] || {};
             window.state.storeProfiles[finalStoreName] = {
                 ...prevProfile,
                 aboutUs: document.getElementById('es-about-us').value.trim(),
-                paymentMethod: document.getElementById('es-payment-method')?.value || 'Cash (pay at counter)',
+                paymentMethods: finalPaymentMethods,
+                paymentMethod: finalPaymentMethods[0],
                 paymentTerms: document.getElementById('es-payment-terms').value.trim()
             };
 
