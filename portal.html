@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="format-detection" content="telephone=no">
+    <title>My Business cmPOS &amp; QR Ordering System — Portal</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            min-height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f3f4f6;
+            color: #0f172a;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-text-size-adjust: 100%;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        @supports (-webkit-touch-callout: none) {
+            input[type="text"],
+            input[type="email"],
+            input[type="password"],
+            input[type="tel"],
+            input[type="url"],
+            input[type="number"],
+            select,
+            textarea {
+                font-size: 16px !important;
+            }
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        @keyframes popIn {
+            0% { transform: scale(0.94) translateY(6px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .animated-green-bg {
+            background: linear-gradient(-45deg, #29b68a, #22b36f, #5ec957, #8bd143);
+            background-size: 300% 300%;
+            animation: greenGradientShift 12s ease infinite;
+        }
+        @keyframes greenGradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .bg-bubbles {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1; overflow: hidden; pointer-events: none; margin: 0; padding: 0;
+        }
+        .bg-bubbles li {
+            position: absolute; list-style: none; display: block;
+            width: 40px; height: 40px; background-color: rgba(255, 255, 255, 0.16);
+            bottom: -160px; border-radius: 22%; animation: squareFloat 22s infinite linear;
+        }
+        .bg-bubbles li:nth-child(1)  { left: 10%; }
+        .bg-bubbles li:nth-child(2)  { left: 20%; width: 80px; height: 80px; animation-delay: 2s; animation-duration: 17s; }
+        .bg-bubbles li:nth-child(3)  { left: 25%; animation-delay: 4s; }
+        .bg-bubbles li:nth-child(4)  { left: 40%; width: 60px; height: 60px; animation-duration: 22s; background-color: rgba(255, 255, 255, 0.25); }
+        .bg-bubbles li:nth-child(5)  { left: 70%; }
+        .bg-bubbles li:nth-child(6)  { left: 80%; width: 120px; height: 120px; animation-delay: 3s; background-color: rgba(255, 255, 255, 0.2); }
+        .bg-bubbles li:nth-child(7)  { left: 32%; width: 160px; height: 160px; animation-delay: 7s; }
+        .bg-bubbles li:nth-child(8)  { left: 55%; width: 20px; height: 20px; animation-delay: 15s; animation-duration: 40s; }
+        .bg-bubbles li:nth-child(9)  { left: 25%; width: 10px; height: 10px; animation-delay: 2s; animation-duration: 40s; background-color: rgba(255, 255, 255, 0.3); }
+        .bg-bubbles li:nth-child(10) { left: 90%; width: 160px; height: 160px; animation-delay: 11s; }
+        @keyframes squareFloat {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-1100px) rotate(600deg); opacity: 0; }
+        }
+    </style>
+
+    <!-- Firebase SDK v13.4.0 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+        import {
+            getAuth,
+            signInAnonymously,
+            signInWithCustomToken,
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            sendEmailVerification,
+            sendPasswordResetEmail,
+            reload
+        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            getDocs,
+            collection,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
+            authDomain: "cmpos-95d95.firebaseapp.com",
+            projectId: "cmpos-95d95",
+            storageBucket: "cmpos-95d95.firebasestorage.app",
+            messagingSenderId: "26984129344",
+            appId: "1:26984129344:web:dbc0b42d41b7f83ee0d0a5"
+        };
+
+        const FIREBASE_AUTH_CONTINUE_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
+        let auth = null;
+        let db = null;
+        let lastAccountUser = null;
+        let isApplyingRemote = false;
+        let cloudDocRef = null;
+        let usersCollectionRef = null;
+
+        function mergeByKey(localArr, remoteArr, keyFn) {
+            const map = new Map();
+            (Array.isArray(localArr) ? localArr : []).forEach(item => {
+                if (item) map.set(keyFn(item), item);
+            });
+            (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+                if (item) {
+                    const k = keyFn(item);
+                    const prev = map.get(k);
+                    map.set(k, prev ? { ...prev, ...item } : item);
+                }
+            });
+            return Array.from(map.values());
+        }
+
+        window.cmposCloud = {
+            ready: false,
+            hasFirebaseConfig: true,
+            save: async function () {},
+            pull: async function () {},
+            syncAccountRecord: async function () {},
+            lookupRemoteAccount: async function () { return null; },
+            initPromise: null,
+            accountAuth: null
+        };
+
+        window.cmposCloud.initPromise = (async function initFirebaseCloud() {
+            try {
+                let firebaseConfig = DEFAULT_FIREBASE_CONFIG;
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const parsed = typeof __firebase_config === 'string'
+                        ? JSON.parse(__firebase_config)
+                        : __firebase_config;
+                    if (parsed && parsed.apiKey) {
+                        firebaseConfig = parsed;
+                    }
+                }
+
+                window.cmposCloud.hasFirebaseConfig = true;
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'cmpos-95d95';
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    try { await signInWithCustomToken(auth, __initial_auth_token); } catch (_) {}
+                } else if (!auth.currentUser) {
+                    try { await signInAnonymously(auth); } catch (_) {}
+                }
+
+                cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
+
+                const applyCloudPayload = (data) => {
+                    if (!data || typeof data !== 'object' || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        if (Array.isArray(data.admins)) {
+                            window.state.admins = mergeByKey(
+                                window.state.admins,
+                                data.admins,
+                                a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                            );
+                        }
+                        if (data.systemUpdate && typeof data.systemUpdate === 'object') {
+                            window.state.systemUpdate = data.systemUpdate;
+                            if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
+                        }
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
+                const pullAllAccountDocs = async () => {
+                    if (!usersCollectionRef || !window.state) return;
+                    try {
+                        const snap = await getDocs(usersCollectionRef);
+                        const remoteAccounts = [];
+                        snap.forEach(d => {
+                            if (d.exists()) remoteAccounts.push(d.data());
+                        });
+                        if (remoteAccounts.length > 0) {
+                            isApplyingRemote = true;
+                            try {
+                                window.state.admins = mergeByKey(
+                                    window.state.admins,
+                                    remoteAccounts,
+                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                                );
+                                if (typeof window.persistLocalCacheOnly === 'function') {
+                                    window.persistLocalCacheOnly();
+                                }
+                            } finally {
+                                isApplyingRemote = false;
+                            }
+                        }
+                    } catch (_) {}
+                };
+
+                try {
+                    const initialSnap = await getDoc(cloudDocRef);
+                    if (initialSnap.exists()) {
+                        applyCloudPayload(initialSnap.data());
+                    }
+                    await pullAllAccountDocs();
+
+                    onSnapshot(cloudDocRef, (snap) => {
+                        if (snap.exists()) applyCloudPayload(snap.data());
+                    }, () => {});
+
+                    onSnapshot(usersCollectionRef, (qs) => {
+                        const accs = [];
+                        qs.forEach(d => { if (d.exists()) accs.push(d.data()); });
+                        if (accs.length > 0 && window.state) {
+                            isApplyingRemote = true;
+                            try {
+                                window.state.admins = mergeByKey(
+                                    window.state.admins,
+                                    accs,
+                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                                );
+                                if (typeof window.persistLocalCacheOnly === 'function') {
+                                    window.persistLocalCacheOnly();
+                                }
+                            } finally {
+                                isApplyingRemote = false;
+                            }
+                        }
+                    }, () => {});
+                } catch (fsErr) {
+                    console.warn('Firestore initial sync notice:', fsErr);
+                }
+
+                window.cmposCloud.ready = true;
+
+                window.cmposCloud.syncAccountRecord = async function (accountObj) {
+                    if (!accountObj || !usersCollectionRef) return;
+                    try {
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        const docKey = `${accountObj.username || accountObj.email || 'user'}_${accountObj.businessName || Date.now()}`
+                            .toLowerCase()
+                            .replace(/[^a-z0-9@._-]/g, '_');
+                        await setDoc(doc(usersCollectionRef, docKey), {
+                            ...accountObj,
+                            syncedAt: Date.now()
+                        }, { merge: true });
+                    } catch (e) {
+                        console.warn('Account doc sync notice:', e);
+                    }
+                };
+
+                window.cmposCloud.lookupRemoteAccount = async function (identifier) {
+                    if (!identifier) return null;
+                    await window.cmposCloud.pull();
+                    const idLower = identifier.trim().toLowerCase();
+                    return (window.state?.admins || []).find(a =>
+                        (a.username || '').toLowerCase() === idLower ||
+                        (a.email || '').toLowerCase() === idLower
+                    ) || null;
+                };
+
+                window.cmposCloud.pull = async function () {
+                    try {
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        if (cloudDocRef) {
+                            const s = await getDoc(cloudDocRef);
+                            if (s.exists()) applyCloudPayload(s.data());
+                        }
+                        await pullAllAccountDocs();
+                    } catch (_) {}
+                };
+
+                window.cmposCloud.save = async function () {
+                    if (isApplyingRemote || !window.state) return;
+                    try {
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        for (const acc of (window.state.admins || [])) {
+                            await window.cmposCloud.syncAccountRecord(acc);
+                        }
+                        await setDoc(cloudDocRef, {
+                            admins: window.state.admins || [],
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    } catch (saveErr) {
+                        console.warn('Firestore save notice:', saveErr);
+                    }
+                };
+
+                return true;
+            } catch (err) {
+                console.warn('Cloud initialization fallback to local:', err);
+                return false;
+            }
+        })();
+
+        window.cmposCloud.accountAuth = {
+            registerWithEmailVerification: async function (email, password) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) throw new Error('Authentication service unavailable.');
+                let cred;
+                try {
+                    cred = await createUserWithEmailAndPassword(auth, email, password);
+                } catch (err) {
+                    if (err?.code === 'auth/email-already-in-use') {
+                        cred = await signInWithEmailAndPassword(auth, email, password);
+                    } else {
+                        throw err;
+                    }
+                }
+                lastAccountUser = cred.user;
+                if (!cred.user.emailVerified) {
+                    try {
+                        await sendEmailVerification(cred.user, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                    } catch (_) {
+                        await sendEmailVerification(cred.user);
+                    }
+                }
+                return cred.user;
+            },
+            signInWithEmailAccount: async function (email, password) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) throw new Error('Authentication service unavailable.');
+                let cred;
+                try {
+                    cred = await signInWithEmailAndPassword(auth, email, password);
+                } catch (err) {
+                    if (err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential') {
+                        try {
+                            cred = await createUserWithEmailAndPassword(auth, email, password);
+                        } catch (createErr) {
+                            throw err;
+                        }
+                    } else {
+                        throw err;
+                    }
+                }
+                lastAccountUser = cred.user;
+                await reload(cred.user);
+                return cred.user;
+            },
+            resendVerification: async function () {
+                await window.cmposCloud.initPromise;
+                const targetUser = lastAccountUser || auth?.currentUser;
+                if (targetUser && !targetUser.isAnonymous) {
+                    try {
+                        await sendEmailVerification(targetUser, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                    } catch (_) {
+                        await sendEmailVerification(targetUser);
+                    }
+                }
+            },
+            checkVerifiedStatus: async function () {
+                await window.cmposCloud.initPromise;
+                const targetUser = lastAccountUser || auth?.currentUser;
+                if (targetUser && !targetUser.isAnonymous) {
+                    await reload(targetUser);
+                    return Boolean(targetUser.emailVerified);
+                }
+                return false;
+            },
+            sendResetPasswordEmail: async function (email) {
+                const ok = await window.cmposCloud.initPromise;
+                if (!ok || !auth) throw new Error('Authentication service unavailable.');
+                try {
+                    await sendPasswordResetEmail(auth, email, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                } catch (_) {
+                    await sendPasswordResetEmail(auth, email);
+                }
+                return true;
+            }
+        };
+    </script>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- GLOBAL 3-STAGE CACHE-BUSTING SYSTEM UPDATE BANNER                     -->
+    <!-- ===================================================================== -->
+    <div id="global-system-update-banner" class="hidden sticky top-0 z-[95] bg-gradient-to-r from-indigo-950 via-slate-900 to-emerald-950 text-white border-b border-emerald-400/40 px-4 py-2.5 shadow-lg">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 flex items-center justify-center font-extrabold shrink-0">
+                    <i class="fa-solid fa-sparkles"></i>
+                </span>
+                <div>
+                    <div class="font-extrabold flex items-center gap-2">
+                        <span id="upd-banner-title" data-i18n="updateAvailable">New System Update Available!</span>
+                        <span id="upd-banner-version" class="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 text-[10px]">v1.0.2</span>
+                    </div>
+                    <p id="upd-banner-notes" class="text-[11px] text-slate-300">Performance &amp; Storefront enhancements ready to install.</p>
+                </div>
+            </div>
+
+            <div id="upd-stage-prompt" class="flex items-center gap-2">
+                <button type="button" onclick="startSystemUpdateInstall()" data-i18n="btnUpdate" class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold transition-all shadow-xs">Update</button>
+            </div>
+
+            <div id="upd-stage-installing" class="hidden flex-1 max-w-xs space-y-1">
+                <div class="flex justify-between text-[10px] font-bold text-emerald-300">
+                    <span data-i18n="updatingLabel">Updating...</span>
+                    <span id="upd-progress-pct">0%</span>
+                </div>
+                <div class="w-full h-2 bg-white/15 rounded-full overflow-hidden">
+                    <div id="upd-progress-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <div id="upd-stage-restart" class="hidden flex items-center gap-2">
+                <button type="button" onclick="completeSystemUpdateRestart()" class="px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold animate-pulse shadow-xs">
+                    <i class="fa-solid fa-rotate-right mr-1"></i> <span data-i18n="btnRestart">Restart</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. LANDING / ROLE SELECTION PORTAL VIEW                               -->
+    <!-- ===================================================================== -->
+    <div id="view-landing" class="relative overflow-hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6 animated-green-bg text-white">
+        <ul class="bg-bubbles" aria-hidden="true">
+            <li></li><li></li><li></li><li></li><li></li>
+            <li></li><li></li><li></li><li></li><li></li>
+        </ul>
+
+        <div class="relative z-10 w-full max-w-md bg-white/15 backdrop-blur-md border border-white/25 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+            <div class="flex justify-center mb-5">
+                <div class="inline-flex items-center gap-1 bg-slate-950/25 border border-white/25 rounded-full p-1 text-xs font-bold">
+                    <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-3 py-1 rounded-full bg-white text-slate-900 shadow-xs transition-all font-extrabold">English</button>
+                    <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-3 py-1 rounded-full text-white/90 hover:text-white transition-all">Melayu</button>
+                    <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-3 py-1 rounded-full text-white/90 hover:text-white transition-all">中文</button>
+                </div>
+            </div>
+
+            <div class="w-20 h-20 mx-auto mb-5 rounded-2xl bg-gradient-to-tr from-emerald-500 to-lime-400 flex items-center justify-center shadow-lg shadow-emerald-500/30 overflow-hidden border-2 border-white/40">
+                <i class="fa-solid fa-cash-register text-slate-950 text-3xl"></i>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">My Business cmPOS</h1>
+            <p id="landing-subtitle" data-i18n="landingSubtitle" class="text-white/90 text-sm sm:text-base mb-8">Select how you would like to continue</p>
+
+            <div class="space-y-4">
+                <!-- Continue as Guest -> https://digitalpastel.github.io/cm-order/guest.html -->
+                <a href="https://digitalpastel.github.io/cm-order/guest.html" onclick="enterGuestMode(event)" class="w-full group relative overflow-hidden rounded-2xl bg-white hover:bg-emerald-50 text-slate-950 font-bold py-4 px-6 transition-all duration-200 shadow-lg flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center text-xl">
+                            <i class="fa-solid fa-bag-shopping"></i>
+                        </div>
+                        <div class="text-left">
+                            <div id="landing-guest-title" data-i18n="continueAsGuest" class="text-base sm:text-lg leading-tight">Continue as Guest</div>
+                            <div id="landing-guest-desc" data-i18n="continueAsGuestDesc" class="text-xs font-medium text-slate-600">Browse merchants, order items &amp; book services</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-arrow-right text-lg text-emerald-700 group-hover:translate-x-1 transition-transform"></i>
+                </a>
+
+                <!-- Admin/Staff Portal -> opens Sign In / Sign Up Portal -->
+                <button type="button" onclick="showView('view-admin-auth')" class="w-full group rounded-2xl bg-slate-950/25 hover:bg-slate-950/35 border border-white/30 text-white font-semibold py-4 px-6 transition-all duration-200 flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-11 h-11 rounded-xl bg-amber-300/25 text-amber-200 flex items-center justify-center text-xl">
+                            <i class="fa-solid fa-user-shield"></i>
+                        </div>
+                        <div class="text-left">
+                            <div id="landing-admin-title" data-i18n="adminStaffPortal" class="text-base sm:text-lg leading-tight">Admin/Staff Portal</div>
+                            <div id="landing-admin-desc" data-i18n="adminStaffPortalDesc" class="text-xs font-normal text-white/85">Sign in or Sign up to manage store, QR &amp; orders</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-white/80 group-hover:translate-x-1 transition-transform"></i>
+                </button>
+            </div>
+        </div>
+
+        <footer class="relative z-10 mt-6 text-center text-white/90 text-xs sm:text-sm space-y-1">
+            <p data-i18n="footerTagline" class="font-medium">My Business cmPOS • POS system to help business run their business with ease.</p>
+            <p class="text-white/85 text-xs">© 2026 BrandWorkz Co. All rights reserved. • <span id="app-footer-version">v1.0.1</span></p>
+        </footer>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. ADMIN & STAFF AUTHENTICATION PORTAL                                -->
+    <!-- ===================================================================== -->
+    <div id="view-admin-auth" class="relative overflow-hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6 animated-green-bg hidden">
+        <ul class="bg-bubbles" aria-hidden="true">
+            <li></li><li></li><li></li><li></li><li></li>
+            <li></li><li></li><li></li><li></li><li></li>
+        </ul>
+
+        <div class="relative z-10 w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between gap-2">
+                <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalUrl(event)" class="text-slate-300 hover:text-white flex items-center gap-2 text-sm font-medium">
+                    <i class="fa-solid fa-arrow-left"></i> <span data-i18n="back">Back</span>
+                </a>
+                <span data-i18n="adminStaffAccess" class="font-bold text-sm sm:text-base tracking-wide">ADMIN/STAFF ACCESS</span>
+                <div class="inline-flex items-center bg-white/10 border border-white/15 rounded-lg p-0.5 text-[10px] font-bold">
+                    <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-1.5 py-1 rounded-md bg-white text-slate-900 font-extrabold">EN</button>
+                    <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-1.5 py-1 rounded-md text-white/80">BM</button>
+                    <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-1.5 py-1 rounded-md text-white/80">中文</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50">
+                <button id="tab-signin" onclick="switchAuthTab('signin')" data-i18n="signIn" class="py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors">Sign In</button>
+                <button id="tab-signup" onclick="switchAuthTab('signup')" data-i18n="signUpFirstTime" class="py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors">Sign Up (First Time)</button>
+            </div>
+
+            <!-- SIGN IN FORM -->
+            <form id="form-signin" onsubmit="handleAdminSignIn(event)" class="p-6 sm:p-8 space-y-5">
+                <div class="text-center mb-2">
+                    <h2 data-i18n="welcomeBack" class="text-xl font-bold text-slate-900">Welcome Back</h2>
+                    <p data-i18n="signInSub" class="text-xs text-slate-500 mt-1">Sign in using your registered username or email and password</p>
+                </div>
+
+                <div>
+                    <label data-i18n="username" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username or Email</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400"><i class="fa-solid fa-user"></i></span>
+                        <input type="text" id="signin-username" required="" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Enter your username or email" class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label data-i18n="password" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Password</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400"><i class="fa-solid fa-lock"></i></span>
+                        <input type="password" id="signin-password" required="" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" placeholder="Enter your password" class="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm">
+                        <button type="button" onclick="togglePasswordVisibility('signin-password', this)" aria-label="Toggle password visibility" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                    <div class="flex justify-end mt-1.5">
+                        <button type="button" onclick="openAccountForgotPasswordPanel()" class="text-xs font-bold text-emerald-700 hover:text-emerald-600 hover:underline">
+                            Forgot Password?
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" id="signin-submit-btn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
+                    <span data-i18n="signInBtn">Sign In to Dashboard</span>
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                </button>
+
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center text-[11px] text-slate-600 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-envelope-circle-check text-emerald-600"></i>
+                    <span>Register with your Gmail, Yahoo, Outlook or custom email &amp; verify via confirmation link</span>
+                </div>
+
+                <div class="pt-1 text-center">
+                    <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalUrl(event)" class="text-xs font-medium text-slate-500 hover:text-emerald-700 underline underline-offset-4 transition-colors">
+                        Return to Portal Home
+                    </a>
+                </div>
+            </form>
+
+            <!-- FORGOT PASSWORD PANEL -->
+            <form id="account-forgot-password-panel" onsubmit="handleAccountForgotPassword(event)" class="hidden p-6 sm:p-8 space-y-4 text-xs">
+                <div class="text-center space-y-1">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Reset Your Password</h3>
+                    <p class="text-slate-500">Enter your registered email or username. We will send a password reset link to your email.</p>
+                </div>
+
+                <div>
+                    <label class="block font-bold uppercase text-slate-600 mb-1">Registered Email or Username *</label>
+                    <input type="text" id="account-reset-identifier" required="" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your registered email or username" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                </div>
+
+                <div id="account-reset-sent-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-900 leading-relaxed">
+                    Password reset link sent! Check your Inbox, Promotions, or Spam folder.
+                </div>
+
+                <button type="submit" id="account-reset-submit-btn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">
+                    Send Password Reset Link
+                </button>
+
+                <div class="text-center pt-1">
+                    <button type="button" onclick="switchAuthTab('signin')" class="text-slate-500 hover:text-slate-800 font-bold">
+                        <i class="fa-solid fa-arrow-left mr-1"></i> Back to Sign In
+                    </button>
+                </div>
+            </form>
+
+            <!-- EMAIL CONFIRMATION VERIFICATION PANEL -->
+            <div id="account-email-verification-panel" class="hidden p-6 sm:p-8 space-y-4 text-xs">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-envelope-circle-check"></i>
+                    </div>
+                    <h3 class="text-base font-extrabold text-slate-900">Check Your Email &amp; Click the Confirmation Link</h3>
+                    <p id="account-verify-status-text" class="text-slate-600 leading-relaxed">
+                        We sent a confirmation link to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong>.
+                        Please check your inbox, promotions, or spam folder and click the confirmation link in your email.
+                    </p>
+                </div>
+
+                <button type="button" onclick="confirmAccountEmailVerificationAndEnter()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-check-double"></i>
+                    <span>I Have Clicked the Link in My Email — Continue</span>
+                </button>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <button type="button" onclick="resendAccountEmailVerification()" class="text-emerald-700 hover:underline font-bold">
+                        <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Link
+                    </button>
+                    <button type="button" onclick="backFromAccountVerificationToSignIn()" class="text-slate-500 hover:text-slate-800 font-semibold">
+                        Sign In with Username &amp; Password
+                    </button>
+                </div>
+            </div>
+
+            <!-- SIGN UP FORM -->
+            <form id="form-signup" onsubmit="handleAdminSignUp(event)" class="hidden p-6 sm:p-7 space-y-4 max-h-[82vh] overflow-y-auto">
+                <div class="text-center mb-1">
+                    <h2 data-i18n="registerTitle" class="text-xl font-bold text-slate-900">Register Business / COD Partner</h2>
+                    <p data-i18n="registerSub" class="text-xs text-slate-500 mt-1">Register as a Store Owner (Admin), Staff, or Registered COD Delivery Partner</p>
+                </div>
+
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Account Type (Select One) *</span>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="btn-access-ADMIN" onclick="selectSignupAccessLevel('ADMIN')" class="py-2.5 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-800 transition-all flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-store text-emerald-600"></i>
+                            <span>(Boss) Admin</span>
+                        </button>
+                        <button type="button" id="btn-access-COD_PARTNER" onclick="selectSignupAccessLevel('COD_PARTNER')" class="py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-motorcycle text-amber-600"></i>
+                            <span>COD Delivery</span>
+                        </button>
+                        <button type="button" id="btn-access-STAFF" onclick="selectSignupAccessLevel('STAFF')" class="py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-user text-slate-400"></i>
+                            <span>Staff</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="signup-cod-partner-fields" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+                    <div class="text-xs font-extrabold text-amber-950">
+                        <i class="fa-solid fa-motorcycle mr-1"></i> Registered COD Delivery Partner Settings
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Rider / Courier Company Name *</label>
+                        <input type="text" id="signup-cod-company" placeholder="e.g. Kilat Express Rider (KL/Selangor)" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Your COD Delivery Rate (RM) — Controlled Only By You *</label>
+                        <input type="number" step="0.50" min="0" id="signup-cod-rate" value="8.00" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-extrabold text-emerald-700 outline-none">
+                    </div>
+                </div>
+
+                <div id="signup-admin-business-fields" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Business Name / Branch Name / Store Name (Optional)</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400"><i class="fa-solid fa-store"></i></span>
+                            <input type="text" id="signup-business" placeholder="e.g., Kedai Runcit Pak Ali" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="signup-industry" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Industry *</label>
+                        <select id="signup-industry" onchange="handleSignupIndustryChange(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500"></select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Your Industry Name *</label>
+                        <input type="text" id="signup-industry-name" placeholder="e.g., Restaurant, Bank, Hospital" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
+                    </div>
+
+                    <div>
+                        <label for="signup-job-role" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Role / Position *</label>
+                        <select id="signup-job-role" onchange="handleSignupRoleChange(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-emerald-500"></select>
+                        <div id="signup-other-role-wrap" class="hidden mt-2">
+                            <label class="block text-[11px] font-bold text-amber-800 mb-1">Your Other Role *</label>
+                            <input type="text" id="signup-other-role-input" placeholder="Specify your custom role / profession..." class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs font-bold text-slate-900 outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Business Category *</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="signup-business-type" value="F&amp;B" checked="" class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition-all">
+                                    F&amp;B
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="signup-business-type" value="Non F&amp;B" class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 transition-all">
+                                    Non F&amp;B
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="signup-business-type" value="Services" class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-violet-600 peer-checked:text-white peer-checked:border-violet-600 transition-all">
+                                    Services
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="signup-business-type" value="Performer" class="peer sr-only">
+                                <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-amber-500 peer-checked:text-slate-950 peer-checked:border-amber-500 transition-all">
+                                    Performer
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bg-indigo-50/60 border border-indigo-200 rounded-2xl p-3.5 space-y-2">
+                        <span class="block text-[10px] font-extrabold uppercase tracking-wider text-indigo-950">
+                            Merchant / Store Type (Select All That Apply) *
+                        </span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-bold">
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-merchant-types" value="Physical Merchant" checked="" class="accent-indigo-600">
+                                <span>Physical Merchant</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-merchant-types" value="Online Shop" class="accent-indigo-600">
+                                <span>Online Shop</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-merchant-types" value="Virtual Good / Digital Services" class="accent-indigo-600">
+                                <span>Virtual Good / Digital Services</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
+                        <span class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-950">
+                            Customer Order / Service Modes (Select All That Apply) *
+                        </span>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold">
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Dine In" checked="" class="accent-emerald-600">
+                                <span>Dine In</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Walk In" checked="" class="accent-emerald-600">
+                                <span>Walk In</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Booking" checked="" class="accent-emerald-600">
+                                <span>Booking</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Reading" class="accent-emerald-600">
+                                <span>Reading</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Takeaway" checked="" class="accent-emerald-600">
+                                <span>Takeaway</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="COD Delivery" checked="" class="accent-emerald-600">
+                                <span>COD Delivery</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Email" class="accent-emerald-600">
+                                <span>Email</span>
+                            </label>
+                            <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                <input type="checkbox" name="signup-service-modes" value="Link" class="accent-emerald-600">
+                                <span>Link</span>
+                            </label>
+                        </div>
+                        <div class="pt-1">
+                            <input type="text" id="signup-custom-service-mode" placeholder="+ More / Custom Mode (e.g. Consultation, Event Show, Home Visit)" class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-semibold outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="signup-staff-workat-field" class="hidden">
+                    <label for="signup-work-at-select" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Work At (Registered Merchant)</label>
+                    <select id="signup-work-at-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Email Address *</label>
+                        <input type="email" id="signup-email" required="" placeholder="you@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Username *</label>
+                        <input type="text" id="signup-username" required="" autocapitalize="none" autocorrect="off" placeholder="e.g. ali_cafe" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password *</label>
+                    <div class="relative">
+                        <input type="password" id="signup-password" required="" placeholder="Create a strong password" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
+                        <button type="button" onclick="togglePasswordVisibility('signup-password', this)" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" data-i18n="completeReg" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all">Complete Registration</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- RESTORE DELETED ACCOUNT MODAL                                         -->
+    <!-- ===================================================================== -->
+    <div id="modal-confirm-restore-account" class="hidden fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-emerald-200 p-6 space-y-4 text-center animate-pop-in">
+            <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl">
+                <i class="fa-solid fa-rotate-left"></i>
+            </div>
+            <h3 class="text-lg font-extrabold text-slate-900">Restore Deleted Account</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+                This account (<strong id="restore-account-name-label">Merchant</strong>) was previously deleted. Restore your account back?
+            </p>
+            <div class="grid grid-cols-2 gap-2.5 pt-2">
+                <button type="button" onclick="document.getElementById('modal-confirm-restore-account').classList.add('hidden')" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">
+                    Cancel
+                </button>
+                <button type="button" onclick="confirmRestoreDeletedAccount()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs">
+                    Yes, Restore Account
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- PORTAL JAVASCRIPT LOGIC                                               -->
+    <!-- ===================================================================== -->
+    <script>
+        const STORAGE_KEY = 'my_business_cmpos_v1';
+        const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
+        const GUEST_URL  = 'https://digitalpastel.github.io/cm-order/guest.html';
+        const HOME_URL   = 'https://digitalpastel.github.io/cm-order/home.html';
+
+        const INDUSTRY_ROLES_MAP = {
+            'Business & Information': ['Graphic Design', 'Ownership', 'Manager', 'Supervisor', 'Staff', 'Freelancer', 'Consultant', 'Other'],
+            'Construction / Utilities / Contracting': ['Site Engineer', 'Architect', 'Electrician', 'Plumber', 'Contractor', 'Ownership', 'Manager', 'Other'],
+            'Education': ['Teacher / Lecturer', 'Tutor', 'Trainer', 'Principal', 'Ownership', 'Admin Staff', 'Other'],
+            'Fashion / Cloth': ['Fashion Designer', 'Tailor', 'Beauty Model', 'Stylist', 'Sellers', 'Ownership', 'Other'],
+            'Finance & Insurance': ['Financial Advisor', 'Accountant', 'Insurance Agent', 'Banker', 'Ownership', 'Manager', 'Other'],
+            'Food & Hospitality': ['Restaurant Owner', 'Chef', 'Barista', 'Cafe Manager', 'Caterer', 'Event Host', 'Other'],
+            'Gaming': ['Game Streamer', 'Esports Player', 'Event Organizer', 'Ownership', 'Other'],
+            'Health Services': ['Doctor', 'Nurse', 'Pharmacist', 'Therapist', 'Clinic Owner', 'Other'],
+            'Motor Vehicle': ['Mechanic', 'Car Dealer', 'Car Wash Owner', 'Detailing Specialist', 'Other'],
+            'Natural Resources / Environment': ['Agronomist', 'Environmental Consultant', 'Farmer', 'Ownership', 'Other'],
+            'Personal Services': ['Hair Stylist', 'Makeup Artist', 'Spa Therapist', 'Photographer', 'Performer', 'Other'],
+            'Real Estate & Housing': ['Real Estate Agent', 'Property Manager', 'Developer', 'Ownership', 'Other'],
+            'Safety / Security & Legal': ['Lawyer', 'Security Consultant', 'Legal Advisor', 'Ownership', 'Other'],
+            'Transportation': ['COD Delivery Rider', 'Logistics Manager', 'Fleet Owner', 'Driver', 'Other']
+        };
+
+        const I18N_DICTIONARY = {
+            en: {
+                landingSubtitle: 'Select how you would like to continue',
+                continueAsGuest: 'Continue as Guest',
+                continueAsGuestDesc: 'Browse merchants, order items & book services',
+                adminStaffPortal: 'Admin/Staff Portal',
+                adminStaffPortalDesc: 'Sign in or Sign up to manage store, QR & orders',
+                footerTagline: 'My Business cmPOS • POS system to help business run their business with ease.',
+                back: 'Back',
+                adminStaffAccess: 'ADMIN/STAFF ACCESS',
+                signIn: 'Sign In',
+                signUpFirstTime: 'Sign Up (First Time)',
+                welcomeBack: 'Welcome Back',
+                signInSub: 'Sign in using your registered username or email and password',
+                username: 'Username or Email',
+                password: 'Password',
+                signInBtn: 'Sign In to Dashboard',
+                registerTitle: 'Register Business / COD Partner',
+                registerSub: 'Register as a Store Owner (Admin), Staff, or Registered COD Delivery Partner',
+                completeReg: 'Complete Registration',
+                updateAvailable: 'New System Update Available!',
+                btnUpdate: 'Update',
+                updatingLabel: 'Updating...',
+                btnRestart: 'Restart'
+            },
+            ms: {
+                landingSubtitle: 'Pilih cara anda ingin meneruskan',
+                continueAsGuest: 'Teruskan sebagai Tetamu',
+                continueAsGuestDesc: 'Lihat peniaga, pesan produk & tempah perkhidmatan',
+                adminStaffPortal: 'Portal Admin/Staf',
+                adminStaffPortalDesc: 'Log masuk atau daftar untuk urus kedai, QR & pesanan',
+                footerTagline: 'My Business cmPOS • Sistem POS untuk membantu perniagaan beroperasi dengan mudah.',
+                back: 'Kembali',
+                adminStaffAccess: 'AKSES ADMIN/STAF',
+                signIn: 'Log Masuk',
+                signUpFirstTime: 'Daftar Baru',
+                welcomeBack: 'Selamat Kembali',
+                signInSub: 'Log masuk menggunakan nama pengguna atau e-mel dan kata laluan anda',
+                username: 'Nama Pengguna atau E-mel',
+                password: 'Kata Laluan',
+                signInBtn: 'Log Masuk ke Papan Pemuka',
+                registerTitle: 'Daftar Perniagaan / Rakan COD',
+                registerSub: 'Daftar sebagai Pemilik Kedai (Admin), Staf, atau Rakan Penghantaran COD',
+                completeReg: 'Lengkapkan Pendaftaran',
+                updateAvailable: 'Kemas Kini Sistem Baharu Tersedia!',
+                btnUpdate: 'Kemas Kini',
+                updatingLabel: 'Mengemas kini...',
+                btnRestart: 'Mula Semula'
+            },
+            zh: {
+                landingSubtitle: '请选择您的操作方式',
+                continueAsGuest: '以访客身份继续',
+                continueAsGuestDesc: '浏览商家、选购商品及预约服务',
+                adminStaffPortal: '管理员/员工入口',
+                adminStaffPortalDesc: '登录或注册以管理店铺、二维码及订单',
+                footerTagline: 'My Business cmPOS • 让生意经营更轻松的智能 POS 系统。',
+                back: '返回',
+                adminStaffAccess: '管理员/员工登录',
+                signIn: '登录',
+                signUpFirstTime: '首次注册',
+                welcomeBack: '欢迎回来',
+                signInSub: '请使用您注册的用户名或邮箱及密码登录',
+                username: '用户名或邮箱',
+                password: '密码',
+                signInBtn: '登录管理后台',
+                registerTitle: '注册商家 / COD 配送伙伴',
+                registerSub: '注册为店主 (Admin)、员工或认证 COD 配送伙伴',
+                completeReg: '完成注册',
+                updateAvailable: '发现新系统版本！',
+                btnUpdate: '立即更新',
+                updatingLabel: '正在更新...',
+                btnRestart: '立即重启'
+            }
+        };
+
+        const DEFAULT_ADMINS = [
+            {
+                username: 'demo_merchant',
+                email: 'demo@cmpos.my',
+                password: 'password123',
+                accessLevel: 'ADMIN',
+                businessName: 'Kopi & Nasi Lemak Heritage',
+                industry: 'Food & Hospitality',
+                industryName: 'Cafe & Restaurant',
+                jobRole: 'Restaurant Owner',
+                businessType: 'F&B',
+                merchantTypes: ['Physical Merchant', 'Online Shop'],
+                serviceModes: ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking'],
+                deleted: false
+            },
+            {
+                username: 'kilat_rider',
+                email: 'rider@cmpos.my',
+                password: 'password123',
+                accessLevel: 'COD_PARTNER',
+                businessName: 'Kilat Express Rider (KL/Selangor)',
+                codCompanyName: 'Kilat Express Rider (KL/Selangor)',
+                codRate: 8.00,
+                deleted: false
+            }
+        ];
+
+        window.state = {
+            lang: 'en',
+            admins: [...DEFAULT_ADMINS],
+            currentAdmin: null,
+            activeStoreName: 'Kopi & Nasi Lemak Heritage',
+            systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
+            lastViewId: 'view-landing'
+        };
+
+        let signupSelectedAccessLevel = 'ADMIN';
+        let pendingVerificationAccount = null;
+        let pendingRestoreAccount = null;
+
+        function loadSavedState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        window.state = {
+                            ...window.state,
+                            ...parsed,
+                            admins: Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : [...DEFAULT_ADMINS]
+                        };
+                    }
+                }
+            } catch (e) {
+                console.warn('Local cache load error:', e);
+            }
+        }
+
+        window.persistLocalCacheOnly = function () {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
+            } catch (e) {
+                console.warn('Local cache save warning:', e);
+            }
+        };
+
+        function saveState() {
+            window.persistLocalCacheOnly();
+            if (window.cmposCloud && typeof window.cmposCloud.save === 'function') {
+                window.cmposCloud.save();
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                warning: 'bg-amber-400 text-slate-950 border-amber-300',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                warning: 'fa-triangle-exclamation',
+                info: 'fa-circle-info'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border text-xs font-extrabold flex items-center gap-2.5 animate-pop-in max-w-xs sm:max-w-sm ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm shrink-0"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                toast.style.transition = 'all 0.2s ease';
+                setTimeout(() => toast.remove(), 220);
+            }, 3200);
+        }
+
+        function showView(viewId) {
+            ['view-landing', 'view-admin-auth'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', id !== viewId);
+            });
+            if (window.state) {
+                window.state.lastViewId = viewId;
+                window.persistLocalCacheOnly();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function goToPortalUrl(event) {
+            if (event) event.preventDefault();
+            window.state.currentAdmin = null;
+            window.state.lastViewId = 'view-landing';
+            try { localStorage.removeItem('cmpos_active_account_context'); } catch (_) {}
+            saveState();
+            window.location.href = PORTAL_URL;
+            return false;
+        }
+
+        function enterGuestMode(event) {
+            if (event) event.preventDefault();
+            window.state.lastViewId = 'view-guest';
+            window.state.isMyStoreGuestView = false;
+            saveState();
+            window.location.href = GUEST_URL;
+        }
+
+        function setGuestLanguage(lang) {
+            window.state.lang = lang;
+            const dict = I18N_DICTIONARY[lang] || I18N_DICTIONARY.en;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (dict[key]) el.textContent = dict[key];
+            });
+            document.querySelectorAll('[data-lang-btn]').forEach(btn => {
+                const active = btn.getAttribute('data-lang-btn') === lang;
+                if (active) {
+                    btn.classList.add('bg-white', 'text-slate-900', 'font-extrabold');
+                    btn.classList.remove('text-white/90', 'text-white/80', 'text-slate-600');
+                } else {
+                    btn.classList.remove('bg-white', 'bg-slate-900', 'text-slate-900', 'text-white');
+                    btn.classList.add('text-white/90');
+                }
+            });
+        }
+
+        function togglePasswordVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isPwd = input.type === 'password';
+            input.type = isPwd ? 'text' : 'password';
+            const icon = btn?.querySelector('i');
+            if (icon) {
+                icon.className = isPwd ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+            }
+        }
+
+        function getAllPublicMerchantStores() {
+            const set = new Set();
+            (window.state.admins || []).forEach(a => {
+                if (!a.deleted && a.accessLevel === 'ADMIN') {
+                    if (Array.isArray(a.ownedStores) && a.ownedStores.length) {
+                        a.ownedStores.forEach(s => { if (s) set.add(s); });
+                    }
+                    if (a.businessName) set.add(a.businessName);
+                }
+            });
+            if (set.size === 0) set.add('Kopi & Nasi Lemak Heritage');
+            return Array.from(set);
+        }
+
+        function handleSignupIndustryChange(industry) {
+            const roleSel = document.getElementById('signup-job-role');
+            if (!roleSel) return;
+            const roles = INDUSTRY_ROLES_MAP[industry] || ['Ownership', 'Manager', 'Staff', 'Other'];
+            roleSel.innerHTML = roles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+            handleSignupRoleChange(roleSel.value);
+        }
+
+        function handleSignupRoleChange(role) {
+            const wrap = document.getElementById('signup-other-role-wrap');
+            if (wrap) wrap.classList.toggle('hidden', role !== 'Other');
+        }
+
+        function populateIndustryAndRoleDropdowns(industrySelectId, roleSelectId) {
+            const indSelect = document.getElementById(industrySelectId);
+            const roleSelect = document.getElementById(roleSelectId);
+            if (!indSelect || !roleSelect) return;
+
+            const industries = Object.keys(INDUSTRY_ROLES_MAP);
+            indSelect.innerHTML = industries.map(ind =>
+                `<option value="${escapeHtml(ind)}">${escapeHtml(ind)}</option>`
+            ).join('');
+
+            const selectedIndustry = indSelect.value || industries[0];
+            const roles = INDUSTRY_ROLES_MAP[selectedIndustry] || ['Ownership', 'Manager', 'Staff', 'Other'];
+            roleSelect.innerHTML = roles.map(r =>
+                `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`
+            ).join('');
+        }
+
+        function selectSignupAccessLevel(level) {
+            signupSelectedAccessLevel = level;
+            ['ADMIN', 'COD_PARTNER', 'STAFF'].forEach(lv => {
+                const btn = document.getElementById(`btn-access-${lv}`);
+                if (!btn) return;
+                if (lv === level) {
+                    btn.className = 'py-2.5 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-800 transition-all flex items-center justify-center gap-1';
+                } else {
+                    btn.className = 'py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1';
+                }
+            });
+            document.getElementById('signup-cod-partner-fields')?.classList.toggle('hidden', level !== 'COD_PARTNER');
+            document.getElementById('signup-admin-business-fields')?.classList.toggle('hidden', level !== 'ADMIN');
+            document.getElementById('signup-staff-workat-field')?.classList.toggle('hidden', level !== 'STAFF');
+
+            if (level === 'STAFF') {
+                const sel = document.getElementById('signup-work-at-select');
+                const merchants = getAllPublicMerchantStores();
+                if (sel) {
+                    sel.innerHTML = merchants.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+                }
+            }
+        }
+
+        function switchAuthTab(tab) {
+            const isSignIn = tab === 'signin';
+            document.getElementById('form-signin')?.classList.toggle('hidden', !isSignIn);
+            document.getElementById('form-signup')?.classList.toggle('hidden', isSignIn);
+            document.getElementById('account-forgot-password-panel')?.classList.add('hidden');
+            document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+
+            const tabSignIn = document.getElementById('tab-signin');
+            const tabSignUp = document.getElementById('tab-signup');
+            if (tabSignIn && tabSignUp) {
+                tabSignIn.className = isSignIn
+                    ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors'
+                    : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
+                tabSignUp.className = !isSignIn
+                    ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors'
+                    : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
+            }
+        }
+
+        function openAccountForgotPasswordPanel() {
+            document.getElementById('form-signin')?.classList.add('hidden');
+            document.getElementById('form-signup')?.classList.add('hidden');
+            document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+            document.getElementById('account-forgot-password-panel')?.classList.remove('hidden');
+        }
+
+        async function handleAccountForgotPassword(e) {
+            e.preventDefault();
+            const val = document.getElementById('account-reset-identifier')?.value.trim();
+            if (!val) return;
+            const acc = window.state.admins.find(a =>
+                (a.email || '').toLowerCase() === val.toLowerCase() ||
+                (a.username || '').toLowerCase() === val.toLowerCase()
+            );
+            const targetEmail = acc ? acc.email : val;
+            try {
+                if (window.cmposCloud?.accountAuth) {
+                    await window.cmposCloud.accountAuth.sendResetPasswordEmail(targetEmail);
+                }
+                document.getElementById('account-reset-sent-banner')?.classList.remove('hidden');
+                showToast(`Password reset email sent to ${targetEmail}`, 'success');
+            } catch (err) {
+                showToast(err.message || 'Could not send reset email.', 'error');
+            }
+        }
+
+        async function handleAdminSignUp(e) {
+            e.preventDefault();
+            const email = document.getElementById('signup-email').value.trim();
+            const username = document.getElementById('signup-username').value.trim();
+            const password = document.getElementById('signup-password').value;
+
+            if (window.state.admins.some(a => (a.username || '').toLowerCase() === username.toLowerCase())) {
+                showToast('Username is already taken. Choose another.', 'error');
+                return;
+            }
+
+            let businessName = document.getElementById('signup-business')?.value.trim() || `${username}'s Store`;
+            let newAccount = {
+                username,
+                email,
+                password,
+                accessLevel: signupSelectedAccessLevel,
+                deleted: false,
+                createdAt: new Date().toISOString()
+            };
+
+            if (signupSelectedAccessLevel === 'COD_PARTNER') {
+                const company = document.getElementById('signup-cod-company').value.trim() || `${username} COD Express`;
+                const rate = parseFloat(document.getElementById('signup-cod-rate').value) || 8.00;
+                newAccount.businessName = company;
+                newAccount.codCompanyName = company;
+                newAccount.codRate = rate;
+            } else if (signupSelectedAccessLevel === 'STAFF') {
+                const workAt = document.getElementById('signup-work-at-select')?.value || getAllPublicMerchantStores()[0] || 'Kopi & Nasi Lemak Heritage';
+                newAccount.businessName = workAt;
+                newAccount.workAt = workAt;
+            } else {
+                const industry = document.getElementById('signup-industry')?.value || 'Business & Information';
+                const industryName = document.getElementById('signup-industry-name')?.value.trim() || 'Store';
+                const roleVal = document.getElementById('signup-job-role')?.value || 'Ownership';
+                const customRole = document.getElementById('signup-other-role-input')?.value.trim();
+                const businessType = document.querySelector('input[name="signup-business-type"]:checked')?.value || 'F&B';
+                const merchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(c => c.value);
+                const serviceModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(c => c.value);
+                const customMode = document.getElementById('signup-custom-service-mode')?.value.trim();
+                if (customMode) serviceModes.push(customMode);
+
+                newAccount = {
+                    ...newAccount,
+                    businessName,
+                    industry,
+                    industryName,
+                    jobRole: roleVal === 'Other' && customRole ? customRole : roleVal,
+                    businessType,
+                    merchantTypes: merchantTypes.length ? merchantTypes : ['Physical Merchant'],
+                    serviceModes: serviceModes.length ? serviceModes : ['Dine In', 'Walk In', 'Takeaway']
+                };
+            }
+
+            window.state.admins.push(newAccount);
+            saveState();
+
+            try {
+                if (window.cmposCloud?.accountAuth) {
+                    const user = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
+                    if (user && !user.emailVerified) {
+                        pendingVerificationAccount = newAccount;
+                        document.getElementById('form-signup')?.classList.add('hidden');
+                        document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
+                        const targetSpan = document.getElementById('account-verify-email-target');
+                        if (targetSpan) targetSpan.textContent = email;
+                        showToast('Confirmation link sent to your email!', 'success');
+                        return;
+                    }
+                }
+            } catch (_) {}
+
+            completeLoginIntoDashboard(newAccount);
+        }
+
+        async function handleAdminSignIn(e) {
+            e.preventDefault();
+            const identifier = document.getElementById('signin-username').value.trim();
+            const password = document.getElementById('signin-password').value;
+
+            let matched = window.state.admins.find(a =>
+                ((a.username || '').toLowerCase() === identifier.toLowerCase() ||
+                 (a.email || '').toLowerCase() === identifier.toLowerCase()) &&
+                a.password === password
+            );
+
+            if (!matched && window.cmposCloud?.lookupRemoteAccount) {
+                const remote = await window.cmposCloud.lookupRemoteAccount(identifier);
+                if (remote && remote.password === password) matched = remote;
+            }
+
+            if (!matched) {
+                showToast('Invalid username/email or password.', 'error');
+                return;
+            }
+
+            if (matched.deleted) {
+                pendingRestoreAccount = matched;
+                const label = document.getElementById('restore-account-name-label');
+                if (label) label.textContent = matched.businessName || matched.username;
+                document.getElementById('modal-confirm-restore-account')?.classList.remove('hidden');
+                return;
+            }
+
+            completeLoginIntoDashboard(matched);
+        }
+
+        async function confirmAccountEmailVerificationAndEnter() {
+            if (!pendingVerificationAccount) {
+                switchAuthTab('signin');
+                return;
+            }
+            try {
+                if (window.cmposCloud?.accountAuth) {
+                    const verified = await window.cmposCloud.accountAuth.checkVerifiedStatus();
+                    if (!verified) {
+                        showToast('Email link not clicked yet — entering dashboard in trial mode.', 'warning');
+                    }
+                }
+            } catch (_) {}
+            const acc = pendingVerificationAccount;
+            pendingVerificationAccount = null;
+            completeLoginIntoDashboard(acc);
+        }
+
+        async function resendAccountEmailVerification() {
+            try {
+                if (window.cmposCloud?.accountAuth) {
+                    await window.cmposCloud.accountAuth.resendVerification();
+                    showToast('Confirmation link resent! Check Inbox or Spam.', 'success');
+                }
+            } catch (err) {
+                showToast(err.message || 'Could not resend email.', 'error');
+            }
+        }
+
+        function backFromAccountVerificationToSignIn() {
+            pendingVerificationAccount = null;
+            switchAuthTab('signin');
+        }
+
+        function completeLoginIntoDashboard(account) {
+            window.state.currentAdmin = account;
+            window.state.activeStoreName = account?.businessName || '';
+            window.state.lastViewId = 'view-admin-dashboard';
+            try {
+                localStorage.setItem('cmpos_active_account_context', JSON.stringify({
+                    username: account?.username || '',
+                    email: account?.email || '',
+                    accessLevel: account?.accessLevel || '',
+                    activeStoreName: account?.businessName || '',
+                    updatedAt: Date.now()
+                }));
+            } catch (_) {}
+            saveState();
+            window.location.href = HOME_URL;
+        }
+
+        function confirmRestoreDeletedAccount() {
+            if (!pendingRestoreAccount) return;
+            pendingRestoreAccount.deleted = false;
+            const acc = pendingRestoreAccount;
+            pendingRestoreAccount = null;
+            document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
+            completeLoginIntoDashboard(acc);
+        }
+
+        function renderGlobalUpdateBanner() {
+            const banner = document.getElementById('global-system-update-banner');
+            if (!banner || !window.state) return;
+            const upd = window.state.systemUpdate || { available: false, version: 'v1.0.2', notes: '' };
+            if (!upd.available) {
+                banner.classList.add('hidden');
+                return;
+            }
+            banner.classList.remove('hidden');
+            const verEl = document.getElementById('upd-banner-version');
+            const notesEl = document.getElementById('upd-banner-notes');
+            if (verEl) verEl.textContent = upd.version || 'v1.0.2';
+            if (notesEl) notesEl.textContent = upd.notes || 'Performance & Storefront enhancements ready to install.';
+        }
+
+        function startSystemUpdateInstall() {
+            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
+            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
+            let pct = 0;
+            const bar = document.getElementById('upd-progress-bar');
+            const pctLabel = document.getElementById('upd-progress-pct');
+            const timer = setInterval(() => {
+                pct += 25;
+                if (bar) bar.style.width = `${Math.min(pct, 100)}%`;
+                if (pctLabel) pctLabel.textContent = `${Math.min(pct, 100)}%`;
+                if (pct >= 100) {
+                    clearInterval(timer);
+                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
+                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
+                }
+            }, 180);
+        }
+
+        function completeSystemUpdateRestart() {
+            if (window.state?.systemUpdate) {
+                window.state.systemUpdate.available = false;
+                const footerVer = document.getElementById('app-footer-version');
+                if (footerVer) footerVer.textContent = window.state.systemUpdate.version || 'v1.0.2';
+                saveState();
+            }
+            renderGlobalUpdateBanner();
+            showToast('System updated to latest version!', 'success');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSavedState();
+            populateIndustryAndRoleDropdowns('signup-industry', 'signup-job-role');
+            selectSignupAccessLevel('ADMIN');
+            setGuestLanguage(window.state.lang || 'en');
+            renderGlobalUpdateBanner();
+            showView('view-landing');
+        });
+    </script>
+</body></html>
