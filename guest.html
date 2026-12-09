@@ -826,50 +826,46 @@
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
-                        if (data.roleForms && typeof data.roleForms === 'object') {
-                            window.state.roleForms = { ...window.state.roleForms, ...data.roleForms };
+                    if (ctx && ctx.activeStoreName && !isLegacySampleStore(ctx.activeStoreName)) {
+                        const exists = (window.state.admins || []).some(a =>
+                            !a.deleted && (a.businessName || '').trim().toLowerCase() === ctx.activeStoreName.trim().toLowerCase()
+                        );
+                        if (!exists) {
+                            window.state.admins.push({
+                                username: ctx.username || 'admin',
+                                email: ctx.email || '',
+                                accessLevel: ctx.accessLevel || 'ADMIN',
+                                businessName: ctx.activeStoreName.trim(),
+                                deleted: false
+                            });
                         }
-                        if (data.storeSettings && typeof data.storeSettings === 'object') {
-                            window.state.storeSettings = { ...window.state.storeSettings, ...data.storeSettings };
+                        if (Array.isArray(ctx.products) && ctx.products.length > 0) {
+                            ctx.products.forEach(cp => {
+                                if (!cp || isLegacySampleStore(cp.businessName)) return;
+                                const idx = window.state.skuProducts.findIndex(sp => sp.id === cp.id);
+                                if (idx >= 0) {
+                                    window.state.skuProducts[idx] = { ...window.state.skuProducts[idx], ...cp };
+                                } else {
+                                    window.state.skuProducts.push(cp);
+                                }
+                            });
                         }
-                        if (data.paymentSettings && typeof data.paymentSettings === 'object') {
-                            window.state.paymentSettings = { ...window.state.paymentSettings, ...data.paymentSettings };
-                        }
-                        if (data.systemUpdate && typeof data.systemUpdate === 'object') {
-                            window.state.systemUpdate = data.systemUpdate;
-                            if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
-                        }
-        window.state = {
-            lang: 'en',
-            admins: [],
-            menuItems: [],
-            skuProducts: [],
-            orders: [],
-            chatMessages: [],
-            hiredCodPartners: {},
-            storeDecorations: {},
-            storeProfiles: {},
-            storeLogos: {},
-            storeSettings: {},
-            paymentSettings: {},
-            portfolios: {},
-            roleForms: {},
-            systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
-            lastGuestShop: null
-        };
+                    }
+                }
 
-        let guestState = {
-            selectedShop: '',
-            activeSection: 'MENU',
-            selectedCategory: 'ALL',
-            orderType: 'Dine In',
-            tableOrName: '',
-            guestAddress: '',
-            codFeeRate: 5.00,
-            codPartnerLabel: '',
-            taxRate: 0,
-            sstRate: 0,
-            cart: []
+                sanitizeLegacySampleData();
+            } catch (e) {
+                console.warn('Local cache load error:', e);
+            }
+        }
+
+        window.persistLocalCacheOnly = function () {
+            try {
+                sanitizeLegacySampleData();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
+            } catch (e) {
+                console.warn('Local cache save warning:', e);
+            }
         };
 
         function saveState() {
@@ -1392,46 +1388,6 @@
                     paySelect.value = prevPay;
                 }
                 handleGuestPaymentMethodChange(paySelect.value, qrImgUrl, qrNoteText);
-            }
-            if (heroCard) {
-                heroCard.style.backgroundColor = deco.cardColor || '#ffffff';
-                heroCard.style.borderColor = deco.storeColor || '#e2e8f0';
-            }
-            if (coverBanner) {
-                if (coverUrl) {
-                    coverBanner.style.backgroundImage = `url('${coverUrl.replace(/'/g, "\\'")}')`;
-                    coverBanner.style.backgroundColor = deco.storeColor || '#0f172a';
-                } else {
-                    coverBanner.style.backgroundImage = '';
-                    coverBanner.style.backgroundColor = deco.storeColor || '#0f172a';
-                }
-            }
-            if (profileAvatar) {
-                if (logoUrl) {
-                    profileAvatar.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover">`;
-                } else {
-                    profileAvatar.innerHTML = `<i class="fa-solid fa-store"></i>`;
-                }
-            }
-            if (metaBadges) {
-                const badges = [];
-                if (adminObj.industryName) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-briefcase mr-1 text-slate-500"></i>${escapeHtml(adminObj.industryName)}</span>`);
-                if (profile.address) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-location-dot mr-1 text-rose-500"></i>${escapeHtml(profile.address)}</span>`);
-                if (profile.phone) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
-                if (profile.operatingHours) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-regular fa-clock mr-1 text-amber-600"></i>${escapeHtml(profile.operatingHours)}</span>`);
-                metaBadges.innerHTML = badges.join('');
-            }
-            if (placeOrderBtn && deco.buttonColor) {
-                placeOrderBtn.style.backgroundColor = deco.buttonColor;
-            }
-
-            // Populate Service Modes applied by Admin/Staff
-            const orderModeSelect = document.getElementById('guest-order-type-select');
-            if (orderModeSelect && Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length) {
-                orderModeSelect.innerHTML = adminObj.serviceModes
-                    .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
-                    .join('');
-                handleGuestOrderTypeChange(orderModeSelect.value);
             }
 
             // Strictly load ONLY menu items & products belonging to THIS exact registered store
