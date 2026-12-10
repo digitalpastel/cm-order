@@ -182,7 +182,7 @@
         }
     </style>
 
-    <!-- Firebase SDK v13.4.0: Real-Time Cloud Sync, Per-Product Images (products/{productId}) & Dedicated cmpos_chats_threads -->
+    <!-- Firebase SDK v13.4.0: Real-Time Cloud Sync, Per-Product Images (products/{productId}) & Unified cmpos_chats_threads -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -206,6 +206,9 @@
             appId: "1:26984129344:web:dbc0b42d41b7f83ee0d0a5"
         };
 
+        // 90-second active heartbeat window matching mystore.html
+        const ACTIVE_GUEST_HEARTBEAT_MS = 90000;
+
         let isApplyingRemote = false;
         let cloudDocRef = null;
         let imageVaultDocRef = null;
@@ -213,12 +216,13 @@
         let chatThreadsColRef = null;
         let lastLocalMutationAt = 0;
 
-        // Track dedicated chat threads by threadId (so guest <-> admin/staff chat syncs instantaneously)
+        // Unified thread store keyed by `${shopName}__${guestId}`
         const remoteChatThreadsMap = new Map();
 
         function parseTimestamp(val) {
             if (!val) return 0;
             if (typeof val === 'number') return val;
+            if (typeof val === 'object' && typeof val.toMillis === 'function') return val.toMillis();
             const t = Date.parse(val);
             return Number.isNaN(t) ? 0 : t;
         }
@@ -228,6 +232,24 @@
                 .trim()
                 .replace(/[^a-zA-Z0-9._-]/g, '_')
                 .slice(0, 140) || ('doc_' + Date.now());
+        }
+
+        function normalizeShopKey(name) {
+            return String(name || '')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'default_shop';
+        }
+
+        function isThreadGuestActive(threadData, nowMs = Date.now()) {
+            if (!threadData || typeof threadData !== 'object') return false;
+            if (threadData.status === 'offline' || threadData.status === 'inactive' || threadData.online === false) {
+                return false;
+            }
+            const lastSeen = parseTimestamp(threadData.lastSeenAt || threadData.heartbeatAt || threadData.updatedAt);
+            if (!lastSeen) return false;
+            return (nowMs - lastSeen) <= ACTIVE_GUEST_HEARTBEAT_MS;
         }
 
         function getLocalImageVault() {
@@ -297,28 +319,33 @@
 
         function flattenChatThreadsToMessages() {
             const out = [];
-            remoteChatThreadsMap.forEach((threadData, threadId) => {
+            remoteChatThreadsMap.forEach((threadData, docKey) => {
                 if (!threadData || typeof threadData !== 'object') return;
-                const bName = threadData.businessName || '';
-                const gId = threadData.guestId || threadId;
-                const gName = threadData.guestName || threadData.customerName || '';
-                const gEmail = threadData.guestEmail || '';
+                const sName = threadData.shopName || threadData.businessName || '';
+                const sKey = threadData.shopKey || normalizeShopKey(sName);
+                const gId = threadData.guestId || threadData.guestSessionId || '';
+                const tId = threadData.threadId || docKey || `${sName}__${gId}`;
+                const gName = threadData.guestName || threadData.guestLabel || threadData.customerName || gId;
+                const gLabel = threadData.guestLabel || gName;
                 const msgs = Array.isArray(threadData.messages) ? threadData.messages : [];
                 msgs.forEach((m, idx) => {
                     if (!m) return;
                     const ts = parseTimestamp(m.timestamp || m.createdAt || threadData.updatedAt) || (Date.now() - (msgs.length - idx));
                     const isGuestMsg = m.senderRole === 'GUEST' || m.senderType === 'guest' || m.role === 'guest';
                     out.push({
-                        id: m.id || `${threadId}_msg_${ts}_${idx}`,
-                        threadId,
-                        businessName: m.businessName || bName,
-                        sender: m.sender || m.senderName || (isGuestMsg ? (gName || 'Guest') : 'Store Admin'),
+                        id: m.id || `${tId}_msg_${ts}_${idx}`,
+                        threadId: tId,
+                        shopName: m.shopName || sName,
+                        shopKey: m.shopKey || sKey,
+                        businessName: m.businessName || m.shopName || sName,
+                        sender: m.sender || m.senderName || (isGuestMsg ? (gLabel || 'Guest') : 'Store Admin'),
                         senderRole: isGuestMsg ? 'GUEST' : 'ADMIN',
                         guestId: m.guestId || gId,
+                        guestSessionId: m.guestSessionId || threadData.guestSessionId || gId,
                         guestName: m.guestName || gName,
-                        guestEmail: m.guestEmail || gEmail,
+                        guestLabel: m.guestLabel || gLabel,
                         targetGuestId: m.targetGuestId || (!isGuestMsg ? gId : ''),
-                        targetGuestName: m.targetGuestName || (!isGuestMsg ? gName : ''),
+                        targetGuestName: m.targetGuestName || (!isGuestMsg ? gLabel : ''),
                         text: m.text || m.message || '',
                         time: m.time || new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                         timestamp: ts
@@ -333,12 +360,12 @@
             const threadMsgs = flattenChatThreadsToMessages();
             if (threadMsgs.length > 0) {
                 window.state.chatMessages = mergeChatMessages(window.state.chatMessages, threadMsgs);
-                if (typeof window.renderChatMessages === 'function') {
-                    window.renderChatMessages(true);
-                }
-                if (typeof window.persistLocalCacheOnly === 'function') {
-                    window.persistLocalCacheOnly();
-                }
+            }
+            if (typeof window.renderChatMessages === 'function') {
+                window.renderChatMessages(true);
+            }
+            if (typeof window.persistLocalCacheOnly === 'function') {
+                window.persistLocalCacheOnly();
             }
         }
 
@@ -346,6 +373,34 @@
             ready: false,
             markLocalEdit: function () {
                 lastLocalMutationAt = Date.now();
+            },
+            getChatThreadsForShop: function (shopName) {
+                const targetName = String(shopName || '').trim().toLowerCase();
+                const targetKey = normalizeShopKey(shopName);
+                const list = [];
+                remoteChatThreadsMap.forEach((threadData, docKey) => {
+                    if (!threadData || typeof threadData !== 'object') return;
+                    const tShopName = String(threadData.shopName || threadData.businessName || '').trim().toLowerCase();
+                    const tShopKey = threadData.shopKey || normalizeShopKey(tShopName);
+                    if (!targetName || tShopName === targetName || tShopKey === targetKey) {
+                        list.push({
+                            ...threadData,
+                            threadId: threadData.threadId || docKey
+                        });
+                    }
+                });
+                return list;
+            },
+            getActiveGuestThreadsForShop: function (shopName) {
+                const nowMs = Date.now();
+                return this.getChatThreadsForShop(shopName)
+                    .filter(th => th.guestId && isThreadGuestActive(th, nowMs))
+                    .sort((a, b) => parseTimestamp(b.lastSeenAt || b.updatedAt) - parseTimestamp(a.lastSeenAt || a.updatedAt));
+            },
+            isGuestOnlineForShop: function (shopName, guestId) {
+                if (!guestId || guestId === 'ALL') return false;
+                const activeList = this.getActiveGuestThreadsForShop(shopName);
+                return activeList.some(th => String(th.guestId) === String(guestId) || String(th.guestSessionId) === String(guestId));
             },
             saveProductDoc: async function (prodObj) {
                 if (!productsColRef || !prodObj || !prodObj.id) return;
@@ -377,57 +432,109 @@
             saveChatMessageToThread: async function (msgObj) {
                 if (!chatThreadsColRef || !msgObj) return;
                 try {
-                    const storeName = msgObj.businessName || window.state?.activeStoreName || 'Sweetopiashop';
-                    const targetGuest = (msgObj.targetGuestId && msgObj.targetGuestId !== 'ALL')
-                        ? msgObj.targetGuestId
-                        : (msgObj.guestId || 'general_broadcast');
-                    const threadId = msgObj.threadId || sanitizeDocId(`${storeName}__${targetGuest}`);
-                    const threadDocRef = doc(chatThreadsColRef, threadId);
+                    const shopName = msgObj.shopName || msgObj.businessName || window.state?.activeStoreName || 'Sweetopiashop';
+                    const shopKey = normalizeShopKey(shopName);
+                    const nowTs = msgObj.timestamp || Date.now();
 
-                    const existingThread = remoteChatThreadsMap.get(threadId) || {
-                        threadId,
-                        businessName: storeName,
-                        guestId: targetGuest,
-                        guestName: msgObj.targetGuestName || msgObj.guestName || targetGuest,
-                        messages: []
-                    };
+                    // Determine target threads: specific active guest or all currently active guests in this shop
+                    const activeThreads = this.getActiveGuestThreadsForShop(shopName);
+                    let targetThreads = [];
 
-                    const normalizedMsg = {
-                        id: msgObj.id || ('chat-' + Date.now()),
-                        threadId,
-                        businessName: storeName,
-                        sender: msgObj.sender || 'Store Admin',
-                        senderRole: msgObj.senderRole || 'ADMIN',
-                        guestId: targetGuest,
-                        guestName: msgObj.targetGuestName || msgObj.guestName || '',
-                        targetGuestId: msgObj.targetGuestId || targetGuest,
-                        targetGuestName: msgObj.targetGuestName || '',
-                        text: msgObj.text || '',
-                        time: msgObj.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                        timestamp: msgObj.timestamp || Date.now()
-                    };
+                    if (msgObj.targetGuestId && msgObj.targetGuestId !== 'ALL') {
+                        const exactKey = `${shopName}__${msgObj.targetGuestId}`;
+                        const existing = remoteChatThreadsMap.get(exactKey) ||
+                            activeThreads.find(t => String(t.guestId) === String(msgObj.targetGuestId)) || {
+                                threadId: exactKey,
+                                shopName,
+                                shopKey,
+                                guestId: msgObj.targetGuestId,
+                                guestSessionId: msgObj.targetGuestId,
+                                guestName: msgObj.targetGuestName || msgObj.guestName || msgObj.targetGuestId,
+                                guestLabel: msgObj.targetGuestName || msgObj.guestName || msgObj.targetGuestId,
+                                status: 'online',
+                                online: true,
+                                lastSeenAt: nowTs,
+                                messages: []
+                            };
+                        targetThreads = [existing];
+                    } else if (activeThreads.length > 0) {
+                        targetThreads = activeThreads;
+                    } else {
+                        const fallbackGuestId = msgObj.guestId || 'general_broadcast';
+                        const fallbackKey = `${shopName}__${fallbackGuestId}`;
+                        const existingFallback = remoteChatThreadsMap.get(fallbackKey) || {
+                            threadId: fallbackKey,
+                            shopName,
+                            shopKey,
+                            guestId: fallbackGuestId,
+                            guestSessionId: fallbackGuestId,
+                            guestName: msgObj.guestName || 'Guest',
+                            guestLabel: msgObj.guestLabel || msgObj.guestName || 'Guest',
+                            status: 'online',
+                            online: true,
+                            lastSeenAt: nowTs,
+                            messages: []
+                        };
+                        targetThreads = [existingFallback];
+                    }
 
-                    const nextMessages = mergeChatMessages(existingThread.messages, [normalizedMsg]);
-                    const updatedThread = {
-                        ...existingThread,
-                        threadId,
-                        businessName: storeName,
-                        guestId: targetGuest,
-                        guestName: normalizedMsg.guestName || existingThread.guestName || targetGuest,
-                        lastMessage: normalizedMsg.text,
-                        lastSender: normalizedMsg.sender,
-                        updatedAt: normalizedMsg.timestamp,
-                        messages: nextMessages
-                    };
+                    await Promise.all(targetThreads.map(async (existingThread) => {
+                        const gId = existingThread.guestId || 'general_broadcast';
+                        const threadId = `${shopName}__${gId}`;
+                        const threadDocRef = doc(chatThreadsColRef, sanitizeDocId(threadId));
 
-                    remoteChatThreadsMap.set(threadId, updatedThread);
-                    await setDoc(threadDocRef, updatedThread, { merge: true });
+                        const normalizedMsg = {
+                            id: msgObj.id || ('chat-' + nowTs + '-' + Math.floor(Math.random() * 1000)),
+                            threadId,
+                            shopName,
+                            shopKey,
+                            businessName: shopName,
+                            sender: msgObj.sender || 'Store Admin',
+                            senderRole: msgObj.senderRole || 'ADMIN',
+                            guestId: gId,
+                            guestSessionId: existingThread.guestSessionId || gId,
+                            guestName: existingThread.guestName || msgObj.guestName || gId,
+                            guestLabel: existingThread.guestLabel || existingThread.guestName || gId,
+                            targetGuestId: gId,
+                            targetGuestName: existingThread.guestLabel || existingThread.guestName || gId,
+                            text: msgObj.text || '',
+                            time: msgObj.time || new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                            timestamp: nowTs
+                        };
+
+                        const nextMessages = mergeChatMessages(existingThread.messages, [normalizedMsg]);
+                        const updatedThread = {
+                            ...existingThread,
+                            threadId,
+                            shopName,
+                            shopKey,
+                            guestId: gId,
+                            guestSessionId: existingThread.guestSessionId || gId,
+                            guestName: existingThread.guestName || normalizedMsg.guestName,
+                            guestLabel: existingThread.guestLabel || existingThread.guestName || normalizedMsg.guestLabel,
+                            status: existingThread.status || 'online',
+                            online: existingThread.online !== false,
+                            lastSeenAt: existingThread.lastSeenAt || nowTs,
+                            messages: nextMessages,
+                            updatedAt: nowTs
+                        };
+
+                        remoteChatThreadsMap.set(threadId, updatedThread);
+                        await setDoc(threadDocRef, updatedThread, { merge: true });
+                    }));
                 } catch (e) {
                     console.warn('Chat thread sync warning:', e);
                 }
             },
             save: async function () {}
         };
+
+        // Periodically prune expired >90s heartbeats from active selector UI in real time
+        setInterval(() => {
+            if (typeof window.renderChatMessages === 'function') {
+                window.renderChatMessages(false);
+            }
+        }, 10000);
 
         (async function initCloud() {
             try {
@@ -452,7 +559,6 @@
                 productsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'products');
                 chatThreadsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads');
 
-                // Apply per-product documents from artifacts/{appId}/public/data/products/{productId}
                 const applyPerProductSnapshot = (querySnap) => {
                     if (!querySnap || !window.state) return;
                     const remotePerProducts = [];
@@ -491,14 +597,16 @@
                     }
                 };
 
-                // Apply dedicated chat threads from artifacts/{appId}/public/data/cmpos_chats_threads
                 const applyChatThreadsSnapshot = (querySnap) => {
                     if (!querySnap) return;
                     querySnap.docChanges().forEach(change => {
+                        const data = change.doc.data();
+                        const key = (data && data.threadId) ? data.threadId : change.doc.id;
                         if (change.type === 'removed') {
+                            remoteChatThreadsMap.delete(key);
                             remoteChatThreadsMap.delete(change.doc.id);
-                        } else {
-                            remoteChatThreadsMap.set(change.doc.id, change.doc.data());
+                        } else if (data) {
+                            remoteChatThreadsMap.set(key, { ...data, threadId: key });
                         }
                     });
                     syncMergedChatThreadsIntoState();
@@ -566,7 +674,6 @@
                     }
                 };
 
-                // Initial fetch across global_state, product_images, per-product docs, and chat threads
                 const [snap, vaultSnap, prodsSnap, threadsSnap] = await Promise.all([
                     getDoc(cloudDocRef),
                     getDoc(imageVaultDocRef),
@@ -577,11 +684,16 @@
                 if (prodsSnap) applyPerProductSnapshot(prodsSnap);
                 if (snap.exists()) applyPayload(snap.data());
                 if (threadsSnap) {
-                    threadsSnap.forEach(d => remoteChatThreadsMap.set(d.id, d.data()));
+                    threadsSnap.forEach(d => {
+                        const data = d.data();
+                        if (data) {
+                            const key = data.threadId || d.id;
+                            remoteChatThreadsMap.set(key, { ...data, threadId: key });
+                        }
+                    });
                     syncMergedChatThreadsIntoState();
                 }
 
-                // Real-time listeners
                 onSnapshot(imageVaultDocRef, s => {
                     if (s.exists() && !s.metadata.hasPendingWrites) {
                         applyImageVaultPayload(s.data());
@@ -610,7 +722,6 @@
                     lastLocalMutationAt = Date.now();
                     try {
                         const vault = getLocalImageVault();
-                        // Store lightweight metadata + primary thumbnail in global_state while full high-res images reside in products/{productId}
                         const syncedSkus = (window.state.skuProducts || []).map(p => {
                             if (!p) return p;
                             const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : (p.image ? [p.image] : []);
@@ -626,7 +737,6 @@
                             return { ...m, images: cloudImgs, image: primary, imageUrl: primary };
                         });
 
-                        // Also sync individual product docs in artifacts/{appId}/public/data/products/{productId}
                         const perProductWrites = (window.state.skuProducts || []).map(p =>
                             p && p.id ? window.cmposCloud.saveProductDoc(p) : Promise.resolve()
                         );
@@ -851,7 +961,7 @@
                     </select>
                 </div>
                 <div class="sm:col-span-2">
-                    <select id="ap-page-size" onchange="resetProductPageAndRender()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                    <select id="ap-page-size" onchange="resetProductPageAndRender()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
                         <option value="10" data-i18n="perPage10" selected>10 / page</option>
                         <option value="25" data-i18n="perPage25">25 / page</option>
                         <option value="50" data-i18n="perPage50">50 / page</option>
@@ -1417,10 +1527,10 @@
     <!-- ===================================================================== -->
     <div id="cmpos-chat-widget" class="fixed bottom-4 right-4 z-[110] no-print-sheet">
         <!-- Floating Toggle Button -->
-        <button type="button" onclick="toggleChatWidget()" class="w-13 h-13 px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all relative">
+        <button type="button" onclick="toggleChatWidget()" class="px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all">
             <i class="fa-solid fa-comments text-emerald-400 text-base"></i>
             <span id="chat-widget-btn-label" data-i18n="liveChat">Live Chat</span>
-            <span id="chat-active-guest-badge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">0</span>
+            <span id="chat-active-guest-count" class="px-1.5 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-black leading-none">0</span>
         </button>
 
         <!-- Chat Panel -->
@@ -1428,21 +1538,21 @@
             <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
-                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs truncate">Merchant &amp; COD Live Chat (Sweetopiashop)</span>
+                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs truncate">Live Chat Threads (Sweetopiashop)</span>
                 </div>
                 <button type="button" onclick="toggleChatWidget()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0">
                     <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
             </div>
 
-            <!-- Active Guest Selector Dropdown -->
+            <!-- Active Guest Thread Selector Dropdown (Active guests appear in green; inactive disappear with no last seen) -->
             <div id="cmpos-chat-guest-selector-bar" class="bg-slate-100 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <label for="cmpos-chat-guest-select" class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
-                    <i class="fa-solid fa-user-check text-emerald-600"></i>
-                    <span data-i18n="chatGuestLabel">Guest:</span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span data-i18n="chatThreadLabel">Thread:</span>
                 </label>
-                <select id="cmpos-chat-guest-select" onchange="handleChatGuestSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:border-emerald-500">
-                    <option value="ALL" selected>All Active Guests (0)</option>
+                <select id="cmpos-chat-guest-select" onchange="handleChatGuestSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-emerald-500">
+                    <option value="ALL">All Active Threads (0)</option>
                 </select>
             </div>
 
@@ -1784,9 +1894,9 @@
                 toastSupplierOrderAdded: 'Supplier delivery order added!',
                 toastStorageFull: 'Browser storage full. Use smaller images or image URLs.',
                 liveChat: 'Live Chat',
-                chatHeaderTitle: 'Merchant & COD Live Chat ({store})',
-                chatGuestLabel: 'Guest:',
-                chatAllActiveGuests: 'All Active Guests ({count})',
+                chatHeaderTitle: 'Live Chat Threads ({store})',
+                chatThreadLabel: 'Thread:',
+                chatAllActiveThreads: 'All Active Threads ({count})',
                 chatEmptyMessages: 'No messages yet. Start the conversation below.',
                 chatInputPlaceholder: 'Message active guest or COD rider...'
             },
@@ -2081,9 +2191,9 @@
                 toastSupplierOrderAdded: 'Pesanan penghantaran pembekal ditambah!',
                 toastStorageFull: 'Storan pelayar penuh. Gunakan gambar yang lebih kecil atau URL gambar.',
                 liveChat: 'Sembang',
-                chatHeaderTitle: 'Sembang Langsung Kedai & COD ({store})',
-                chatGuestLabel: 'Tetamu:',
-                chatAllActiveGuests: 'Semua Tetamu Aktif ({count})',
+                chatHeaderTitle: 'Bebenang Sembang Langsung ({store})',
+                chatThreadLabel: 'Bebenang:',
+                chatAllActiveThreads: 'Semua Bebenang Aktif ({count})',
                 chatEmptyMessages: 'Tiada mesej lagi. Mulakan perbualan di bawah.',
                 chatInputPlaceholder: 'Mesej tetamu aktif atau penghantar COD...'
             },
@@ -2378,9 +2488,9 @@
                 toastSupplierOrderAdded: '供应商送货订单已添加！',
                 toastStorageFull: '浏览器存储空间已满，请使用更小的图片或图片链接。',
                 liveChat: '在线客服',
-                chatHeaderTitle: '商家与货到付款实时聊天 ({store})',
-                chatGuestLabel: '访客：',
-                chatAllActiveGuests: '所有活跃访客 ({count})',
+                chatHeaderTitle: '实时聊天会话 ({store})',
+                chatThreadLabel: '会话：',
+                chatAllActiveThreads: '所有活跃会话 ({count})',
                 chatEmptyMessages: '暂无消息，请在下方开始对话。',
                 chatInputPlaceholder: '向活跃访客或配送员发送消息...'
             }
@@ -2556,7 +2666,7 @@
         };
 
         /* ===================================================================== */
-        /* LIVE ADMIN-TO-GUEST & COD CHAT WIDGET (SYNCED WITH cmpos_chats_threads)*/
+        /* LIVE ADMIN-TO-GUEST & COD CHAT WIDGET (UNIFIED cmpos_chats_threads)   */
         /* ===================================================================== */
         function toggleChatWidget() {
             isChatPanelOpen = !isChatPanelOpen;
@@ -2566,7 +2676,6 @@
                 panel.classList.remove('hidden');
                 const storeMsgs = getStoreChatMessages();
                 lastSeenChatCount = storeMsgs.length;
-                updateChatUnreadBadge(0);
                 window.renderChatMessages(true);
                 setTimeout(() => document.getElementById('cmpos-chat-input')?.focus(), 60);
             } else {
@@ -2574,26 +2683,34 @@
             }
         }
 
-        function updateChatUnreadBadge(unreadCount) {
-            const badge = document.getElementById('chat-active-guest-badge');
+        function updateChatActiveCountBadge(activeCount) {
+            const badge = document.getElementById('chat-active-guest-count');
             if (!badge) return;
-            if (unreadCount > 0) {
-                badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
-                badge.classList.remove('hidden');
+            badge.textContent = String(activeCount || 0);
+            if (activeCount > 0) {
+                badge.className = 'px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black leading-none';
             } else {
-                badge.classList.add('hidden');
+                badge.className = 'px-1.5 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-black leading-none';
             }
         }
 
         function getStoreChatMessages() {
             const storeName = getCurrentStoreName();
+            const targetLower = storeName.trim().toLowerCase();
+            const targetKey = targetLower.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'default_shop';
             const all = Array.isArray(window.state.chatMessages) ? window.state.chatMessages : [];
-            return all.filter(m => !m.businessName || m.businessName === storeName);
+            return all.filter(m => {
+                const mShop = (m.shopName || m.businessName || '').trim().toLowerCase();
+                if (!mShop) return true;
+                const mKey = m.shopKey || mShop.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+                return mShop === targetLower || mKey === targetKey;
+            });
         }
 
         function getGuestIdentifierFromMsg(msg) {
             if (!msg) return null;
             if (msg.guestId && msg.guestId !== 'ALL') return String(msg.guestId);
+            if (msg.guestSessionId && msg.guestSessionId !== 'ALL') return String(msg.guestSessionId);
             if (msg.guestEmail) return String(msg.guestEmail).toLowerCase();
             if (msg.guestName && msg.senderRole === 'GUEST') return String(msg.guestName);
             if (msg.senderRole === 'GUEST' && msg.sender) return String(msg.sender);
@@ -2614,38 +2731,40 @@
             }
 
             const storeMsgs = getStoreChatMessages();
-
-            if (!isChatPanelOpen) {
-                const unread = Math.max(0, storeMsgs.length - lastSeenChatCount);
-                updateChatUnreadBadge(unread);
-            } else {
+            if (isChatPanelOpen) {
                 lastSeenChatCount = storeMsgs.length;
-                updateChatUnreadBadge(0);
             }
 
-            const guestsMap = new Map();
-            storeMsgs.forEach(m => {
-                const gKey = getGuestIdentifierFromMsg(m);
-                if (gKey && gKey !== 'ALL' && gKey !== 'general_broadcast') {
-                    const label = m.guestName || (m.senderRole === 'GUEST' ? m.sender : null) || gKey;
-                    if (!guestsMap.has(gKey) || (m.guestName && guestsMap.get(gKey) === gKey)) {
-                        guestsMap.set(gKey, label);
-                    }
-                }
+            // Retrieve ONLY active guests within the 90-second heartbeat window; offline/inactive guests automatically disappear
+            const activeThreads = (window.cmposCloud && typeof window.cmposCloud.getActiveGuestThreadsForShop === 'function')
+                ? window.cmposCloud.getActiveGuestThreadsForShop(storeName)
+                : [];
+
+            const activeGuestsMap = new Map();
+            activeThreads.forEach(th => {
+                const gId = String(th.guestId || th.guestSessionId || '');
+                if (!gId || gId === 'ALL' || gId === 'general_broadcast') return;
+                const displayLabel = th.guestLabel || th.guestName || gId;
+                activeGuestsMap.set(gId, displayLabel);
             });
+
+            updateChatActiveCountBadge(activeGuestsMap.size);
 
             const guestSelect = document.getElementById('cmpos-chat-guest-select');
             if (guestSelect) {
                 const prevVal = selectedChatGuestKey;
-                let opts = `<option value="ALL">${escapeHtml(t('chatAllActiveGuests', { count: guestsMap.size }))}</option>`;
-                guestsMap.forEach((label, key) => {
-                    opts += `<option value="${escapeHtml(key)}" ${key === prevVal ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                let opts = `<option value="ALL">${escapeHtml(t('chatAllActiveThreads', { count: activeGuestsMap.size }))}</option>`;
+                activeGuestsMap.forEach((label, key) => {
+                    opts += `<option value="${escapeHtml(key)}" ${key === prevVal ? 'selected' : ''} class="text-emerald-700 font-bold">🟢 ${escapeHtml(label)}</option>`;
                 });
                 guestSelect.innerHTML = opts;
-                if (prevVal !== 'ALL' && !guestsMap.has(prevVal)) {
+                if (prevVal !== 'ALL' && !activeGuestsMap.has(prevVal)) {
                     selectedChatGuestKey = 'ALL';
                 }
                 guestSelect.value = selectedChatGuestKey;
+                guestSelect.className = selectedChatGuestKey !== 'ALL'
+                    ? 'flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-emerald-400 bg-emerald-50 text-[11px] font-bold text-emerald-800 outline-none focus:border-emerald-500'
+                    : 'flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-emerald-500';
             }
 
             const box = document.getElementById('cmpos-chat-messages');
@@ -2667,28 +2786,45 @@
                 const isAdmin = m.senderRole === 'ADMIN' || m.senderRole === 'MERCHANT' || m.senderRole === 'STAFF';
                 const senderLabel = escapeHtml(m.sender || (isAdmin ? 'Store Admin' : 'Guest'));
                 const timeStr = m.time || (m.timestamp ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
-                const guestTag = (!isAdmin && m.guestName && selectedChatGuestKey === 'ALL')
-                    ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">${escapeHtml(m.guestName)}</span>`
-                    : (isAdmin && m.targetGuestName && m.targetGuestId !== 'ALL' && selectedChatGuestKey === 'ALL')
-                        ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-white/20 text-white text-[9px] font-bold">&rarr; ${escapeHtml(m.targetGuestName)}</span>`
-                        : '';
+                const msgGuestId = getGuestIdentifierFromMsg(m);
+                const isGuestActiveNow = msgGuestId ? activeGuestsMap.has(msgGuestId) : false;
+                const activeDotHtml = isGuestActiveNow
+                    ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>'
+                    : '';
+                const rawGuestLabel = m.guestLabel || m.guestName || '';
 
                 if (isAdmin) {
+                    const targetBadge = (m.targetGuestName && m.targetGuestId !== 'ALL')
+                        ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-100 border border-emerald-400/30 text-[9px] font-bold">&rarr; ${escapeHtml(m.targetGuestName)}</span>`
+                        : '';
                     return `
-                        <div class="flex flex-col items-end">
-                            <div class="text-[10px] text-slate-400 mb-0.5 font-semibold">${senderLabel} &bull; ${escapeHtml(timeStr)}</div>
-                            <div class="max-w-[85%] px-3 py-2 rounded-2xl rounded-tr-sm bg-emerald-600 text-white shadow-xs">
-                                <div class="leading-relaxed break-words">${escapeHtml(m.text || '')}${guestTag}</div>
+                        <div class="bg-emerald-600 text-white p-2.5 rounded-2xl border border-emerald-500 shadow-2xs ml-6">
+                            <div class="flex items-center justify-between gap-1.5 text-[10px] text-emerald-100 mb-0.5">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <strong class="text-white truncate">${senderLabel}</strong>
+                                    ${targetBadge}
+                                </div>
+                                <span class="shrink-0">${escapeHtml(timeStr)}</span>
                             </div>
+                            <p class="text-white leading-relaxed break-words">${escapeHtml(m.text || '')}</p>
                         </div>
                     `;
                 }
+
+                const guestPill = rawGuestLabel
+                    ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">${escapeHtml(rawGuestLabel)}</span>`
+                    : '';
                 return `
-                    <div class="flex flex-col items-start">
-                        <div class="text-[10px] text-slate-500 mb-0.5 font-bold">${senderLabel}${guestTag} &bull; ${escapeHtml(timeStr)}</div>
-                        <div class="max-w-[85%] px-3 py-2 rounded-2xl rounded-tl-sm bg-white border border-slate-200 text-slate-800 shadow-xs">
-                            <div class="leading-relaxed break-words">${escapeHtml(m.text || '')}</div>
+                    <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
+                        <div class="flex items-center justify-between gap-1.5 text-[10px] text-slate-400 mb-0.5">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                ${activeDotHtml}
+                                <strong class="text-slate-700 truncate">${senderLabel}</strong>
+                                ${guestPill}
+                            </div>
+                            <span class="shrink-0">${escapeHtml(timeStr)}</span>
                         </div>
+                        <p class="text-slate-800 leading-relaxed break-words">${escapeHtml(m.text || '')}</p>
                     </div>
                 `;
             }).join('');
@@ -2705,24 +2841,34 @@
             if (!text) return;
 
             const storeName = getCurrentStoreName();
+            const shopKey = storeName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'default_shop';
             const adminName = window.state.currentAdmin?.username || `${storeName} Admin`;
-            const guestSel = document.getElementById('cmpos-chat-guest-select');
             const targetGuestId = selectedChatGuestKey || 'ALL';
-            const targetGuestName = (targetGuestId !== 'ALL' && guestSel)
-                ? (guestSel.options[guestSel.selectedIndex]?.text || targetGuestId)
-                : 'All Guests';
+
+            const activeThreads = (window.cmposCloud && typeof window.cmposCloud.getActiveGuestThreadsForShop === 'function')
+                ? window.cmposCloud.getActiveGuestThreadsForShop(storeName)
+                : [];
+            const matchedThread = activeThreads.find(th => String(th.guestId) === String(targetGuestId));
+            const targetGuestName = matchedThread
+                ? (matchedThread.guestLabel || matchedThread.guestName || targetGuestId)
+                : (targetGuestId !== 'ALL' ? targetGuestId : 'All Guests');
 
             if (!Array.isArray(window.state.chatMessages)) window.state.chatMessages = [];
             const now = Date.now();
             const newMsg = {
                 id: 'chat-' + now + '-' + Math.floor(Math.random() * 1000),
+                threadId: targetGuestId !== 'ALL' ? `${storeName}__${targetGuestId}` : `${storeName}__general_broadcast`,
+                shopName: storeName,
+                shopKey,
                 businessName: storeName,
                 sender: adminName,
                 senderRole: 'ADMIN',
                 targetGuestId,
                 targetGuestName,
                 guestId: targetGuestId !== 'ALL' ? targetGuestId : '',
+                guestSessionId: targetGuestId !== 'ALL' ? targetGuestId : '',
                 guestName: targetGuestId !== 'ALL' ? targetGuestName : '',
+                guestLabel: targetGuestId !== 'ALL' ? targetGuestName : '',
                 text,
                 time: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 timestamp: now
@@ -4257,7 +4403,7 @@
                                         <i class="fa-solid fa-plus"></i> ${escapeHtml(t('btnAddPurchaseAction'))}
                                     </button>
                                     <button type="button" onclick="openShelfLabelModal('${escapeHtml(p.id)}')" class="action-btn btn-labels">
-                                        <i class="fa-solid fa-store"></i> ${escapeHtml(t('btnShelfLabels'))}
+                                        <i class="fa-solid fa-tag"></i> ${escapeHtml(t('btnShelfLabels'))}
                                     </button>
                                 </div>
                             </div>
@@ -4267,161 +4413,82 @@
             }).join('');
         }
 
-        function goToProductPage(pageNum) {
-            apCurrentPage = Math.max(1, pageNum);
+        function goToProductPage(page) {
+            apCurrentPage = Math.max(1, page);
             renderAllProductsTable();
+        }
+
+        function deleteProductById(prodId) {
+            const storeName = getCurrentStoreName();
+            const target = (window.state.skuProducts || []).find(p => p.id === prodId && p.businessName === storeName);
+            const targetNameLower = (target?.name || '').trim().toLowerCase();
+            if (target) saveImagesToVault(target, [], true);
+
+            window.state.skuProducts = (window.state.skuProducts || []).filter(p => !(p.id === prodId && p.businessName === storeName));
+            window.state.menuItems = (window.state.menuItems || []).filter(m =>
+                !(m.businessName === storeName && (m.skuProductId === prodId || (targetNameLower && (m.name || '').trim().toLowerCase() === targetNameLower)))
+            );
+            selectedProductIds.delete(prodId);
+            if (window.cmposCloud && typeof window.cmposCloud.deleteProductDoc === 'function') {
+                window.cmposCloud.deleteProductDoc(prodId);
+            }
+            saveState();
+            window.refreshActiveTabUI();
+            showToast(t('toastDeletedProduct'), 'info');
+        }
+
+        /* ===================================================================== */
+        /* 2. + ADD A PRODUCT & EDIT PRODUCT                                     */
+        /* ===================================================================== */
+        function populateProductFormCategoryDropdown(selectedCat) {
+            const storeName = getCurrentStoreName();
+            const sel = document.getElementById('pm-prod-category');
+            if (!sel) return;
+            const customCats = (window.state.productCategories || [])
+                .filter(c => c.businessName === storeName)
+                .map(c => c.name);
+            const existingCats = getStoreProducts().map(p => p.category).filter(Boolean);
+            const allCats = Array.from(new Set(['Not Applicable', ...customCats, ...existingCats]));
+            sel.innerHTML = allCats.map(c =>
+                `<option value="${escapeHtml(c)}" ${c === selectedCat ? 'selected' : ''}>${escapeHtml(translateCategoryLabel(c))}</option>`
+            ).join('');
         }
 
         function startAddNewProduct() {
             document.getElementById('pe-editing-id').value = '';
-            document.getElementById('pm-add-product-form')?.reset();
+            document.getElementById('pe-form-heading').textContent = t('addProductHeading');
+            document.getElementById('pe-submit-btn').textContent = t('btnSavePublish');
+
+            document.getElementById('pm-prod-name').value = '';
+            document.getElementById('pm-quantity-type').value = 'Set';
             document.getElementById('pm-sku-input').value = '';
             document.getElementById('pm-barcode-input').value = '';
-            const qrInp = document.getElementById('pm-qr-input');
-            if (qrInp) {
-                qrInp.value = '';
-                delete qrInp.dataset.manuallyEdited;
-            }
+            document.getElementById('pm-qr-input').value = '';
+            document.getElementById('pm-prod-expiry').value = '';
+            document.getElementById('pm-prod-qty').value = '0';
+            document.getElementById('pm-prod-cost').value = '0.00';
+            document.getElementById('pm-prod-sell-price').value = '';
+            document.getElementById('pm-commission-rate').value = '';
+            document.getElementById('pm-limit-num').value = '5';
+            document.getElementById('pm-prod-notes').value = '';
+            document.getElementById('pm-short-desc').value = '';
+            document.getElementById('pm-detail-desc').value = '';
+
             const storePriceEl = document.getElementById('pm-store-price');
-            if (storePriceEl) {
-                storePriceEl.value = '';
-                delete storePriceEl.dataset.manuallyEdited;
-            }
+            storePriceEl.value = '';
+            delete storePriceEl.dataset.manuallyEdited;
+
             peTempImages = [];
             renderPeImagesGallery();
             renderProductBarcodePreview();
             renderProductQrPreview();
-            document.getElementById('pe-form-heading').textContent = t('addProductHeading');
-            document.getElementById('pe-submit-btn').textContent = t('btnSavePublish');
+            populateProductFormCategoryDropdown('Not Applicable');
             switchWorkspaceSection('ADD_PRODUCT');
-        }
-
-        function generateSubPageProductSku() {
-            const nameVal = (document.getElementById('pm-prod-name')?.value || '').trim();
-            const prefix = nameVal
-                .replace(/[^a-zA-Z0-9]/g, '')
-                .toUpperCase()
-                .slice(0, 3)
-                .padEnd(3, 'P');
-            const randNum = Math.floor(100000 + Math.random() * 900000);
-            const skuCode = `SKU-${prefix}-${randNum}`;
-            const skuInp = document.getElementById('pm-sku-input');
-            if (skuInp) {
-                skuInp.value = skuCode;
-                renderProductQrPreview();
-            }
-        }
-
-        function clearSubPageProductBarcode() {
-            const input = document.getElementById('pm-barcode-input');
-            if (input) {
-                input.value = '';
-                renderProductBarcodePreview();
-                renderProductQrPreview();
-            }
-        }
-
-        function generateSubPageProductBarcode() {
-            let base12 = '955';
-            for (let i = 0; i < 9; i++) base12 += Math.floor(Math.random() * 10);
-            const code = base12 + String(computeEan13CheckDigit(base12));
-            const input = document.getElementById('pm-barcode-input');
-            if (input) {
-                input.value = code;
-                renderProductBarcodePreview();
-                renderProductQrPreview();
-            }
-        }
-
-        function buildFormProductQrPayload() {
-            const store = getCurrentStoreName();
-            const name = (document.getElementById('pm-prod-name')?.value || '').trim() || '-';
-            const sell = parseFloat(document.getElementById('pm-prod-sell-price')?.value || '0') || 0;
-            const sku = (document.getElementById('pm-sku-input')?.value || '').trim() || '-';
-            const barcode = (document.getElementById('pm-barcode-input')?.value || '').trim() || '-';
-            return `${store}\n${name}\nRM ${sell.toFixed(2)}\nSKU: ${sku}\n${barcode}`;
-        }
-
-        function generateSubPageProductQr() {
-            if (!document.getElementById('pm-sku-input')?.value.trim()) {
-                generateSubPageProductSku();
-            }
-            const qrInp = document.getElementById('pm-qr-input');
-            if (qrInp) {
-                qrInp.value = buildFormProductQrPayload();
-                delete qrInp.dataset.manuallyEdited;
-                renderProductQrPreview(true);
-            }
-        }
-
-        function clearSubPageProductQr() {
-            const qrInp = document.getElementById('pm-qr-input');
-            const previewArea = document.getElementById('pe-qr-preview-area');
-            const genArea = document.getElementById('generate-qr-area');
-            const qrBox = document.getElementById('product-qr-box');
-            if (qrInp) {
-                qrInp.value = '';
-                delete qrInp.dataset.manuallyEdited;
-            }
-            if (qrBox) qrBox.innerHTML = '';
-            previewArea?.classList.add('hidden');
-            genArea?.classList.remove('hidden');
-        }
-
-        function renderProductQrPreview(forceShow = false) {
-            const qrInp = document.getElementById('pm-qr-input');
-            const previewArea = document.getElementById('pe-qr-preview-area');
-            const genArea = document.getElementById('generate-qr-area');
-            const qrBox = document.getElementById('product-qr-box');
-            if (!qrInp || !previewArea || !qrBox) return;
-
-            if (document.activeElement === qrInp) {
-                qrInp.dataset.manuallyEdited = '1';
-            }
-
-            const hasPreviewOpen = !previewArea.classList.contains('hidden');
-            if (!forceShow && !hasPreviewOpen && !qrInp.value.trim()) {
-                previewArea.classList.add('hidden');
-                genArea?.classList.remove('hidden');
-                return;
-            }
-
-            if (!qrInp.dataset.manuallyEdited && (forceShow || hasPreviewOpen)) {
-                qrInp.value = buildFormProductQrPayload();
-            }
-
-            const textVal = qrInp.value.trim();
-            if (!textVal) {
-                previewArea.classList.add('hidden');
-                genArea?.classList.remove('hidden');
-                return;
-            }
-
-            previewArea.classList.remove('hidden');
-            genArea?.classList.add('hidden');
-            renderSvgQrIntoElement(qrBox, textVal, 96);
-        }
-
-        function downloadSubPageQrSvg() {
-            const qrBox = document.getElementById('product-qr-box');
-            if (!qrBox) return;
-            const svg = qrBox.querySelector('svg');
-            if (!svg) return;
-            const svgStr = new XMLSerializer().serializeToString(svg);
-            const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const sku = (document.getElementById('pm-sku-input')?.value || 'product').trim();
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `qr_${sku}.svg`;
-            a.click();
-            URL.revokeObjectURL(url);
         }
 
         function editProductById(prodId) {
             const p = getStoreProducts().find(item => item.id === prodId);
             if (!p) return;
-            switchWorkspaceSection('ADD_PRODUCT');
             document.getElementById('pe-editing-id').value = p.id;
             document.getElementById('pe-form-heading').textContent = `${t('editProductHeading')} ${p.name}`;
             document.getElementById('pe-submit-btn').textContent = t('btnUpdateProduct');
@@ -4430,165 +4497,169 @@
             document.getElementById('pm-quantity-type').value = p.quantityType || 'Set';
             document.getElementById('pm-sku-input').value = p.skuCode || '';
             document.getElementById('pm-barcode-input').value = p.barcode || '';
-            const qrInp = document.getElementById('pm-qr-input');
-            if (qrInp) {
-                qrInp.value = p.qrCodeData || '';
-                if (p.qrCodeData) qrInp.dataset.manuallyEdited = '1';
-                else delete qrInp.dataset.manuallyEdited;
-            }
+            document.getElementById('pm-qr-input').value = p.qrCodeData || '';
             document.getElementById('pm-prod-expiry').value = p.expiryDate || '';
             document.getElementById('pm-prod-qty').value = p.qty ?? 0;
             document.getElementById('pm-prod-cost').value = Number(p.costPrice || 0).toFixed(2);
             document.getElementById('pm-prod-sell-price').value = Number(p.sellPrice || 0).toFixed(2);
             document.getElementById('pm-commission-rate').value = p.commissionRate ?? '';
             document.getElementById('pm-limit-num').value = p.limitNum ?? 5;
-            document.getElementById('pm-prod-category').value = p.category || 'Not Applicable';
             document.getElementById('pm-prod-notes').value = p.notes || '';
             document.getElementById('pm-short-desc').value = p.shortDesc || '';
             document.getElementById('pm-detail-desc').value = p.detailDesc || '';
-            const storePriceEl = document.getElementById('pm-store-price');
-            if (storePriceEl) {
-                storePriceEl.value = p.storePrice ?? p.sellPrice ?? 0;
-                storePriceEl.dataset.manuallyEdited = '1';
-            }
 
-            const cleanUrls = getCleanProductImageList(p);
-            peTempImages = cleanUrls.map(url => ({ url, rotate: 0 }));
+            const storePriceEl = document.getElementById('pm-store-price');
+            storePriceEl.value = Number(p.storePrice ?? p.sellPrice ?? 0).toFixed(2);
+            storePriceEl.dataset.manuallyEdited = '1';
+
+            const existingUrls = getCleanProductImageList(p);
+            peTempImages = existingUrls.map(u => ({ url: u, rotate: 0 }));
+
             renderPeImagesGallery();
             renderProductBarcodePreview();
-            renderProductQrPreview(Boolean(p.qrCodeData));
-        }
-
-        function deleteProductById(prodId) {
-            const storeName = getCurrentStoreName();
-            const targetProd = (window.state.skuProducts || []).find(p => p.id === prodId && p.businessName === storeName);
-            if (targetProd) {
-                saveImagesToVault(targetProd, [], true);
-            }
-            if (window.cmposCloud && typeof window.cmposCloud.deleteProductDoc === 'function') {
-                window.cmposCloud.deleteProductDoc(prodId);
-            }
-            selectedProductIds.delete(prodId);
-            window.state.skuProducts = (window.state.skuProducts || []).filter(p => !(p.id === prodId && p.businessName === storeName));
-            if (targetProd) {
-                window.state.menuItems = (window.state.menuItems || []).filter(m =>
-                    !(m.businessName === storeName && (m.skuProductId === prodId || (m.name || '').trim().toLowerCase() === (targetProd.name || '').trim().toLowerCase()))
-                );
-            }
-            saveState();
-            window.refreshActiveTabUI();
-            showToast(t('toastDeletedProduct'), 'info');
-        }
-
-        /* ===================================================================== */
-        /* 2. ADD / SAVE PRODUCT + BARCODE + OPTIMIZED IMAGE COMPRESSION         */
-        /* ===================================================================== */
-        function populateProductFormCategoryDropdown() {
-            const sel = document.getElementById('pm-prod-category');
-            if (!sel) return;
-            const currentVal = sel.value;
-            const storeName = getCurrentStoreName();
-            const cats = (window.state.productCategories || []).filter(c => c.businessName === storeName);
-            sel.innerHTML = `<option value="Not Applicable">${escapeHtml(t('optNotApplicable'))}</option>` +
-                cats.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === currentVal ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+            renderProductQrPreview();
+            populateProductFormCategoryDropdown(p.category || 'Not Applicable');
+            switchWorkspaceSection('ADD_PRODUCT');
         }
 
         function syncDefaultStorePriceFromSellPrice() {
-            const sellVal = document.getElementById('pm-prod-sell-price')?.value;
-            const storeInput = document.getElementById('pm-store-price');
-            if (storeInput && (!storeInput.dataset.manuallyEdited || !storeInput.value)) {
-                storeInput.value = sellVal || '';
+            const sellEl = document.getElementById('pm-prod-sell-price');
+            const storeEl = document.getElementById('pm-store-price');
+            if (sellEl && storeEl && !storeEl.dataset.manuallyEdited) {
+                storeEl.value = sellEl.value;
             }
         }
 
-        function computeEan13CheckDigit(first12Digits) {
-            let sum = 0;
-            for (let i = 0; i < 12; i++) {
-                const digit = parseInt(first12Digits[i], 10) || 0;
-                sum += (i % 2 === 0) ? digit : digit * 3;
-            }
-            const mod = sum % 10;
-            return mod === 0 ? 0 : 10 - mod;
+        function generateSubPageProductSku() {
+            const nameVal = (document.getElementById('pm-prod-name')?.value || '').trim();
+            const prefix = nameVal.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4) || 'PRD';
+            const randNum = Math.floor(100000 + Math.random() * 900000);
+            const skuEl = document.getElementById('pm-sku-input');
+            if (skuEl) skuEl.value = `${prefix}-${randNum}`;
+            renderProductQrPreview();
+        }
+
+        function generateSubPageProductBarcode() {
+            const code = String(89000000 + Math.floor(Math.random() * 999999));
+            document.getElementById('pm-barcode-input').value = code;
+            renderProductBarcodePreview();
+            renderProductQrPreview();
+        }
+
+        function clearSubPageProductBarcode() {
+            const bcEl = document.getElementById('pm-barcode-input');
+            if (bcEl) bcEl.value = '';
+            renderProductBarcodePreview();
+            renderProductQrPreview();
         }
 
         function renderProductBarcodePreview() {
             const code = (document.getElementById('pm-barcode-input')?.value || '').trim();
-            const previewArea = document.getElementById('pe-barcode-preview-area');
+            const area = document.getElementById('pe-barcode-preview-area');
             const genArea = document.getElementById('generate-barcode-area');
-            const svgEl = document.getElementById('barcode-svg');
-            if (!previewArea) return;
+            if (!area) return;
             if (!code) {
-                previewArea.classList.add('hidden');
-                genArea?.classList.remove('hidden');
+                area.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
                 return;
             }
-            previewArea.classList.remove('hidden');
-            genArea?.classList.add('hidden');
-            const isValidEan13 = /^\d{13}$/.test(code) && String(computeEan13CheckDigit(code.slice(0, 12))) === code[12];
+            area.classList.remove('hidden');
+            if (genArea) genArea.classList.add('hidden');
             try {
-                if (typeof JsBarcode !== 'undefined' && svgEl) {
-                    JsBarcode('#barcode-svg', code, {
-                        format: isValidEan13 ? 'EAN13' : 'CODE128',
-                        width: 2,
-                        height: 50,
-                        displayValue: true,
-                        fontSize: 12,
-                        margin: 6
-                    });
+                if (typeof JsBarcode !== 'undefined') {
+                    JsBarcode('#barcode-svg', code, { format: 'CODE128', width: 2, height: 48, displayValue: true });
                 }
-            } catch (_) {
-                if (typeof JsBarcode !== 'undefined' && svgEl) {
-                    JsBarcode('#barcode-svg', code, { format: 'CODE128', width: 1.8, height: 48, displayValue: true });
-                }
-            }
+            } catch (e) {}
         }
 
         function downloadSubPageBarcodeSvg() {
             const svg = document.getElementById('barcode-svg');
-            const code = (document.getElementById('pm-barcode-input')?.value || 'barcode').trim();
             if (!svg) return;
-            const svgStr = new XMLSerializer().serializeToString(svg);
-            const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const code = (document.getElementById('pm-barcode-input')?.value || 'barcode').trim();
+            const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `barcode_${code}.svg`;
+            a.download = `barcode-${code}.svg`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function buildProductQrPayloadString() {
+            const storeName = getCurrentStoreName();
+            const pName = (document.getElementById('pm-prod-name')?.value || 'Product').trim();
+            const pSku = (document.getElementById('pm-sku-input')?.value || '').trim() || 'N/A';
+            const pPrice = Number(document.getElementById('pm-prod-sell-price')?.value || 0).toFixed(2);
+            const pBc = (document.getElementById('pm-barcode-input')?.value || '').trim();
+            return `${storeName} | ${pName} | Price: RM ${pPrice} | SKU: ${pSku}${pBc ? ` | Barcode: ${pBc}` : ''}`;
+        }
+
+        function generateSubPageProductQr() {
+            const qrInp = document.getElementById('pm-qr-input');
+            if (!qrInp) return;
+            qrInp.value = buildProductQrPayloadString();
+            renderProductQrPreview();
+        }
+
+        function clearSubPageProductQr() {
+            const qrInp = document.getElementById('pm-qr-input');
+            if (qrInp) qrInp.value = '';
+            renderProductQrPreview();
+        }
+
+        function renderProductQrPreview() {
+            const qrInp = document.getElementById('pm-qr-input');
+            const area = document.getElementById('pe-qr-preview-area');
+            const genArea = document.getElementById('generate-qr-area');
+            const box = document.getElementById('product-qr-box');
+            if (!qrInp || !area || !box) return;
+
+            const qrVal = (qrInp.value || '').trim();
+            if (!qrVal) {
+                area.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
+                box.innerHTML = '';
+                return;
+            }
+            area.classList.remove('hidden');
+            if (genArea) genArea.classList.add('hidden');
+            renderSvgQrIntoElement(box, qrVal, 96);
+        }
+
+        function downloadSubPageQrSvg() {
+            const svg = document.querySelector('#product-qr-box svg');
+            if (!svg) return;
+            const sku = (document.getElementById('pm-sku-input')?.value || 'product').trim();
+            const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `qr-${sku}.svg`;
             a.click();
             URL.revokeObjectURL(url);
         }
 
         function compressImageFileToDataUrl(file, maxDim = 320, quality = 0.72) {
-            return new Promise((resolve) => {
+            return new Promise(resolve => {
                 const reader = new FileReader();
-                reader.onload = (ev) => {
-                    const rawUrl = ev.target?.result || '';
-                    if (!rawUrl) return resolve('');
+                reader.onload = ev => {
                     const img = new Image();
                     img.onload = () => {
+                        const canvas = document.createElement('canvas');
                         let w = img.width;
                         let h = img.height;
                         if (w > maxDim || h > maxDim) {
-                            if (w > h) {
-                                h = Math.round((h * maxDim) / w);
-                                w = maxDim;
-                            } else {
-                                w = Math.round((w * maxDim) / h);
-                                h = maxDim;
-                            }
+                            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                            else { w = Math.round((w * maxDim) / h); h = maxDim; }
                         }
-                        const canvas = document.createElement('canvas');
                         canvas.width = w;
                         canvas.height = h;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, w, h);
-                        try {
-                            resolve(canvas.toDataURL('image/jpeg', quality));
-                        } catch (_) {
-                            resolve(rawUrl);
-                        }
+                        resolve(canvas.toDataURL('image/jpeg', quality));
                     };
-                    img.onerror = () => resolve(rawUrl);
-                    img.src = rawUrl;
+                    img.onerror = () => resolve(ev.target.result);
+                    img.src = ev.target.result;
                 };
                 reader.onerror = () => resolve('');
                 reader.readAsDataURL(file);
@@ -4596,19 +4667,17 @@
         }
 
         function renderPeImagesGallery() {
-            const gallery = document.getElementById('pe-images-gallery');
-            if (!gallery) return;
-            gallery.innerHTML = peTempImages.map((imgObj, idx) => {
-                const safeUrl = extractImageUrl(imgObj);
+            const container = document.getElementById('pe-images-gallery');
+            if (!container) return;
+            container.innerHTML = peTempImages.map((item, idx) => {
+                const url = extractImageUrl(item);
+                if (!url) return '';
                 return `
-                    <div class="bg-white border border-slate-200 rounded-2xl p-2 flex flex-col items-center gap-1.5">
-                        <div class="w-full h-24 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center relative">
-                            <img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(t('thProductImage'))} ${idx + 1}" class="max-h-full max-w-full object-contain">
-                            ${idx === 0 ? `<span class="absolute top-1 left-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold">${escapeHtml(t('btnMain'))}</span>` : ''}
-                        </div>
-                        <div class="grid grid-cols-2 gap-1 w-full text-[10px]">
-                            <button type="button" onclick="modifyPeImage(${idx}, 'main')" class="py-1 rounded bg-emerald-50 text-emerald-700 font-bold">${escapeHtml(t('btnMain'))}</button>
-                            <button type="button" onclick="modifyPeImage(${idx}, 'delete')" class="py-1 rounded bg-rose-50 text-rose-700 font-bold">${escapeHtml(t('btnRemove'))}</button>
+                    <div class="relative rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+                        <img src="${escapeHtml(url)}" alt="Product" class="w-full h-24 object-cover rounded-xl">
+                        <div class="flex items-center justify-between gap-1 mt-1.5 text-[10px]">
+                            <button type="button" onclick="modifyPeImage(${idx}, 'main')" class="px-1.5 py-0.5 rounded ${idx === 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'} font-bold">${escapeHtml(t('btnMain'))}</button>
+                            <button type="button" onclick="modifyPeImage(${idx}, 'delete')" class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold">${escapeHtml(t('btnRemove'))}</button>
                         </div>
                     </div>
                 `;
@@ -4617,58 +4686,59 @@
 
         function handleSaveAndPublishProduct(e) {
             e.preventDefault();
-            const editingId = document.getElementById('pe-editing-id')?.value || '';
-            const name = document.getElementById('pm-prod-name').value.trim();
-            const quantityType = document.getElementById('pm-quantity-type')?.value || 'Set';
-            const barcode = document.getElementById('pm-barcode-input').value.trim();
-            let skuInput = document.getElementById('pm-sku-input').value.trim();
-            if (!skuInput) {
-                const prefix = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3).padEnd(3, 'P');
-                skuInput = `SKU-${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
-            }
-            const qrCodeData = (document.getElementById('pm-qr-input')?.value || '').trim();
+            const storeName = getCurrentStoreName();
+            const ownerKey = normalizeAccountKey(window.state.currentAdmin);
+            const editingId = document.getElementById('pe-editing-id').value;
+
+            const name = (document.getElementById('pm-prod-name').value || '').trim();
+            if (!name) return;
+
+            const quantityType = document.getElementById('pm-quantity-type').value || 'Set';
+            const customSku = (document.getElementById('pm-sku-input').value || '').trim();
+            const barcode = (document.getElementById('pm-barcode-input').value || '').trim();
+            const qrCodeData = (document.getElementById('pm-qr-input').value || '').trim();
+            const skuCode = customSku || (barcode ? `SKU-${barcode}` : `SKU-${Date.now().toString().slice(-6)}`);
+            const expiryDate = document.getElementById('pm-prod-expiry').value || '';
             const qty = parseInt(document.getElementById('pm-prod-qty').value, 10) || 0;
             const costPrice = parseFloat(document.getElementById('pm-prod-cost').value) || 0;
             const sellPrice = parseFloat(document.getElementById('pm-prod-sell-price').value) || 0;
-            const commissionRaw = document.getElementById('pm-commission-rate')?.value;
-            const commissionRate = commissionRaw !== '' && commissionRaw !== undefined ? parseFloat(commissionRaw) : '';
-            const limitNum = parseInt(document.getElementById('pm-limit-num')?.value, 10) || 5;
-            const expiryDate = document.getElementById('pm-prod-expiry')?.value || '';
-            const category = document.getElementById('pm-prod-category')?.value || 'Not Applicable';
-            const notes = document.getElementById('pm-prod-notes')?.value.trim() || '';
-            const shortDesc = document.getElementById('pm-short-desc')?.value.trim() || '';
-            const detailDesc = document.getElementById('pm-detail-desc')?.value.trim() || '';
-            const storePriceRaw = document.getElementById('pm-store-price')?.value;
-            const storePrice = storePriceRaw !== '' && storePriceRaw !== undefined ? parseFloat(storePriceRaw) : sellPrice;
-            const storeName = getCurrentStoreName();
-            const ownerKey = normalizeAccountKey(window.state.currentAdmin);
-            const nowTs = Date.now();
+            const commRaw = document.getElementById('pm-commission-rate').value;
+            const commissionRate = commRaw === '' ? '' : parseFloat(commRaw);
+            const limitNum = parseInt(document.getElementById('pm-limit-num').value, 10) || 5;
+            const category = document.getElementById('pm-prod-category').value || 'Not Applicable';
+            const notes = (document.getElementById('pm-prod-notes').value || '').trim();
+            const shortDesc = (document.getElementById('pm-short-desc').value || '').trim();
+            const detailDesc = (document.getElementById('pm-detail-desc').value || '').trim();
+            const storePriceRaw = document.getElementById('pm-store-price').value;
+            const storePrice = storePriceRaw !== '' ? parseFloat(storePriceRaw) : sellPrice;
 
-            const urlInputVal = document.getElementById('pm-image-url')?.value.trim();
-            if (urlInputVal && peTempImages.length < 10) {
-                peTempImages.push({ url: urlInputVal, rotate: 0 });
-                document.getElementById('pm-image-url').value = '';
-            }
             const imageUrls = peTempImages.map(extractImageUrl).filter(Boolean);
             const primaryImage = imageUrls[0] || '';
             const explicitlyCleared = imageUrls.length === 0;
+            const nowTs = Date.now();
+            const todayIso = new Date().toISOString().split('T')[0];
 
+            if (!Array.isArray(window.state.skuProducts)) window.state.skuProducts = [];
+            if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
+
+            let targetSkuId = editingId;
             if (editingId) {
-                const existing = (window.state.skuProducts || []).find(p => p.id === editingId && p.businessName === storeName);
-                const previousName = existing ? existing.name : name;
+                const existing = window.state.skuProducts.find(p => p.id === editingId && p.businessName === storeName);
+                const oldNameLower = (existing?.name || '').trim().toLowerCase();
                 if (existing) {
                     Object.assign(existing, {
+                        ownerKey,
                         name,
                         quantityType,
-                        skuCode: skuInput || existing.skuCode,
+                        skuCode,
                         barcode,
                         qrCodeData,
+                        expiryDate,
                         qty,
                         costPrice,
                         sellPrice,
                         commissionRate,
                         limitNum,
-                        expiryDate,
                         category,
                         notes,
                         shortDesc,
@@ -4678,7 +4748,6 @@
                         image: primaryImage,
                         imageUrl: primaryImage,
                         _imagesExplicitlyCleared: explicitlyCleared,
-                        ownerKey,
                         updatedAt: nowTs
                     });
                     saveImagesToVault(existing, imageUrls, explicitlyCleared);
@@ -4686,34 +4755,27 @@
                         window.cmposCloud.saveProductDoc(existing);
                     }
                 }
-
-                if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
-                const matchedMenus = window.state.menuItems.filter(m =>
-                    m && m.businessName === storeName &&
-                    (m.skuProductId === editingId ||
-                     (m.name || '').trim().toLowerCase() === (previousName || '').trim().toLowerCase() ||
-                     (m.name || '').trim().toLowerCase() === name.toLowerCase())
+                const menuMatch = window.state.menuItems.find(m =>
+                    m.businessName === storeName && (m.skuProductId === editingId || (oldNameLower && (m.name || '').trim().toLowerCase() === oldNameLower))
                 );
-                if (matchedMenus.length > 0) {
-                    matchedMenus.forEach(matchedMenu => {
-                        Object.assign(matchedMenu, {
-                            skuProductId: editingId,
-                            name,
-                            price: storePrice,
-                            sellPrice,
-                            category,
-                            images: imageUrls,
-                            image: primaryImage,
-                            imageUrl: primaryImage,
-                            _imagesExplicitlyCleared: explicitlyCleared,
-                            desc: shortDesc || matchedMenu.desc || `SKU: ${skuInput}`,
-                            detailDesc,
-                            updatedAt: nowTs
-                        });
-                        saveImagesToVault(matchedMenu, imageUrls, explicitlyCleared);
+                if (menuMatch) {
+                    Object.assign(menuMatch, {
+                        skuProductId: editingId,
+                        name,
+                        price: storePrice,
+                        sellPrice,
+                        category,
+                        images: imageUrls,
+                        image: primaryImage,
+                        imageUrl: primaryImage,
+                        _imagesExplicitlyCleared: explicitlyCleared,
+                        desc: shortDesc || `SKU: ${skuCode}`,
+                        detailDesc,
+                        updatedAt: nowTs
                     });
+                    saveImagesToVault(menuMatch, imageUrls, explicitlyCleared);
                 } else {
-                    const newMenuObj = {
+                    const createdMenu = {
                         id: 'm-' + nowTs,
                         skuProductId: editingId,
                         businessName: storeName,
@@ -4727,41 +4789,42 @@
                         image: primaryImage,
                         imageUrl: primaryImage,
                         _imagesExplicitlyCleared: explicitlyCleared,
-                        desc: shortDesc || `SKU: ${skuInput}`,
+                        desc: shortDesc || `SKU: ${skuCode}`,
                         detailDesc,
                         updatedAt: nowTs
                     };
-                    window.state.menuItems.push(newMenuObj);
-                    saveImagesToVault(newMenuObj, imageUrls, explicitlyCleared);
+                    window.state.menuItems.push(createdMenu);
+                    saveImagesToVault(createdMenu, imageUrls, explicitlyCleared);
                 }
                 showToast(`${t('toastUpdated')} "${name}"!`, 'success');
             } else {
-                const newSkuId = 'sku-' + nowTs;
+                targetSkuId = 'sku-' + nowTs;
                 const newSkuObj = {
-                    id: newSkuId,
+                    id: targetSkuId,
                     businessName: storeName,
                     ownerKey,
-                    barcode,
-                    skuCode: skuInput,
-                    qrCodeData,
                     name,
                     quantityType,
-                    category,
+                    skuCode,
+                    barcode,
+                    qrCodeData,
+                    expiryDate,
+                    expiryVisible: true,
                     qty,
                     costPrice,
                     sellPrice,
                     commissionRate,
                     limitNum,
+                    category,
                     notes,
                     shortDesc,
                     detailDesc,
                     storePrice,
-                    expiryDate,
                     images: imageUrls,
                     image: primaryImage,
                     imageUrl: primaryImage,
                     _imagesExplicitlyCleared: explicitlyCleared,
-                    createdAt: new Date().toISOString().split('T')[0],
+                    createdAt: todayIso,
                     updatedAt: nowTs
                 };
                 window.state.skuProducts.unshift(newSkuObj);
@@ -4770,10 +4833,9 @@
                     window.cmposCloud.saveProductDoc(newSkuObj);
                 }
 
-                if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
                 const newMenuObj = {
                     id: 'm-' + (nowTs + 1),
-                    skuProductId: newSkuId,
+                    skuProductId: targetSkuId,
                     businessName: storeName,
                     ownerKey,
                     name,
@@ -4785,7 +4847,7 @@
                     image: primaryImage,
                     imageUrl: primaryImage,
                     _imagesExplicitlyCleared: explicitlyCleared,
-                    desc: shortDesc || `SKU: ${skuInput}`,
+                    desc: shortDesc || `SKU: ${skuCode}`,
                     detailDesc,
                     updatedAt: nowTs
                 };
@@ -4794,7 +4856,6 @@
                 showToast(`${t('toastPublished')} "${name}" ${t('toastTo')} ${storeName}!`, 'success');
             }
 
-            peTempImages = [];
             saveState();
             switchWorkspaceSection('ALL_PRODUCTS');
         }
@@ -4803,15 +4864,15 @@
         /* 3. STOCK TRANSFER                                                     */
         /* ===================================================================== */
         function prepareStockTransferSection() {
-            const currentStore = getCurrentStoreName();
-            const branches = getOwnedMerchantStores().filter(s => s !== currentStore);
+            const storeName = getCurrentStoreName();
             const fromInp = document.getElementById('st-from-store');
-            if (fromInp) fromInp.value = currentStore;
+            if (fromInp) fromInp.value = storeName;
 
             const toSel = document.getElementById('st-to-store');
             if (toSel) {
-                toSel.innerHTML = branches.length
-                    ? branches.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('')
+                const otherStores = getOwnedMerchantStores().filter(s => s !== storeName);
+                toSel.innerHTML = otherStores.length
+                    ? otherStores.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')
                     : `<option value="">${escapeHtml(t('noOtherBranches'))}</option>`;
             }
 
@@ -4819,24 +4880,22 @@
             if (prodSel) {
                 const prods = getStoreProducts();
                 prodSel.innerHTML = prods.map(p =>
-                    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(t('thQuantity'))}: ${p.qty ?? 0})</option>`
+                    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (Stock: ${p.qty ?? 0})</option>`
                 ).join('');
             }
 
             const histEl = document.getElementById('st-transfer-history-list');
             if (histEl) {
-                const mySet = new Set(getOwnedMerchantStores());
-                const list = (window.state.stockTransfers || []).filter(tr => mySet.has(tr.fromStore) || mySet.has(tr.toStore));
-                histEl.innerHTML = list.length
-                    ? list.map(tr => `
-                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                const transfers = (window.state.stockTransfers || []).filter(tr => tr.fromStore === storeName || tr.toStore === storeName);
+                histEl.innerHTML = transfers.length
+                    ? transfers.map(tr => `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <span class="font-extrabold text-slate-900">${tr.qty}x ${escapeHtml(tr.productName)}</span>
-                                <div class="text-[11px] text-slate-600">${escapeHtml(tr.fromStore)} &rarr; <strong>${escapeHtml(tr.toStore)}</strong></div>
+                                <span class="font-extrabold text-slate-900">${escapeHtml(tr.productName)}</span>
+                                <span class="ml-2 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px]">${escapeHtml(tr.fromStore)} &rarr; ${escapeHtml(tr.toStore)}</span>
                             </div>
-                            <span class="text-[11px] text-slate-400">${escapeHtml(tr.date)}</span>
-                        </div>
-                    `).join('')
+                            <div class="font-mono font-extrabold text-indigo-700">${tr.qty} units &bull; <span class="text-slate-400 font-normal">${escapeHtml(tr.date)}</span></div>
+                        </div>`).join('')
                     : `<div class="text-center text-slate-400 py-6">${escapeHtml(t('emptyTransfers'))}</div>`;
             }
         }
@@ -4844,52 +4903,66 @@
         function handleExecuteStockTransfer(e) {
             e.preventDefault();
             const fromStore = getCurrentStoreName();
-            const toStore = document.getElementById('st-to-store')?.value;
-            const prodId = document.getElementById('st-product-select')?.value;
-            const qty = parseInt(document.getElementById('st-transfer-qty')?.value, 10) || 0;
-            if (!toStore) {
+            const toStore = document.getElementById('st-to-store').value;
+            const prodId = document.getElementById('st-product-select').value;
+            const transferQty = parseInt(document.getElementById('st-transfer-qty').value, 10) || 0;
+
+            if (!toStore || !getOwnedMerchantStores().includes(toStore)) {
                 showToast(t('toastTransferNoBranch'), 'warning');
                 return;
             }
-            const src = getStoreProducts().find(p => p.id === prodId);
-            if (!src || qty <= 0 || qty > Number(src.qty || 0)) {
+            const sourceProd = getStoreProducts().find(p => p.id === prodId);
+            if (!sourceProd || transferQty <= 0 || Number(sourceProd.qty || 0) < transferQty) {
                 showToast(t('toastTransferInvalid'), 'error');
                 return;
             }
-            src.qty = Number(src.qty) - qty;
-            src.updatedAt = Date.now();
-            const ownerKey = normalizeAccountKey(window.state.currentAdmin);
-            const dest = (window.state.skuProducts || []).find(p => p.businessName === toStore && p.name === src.name);
-            if (dest) {
-                dest.qty = Number(dest.qty || 0) + qty;
-                dest.updatedAt = Date.now();
+
+            sourceProd.qty = Number(sourceProd.qty || 0) - transferQty;
+            sourceProd.updatedAt = Date.now();
+            if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                window.cmposCloud.saveProductDoc(sourceProd);
+            }
+
+            let targetProd = (window.state.skuProducts || []).find(p =>
+                p.businessName === toStore && p.name.toLowerCase() === sourceProd.name.toLowerCase()
+            );
+            if (targetProd) {
+                targetProd.qty = Number(targetProd.qty || 0) + transferQty;
+                targetProd.updatedAt = Date.now();
+                if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                    window.cmposCloud.saveProductDoc(targetProd);
+                }
             } else {
-                const newDest = {
-                    ...src,
+                const imgs = getCleanProductImageList(sourceProd);
+                const newTargetProd = {
+                    ...sourceProd,
                     id: 'sku-' + Date.now(),
                     businessName: toStore,
-                    ownerKey,
-                    qty,
-                    createdAt: new Date().toISOString().split('T')[0],
+                    qty: transferQty,
+                    images: imgs,
+                    image: imgs[0] || '',
+                    imageUrl: imgs[0] || '',
                     updatedAt: Date.now()
                 };
-                window.state.skuProducts.unshift(newDest);
+                window.state.skuProducts.push(newTargetProd);
                 if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
-                    window.cmposCloud.saveProductDoc(newDest);
+                    window.cmposCloud.saveProductDoc(newTargetProd);
                 }
             }
+
             if (!Array.isArray(window.state.stockTransfers)) window.state.stockTransfers = [];
             window.state.stockTransfers.unshift({
                 id: 'tr-' + Date.now(),
                 fromStore,
                 toStore,
-                productName: src.name,
-                qty,
-                date: new Date().toLocaleString()
+                productName: sourceProd.name,
+                qty: transferQty,
+                date: new Date().toLocaleDateString()
             });
+
             saveState();
             window.refreshActiveTabUI();
-            showToast(`${t('toastTransferred')} ${qty}x ${src.name} ${t('toastTo')} ${toStore}!`, 'success');
+            showToast(`${t('toastTransferred')} ${transferQty}x ${sourceProd.name} ${t('toastTo')} ${toStore}`, 'success');
         }
 
         /* ===================================================================== */
@@ -4897,19 +4970,23 @@
         /* ===================================================================== */
         function handleSaveProductCategory(e) {
             e.preventDefault();
-            const name = document.getElementById('new-product-category-name').value.trim();
-            const desc = document.getElementById('new-product-category-desc').value.trim();
+            const storeName = getCurrentStoreName();
+            const name = (document.getElementById('new-product-category-name').value || '').trim();
+            const desc = (document.getElementById('new-product-category-desc').value || '').trim();
             if (!name) return;
-            window.state.productCategories.push({
+            if (!Array.isArray(window.state.productCategories)) window.state.productCategories = [];
+            window.state.productCategories.unshift({
                 id: 'cat-' + Date.now(),
-                businessName: getCurrentStoreName(),
+                businessName: storeName,
                 name,
-                desc
+                desc,
+                updatedAt: Date.now()
             });
-            e.target.reset();
+            document.getElementById('new-product-category-name').value = '';
+            document.getElementById('new-product-category-desc').value = '';
             saveState();
             window.refreshActiveTabUI();
-            showToast(`${name} - ${t('toastCategoryAdded')}`, 'success');
+            showToast(t('toastCategoryAdded'), 'success');
         }
 
         function deleteProductCategory(catId) {
@@ -4923,18 +5000,18 @@
             const badge = document.getElementById('cat-store-badge-name');
             if (badge) badge.textContent = storeName;
             const q = (document.getElementById('categorySearch')?.value || '').trim().toLowerCase();
-            const cats = (window.state.productCategories || []).filter(c =>
-                c.businessName === storeName && (!q || (c.name || '').toLowerCase().includes(q))
-            );
             const prods = getStoreProducts();
-            const grid = document.getElementById('cardView');
-            if (!grid) return;
+            const cats = (window.state.productCategories || []).filter(c =>
+                c.businessName === storeName && (!q || c.name.toLowerCase().includes(q))
+            );
+            const container = document.getElementById('cardView');
+            if (!container) return;
             if (!cats.length) {
-                grid.innerHTML = `<div class="col-span-full text-center text-slate-400 py-8">${escapeHtml(t('emptyCategories'))}</div>`;
+                container.innerHTML = `<div class="col-span-full py-8 text-center text-slate-400">${escapeHtml(t('emptyCategories'))}</div>`;
                 return;
             }
-            grid.innerHTML = cats.map(c => {
-                const count = prods.filter(p => p.category === c.name).length;
+            container.innerHTML = cats.map(c => {
+                const count = prods.filter(p => (p.category || '').toLowerCase() === c.name.toLowerCase()).length;
                 return `
                     <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-2">
                         <div class="flex items-start justify-between gap-2">
@@ -4942,18 +5019,16 @@
                                 <div class="font-extrabold text-sm text-slate-900">${escapeHtml(c.name)}</div>
                                 <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(c.desc || t('noDescription'))}</div>
                             </div>
-                            <button type="button" onclick="deleteProductCategory('${escapeHtml(c.id)}')" class="text-rose-600 hover:text-rose-800 px-1.5">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
+                            <button type="button" onclick="deleteProductCategory('${escapeHtml(c.id)}')" class="text-rose-600 hover:text-rose-800"><i class="fa-solid fa-trash"></i></button>
                         </div>
-                        <div class="text-[11px] font-bold text-blue-700 pt-2 border-t border-slate-200">${count} ${escapeHtml(t('productsLinked'))}</div>
+                        <div class="text-[11px] font-bold text-blue-700">${count} ${escapeHtml(t('productsLinked'))}</div>
                     </div>
                 `;
             }).join('');
         }
 
         /* ===================================================================== */
-        /* 5. PURCHASES & STOCK RECEIVING (MULTI-ITEM PURCHASE ENTRY)            */
+        /* 5. ALL PURCHASES & + ADD A PURCHASE (MULTI-PRODUCT ROW BUILDER)       */
         /* ===================================================================== */
         function ensurePurchaseEntryInitialized() {
             const dateInp = document.getElementById('pur-date-input');
@@ -4961,63 +5036,70 @@
                 dateInp.value = new Date().toISOString().split('T')[0];
             }
             if (!Array.isArray(purchaseEntryRows) || purchaseEntryRows.length === 0) {
-                const prods = getStoreProducts();
-                const firstProd = prods[0] || null;
                 purchaseEntryRows = [{
-                    productId: firstProd ? firstProd.id : '',
+                    productId: '',
                     searchQuery: '',
                     qty: 1,
-                    costPrice: firstProd ? Number(firstProd.costPrice || 0).toFixed(2) : '0.00',
-                    sellPrice: firstProd ? Number(firstProd.sellPrice || 0).toFixed(2) : '0.00'
+                    costPrice: '0.00',
+                    sellPrice: '0.00'
                 }];
             }
         }
 
         function addPurchaseEntryRow() {
-            const prods = getStoreProducts();
-            const defaultProd = prods[0] || null;
+            ensurePurchaseEntryInitialized();
             purchaseEntryRows.push({
-                productId: defaultProd ? defaultProd.id : '',
+                productId: '',
                 searchQuery: '',
                 qty: 1,
-                costPrice: defaultProd ? Number(defaultProd.costPrice || 0).toFixed(2) : '0.00',
-                sellPrice: defaultProd ? Number(defaultProd.sellPrice || 0).toFixed(2) : '0.00'
+                costPrice: '0.00',
+                sellPrice: '0.00'
             });
             renderPurchaseEntryRows();
         }
 
         function removePurchaseEntryRow(idx) {
-            if (purchaseEntryRows.length <= 1) return;
-            purchaseEntryRows.splice(idx, 1);
+            if (purchaseEntryRows.length <= 1) {
+                purchaseEntryRows[0] = {
+                    productId: '',
+                    searchQuery: '',
+                    qty: 1,
+                    costPrice: '0.00',
+                    sellPrice: '0.00'
+                };
+            } else {
+                purchaseEntryRows.splice(idx, 1);
+            }
             renderPurchaseEntryRows();
         }
 
-        function handlePurchaseRowSearch(idx, query) {
+        function updatePurchaseRowSearch(idx, queryVal) {
             if (!purchaseEntryRows[idx]) return;
-            purchaseEntryRows[idx].searchQuery = query;
-            const q = query.trim().toLowerCase();
+            purchaseEntryRows[idx].searchQuery = queryVal;
+            const prods = getStoreProducts();
+            const q = queryVal.trim().toLowerCase();
             if (q) {
-                const matched = getStoreProducts().find(p =>
+                const exactOrFirst = prods.find(p =>
                     (p.name || '').toLowerCase().includes(q) ||
                     (p.skuCode || '').toLowerCase().includes(q) ||
                     (p.barcode || '').toLowerCase().includes(q)
                 );
-                if (matched) {
-                    purchaseEntryRows[idx].productId = matched.id;
-                    purchaseEntryRows[idx].costPrice = Number(matched.costPrice || 0).toFixed(2);
-                    purchaseEntryRows[idx].sellPrice = Number(matched.sellPrice || 0).toFixed(2);
+                if (exactOrFirst) {
+                    purchaseEntryRows[idx].productId = exactOrFirst.id;
+                    purchaseEntryRows[idx].costPrice = Number(exactOrFirst.costPrice || 0).toFixed(2);
+                    purchaseEntryRows[idx].sellPrice = Number(exactOrFirst.sellPrice || 0).toFixed(2);
                 }
             }
             renderPurchaseEntryRows(true);
         }
 
-        function handlePurchaseRowProductSelect(idx, prodId) {
+        function handlePurchaseRowProductChange(idx, prodId) {
             if (!purchaseEntryRows[idx]) return;
             purchaseEntryRows[idx].productId = prodId;
-            const p = getStoreProducts().find(item => item.id === prodId);
-            if (p) {
-                purchaseEntryRows[idx].costPrice = Number(p.costPrice || 0).toFixed(2);
-                purchaseEntryRows[idx].sellPrice = Number(p.sellPrice || 0).toFixed(2);
+            const prod = getStoreProducts().find(p => p.id === prodId);
+            if (prod) {
+                purchaseEntryRows[idx].costPrice = Number(prod.costPrice || 0).toFixed(2);
+                purchaseEntryRows[idx].sellPrice = Number(prod.sellPrice || 0).toFixed(2);
             }
             renderPurchaseEntryRows();
         }
@@ -5025,73 +5107,77 @@
         function handlePurchaseRowFieldChange(idx, field, val) {
             if (!purchaseEntryRows[idx]) return;
             purchaseEntryRows[idx][field] = val;
-            updatePurchaseEntryTotals();
+            updatePurchaseSummaryTotals();
         }
 
-        function updatePurchaseEntryTotals() {
+        function updatePurchaseSummaryTotals() {
             const countEl = document.getElementById('purchaseItemCount');
             const totalEl = document.getElementById('purchaseTotalPreview');
             if (countEl) countEl.textContent = String(purchaseEntryRows.length);
-            const sum = purchaseEntryRows.reduce((acc, r) => {
+            const totalCost = purchaseEntryRows.reduce((sum, r) => {
                 const q = Math.max(0, parseInt(r.qty, 10) || 0);
                 const c = Math.max(0, parseFloat(r.costPrice) || 0);
-                return acc + (q * c);
+                return sum + (q * c);
             }, 0);
-            if (totalEl) totalEl.textContent = `RM ${sum.toFixed(2)}`;
+            if (totalEl) totalEl.textContent = `RM ${totalCost.toFixed(2)}`;
         }
 
-        function renderPurchaseEntryRows(preserveFocus = false) {
+        function renderPurchaseEntryRows(preserveSearchFocus = false) {
             ensurePurchaseEntryInitialized();
-            const body = document.getElementById('purchaseItemsBody');
-            if (!body) return;
-            const prods = getStoreProducts();
+            const container = document.getElementById('purchaseItemsBody');
+            if (!container) return;
 
-            body.innerHTML = purchaseEntryRows.map((row, idx) => {
+            const activeEl = document.activeElement;
+            const focusedIdx = activeEl?.dataset?.rowSearchIdx;
+            const selStart = activeEl?.selectionStart;
+
+            const prods = getStoreProducts();
+            container.innerHTML = purchaseEntryRows.map((row, idx) => {
                 const q = (row.searchQuery || '').trim().toLowerCase();
-                const filteredProds = q
-                    ? prods.filter(p => (p.name || '').toLowerCase().includes(q) || (p.skuCode || '').toLowerCase().includes(q))
+                const matchingProds = q
+                    ? prods.filter(p =>
+                        (p.name || '').toLowerCase().includes(q) ||
+                        (p.skuCode || '').toLowerCase().includes(q) ||
+                        (p.barcode || '').toLowerCase().includes(q)
+                    )
                     : prods;
-                const optionsList = filteredProds.length ? filteredProds : prods;
+
+                const optionsHtml = `<option value="">${escapeHtml(t('optSelectProduct'))}</option>` +
+                    matchingProds.map(p =>
+                        `<option value="${escapeHtml(p.id)}" ${p.id === row.productId ? 'selected' : ''}>${escapeHtml(p.name)} (Stock: ${p.qty ?? 0})</option>`
+                    ).join('');
 
                 return `
-                    <div class="grid grid-cols-12 gap-2 px-3 py-2.5 items-center bg-white">
+                    <div class="grid grid-cols-12 gap-2 px-3 py-2.5 items-center bg-white hover:bg-slate-50/70">
                         <div class="col-span-5 space-y-1">
-                            <input type="text" value="${escapeHtml(row.searchQuery || '')}"
-                                oninput="handlePurchaseRowSearch(${idx}, this.value)"
-                                placeholder="${escapeHtml(t('placeholderSearchProduct'))}" autocomplete="off"
-                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs font-semibold outline-none focus:border-teal-500">
-                            <select required onchange="handlePurchaseRowProductSelect(${idx}, this.value)"
+                            <input type="text" data-row-search-idx="${idx}" value="${escapeHtml(row.searchQuery || '')}"
+                                oninput="updatePurchaseRowSearch(${idx}, this.value)"
+                                placeholder="${escapeHtml(t('placeholderSearchProduct'))}"
+                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-[11px] font-semibold outline-none focus:border-teal-500">
+                            <select onchange="handlePurchaseRowProductChange(${idx}, this.value)"
                                 class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-teal-500">
-                                <option value="">${escapeHtml(t('optSelectProduct'))}</option>
-                                ${optionsList.map(p => `
-                                    <option value="${escapeHtml(p.id)}" ${p.id === row.productId ? 'selected' : ''}>
-                                        ${escapeHtml(p.name)}
-                                    </option>
-                                `).join('')}
+                                ${optionsHtml}
                             </select>
                         </div>
                         <div class="col-span-2">
-                            <input type="number" required step="1" min="1" value="${escapeHtml(row.qty)}"
+                            <input type="number" min="1" value="${escapeHtml(row.qty)}"
                                 oninput="handlePurchaseRowFieldChange(${idx}, 'qty', this.value)"
-                                placeholder="${escapeHtml(t('placeholderQty'))}"
-                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-extrabold text-center outline-none focus:border-teal-500">
+                                class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white font-extrabold text-center outline-none focus:border-teal-500">
                         </div>
                         <div class="col-span-2">
-                            <input type="number" required step="0.01" min="0" value="${escapeHtml(row.costPrice)}"
+                            <input type="number" step="0.01" min="0" value="${escapeHtml(row.costPrice)}"
                                 oninput="handlePurchaseRowFieldChange(${idx}, 'costPrice', this.value)"
-                                placeholder="${escapeHtml(t('placeholderAmount'))}"
-                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono font-bold text-right outline-none focus:border-teal-500">
+                                class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold text-right outline-none focus:border-teal-500">
                         </div>
                         <div class="col-span-2">
-                            <input type="number" required step="0.01" min="0" value="${escapeHtml(row.sellPrice)}"
+                            <input type="number" step="0.01" min="0" value="${escapeHtml(row.sellPrice)}"
                                 oninput="handlePurchaseRowFieldChange(${idx}, 'sellPrice', this.value)"
-                                placeholder="${escapeHtml(t('placeholderAmount'))}"
-                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono font-bold text-right text-emerald-700 outline-none focus:border-teal-500">
+                                class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold text-right text-emerald-700 outline-none focus:border-teal-500">
                         </div>
                         <div class="col-span-1 text-center">
-                            <button type="button" onclick="removePurchaseEntryRow(${idx})" ${purchaseEntryRows.length <= 1 ? 'disabled' : ''}
-                                title="${escapeHtml(t('btnRemove'))}"
-                                class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-35 disabled:cursor-not-allowed">
+                            <button type="button" onclick="removePurchaseEntryRow(${idx})"
+                                class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 inline-flex items-center justify-center transition"
+                                title="${escapeHtml(t('colRemove'))}">
                                 <i class="fa-solid fa-trash"></i>
                             </button>
                         </div>
@@ -5099,14 +5185,59 @@
                 `;
             }).join('');
 
-            updatePurchaseEntryTotals();
+            updatePurchaseSummaryTotals();
+
+            if (preserveSearchFocus && focusedIdx !== undefined) {
+                const restored = container.querySelector(`input[data-row-search-idx="${focusedIdx}"]`);
+                if (restored) {
+                    restored.focus();
+                    if (typeof selStart === 'number') restored.setSelectionRange(selStart, selStart);
+                }
+            }
+        }
+
+        function renderPurchasesSection() {
+            const storeName = getCurrentStoreName();
+            const badge = document.getElementById('purchases-store-badge-name');
+            if (badge) badge.textContent = storeName;
+
+            const supListEl = document.getElementById('pur-suppliers-datalist');
+            if (supListEl) {
+                const names = new Set();
+                (window.state.suppliers || []).forEach(s => { if (s?.name) names.add(s.name); });
+                (window.state.purchases || []).forEach(p => { if (p?.supplier && p.supplier !== 'Not Applicable') names.add(p.supplier); });
+                (window.state.supplierOrders || []).forEach(o => { if (o?.supplier) names.add(o.supplier); });
+                supListEl.innerHTML = Array.from(names).map(n => `<option value="${escapeHtml(n)}">`).join('');
+            }
+
+            renderPurchaseEntryRows(false);
+
+            const tbody = document.getElementById('purchases-tbody');
+            if (!tbody) return;
+            const list = (window.state.purchases || []).filter(p => p.businessName === storeName);
+            if (!list.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">${escapeHtml(t('emptyPurchases'))}</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = list.map(pur => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-3 px-3 text-slate-500">${escapeHtml(pur.date || '-')}</td>
+                    <td class="py-3 px-3 font-bold text-slate-800">${escapeHtml(pur.supplier || 'Not Applicable')}</td>
+                    <td class="py-3 px-3 font-extrabold text-slate-900">${escapeHtml(pur.productName)}</td>
+                    <td class="py-3 px-3 text-center font-bold">${pur.qty}</td>
+                    <td class="py-3 px-3 text-right font-mono font-extrabold text-teal-700">${Number(pur.totalCost || 0).toFixed(2)}</td>
+                    <td class="py-3 px-3 text-right">
+                        <button type="button" onclick="deletePurchaseRecord('${escapeHtml(pur.id)}')" class="text-rose-600 hover:underline font-bold">${escapeHtml(t('btnDelete'))}</button>
+                    </td>
+                </tr>
+            `).join('');
         }
 
         function handleSavePurchaseRecord(e) {
             e.preventDefault();
             const storeName = getCurrentStoreName();
-            const supplier = (document.getElementById('pur-supplier-input')?.value || '').trim() || t('optNotApplicable');
-            const purchaseDate = document.getElementById('pur-date-input')?.value || new Date().toISOString().split('T')[0];
+            const supplier = (document.getElementById('pur-supplier-input')?.value || '').trim() || 'Not Applicable';
+            const dateStr = document.getElementById('pur-date-input')?.value || new Date().toISOString().split('T')[0];
 
             const validRows = purchaseEntryRows.filter(r => r.productId && (parseInt(r.qty, 10) || 0) > 0);
             if (!validRows.length) {
@@ -5114,53 +5245,63 @@
                 return;
             }
 
-            let restockedAny = false;
-            validRows.forEach((row, i) => {
-                const matchedProd = getStoreProducts().find(p => p.id === row.productId);
+            if (!Array.isArray(window.state.purchases)) window.state.purchases = [];
+            const nowTs = Date.now();
+
+            validRows.forEach((row, idx) => {
                 const qty = parseInt(row.qty, 10) || 1;
                 const unitCost = parseFloat(row.costPrice) || 0;
-                const unitSell = parseFloat(row.sellPrice) || 0;
-                const lineTotalCost = Number((qty * unitCost).toFixed(2));
-                const itemName = matchedProd ? matchedProd.name : '-';
+                const newSellPrice = parseFloat(row.sellPrice);
+                const totalCost = qty * unitCost;
 
-                window.state.purchases.unshift({
-                    id: 'pur-' + (Date.now() + i),
-                    businessName: storeName,
-                    supplier,
-                    itemName,
-                    qty,
-                    unitCost,
-                    sellPrice: unitSell,
-                    totalCost: lineTotalCost,
-                    date: purchaseDate
-                });
+                const sku = getStoreProducts().find(p => p.id === row.productId);
+                const productName = sku ? sku.name : 'Purchased Item';
 
-                if (matchedProd) {
-                    matchedProd.qty = Number(matchedProd.qty || 0) + qty;
-                    if (unitCost > 0) matchedProd.costPrice = unitCost;
-                    if (unitSell > 0) {
-                        matchedProd.sellPrice = unitSell;
-                        matchedProd.storePrice = unitSell;
+                if (sku) {
+                    sku.qty = Number(sku.qty || 0) + qty;
+                    sku.costPrice = unitCost;
+                    if (!Number.isNaN(newSellPrice) && newSellPrice > 0) {
+                        sku.sellPrice = newSellPrice;
                     }
-                    matchedProd.updatedAt = Date.now();
-                    restockedAny = true;
+                    sku.updatedAt = nowTs;
+                    if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                        window.cmposCloud.saveProductDoc(sku);
+                    }
 
                     const linkedMenu = (window.state.menuItems || []).find(m =>
-                        m && m.businessName === storeName && (m.skuProductId === matchedProd.id || m.name === matchedProd.name)
+                        m.businessName === storeName && (m.skuProductId === sku.id || (m.name || '').trim().toLowerCase() === sku.name.trim().toLowerCase())
                     );
-                    if (linkedMenu && unitSell > 0) {
-                        linkedMenu.price = unitSell;
-                        linkedMenu.sellPrice = unitSell;
-                        linkedMenu.updatedAt = Date.now();
+                    if (linkedMenu && !Number.isNaN(newSellPrice) && newSellPrice > 0) {
+                        linkedMenu.sellPrice = newSellPrice;
+                        linkedMenu.updatedAt = nowTs;
                     }
                 }
+
+                window.state.purchases.unshift({
+                    id: 'pur-' + (nowTs + idx),
+                    businessName: storeName,
+                    supplier,
+                    productName,
+                    qty,
+                    unitCost,
+                    totalCost,
+                    date: dateStr,
+                    updatedAt: nowTs + idx
+                });
             });
 
-            purchaseEntryRows = [];
-            ensurePurchaseEntryInitialized();
+            document.getElementById('pur-supplier-input').value = '';
+            purchaseEntryRows = [{
+                productId: '',
+                searchQuery: '',
+                qty: 1,
+                costPrice: '0.00',
+                sellPrice: '0.00'
+            }];
+
             saveState();
             window.refreshActiveTabUI();
-            showToast(restockedAny ? t('toastPurchaseSavedRestocked') : t('toastPurchaseSaved'), 'success');
+            showToast(t('toastPurchaseSavedRestocked'), 'success');
         }
 
         function deletePurchaseRecord(purId) {
@@ -5169,128 +5310,93 @@
             window.refreshActiveTabUI();
         }
 
-        function renderPurchasesSection() {
-            const storeName = getCurrentStoreName();
-            const badge = document.getElementById('purchases-store-badge-name');
-            if (badge) badge.textContent = storeName;
-
-            const supDl = document.getElementById('pur-suppliers-datalist');
-            if (supDl) {
-                const names = new Set([t('optNotApplicable')]);
-                (window.state.suppliers || []).forEach(s => { if (s && s.name) names.add(s.name); });
-                (window.state.purchases || []).forEach(p => { if (p && p.supplier) names.add(p.supplier); });
-                supDl.innerHTML = Array.from(names).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
-            }
-
-            renderPurchaseEntryRows();
-
-            const list = (window.state.purchases || []).filter(p => p.businessName === storeName);
-            const tbody = document.getElementById('purchases-tbody');
-            if (!tbody) return;
-            if (!list.length) {
-                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">${escapeHtml(t('emptyPurchases'))}</td></tr>`;
-                return;
-            }
-            tbody.innerHTML = list.map(p => `
-                <tr class="hover:bg-slate-50">
-                    <td class="py-3 px-3 text-slate-500">${escapeHtml(p.date || '-')}</td>
-                    <td class="py-3 px-3 font-extrabold text-slate-900">${escapeHtml(p.supplier === 'Not Applicable' ? t('optNotApplicable') : p.supplier)}</td>
-                    <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(p.itemName)}</td>
-                    <td class="py-3 px-3 text-center font-extrabold">${p.qty}</td>
-                    <td class="py-3 px-3 text-right font-mono font-extrabold text-teal-700">RM ${Number(p.totalCost || 0).toFixed(2)}</td>
-                    <td class="py-3 px-3 text-right">
-                        <button type="button" onclick="deletePurchaseRecord('${escapeHtml(p.id)}')" class="text-rose-600 hover:text-rose-800 px-2">
-                            <i class="fa-solid fa-trash"></i>
-                        </button>
-                    </td>
-                </tr>
-            `).join('');
-        }
-
         /* ===================================================================== */
-        /* 6. SUPPLIER & DELIVERY ORDERS                                         */
+        /* 6. SUPPLIER / DELIVERY ORDERS                                         */
         /* ===================================================================== */
-        function handleSaveSupplierDeliveryOrder(e) {
-            e.preventDefault();
-            const storeName = getCurrentStoreName();
-            const supplier = document.getElementById('sup-ord-name').value.trim();
-            const items = document.getElementById('sup-ord-items').value.trim();
-            const amount = parseFloat(document.getElementById('sup-ord-amount').value) || 0;
-            const status = document.getElementById('sup-ord-status').value || 'Scheduled';
-
-            window.state.supplierOrders.unshift({
-                id: 'so-' + Date.now(),
-                orderNumber: 'PO-' + Math.floor(10000 + Math.random() * 90000),
-                businessName: storeName,
-                supplier,
-                items,
-                amount,
-                status
-            });
-            e.target.reset();
-            saveState();
-            window.refreshActiveTabUI();
-            showToast(t('toastSupplierOrderAdded'), 'success');
-        }
-
-        function cycleSupplierOrderStatus(orderId) {
-            const ord = (window.state.supplierOrders || []).find(o => o.id === orderId);
-            if (!ord) return;
-            const flow = ['Scheduled', 'In Transit', 'Delivered'];
-            const nextIdx = (flow.indexOf(ord.status) + 1) % flow.length;
-            ord.status = flow[nextIdx];
-            saveState();
-            window.refreshActiveTabUI();
-        }
-
-        function deleteSupplierOrder(orderId) {
-            window.state.supplierOrders = (window.state.supplierOrders || []).filter(o => o.id !== orderId);
-            saveState();
-            window.refreshActiveTabUI();
-        }
-
         function renderSupplierOrdersSection() {
             const storeName = getCurrentStoreName();
-            const list = (window.state.supplierOrders || []).filter(o => o.businessName === storeName);
             const tbody = document.getElementById('supplier-orders-tbody');
             if (!tbody) return;
+            const list = (window.state.supplierOrders || []).filter(o => o.businessName === storeName);
             if (!list.length) {
                 tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">${escapeHtml(t('emptySupplierOrders'))}</td></tr>`;
                 return;
             }
             tbody.innerHTML = list.map(o => {
-                const badgeCls = o.status === 'Delivered'
+                const badge = o.status === 'Delivered'
                     ? 'bg-emerald-100 text-emerald-800'
                     : o.status === 'In Transit'
                         ? 'bg-amber-100 text-amber-800'
-                        : 'bg-cyan-100 text-cyan-800';
+                        : 'bg-sky-100 text-sky-800';
                 return `
                     <tr class="hover:bg-slate-50">
-                        <td class="py-3 px-3 font-mono font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</td>
-                        <td class="py-3 px-3 font-bold text-slate-800">${escapeHtml(o.supplier)}</td>
+                        <td class="py-3 px-3 font-mono font-bold text-slate-700">${escapeHtml(o.orderNumber)}</td>
+                        <td class="py-3 px-3 font-extrabold text-slate-900">${escapeHtml(o.supplier)}</td>
                         <td class="py-3 px-3 text-slate-600">${escapeHtml(o.items)}</td>
-                        <td class="py-3 px-3 text-right font-mono font-extrabold text-cyan-800">RM ${Number(o.amount || 0).toFixed(2)}</td>
-                        <td class="py-3 px-3 text-center">
-                            <button type="button" onclick="cycleSupplierOrderStatus('${escapeHtml(o.id)}')"
-                                class="px-2.5 py-1 rounded-full font-extrabold text-[10px] ${badgeCls}">
-                                ${escapeHtml(translateStatusLabel(o.status))} <i class="fa-solid fa-rotate ml-1"></i>
-                            </button>
-                        </td>
+                        <td class="py-3 px-3 text-right font-mono font-extrabold text-cyan-800">${Number(o.amount || 0).toFixed(2)}</td>
+                        <td class="py-3 px-3 text-center"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${badge}">${escapeHtml(translateStatusLabel(o.status))}</span></td>
                         <td class="py-3 px-3 text-right">
-                            <button type="button" onclick="deleteSupplierOrder('${escapeHtml(o.id)}')" class="text-rose-600 hover:text-rose-800 px-2">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
+                            <button type="button" onclick="deleteSupplierOrder('${escapeHtml(o.id)}')" class="text-rose-600 hover:underline font-bold">${escapeHtml(t('btnDelete'))}</button>
                         </td>
                     </tr>
                 `;
             }).join('');
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
+        function handleSaveSupplierDeliveryOrder(e) {
+            e.preventDefault();
+            const storeName = getCurrentStoreName();
+            const supplier = (document.getElementById('sup-ord-name').value || '').trim();
+            const items = (document.getElementById('sup-ord-items').value || '').trim();
+            const amount = parseFloat(document.getElementById('sup-ord-amount').value) || 0;
+            const status = document.getElementById('sup-ord-status').value || 'Scheduled';
+            if (!supplier || !items) return;
+
+            if (!Array.isArray(window.state.supplierOrders)) window.state.supplierOrders = [];
+            window.state.supplierOrders.unshift({
+                id: 'so-' + Date.now(),
+                orderNumber: 'PO-' + Date.now().toString().slice(-5),
+                businessName: storeName,
+                supplier,
+                items,
+                amount,
+                status,
+                updatedAt: Date.now()
+            });
+
+            document.getElementById('sup-ord-name').value = '';
+            document.getElementById('sup-ord-items').value = '';
+            document.getElementById('sup-ord-amount').value = '';
+            saveState();
+            window.refreshActiveTabUI();
+            showToast(t('toastSupplierOrderAdded'), 'success');
+        }
+
+        function deleteSupplierOrder(ordId) {
+            window.state.supplierOrders = (window.state.supplierOrders || []).filter(o => o.id !== ordId);
+            saveState();
+            window.refreshActiveTabUI();
+        }
+
+        /* ===================================================================== */
+        /* INITIALIZATION & URL HASH / QUERY PARAMETER ROUTING                   */
+        /* ===================================================================== */
+        document.addEventListener('DOMContentLoaded', () => {
             loadState();
             applyStaticTranslations();
-            switchWorkspaceSection('ALL_PRODUCTS');
-            window.renderChatMessages(false);
+
+            const params = new URLSearchParams(window.location.search);
+            const requestedTab = (params.get('tab') || window.location.hash.replace('#', '') || '').toUpperCase();
+            const editId = params.get('edit') || '';
+
+            if (editId) {
+                editProductById(editId);
+            } else if (['ALL_PRODUCTS', 'ADD_PRODUCT', 'STOCK_TRANSFER', 'CATEGORY_MANAGEMENT', 'ALL_PURCHASES', 'ADD_PURCHASE', 'SUPPLIER_ORDERS', 'PRODUCT_ORDERS'].includes(requestedTab)) {
+                if (requestedTab === 'ADD_PRODUCT') startAddNewProduct();
+                else switchWorkspaceSection(requestedTab);
+            } else {
+                switchWorkspaceSection('ALL_PRODUCTS');
+            }
         });
     </script>
 </body>
