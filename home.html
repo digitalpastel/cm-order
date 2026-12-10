@@ -312,9 +312,8 @@
                                 guestSessionId: thread.guestSessionId,
                                 guestLabel: thread.guestLabel || `Guest #${String(thread.guestSessionId).slice(-4)}`,
                                 shopName: thread.shopName,
-                                lastSeenAt: thread.lastSeenAt || thread.updatedAt || Date.now(),
-                                lastSeenTime: thread.lastSeenTime || formatChatClockTime(thread.lastSeenAt || thread.updatedAt || Date.now()),
-                                online: thread.online !== false
+                                lastSeenAt: thread.lastSeenAt || thread.updatedAt || 0,
+                                online: thread.online === true
                             });
                         }
                         if (Array.isArray(thread.messages)) {
@@ -393,7 +392,7 @@
                  * Updates guest thread presence in `cmpos_chats_threads/{shopKey}__{guestSessionId}`
                  * so the Admin/Staff/COD Thread dropdown sees online guests immediately.
                  */
-                window.cmposCloud.upsertGuestChatThreadPresence = async function ({ shopName, guestSessionId, guestLabel, lastSeenAt, lastSeenTime }) {
+                window.cmposCloud.upsertGuestChatThreadPresence = async function ({ shopName, guestSessionId, guestLabel, lastSeenAt }) {
                     if (!shopName || !guestSessionId || !chatThreadsCollectionRef) return;
                     try {
                         await ensureAnonymousAuth();
@@ -406,7 +405,6 @@
                             guestSessionId,
                             guestLabel: guestLabel || `Guest #${String(guestSessionId).slice(-4)}`,
                             lastSeenAt: lastSeenAt || Date.now(),
-                            lastSeenTime: lastSeenTime || formatChatClockTime(lastSeenAt || Date.now()),
                             online: true,
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -451,7 +449,6 @@
                             if (msgObj.role === 'GUEST' && msgObj.guestLabel) {
                                 patch.guestLabel = msgObj.guestLabel;
                                 patch.lastSeenAt = msgObj.timestamp || Date.now();
-                                patch.lastSeenTime = msgObj.time || '';
                                 patch.online = true;
                             }
                             await setDoc(threadRef, patch, { merge: true });
@@ -4410,6 +4407,21 @@
                             };
                         }
                     }
+                    // Restore signed-in admin session if currentAdmin was cleared or missing
+                    if (!window.state.currentAdmin && ctx && (ctx.username || ctx.email)) {
+                        const matchedAdmin = (window.state.admins || []).find(a =>
+                            !a.deleted &&
+                            ((ctx.username && (a.username || '').toLowerCase() === ctx.username.toLowerCase()) ||
+                             (ctx.email && (a.email || '').toLowerCase() === ctx.email.toLowerCase()))
+                        );
+                        window.state.currentAdmin = matchedAdmin || {
+                            username: ctx.username || 'Admin',
+                            email: ctx.email || '',
+                            accessLevel: ctx.accessLevel || 'ADMIN',
+                            businessName: ctx.activeStoreName || window.state.activeStoreName || 'Kopi & Nasi Lemak Heritage',
+                            ownedStores: Array.isArray(ctx.ownedStores) && ctx.ownedStores.length ? ctx.ownedStores : (ctx.activeStoreName ? [ctx.activeStoreName] : [])
+                        };
+                    }
                 }
                 window.normalizeAllProductImages();
             } catch (e) {
@@ -5403,7 +5415,6 @@
             const sess = getOrCreateLocalGuestChatSession();
             const shopName = guestState.selectedShop || window.state?.lastGuestShop || getAllPublicMerchantStores()[0];
             const now = Date.now();
-            const timeStr = formatChatDisplayTime(now);
 
             window.ensureActiveChatSubscription(false);
 
@@ -5416,7 +5427,6 @@
             );
             if (existing) {
                 existing.lastSeenAt = now;
-                existing.lastSeenTime = timeStr;
                 existing.online = true;
             } else {
                 window.state.activeChatGuests.push({
@@ -5424,7 +5434,6 @@
                     guestLabel: sess.guestLabel,
                     shopName,
                     lastSeenAt: now,
-                    lastSeenTime: timeStr,
                     online: true
                 });
             }
@@ -5434,8 +5443,7 @@
                     shopName,
                     guestSessionId: sess.guestSessionId,
                     guestLabel: sess.guestLabel,
-                    lastSeenAt: now,
-                    lastSeenTime: timeStr
+                    lastSeenAt: now
                 });
             }
 
@@ -5445,8 +5453,7 @@
 
         function getScopedActiveGuestsForStore(storeName) {
             const now = Date.now();
-            // Consider a guest actively online if seen/pinged within the last 15 minutes
-            const ACTIVE_GUEST_TTL_MS = 15 * 60 * 1000;
+            const ACTIVE_GUEST_TTL_MS = 5 * 60 * 1000;
             const storeKey = String(storeName || '').trim().toLowerCase();
             const activeMap = new Map();
 
@@ -5458,7 +5465,6 @@
                     activeMap.set(g.guestSessionId, {
                         guestSessionId: g.guestSessionId,
                         guestLabel: g.guestLabel || `Guest #${String(g.guestSessionId).slice(-4)}`,
-                        lastSeenTime: g.lastSeenTime || formatChatDisplayTime(ts),
                         lastSeenAt: ts,
                         online: true
                     });
@@ -5476,7 +5482,6 @@
                     activeMap.set(gId, {
                         guestSessionId: gId,
                         guestLabel: g.guestLabel || g.name || `Guest #${String(gId).slice(-4)}`,
-                        lastSeenTime: g.lastSeenTime || formatChatDisplayTime(ts),
                         lastSeenAt: ts,
                         online: true
                     });
@@ -5590,7 +5595,7 @@
                         const optionsHtml = [
                             `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>${escapeHtml(chatI18n.allThreads)} (${activeGuests.length})</option>`,
                             ...activeGuests.map(g =>
-                                `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)} (${escapeHtml(g.lastSeenTime)})</option>`
+                                `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)}</option>`
                             )
                         ].join('');
                         guestSelect.innerHTML = optionsHtml;
@@ -6926,7 +6931,7 @@
 
             // Auto-detect if guest arrived by scanning a store's QR code (?{storename} or ?shop=...)
             const scannedStoreFromUrl = resolveStoreNameFromUrlQuery();
-            if (scannedStoreFromUrl) {
+            if (scannedStoreFromUrl && !window.state.currentAdmin) {
                 openGuestStoreDirectInPage(scannedStoreFromUrl, true);
                 return;
             }
@@ -6936,20 +6941,15 @@
                 if (!window.state.activeStoreName || !ownStores.includes(window.state.activeStoreName)) {
                     window.state.activeStoreName = ownStores[0] || window.state.currentAdmin.businessName || '';
                 }
+                window.state.isMyStoreGuestView = false;
+                window.state.lastViewId = 'view-admin-dashboard';
                 syncPerAccountScopedStorage();
 
-                const savedView = window.state.lastViewId || 'view-admin-dashboard';
-                if (savedView === 'view-guest' && window.state.isMyStoreGuestView) {
-                    openMyStoreAsGuestView();
-                } else if (savedView === 'view-guest') {
-                    window.location.href = GUEST_PAGE_URL;
-                } else {
-                    showView('view-admin-dashboard');
-                    setGuestLanguage(window.state.lang || 'en');
-                    renderAdminDashboard();
-                    if (window.state.lastOpenModalId === 'modal-pos-checkout-workspace') {
-                        openPosCheckoutWorkspaceModal();
-                    }
+                showView('view-admin-dashboard');
+                setGuestLanguage(window.state.lang || 'en');
+                renderAdminDashboard();
+                if (window.state.lastOpenModalId === 'modal-pos-checkout-workspace') {
+                    openPosCheckoutWorkspaceModal();
                 }
             } else {
                 showView('view-landing');
