@@ -147,6 +147,7 @@
         };
 
         const FIREBASE_AUTH_CONTINUE_URL = 'https://cmpos-95d95.firebaseapp.com';
+        const ACTIVE_GUEST_TTL_MS = 90 * 1000; // Guests are active only while online (90s heartbeat window)
         let auth = null;
         let db = null;
         let lastAccountUser = null;
@@ -166,11 +167,6 @@
             return Number.isNaN(t) ? 0 : t;
         }
 
-        function formatChatClockTime(ts) {
-            const d = ts ? new Date(ts) : new Date();
-            return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
-        }
-
         function getLocalImageVault() {
             try {
                 const raw = localStorage.getItem('cmpos_product_images_vault_v1');
@@ -186,20 +182,12 @@
             } catch (_) {}
         }
 
-        /**
-         * Sanitizes a store name + guest session ID into a deterministic Firestore document ID
-         * inside artifacts/{appId}/public/data/cmpos_chats_threads/{threadId}.
-         */
         function makeChatThreadDocId(shopName, guestSessionId) {
             const safeShop = String(shopName || 'default_store').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
             const safeGuest = String(guestSessionId || 'guest').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
             return `${safeShop}__${safeGuest}`;
         }
 
-        /**
-         * Deep-merges per-store record maps so store logos, cover photos, profiles,
-         * settings, and social links synchronize cleanly across desktop & mobile.
-         */
         function mergeStoreRecordMap(localMap, remoteMap) {
             const out = { ...(localMap && typeof localMap === 'object' ? localMap : {}) };
             if (!remoteMap || typeof remoteMap !== 'object') return out;
@@ -256,6 +244,7 @@
             subscribeStoreChatThreads: function () {},
             sendChatThreadMessage: async function () {},
             upsertGuestChatThreadPresence: async function () {},
+            markGuestChatThreadOffline: async function () {},
             initPromise: null,
             accountAuth: null,
             masterBuilderAuth: null
@@ -297,26 +286,37 @@
                 };
 
                 /**
-                 * Merges real-time snapshots from `cmpos_chats_threads` into window.state
-                 * so guest threads and messages update live with zero page refresh.
+- Applies real-time snapshots from `cmpos_chats_threads`.
+- Only keeps guests whose thread is currently online & active (no stale "last seen" entries).
                  */
                 const applyChatThreadsSnapshot = (docsList) => {
                     if (!window.state || !Array.isArray(docsList)) return;
+                    const now = Date.now();
                     const incomingMessages = [];
-                    const incomingGuests = [];
+                    const activeOnlineGuests = [];
+                    const offlineGuestKeys = new Set();
 
                     docsList.forEach(thread => {
                         if (!thread || !thread.shopName) return;
-                        if (thread.guestSessionId) {
-                            incomingGuests.push({
-                                guestSessionId: thread.guestSessionId,
-                                guestLabel: thread.guestLabel || `Guest #${String(thread.guestSessionId).slice(-4)}`,
-                                shopName: thread.shopName,
-                                lastSeenAt: thread.lastSeenAt || thread.updatedAt || Date.now(),
-                                lastSeenTime: thread.lastSeenTime || formatChatClockTime(thread.lastSeenAt || thread.updatedAt || Date.now()),
-                                online: thread.online !== false
-                            });
+                        const shopKey = String(thread.shopName).trim().toLowerCase();
+                        const gId = thread.guestSessionId;
+                        const lastSeen = parseTimestamp(thread.lastSeenAt || thread.updatedAt);
+                        const isStillActive = thread.online === true && lastSeen > 0 && (now - lastSeen) <= ACTIVE_GUEST_TTL_MS;
+
+                        if (gId && gId !== 'ALL' && gId !== 'broadcast_all') {
+                            if (isStillActive) {
+                                activeOnlineGuests.push({
+                                    guestSessionId: gId,
+                                    guestLabel: thread.guestLabel || `Guest #${String(gId).slice(-4)}`,
+                                    shopName: thread.shopName,
+                                    lastSeenAt: lastSeen,
+                                    online: true
+                                });
+                            } else {
+                                offlineGuestKeys.add(`${shopKey}__${gId}`);
+                            }
                         }
+
                         if (Array.isArray(thread.messages)) {
                             thread.messages.forEach(m => {
                                 if (m && m.text) {
@@ -331,13 +331,20 @@
                         }
                     });
 
-                    if (incomingGuests.length > 0) {
-                        window.state.activeChatGuests = mergeByKey(
-                            window.state.activeChatGuests,
-                            incomingGuests,
-                            g => `${(g.shopName || '').toLowerCase()}__${g.guestSessionId}`
-                        );
-                    }
+                    // Remove any guests that went offline or timed out, and merge active online guests
+                    const filteredExisting = (Array.isArray(window.state.activeChatGuests) ? window.state.activeChatGuests : []).filter(g => {
+                        if (!g) return false;
+                        const k = `${String(g.shopName || '').trim().toLowerCase()}__${g.guestSessionId}`;
+                        if (offlineGuestKeys.has(k)) return false;
+                        const seen = parseTimestamp(g.lastSeenAt);
+                        return g.online !== false && seen > 0 && (now - seen) <= ACTIVE_GUEST_TTL_MS;
+                    });
+
+                    window.state.activeChatGuests = mergeByKey(
+                        filteredExisting,
+                        activeOnlineGuests,
+                        g => `${String(g.shopName || '').trim().toLowerCase()}__${g.guestSessionId}`
+                    );
 
                     if (incomingMessages.length > 0) {
                         window.state.chatMessages = mergeByKey(
@@ -355,10 +362,6 @@
                     }
                 };
 
-                /**
-                 * Subscribes in real time (`onSnapshot`) to all `cmpos_chats_threads` documents
-                 * belonging to the active store (Admin/Staff/COD) or the guest's viewed store.
-                 */
                 window.cmposCloud.subscribeStoreChatThreads = function (storeName, forceResubscribe = false) {
                     const cleanStore = String(storeName || '').trim();
                     if (!cleanStore || !chatThreadsCollectionRef) return;
@@ -380,45 +383,48 @@
                             qs.forEach(d => {
                                 if (d.exists()) threads.push(d.data());
                             });
-                            if (threads.length > 0) {
-                                applyChatThreadsSnapshot(threads);
-                            }
+                            applyChatThreadsSnapshot(threads);
                         }, (err) => {
                             console.warn('cmpos_chats_threads listener notice:', err);
                         });
                     });
                 };
 
-                /**
-                 * Updates guest thread presence in `cmpos_chats_threads/{shopKey}__{guestSessionId}`
-                 * so the Admin/Staff/COD Thread dropdown sees online guests immediately.
-                 */
-                window.cmposCloud.upsertGuestChatThreadPresence = async function ({ shopName, guestSessionId, guestLabel, lastSeenAt, lastSeenTime }) {
+                window.cmposCloud.upsertGuestChatThreadPresence = async function ({ shopName, guestSessionId, guestLabel, lastSeenAt }) {
                     if (!shopName || !guestSessionId || !chatThreadsCollectionRef) return;
                     try {
                         await ensureAnonymousAuth();
                         const threadId = makeChatThreadDocId(shopName, guestSessionId);
                         const threadRef = doc(chatThreadsCollectionRef, threadId);
+                        const now = lastSeenAt || Date.now();
                         await setDoc(threadRef, {
                             threadId,
                             shopName,
                             shopKey: String(shopName).trim().toLowerCase(),
                             guestSessionId,
                             guestLabel: guestLabel || `Guest #${String(guestSessionId).slice(-4)}`,
-                            lastSeenAt: lastSeenAt || Date.now(),
-                            lastSeenTime: lastSeenTime || formatChatClockTime(lastSeenAt || Date.now()),
+                            lastSeenAt: now,
                             online: true,
-                            updatedAt: Date.now()
+                            updatedAt: now
                         }, { merge: true });
                     } catch (err) {
                         console.warn('Presence thread sync notice:', err);
                     }
                 };
 
-                /**
-                 * Atomically appends a message (`arrayUnion`) to `cmpos_chats_threads`
-                 * for either a specific guest thread or all active guest threads in the store.
-                 */
+                window.cmposCloud.markGuestChatThreadOffline = async function ({ shopName, guestSessionId }) {
+                    if (!shopName || !guestSessionId || !chatThreadsCollectionRef) return;
+                    try {
+                        await ensureAnonymousAuth();
+                        const threadId = makeChatThreadDocId(shopName, guestSessionId);
+                        const threadRef = doc(chatThreadsCollectionRef, threadId);
+                        await setDoc(threadRef, {
+                            online: false,
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    } catch (_) {}
+                };
+
                 window.cmposCloud.sendChatThreadMessage = async function (msgObj, targetGuestIds = []) {
                     if (!msgObj || !msgObj.shopName || !chatThreadsCollectionRef) return;
                     try {
@@ -451,7 +457,6 @@
                             if (msgObj.role === 'GUEST' && msgObj.guestLabel) {
                                 patch.guestLabel = msgObj.guestLabel;
                                 patch.lastSeenAt = msgObj.timestamp || Date.now();
-                                patch.lastSeenTime = msgObj.time || '';
                                 patch.online = true;
                             }
                             await setDoc(threadRef, patch, { merge: true });
@@ -536,9 +541,13 @@
                             );
                         }
                         if (Array.isArray(data.activeChatGuests)) {
+                            const now = Date.now();
+                            const validRemoteGuests = data.activeChatGuests.filter(g =>
+                                g && g.online !== false && parseTimestamp(g.lastSeenAt) > 0 && (now - parseTimestamp(g.lastSeenAt)) <= ACTIVE_GUEST_TTL_MS
+                            );
                             window.state.activeChatGuests = mergeByKey(
                                 window.state.activeChatGuests,
-                                data.activeChatGuests,
+                                validRemoteGuests,
                                 g => `${(g.shopName || '').toLowerCase()}__${g.guestSessionId || g.id}`
                             );
                         }
@@ -730,7 +739,6 @@
 
                 window.cmposCloud.ready = true;
 
-                // Automatically subscribe to cmpos_chats_threads for the current store on init
                 if (typeof window.ensureActiveChatSubscription === 'function') {
                     window.ensureActiveChatSubscription(true);
                 }
@@ -1481,7 +1489,6 @@
     <!-- 3. GUEST STOREFRONT & MERCHANT DIRECTORY VIEW                         -->
     <!-- ===================================================================== -->
     <div id="view-guest" class="hidden flex-1 flex flex-col bg-slate-50">
-        <!-- Admin My Store View-Only Banner (Exact Guest View + Return to Admin Bar) -->
         <div id="admin-preview-exit-bar" class="hidden bg-amber-400 text-slate-950 px-4 py-2.5 text-xs font-extrabold flex items-center justify-between shadow-sm">
             <span><i class="fa-solid fa-eye mr-1.5"></i> <span data-i18n="previewingStore">My Store (Guest View Mode — View Only)</span></span>
             <button type="button" onclick="exitGuestPreviewToAdmin()" class="px-3.5 py-1.5 rounded-lg bg-slate-950 text-white hover:bg-slate-800 shadow-2xs">
@@ -1489,7 +1496,6 @@
             </button>
         </div>
 
-        <!-- Guest Top Header -->
         <header id="guest-standard-header" class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
             <div class="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
@@ -1515,7 +1521,6 @@
             </div>
         </header>
 
-        <!-- Guest Merchant Directory Content -->
         <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
             <div id="guest-merchant-directory-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
@@ -1530,9 +1535,7 @@
                 <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
             </div>
 
-            <!-- Selected Merchant Storefront & Catalog -->
             <div id="guest-storefront-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Left: Merchant Menu / Product Catalog (8 cols) -->
                 <div class="lg:col-span-8 space-y-4">
                     <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3 transition-all">
                         <div id="guest-store-cover-banner" class="hidden w-full h-36 rounded-2xl bg-cover bg-center border border-slate-200"></div>
@@ -1549,7 +1552,6 @@
                                         </span>
                                     </div>
                                     <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900 break-words">Kopi &amp; Nasi Lemak Heritage</h3>
-                                    <!-- Icon-Only Social & Website Buttons Stacked Cleanly Below Store Name -->
                                     <div id="guest-store-social-links-bar" class="hidden flex flex-wrap items-center gap-1.5 mt-1.5"></div>
                                     <p id="guest-store-about-text" class="text-xs text-slate-500 mt-1.5">Freshly prepared meals, drinks &amp; retail products.</p>
                                 </div>
@@ -1562,7 +1564,6 @@
                     <div id="guest-catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
                 </div>
 
-                <!-- Right: Guest Cart & Checkout Form (4 cols) -->
                 <div class="lg:col-span-4">
                     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4 sticky top-20">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1735,7 +1736,6 @@
                     </div>
                 </div>
 
-                <!-- ADMIN-ONLY PRINT & EXPORT TOOLBAR -->
                 <div id="admin-receipt-print-export" class="hidden mt-5 pt-4 border-t border-slate-200 text-left space-y-2.5">
                     <div class="flex items-center justify-between flex-wrap gap-1.5">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -1744,11 +1744,11 @@
                         <div class="inline-flex items-center rounded-lg bg-slate-200/80 p-0.5 text-[10px] font-extrabold">
                             <button type="button" id="print-mode-bw" onclick="setReceiptPrintColorMode('BW')"
                                 class="px-2.5 py-1 rounded-md text-slate-700 transition-all">
-                                1. Black &amp; White
+1. Black &amp; White
                             </button>
                             <button type="button" id="print-mode-color" onclick="setReceiptPrintColorMode('COLOR')"
                                 class="px-2.5 py-1 rounded-md bg-slate-900 text-white shadow-xs transition-all">
-                                2. Colour
+2. Colour
                             </button>
                         </div>
                     </div>
@@ -1871,14 +1871,12 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    <!-- POS CHECKOUT TOP NAV BUTTON (CASH REGISTER ICON ABOVE LABEL) -->
                     <button type="button" id="nav-btn-pos-checkout" onclick="openPosCheckoutWorkspaceModal()"
                         class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 shadow-sm ring-1 ring-white/20 cursor-pointer leading-tight">
                         <i class="fa-solid fa-cash-register text-sm"></i>
                         <span data-i18n="navPosCheckout">POS Checkout</span>
                     </button>
 
-                    <!-- STORE DROPDOWN BUTTON: Store - My Store, Store - Store Decoration, Store - Edit Store, + Branch -->
                     <div class="relative inline-block" id="store-dropdown-wrapper">
                         <button type="button" id="nav-btn-store-dropdown" onclick="toggleStoreDropdownMenu(event)"
                             class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer">
@@ -1926,7 +1924,6 @@
                         </div>
                     </div>
 
-                    <!-- PRODUCTS DROPDOWN BUTTON CONNECTED TO PRODUCTS.HTML -->
                     <div class="relative inline-block" id="products-dropdown-wrapper">
                         <button type="button" id="nav-btn-add-products" onclick="toggleProductsDropdownMenu(event)"
                             class="px-3.5 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
@@ -2002,7 +1999,6 @@
         </header>
 
         <main id="admin-main-dashboard-content" class="flex-1 max-w-7xl w-full mx-auto px-4 pt-6 pb-24 space-y-6">
-            <!-- Summary KPI Cards -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                     <div data-i18n="kpiTotalOrders" class="text-xs font-semibold text-slate-500 uppercase">Total Orders</div>
@@ -2022,7 +2018,6 @@
                 </div>
             </div>
 
-            <!-- QUICK PRODUCTS & INVENTORY SYNC CARD -->
             <section class="bg-white rounded-3xl border border-orange-200 shadow-sm p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-lg shrink-0">
@@ -2052,7 +2047,6 @@
                 </div>
             </section>
 
-            <!-- MERCHANT / STAFF / COD ORDERS & RECEIPTS SECTION -->
             <section id="merchant-orders-receipts-section" class="space-y-4">
                 <div class="flex items-center justify-between flex-wrap gap-3">
                     <div class="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -2079,7 +2073,6 @@
                 <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
             </section>
 
-            <!-- COD DELIVERY PARTNER PORTAL SECTION -->
             <section id="cod-partner-self-rate-section" class="hidden bg-white rounded-3xl border-2 border-lime-400 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
@@ -2110,7 +2103,6 @@
                 </div>
             </section>
 
-            <!-- MERCHANT COD DELIVERY CONFIG -->
             <section id="merchant-cod-delivery-section" class="bg-white rounded-3xl border border-lime-300 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div class="flex items-center gap-3">
@@ -2165,7 +2157,6 @@
                 </div>
             </section>
 
-            <!-- CUSTOMER QR MENU & STORE LINK GENERATOR -->
             <section id="admin-qr-generator-section" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6">
                 <div class="flex flex-col md:flex-row items-center justify-between gap-5">
                     <div class="space-y-2.5 flex-1 w-full">
@@ -2210,7 +2201,6 @@
                 </div>
             </section>
 
-            <!-- PORTFOLIO & WORK SHOWCASE MANAGER -->
             <section id="admin-portfolio-manager-section" class="bg-white rounded-3xl border border-purple-200 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div class="flex items-center gap-3">
@@ -2243,7 +2233,6 @@
                 <div id="admin-portfolio-items-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
             </section>
 
-            <!-- DYNAMIC ROLE INTAKE / BOOKING FORM BUILDER -->
             <section id="admin-role-form-section" class="bg-white rounded-3xl border border-amber-200 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div class="flex items-center gap-3">
@@ -2277,7 +2266,6 @@
             </section>
         </main>
 
-        <!-- MOBILE BOTTOM NAVIGATION BAR -->
         <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-6 py-2.5 shadow-[0_-6px_20px_rgba(15,23,42,0.08)]">
             <div class="max-w-md mx-auto flex items-center justify-around">
                 <a id="admin-mobile-home-link" href="https://digitalpastel.github.io/cm-order/home.html" onclick="return handleAdminHomeHrefClick(event);" aria-label="Dashboard Home"
@@ -2922,7 +2910,6 @@
                         <textarea id="es-payment-terms" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-sky-500 outline-none"></textarea>
                     </div>
 
-                    <!-- WEBSITE LINKS (5+ LINKS) & SOCIAL MEDIA LINKS WITH GUEST VISIBILITY TOGGLE -->
                     <div class="bg-violet-50/70 border border-violet-200 rounded-2xl p-3.5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-[10px] font-extrabold uppercase tracking-wider text-violet-950 flex items-center gap-1.5">
@@ -2991,7 +2978,7 @@
         </div>
     </div>
 
-    <!-- Add Branch Store Modal (Complete Business, Payment, About Us, Website & Social Media Settings) -->
+    <!-- Add Branch Store Modal -->
     <div id="modal-admin-store-manager" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
             <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
@@ -3140,7 +3127,6 @@
                     </div>
                 </div>
 
-                <!-- ABOUT US, PAYMENT METHODS, PAYMENT TERMS, WEBSITE LINKS (5+) & SOCIAL MEDIA -->
                 <div class="pt-2 border-t border-slate-100 space-y-3">
                     <div>
                         <label for="branch-about-us" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">About Us</label>
@@ -3355,14 +3341,13 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 13. REAL-TIME LIVE CHAT WIDGET (cmpos_chats_threads INTEGRATED)       -->
+    <!-- 13. REAL-TIME LIVE CHAT WIDGET (ACTIVE THREADS ONLY, GREEN WHEN LIVE) -->
     <!-- ===================================================================== -->
     <div id="cmpos-chat-widget" class="hidden fixed bottom-16 md:bottom-5 right-4 z-[90]">
-        <button type="button" onclick="toggleChatWidget()"
-            class="w-13 h-13 px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all relative">
+        <button type="button" onclick="toggleChatWidget()" class="px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all">
             <i class="fa-solid fa-comments text-emerald-400 text-base"></i>
             <span id="chat-widget-btn-label" data-i18n="liveChat">Live Chat</span>
-            <span id="chat-active-guest-badge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">0</span>
+            <span id="chat-active-guest-count" class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black leading-none">0</span>
         </button>
 
         <div id="cmpos-chat-panel" class="hidden absolute bottom-14 right-0 w-80 sm:w-96 bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
@@ -3376,14 +3361,14 @@
                 </button>
             </div>
 
-            <!-- Active Guest Thread Selector Dropdown -->
+            <!-- Active Guest Thread Selector Dropdown (Shows ONLY active online guests in green; inactive guests disappear with no last seen) -->
             <div id="cmpos-chat-guest-selector-bar" class="bg-slate-100 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <label for="cmpos-chat-guest-select" class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
-                    <i class="fa-solid fa-user-check text-emerald-600"></i>
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                     <span>Thread:</span>
                 </label>
                 <select id="cmpos-chat-guest-select" onchange="handleChatGuestSelectChange(this.value)"
-                    class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-emerald-400 bg-white text-[11px] font-extrabold text-emerald-800 outline-none focus:border-emerald-500">
                     <option value="ALL">All Active Threads (0)</option>
                 </select>
             </div>
@@ -3834,16 +3819,14 @@
         /* Live Chat Active Guest Selector State */
         let selectedAdminChatGuestId = 'ALL';
         let localGuestChatSession = null;
+        let guestHeartbeatIntervalId = null;
+        const ACTIVE_GUEST_WINDOW_MS = 90 * 1000;
 
         function formatChatDisplayTime(ts) {
             const d = ts ? new Date(ts) : new Date();
             return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
         }
 
-        /**
-         * Resolves the currently active chat store and subscribes in real time
-         * to `cmpos_chats_threads` for that store.
-         */
         window.ensureActiveChatSubscription = function (forceResubscribe = false) {
             const isAdminMode = Boolean(window.state?.currentAdmin && !window.state?.isMyStoreGuestView);
             const activeStore = isAdminMode
@@ -3854,9 +3837,6 @@
             }
         };
 
-        /**
-         * Case-insensitive lookup helper for store-keyed maps (storeLogos, storeProfiles, etc.).
-         */
         function getStoreMapEntry(mapObj, storeName) {
             if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
             if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName]) {
@@ -4058,9 +4038,6 @@
             `).join('');
         }
 
-        /* ===================================================================== */
-        /* STORE QR CODE & DIRECT STORE URL (?{storename}) HELPERS               */
-        /* ===================================================================== */
         function slugifyStoreName(storeName) {
             return String(storeName || 'store')
                 .trim()
@@ -4218,9 +4195,6 @@
             card.classList.toggle('hidden');
         }
 
-        /* ===================================================================== */
-        /* IMAGE VAULT & CROSS-PAGE SYNCHRONIZATION WITH PRODUCTS.HTML           */
-        /* ===================================================================== */
         function extractImageUrl(entry) {
             if (!entry) return '';
             if (typeof entry === 'string') {
@@ -4302,9 +4276,6 @@
             }
         };
 
-        /* ===================================================================== */
-        /* PER-ACCOUNT STORE & PRODUCT ISOLATION HELPERS                         */
-        /* ===================================================================== */
         function normalizeAccountKey(user) {
             if (!user) return '';
             const u = (user.username || '').trim().toLowerCase();
@@ -4470,11 +4441,50 @@
             }, 3200);
         }
 
+        function startGuestPresenceHeartbeat() {
+            stopGuestPresenceHeartbeat();
+            guestHeartbeatIntervalId = setInterval(() => {
+                if (document.getElementById('view-guest')?.classList.contains('hidden')) {
+                    stopGuestPresenceHeartbeat();
+                    return;
+                }
+                registerOrPingGuestChatPresence();
+            }, 25000);
+        }
+
+        function stopGuestPresenceHeartbeat() {
+            if (guestHeartbeatIntervalId) {
+                clearInterval(guestHeartbeatIntervalId);
+                guestHeartbeatIntervalId = null;
+            }
+        }
+
+        function markLocalGuestOfflineOnLeave() {
+            if (!localGuestChatSession || !localGuestChatSession.guestSessionId) return;
+            const shopName = guestState.selectedShop || window.state?.lastGuestShop || getAllPublicMerchantStores()[0];
+            if (Array.isArray(window.state?.activeChatGuests)) {
+                window.state.activeChatGuests = window.state.activeChatGuests.filter(g =>
+                    !(g.guestSessionId === localGuestChatSession.guestSessionId && String(g.shopName || '').toLowerCase() === String(shopName || '').toLowerCase())
+                );
+                window.persistLocalCacheOnly();
+            }
+            if (window.cmposCloud && typeof window.cmposCloud.markGuestChatThreadOffline === 'function') {
+                window.cmposCloud.markGuestChatThreadOffline({
+                    shopName,
+                    guestSessionId: localGuestChatSession.guestSessionId
+                });
+            }
+        }
+
         function showView(viewId) {
             ['view-landing', 'view-admin-auth', 'view-guest', 'view-admin-dashboard'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.toggle('hidden', id !== viewId);
             });
+            if (viewId !== 'view-guest') {
+                stopGuestPresenceHeartbeat();
+                markLocalGuestOfflineOnLeave();
+            }
             if (window.state) {
                 window.state.lastViewId = viewId;
                 if (viewId !== 'view-admin-dashboard') {
@@ -4493,7 +4503,10 @@
                 chatWidget.classList.toggle('hidden', !isVisible);
                 if (isVisible) {
                     window.ensureActiveChatSubscription(true);
-                    if (viewId === 'view-guest') registerOrPingGuestChatPresence();
+                    if (viewId === 'view-guest') {
+                        registerOrPingGuestChatPresence();
+                        startGuestPresenceHeartbeat();
+                    }
                     renderChatMessages();
                 }
             }
@@ -4544,9 +4557,6 @@
             }
         }
 
-        /* ===================================================================== */
-        /* STORE DROPDOWN MENU: My Store, Store Decoration, Edit Store, + Branch */
-        /* ===================================================================== */
         function toggleStoreDropdownMenu(e) {
             if (e) e.stopPropagation();
             closeProductsDropdownMenu();
@@ -4624,9 +4634,6 @@
             renderAdminDashboard();
         }
 
-        /* ===================================================================== */
-        /* STORE SWITCHER & ACTIVE STORE HELPERS (1 USER = 1 USERNAME & EMAIL)   */
-        /* ===================================================================== */
         function isStoreOwnerAdmin(account) {
             if (!account || account.deleted) return false;
             const lvl = String(account.accessLevel || '').trim().toUpperCase();
@@ -5314,9 +5321,6 @@
             return false;
         }
 
-        /* ===================================================================== */
-        /* PRODUCTS DROPDOWN MENU (CONNECTED TO PRODUCTS.HTML)                   */
-        /* ===================================================================== */
         function toggleProductsDropdownMenu(e) {
             if (e) e.stopPropagation();
             closeStoreDropdownMenu();
@@ -5367,7 +5371,7 @@
         }
 
         /* ===================================================================== */
-        /* LIVE CHAT: REAL-TIME cmpos_chats_threads INTEGRATION                  */
+        /* LIVE CHAT: ACTIVE GUEST THREADS ONLY (GREEN WHEN ACTIVE, NO LAST SEEN)*/
         /* ===================================================================== */
         function getOrCreateLocalGuestChatSession() {
             if (localGuestChatSession && localGuestChatSession.guestSessionId) {
@@ -5403,7 +5407,6 @@
             const sess = getOrCreateLocalGuestChatSession();
             const shopName = guestState.selectedShop || window.state?.lastGuestShop || getAllPublicMerchantStores()[0];
             const now = Date.now();
-            const timeStr = formatChatDisplayTime(now);
 
             window.ensureActiveChatSubscription(false);
 
@@ -5416,7 +5419,6 @@
             );
             if (existing) {
                 existing.lastSeenAt = now;
-                existing.lastSeenTime = timeStr;
                 existing.online = true;
             } else {
                 window.state.activeChatGuests.push({
@@ -5424,7 +5426,6 @@
                     guestLabel: sess.guestLabel,
                     shopName,
                     lastSeenAt: now,
-                    lastSeenTime: timeStr,
                     online: true
                 });
             }
@@ -5434,8 +5435,7 @@
                     shopName,
                     guestSessionId: sess.guestSessionId,
                     guestLabel: sess.guestLabel,
-                    lastSeenAt: now,
-                    lastSeenTime: timeStr
+                    lastSeenAt: now
                 });
             }
 
@@ -5443,37 +5443,37 @@
             return sess;
         }
 
+        /**
+         * Returns ONLY currently active (online) guests for the store.
+         * Inactive/offline guests disappear immediately and never display "last seen".
+         */
         function getScopedActiveGuestsForStore(storeName) {
             const now = Date.now();
             const storeKey = String(storeName || '').trim().toLowerCase();
             const activeMap = new Map();
 
+            const validList = [];
             (window.state.activeChatGuests || []).forEach(g => {
-                if (!g || String(g.shopName || '').trim().toLowerCase() !== storeKey) return;
-                if (!g.lastSeenAt || (now - g.lastSeenAt) < 24 * 60 * 60 * 1000) {
-                    const ts = g.lastSeenAt || now;
+                if (!g) return;
+                const seen = Number(g.lastSeenAt || 0);
+                const isStillActive = g.online !== false && seen > 0 && (now - seen) <= ACTIVE_GUEST_WINDOW_MS;
+                if (!isStillActive) return;
+
+                validList.push(g);
+                if (String(g.shopName || '').trim().toLowerCase() === storeKey) {
                     activeMap.set(g.guestSessionId, {
                         guestSessionId: g.guestSessionId,
                         guestLabel: g.guestLabel || `Guest #${String(g.guestSessionId).slice(-4)}`,
-                        lastSeenTime: g.lastSeenTime || formatChatDisplayTime(ts),
-                        lastSeenAt: ts
+                        lastSeenAt: seen,
+                        online: true
                     });
                 }
             });
 
-            (window.state.chatMessages || []).forEach(m => {
-                if (!m || String(m.shopName || '').trim().toLowerCase() !== storeKey) return;
-                if (m.guestSessionId && m.guestSessionId !== 'ALL' && m.guestSessionId !== 'broadcast_all') {
-                    const prev = activeMap.get(m.guestSessionId);
-                    const ts = m.timestamp || prev?.lastSeenAt || now;
-                    activeMap.set(m.guestSessionId, {
-                        guestSessionId: m.guestSessionId,
-                        guestLabel: m.guestLabel || prev?.guestLabel || `Guest #${String(m.guestSessionId).slice(-4)}`,
-                        lastSeenTime: m.time || prev?.lastSeenTime || formatChatDisplayTime(ts),
-                        lastSeenAt: ts
-                    });
-                }
-            });
+            // Prune inactive guests from state so they disappear cleanly
+            if (Array.isArray(window.state.activeChatGuests) && validList.length !== window.state.activeChatGuests.length) {
+                window.state.activeChatGuests = validList;
+            }
 
             return Array.from(activeMap.values()).sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
         }
@@ -5488,9 +5488,9 @@
             const selectorBar = document.getElementById('cmpos-chat-guest-selector-bar');
             const guestSelect = document.getElementById('cmpos-chat-guest-select');
             const headerTitle = document.getElementById('cmpos-chat-header-title');
-            const badgeEl = document.getElementById('chat-active-guest-badge');
+            const countBadgeEl = document.getElementById('chat-active-guest-count');
             const inputEl = document.getElementById('cmpos-chat-input');
-            const guestLabelSpan = document.querySelector('label[for="cmpos-chat-guest-select"] span');
+            const guestLabelSpan = document.querySelector('label[for="cmpos-chat-guest-select"] span:last-child');
             if (!box) return;
 
             const lang = window.state?.lang || 'en';
@@ -5560,24 +5560,33 @@
                 m && String(m.shopName || '').trim().toLowerCase() === storeKey
             );
 
+            const activeGuests = getScopedActiveGuestsForStore(activeStore);
+            const activeThreadCount = isAdminMode ? activeGuests.length : 1;
+
+            if (countBadgeEl) {
+                countBadgeEl.textContent = String(activeThreadCount);
+                countBadgeEl.className = activeThreadCount > 0
+                    ? 'px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black leading-none'
+                    : 'px-1.5 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-black leading-none';
+            }
+
             if (isAdminMode) {
                 selectorBar?.classList.remove('hidden');
-                const activeGuests = getScopedActiveGuestsForStore(activeStore);
 
-                if (badgeEl) {
-                    badgeEl.textContent = String(activeGuests.length);
-                    badgeEl.classList.toggle('hidden', activeGuests.length === 0);
-                }
-
+                // If the previously selected guest is no longer active, reset selection and let them disappear
                 if (selectedAdminChatGuestId !== 'ALL' && !activeGuests.some(g => g.guestSessionId === selectedAdminChatGuestId)) {
                     selectedAdminChatGuestId = 'ALL';
                 }
 
                 if (guestSelect) {
+                    guestSelect.className = activeGuests.length > 0
+                        ? 'flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-emerald-400 bg-emerald-50/70 text-[11px] font-extrabold text-emerald-800 outline-none focus:border-emerald-500'
+                        : 'flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-emerald-500';
+
                     const optionsHtml = [
                         `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>${escapeHtml(chatI18n.allThreads)} (${activeGuests.length})</option>`,
                         ...activeGuests.map(g =>
-                            `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)} (${escapeHtml(g.lastSeenTime)})</option>`
+                            `<option value="${escapeHtml(g.guestSessionId)}" class="text-emerald-700 font-extrabold" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)}</option>`
                         )
                     ].join('');
                     guestSelect.innerHTML = optionsHtml;
@@ -5599,7 +5608,6 @@
                 }
             } else {
                 selectorBar?.classList.add('hidden');
-                badgeEl?.classList.add('hidden');
                 const mySess = getOrCreateLocalGuestChatSession();
                 if (inputEl) {
                     inputEl.placeholder = `${chatI18n.guestPlaceholder} ${activeStore}...`;
@@ -5616,7 +5624,7 @@
                 return;
             }
 
-            // Deduplicate identical message IDs or broadcast echoes before rendering
+            const activeGuestIdSet = new Set(activeGuests.map(g => g.guestSessionId));
             const seenMsgKeys = new Set();
             const uniqueMessages = [];
             scopedMessages.forEach(m => {
@@ -5630,6 +5638,7 @@
             box.innerHTML = uniqueMessages.map(m => {
                 const isFromAdmin = m.role === 'ADMIN' || m.role === 'STAFF' || m.role === 'COD_PARTNER';
                 const isMine = isAdminMode ? isFromAdmin : (!isFromAdmin);
+                const isGuestStillActive = !isFromAdmin && m.guestSessionId && activeGuestIdSet.has(m.guestSessionId);
                 const senderLabel = isFromAdmin
                     ? `${m.sender || 'Merchant'} (${m.role || 'ADMIN'})`
                     : `${m.guestLabel || m.sender || 'Guest'}`;
@@ -5641,7 +5650,11 @@
                     <div class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
                         <div class="max-w-[85%] p-2.5 rounded-2xl border shadow-2xs ${isMine ? 'bg-emerald-600 text-white border-emerald-500 rounded-br-sm' : 'bg-white text-slate-800 border-slate-200 rounded-bl-sm'}">
                             <div class="flex items-center justify-between gap-2 text-[10px] ${isMine ? 'text-emerald-100' : 'text-slate-400'} mb-0.5">
-                                <strong class="${isMine ? 'text-white' : 'text-slate-700'}">${escapeHtml(senderLabel)}${targetTag}</strong>
+                                <strong class="${isMine ? 'text-white' : (isGuestStillActive ? 'text-emerald-600' : 'text-slate-700')} inline-flex items-center gap-1">
+                                    ${isGuestStillActive ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>' : ''}
+                                    <span>${escapeHtml(senderLabel)}</span>
+                                    ${targetTag}
+                                </strong>
                                 <span class="shrink-0">${escapeHtml(m.time || '')}</span>
                             </div>
                             <p class="leading-relaxed break-words">${escapeHtml(m.text || '')}</p>
@@ -5723,6 +5736,7 @@
 
             window.ensureActiveChatSubscription(true);
             registerOrPingGuestChatPresence();
+            startGuestPresenceHeartbeat();
             renderGuestMerchantDirectory();
             renderGuestStorefront();
             renderChatMessages();
@@ -5751,6 +5765,7 @@
         }
 
         function selectGuestMerchant(storeName) {
+            markLocalGuestOfflineOnLeave();
             guestState.selectedShop = storeName;
             guestState.selectedCategory = 'ALL';
             guestState.cart = [];
@@ -5760,6 +5775,7 @@
             }
             window.ensureActiveChatSubscription(true);
             registerOrPingGuestChatPresence();
+            startGuestPresenceHeartbeat();
             renderGuestMerchantDirectory();
             renderGuestStorefront();
             renderChatMessages();
@@ -6182,9 +6198,6 @@
             showToast(`Order ${orderNumber} updated to ${ord.status}`, 'success');
         }
 
-        /* ===================================================================== */
-        /* SMARTPOS CHECKOUT WORKSPACE MODAL FUNCTIONS                           */
-        /* ===================================================================== */
         function openPosCheckoutWorkspaceModal() {
             const modal = document.getElementById('modal-pos-checkout-workspace');
             if (!modal) return;
@@ -6391,9 +6404,6 @@
             showToast(`POS Sale ${orderNumber} completed!`, 'success');
         }
 
-        /* ===================================================================== */
-        /* EDIT STORE & DECORATION MODALS                                        */
-        /* ===================================================================== */
         function selectEditStoreAccessLevel(level) {
             editStoreSelectedAccessLevel = level;
             ['ADMIN', 'COD_PARTNER', 'STAFF'].forEach(lv => {
@@ -6672,9 +6682,6 @@
             showToast('Store decoration saved!', 'success');
         }
 
-        /* ===================================================================== */
-        /* CREATE RECEIPT MODAL                                                  */
-        /* ===================================================================== */
         function openAdminCreateReceiptModal() {
             createReceiptItems = [];
             const sel = document.getElementById('cr-catalog-select');
@@ -6868,6 +6875,19 @@
             completeLoginIntoDashboard(acc);
         }
 
+        window.addEventListener('beforeunload', () => {
+            if (!window.state?.currentAdmin || window.state?.isMyStoreGuestView) {
+                markLocalGuestOfflineOnLeave();
+            }
+        });
+
+        // Periodically prune inactive guests so expired threads disappear immediately without showing last seen
+        setInterval(() => {
+            if (!document.getElementById('cmpos-chat-widget')?.classList.contains('hidden')) {
+                renderChatMessages();
+            }
+        }, 15000);
+
         window.addEventListener('storage', (e) => {
             if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context') {
                 loadSavedState();
@@ -6880,7 +6900,6 @@
             }
         });
 
-        /* Initialize App on Load */
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
             populateIndustryAndRoleDropdowns('signup-industry', 'signup-job-role');
@@ -6899,7 +6918,6 @@
                 }
             });
 
-            // Auto-detect if guest arrived by scanning a store's QR code (?{storename} or ?shop=...)
             const scannedStoreFromUrl = resolveStoreNameFromUrlQuery();
             if (scannedStoreFromUrl) {
                 openGuestStoreDirectInPage(scannedStoreFromUrl, true);
