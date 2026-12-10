@@ -77,7 +77,8 @@
             setDoc,
             getDocs,
             collection,
-            onSnapshot
+            onSnapshot,
+            serverTimestamp
         } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
@@ -94,6 +95,9 @@
         let isApplyingRemote = false;
         let cloudDocRef = null;
         let usersCollectionRef = null;
+        let chatThreadsCollectionRef = null;
+        let activeThreadUnsubscribe = null;
+        let activeSubscribedThreadId = null;
 
         /**
          * Deep-merges objects per store key so remote images, profiles, and social links
@@ -127,11 +131,75 @@
             return Array.from(map.values());
         }
 
+        /**
+         * Builds a deterministic Firestore document ID for a store + guest chat thread.
+         */
+        function buildChatThreadDocId(shopName, guestId) {
+            const safeShop = String(shopName || 'store')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'store';
+            const safeGuest = String(guestId || 'guest')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'guest';
+            return `${safeShop}__${safeGuest}`;
+        }
+
+        /**
+         * Normalizes incoming messages from a cmpos_chats_threads document and merges
+         * them into window.state.chatMessages while preserving chronological order.
+         */
+        function applyChatThreadDocument(threadData, fallbackDocId = '') {
+            if (!threadData || typeof threadData !== 'object' || !window.state) return;
+            const threadShopName = String(threadData.shopName || threadData.businessName || '').trim();
+            const threadGuestId = String(threadData.guestId || '').trim();
+            const threadGuestName = String(threadData.guestName || '').trim();
+            const rawMsgs = Array.isArray(threadData.messages)
+                ? threadData.messages
+                : (Array.isArray(threadData.chatMessages) ? threadData.chatMessages : []);
+
+            if (!rawMsgs.length) return;
+
+            const normalized = rawMsgs
+                .filter(m => m && typeof m === 'object' && m.text)
+                .map((m, idx) => ({
+                    ...m,
+                    id: m.id || `${fallbackDocId || 'thread'}_msg_${m.createdAt || idx}_${idx}`,
+                    shopName: String(m.shopName || threadShopName || '').trim(),
+                    guestId: String(m.guestId || threadGuestId || '').trim(),
+                    guestName: String(m.guestName || threadGuestName || '').trim(),
+                    createdAt: Number(m.createdAt || idx)
+                }));
+
+            if (!normalized.length) return;
+
+            const merged = mergeByKey(
+                window.state.chatMessages,
+                normalized,
+                m => m.id || `${m.shopName || ''}_${m.sender || ''}_${m.time || ''}_${m.text || ''}`
+            );
+
+            merged.sort((a, b) => (Number(a.createdAt || 0) - Number(b.createdAt || 0)));
+            window.state.chatMessages = merged;
+
+            if (typeof window.persistLocalCacheOnly === 'function') {
+                window.persistLocalCacheOnly();
+            }
+            if (typeof window.renderChatMessages === 'function') {
+                window.renderChatMessages();
+            }
+        }
+
         window.cmposCloud = {
             ready: false,
             hasFirebaseConfig: true,
             save: async function () {},
             pull: async function () {},
+            syncChatThread: async function () {},
+            subscribeChatThread: function () {},
             initPromise: null
         };
 
@@ -160,6 +228,7 @@
 
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
+                chatThreadsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads');
 
                 const refreshStorefrontViews = () => {
                     if (typeof window.resolveSelectedStoreFromUrl === 'function') {
@@ -328,12 +397,129 @@
                     } catch (_) {}
                 };
 
+                /**
+                 * Subscribes in real time to the active store + guest thread document
+                 * in `cmpos_chats_threads` so replies from Store Admin, Staff, or COD Partner
+                 * arrive immediately without page reload.
+                 */
+                window.cmposCloud.subscribeChatThread = function (shopName, guestId) {
+                    if (!db || !shopName || !guestId) return;
+                    const threadId = buildChatThreadDocId(shopName, guestId);
+                    if (activeSubscribedThreadId === threadId && activeThreadUnsubscribe) return;
+
+                    if (typeof activeThreadUnsubscribe === 'function') {
+                        try { activeThreadUnsubscribe(); } catch (_) {}
+                        activeThreadUnsubscribe = null;
+                    }
+
+                    activeSubscribedThreadId = threadId;
+                    const threadDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads', threadId);
+
+                    activeThreadUnsubscribe = onSnapshot(threadDocRef, (snap) => {
+                        if (!snap.exists()) return;
+                        isApplyingRemote = true;
+                        try {
+                            applyChatThreadDocument(snap.data(), snap.id);
+                        } finally {
+                            isApplyingRemote = false;
+                        }
+                    }, (err) => {
+                        console.warn('Chat thread listener notice:', err);
+                    });
+                };
+
+                /**
+                 * Pulls existing thread data from `cmpos_chats_threads` for the current store & guest.
+                 */
+                const pullActiveChatThread = async () => {
+                    if (!db || !window.state) return;
+                    const identity = typeof window.getOrCreatePortalGuestIdentity === 'function'
+                        ? window.getOrCreatePortalGuestIdentity()
+                        : null;
+                    const shopName = String(window.state.lastGuestShop || '').trim();
+                    if (!identity || !shopName) return;
+
+                    const threadId = buildChatThreadDocId(shopName, identity.id);
+                    try {
+                        const threadDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads', threadId);
+                        const snap = await getDoc(threadDocRef);
+                        if (snap.exists()) {
+                            isApplyingRemote = true;
+                            try {
+                                applyChatThreadDocument(snap.data(), snap.id);
+                            } finally {
+                                isApplyingRemote = false;
+                            }
+                        }
+                    } catch (_) {}
+                };
+
+                /**
+                 * Writes/merges the store + guest conversation thread into `cmpos_chats_threads`
+                 * so Merchant Portal, Staff POS, and COD Partners receive messages in real time.
+                 */
+                window.cmposCloud.syncChatThread = async function (threadPayload) {
+                    if (!db || !threadPayload || !threadPayload.shopName || !threadPayload.guestId) return;
+                    try {
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
+                        const shopName = String(threadPayload.shopName).trim();
+                        const guestId = String(threadPayload.guestId).trim();
+                        const guestName = String(threadPayload.guestName || 'Guest').trim();
+                        const threadId = buildChatThreadDocId(shopName, guestId);
+                        const threadDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads', threadId);
+
+                        const shopKey = shopName.toLowerCase();
+                        const threadMessages = (window.state?.chatMessages || [])
+                            .filter(m => {
+                                if (!m || !m.shopName) return false;
+                                if (String(m.shopName).trim().toLowerCase() !== shopKey) return false;
+                                if (m.guestId && m.guestId !== guestId) return false;
+                                if (m.targetGuestId && m.targetGuestId !== guestId) return false;
+                                return true;
+                            })
+                            .map((m, idx) => ({
+                                ...m,
+                                id: m.id || `${threadId}_msg_${idx}`,
+                                shopName,
+                                guestId,
+                                guestName: m.guestName || guestName,
+                                createdAt: Number(m.createdAt || Date.now())
+                            }));
+
+                        const lastMsg = threadMessages[threadMessages.length - 1] || null;
+
+                        await setDoc(threadDocRef, {
+                            threadId,
+                            shopName,
+                            shopKey,
+                            guestId,
+                            guestName,
+                            hiredCodPartners: Array.isArray(threadPayload.hiredCodPartners) ? threadPayload.hiredCodPartners : [],
+                            messages: threadMessages,
+                            lastMessage: lastMsg ? lastMsg.text : '',
+                            lastSender: lastMsg ? lastMsg.sender : guestName,
+                            lastSenderRole: lastMsg ? (lastMsg.senderRole || 'GUEST') : 'GUEST',
+                            lastTime: lastMsg ? lastMsg.time : '',
+                            unreadByStore: true,
+                            updatedAt: Date.now(),
+                            serverUpdatedAt: serverTimestamp()
+                        }, { merge: true });
+
+                        window.cmposCloud.subscribeChatThread(shopName, guestId);
+                    } catch (chatSyncErr) {
+                        console.warn('Firestore chat thread sync notice:', chatSyncErr);
+                    }
+                };
+
                 try {
                     const initialSnap = await getDoc(cloudDocRef);
                     if (initialSnap.exists()) {
                         applyCloudPayload(initialSnap.data());
                     }
                     await pullAllAccountDocs();
+                    await pullActiveChatThread();
 
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
@@ -344,6 +530,31 @@
                         qs.forEach(d => { if (d.exists()) accs.push(d.data()); });
                         if (accs.length > 0) {
                             applyAccountDocsPayload(accs);
+                        }
+                    }, () => {});
+
+                    // Real-time collection listener for cmpos_chats_threads scoped to current store & guest
+                    onSnapshot(chatThreadsCollectionRef, (qs) => {
+                        if (!window.state) return;
+                        const identity = typeof window.getOrCreatePortalGuestIdentity === 'function'
+                            ? window.getOrCreatePortalGuestIdentity()
+                            : null;
+                        const activeShopKey = String(window.state.lastGuestShop || '').trim().toLowerCase();
+                        if (!identity || !activeShopKey) return;
+
+                        isApplyingRemote = true;
+                        try {
+                            qs.forEach(d => {
+                                if (!d.exists()) return;
+                                const data = d.data();
+                                const docShopKey = String(data.shopKey || data.shopName || '').trim().toLowerCase();
+                                const docGuestId = String(data.guestId || '').trim();
+                                if (docShopKey === activeShopKey && (!docGuestId || docGuestId === identity.id)) {
+                                    applyChatThreadDocument(data, d.id);
+                                }
+                            });
+                        } finally {
+                            isApplyingRemote = false;
                         }
                     }, () => {});
                 } catch (fsErr) {
@@ -362,6 +573,7 @@
                             if (s.exists()) applyCloudPayload(s.data());
                         }
                         await pullAllAccountDocs();
+                        await pullActiveChatThread();
                     } catch (_) {}
                 };
 
@@ -384,6 +596,13 @@
 
                 if (typeof window.registerCurrentGuestPresence === 'function') {
                     window.registerCurrentGuestPresence(true);
+                }
+
+                const initIdentity = typeof window.getOrCreatePortalGuestIdentity === 'function'
+                    ? window.getOrCreatePortalGuestIdentity()
+                    : null;
+                if (initIdentity && window.state?.lastGuestShop) {
+                    window.cmposCloud.subscribeChatThread(window.state.lastGuestShop, initIdentity.id);
                 }
 
                 return true;
@@ -973,6 +1192,7 @@
             currentGuestIdentity = { id: gId, name: gName, joinedAt };
             return currentGuestIdentity;
         }
+        window.getOrCreatePortalGuestIdentity = getOrCreatePortalGuestIdentity;
 
         window.registerCurrentGuestPresence = function (syncCloud = false) {
             if (!window.state) return;
@@ -995,6 +1215,11 @@
                 window.state.activeGuests.push(record);
             }
             try { localStorage.setItem(PORTAL_GUEST_SESSION_KEY, JSON.stringify(record)); } catch (_) {}
+
+            if (shopName && window.cmposCloud && typeof window.cmposCloud.subscribeChatThread === 'function') {
+                window.cmposCloud.subscribeChatThread(shopName, identity.id);
+            }
+
             if (syncCloud) saveState();
             else window.persistLocalCacheOnly();
         };
@@ -1213,7 +1438,6 @@
                     }
                 });
 
-                // Also scan any dynamic key containing social/website keywords
                 Object.entries(src).forEach(([k, v]) => {
                     if (typeof v !== 'string' || !v.trim()) return;
                     const kl = k.toLowerCase();
@@ -1401,6 +1625,10 @@
             if (window.state) {
                 window.state.lastGuestShop = guestState.selectedShop;
             }
+            const identity = getOrCreatePortalGuestIdentity();
+            if (identity && guestState.selectedShop && window.cmposCloud && typeof window.cmposCloud.subscribeChatThread === 'function') {
+                window.cmposCloud.subscribeChatThread(guestState.selectedShop, identity.id);
+            }
         };
 
         function switchGuestStoreSection(sectionKey) {
@@ -1572,7 +1800,6 @@
 
             if (heading) heading.textContent = storeName;
 
-            // Always place social media & website icon-only buttons directly below the store name
             if (socialIconsEl) {
                 const socialLinks = collectStoreSocialLinks(profile, settings, deco, adminObj);
                 if (socialLinks.length > 0) {
@@ -1769,7 +1996,6 @@
                 if (matchIdx === -1) {
                     combined.push(s);
                 } else if (!combined[matchIdx].image && s.image) {
-                    // Inherit product image from SKU product if menu item image is empty
                     combined[matchIdx].image = s.image;
                 }
             });
@@ -2256,7 +2482,7 @@
             }
 
             box.innerHTML = msgs.map(m => {
-                const isGuest = (m.senderRole === 'GUEST') || (m.guestId === identity.id) || (String(m.sender || '').toLowerCase() === 'guest');
+                const isGuest = (m.senderRole === 'GUEST') || (m.guestId === identity.id && m.senderRole !== 'ADMIN' && m.senderRole !== 'STAFF' && m.senderRole !== 'COD_PARTNER') || (String(m.sender || '').toLowerCase() === 'guest');
                 const isCodPartner = m.senderRole === 'COD_PARTNER' || hiredCodKeys.has(String(m.sender || '').trim().toLowerCase());
                 const badgeTag = isCodPartner
                     ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">COD Delivery</span>'
@@ -2273,6 +2499,7 @@
             }).join('');
             box.scrollTop = box.scrollHeight;
         }
+        window.renderChatMessages = renderChatMessages;
 
         function toggleChatWidget() {
             if (!guestState.selectedShop) return;
@@ -2280,6 +2507,10 @@
             if (!panel) return;
             panel.classList.toggle('hidden');
             if (!panel.classList.contains('hidden')) {
+                const identity = getOrCreatePortalGuestIdentity();
+                if (window.cmposCloud && typeof window.cmposCloud.subscribeChatThread === 'function') {
+                    window.cmposCloud.subscribeChatThread(guestState.selectedShop, identity.id);
+                }
                 window.registerCurrentGuestPresence(true);
                 renderChatMessages();
             }
@@ -2295,10 +2526,11 @@
             const identity = getOrCreatePortalGuestIdentity();
             const currentShop = guestState.selectedShop.trim();
             const hiredCodList = getHiredCodPartnersForStore(currentShop);
+            const nowMs = Date.now();
 
             window.registerCurrentGuestPresence(false);
             window.state.chatMessages.push({
-                id: 'msg-' + Date.now(),
+                id: 'msg-' + nowMs,
                 shopName: currentShop,
                 hiredCodPartners: hiredCodList,
                 sender: identity.name,
@@ -2306,10 +2538,19 @@
                 guestId: identity.id,
                 guestName: identity.name,
                 text,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                createdAt: nowMs,
+                time: new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             });
             input.value = '';
             saveState();
+            if (window.cmposCloud && typeof window.cmposCloud.syncChatThread === 'function') {
+                window.cmposCloud.syncChatThread({
+                    shopName: currentShop,
+                    guestId: identity.id,
+                    guestName: identity.name,
+                    hiredCodPartners: hiredCodList
+                });
+            }
             renderChatMessages();
         }
 
