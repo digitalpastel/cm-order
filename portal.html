@@ -13,7 +13,7 @@
     <!-- Font Awesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Google Fonts: Inter & JetBrains Mono -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
         html, body {
             min-height: 100%;
@@ -146,6 +146,109 @@
             return Array.from(map.values());
         }
 
+        function mergeStoreMaps(targetObj, remoteObj, deepMergeObjects = false) {
+            const base = (targetObj && typeof targetObj === 'object' && !Array.isArray(targetObj)) ? { ...targetObj } : {};
+            if (!remoteObj || typeof remoteObj !== 'object' || Array.isArray(remoteObj)) return base;
+            Object.entries(remoteObj).forEach(([storeKey, val]) => {
+                if (!storeKey || val === undefined || val === null) return;
+                if (deepMergeObjects && typeof val === 'object' && !Array.isArray(val)) {
+                    const existing = (base[storeKey] && typeof base[storeKey] === 'object') ? base[storeKey] : {};
+                    const mergedEntry = { ...existing };
+                    Object.entries(val).forEach(([k, v]) => {
+                        if (v !== undefined && v !== null && v !== '') {
+                            mergedEntry[k] = v;
+                        } else if (mergedEntry[k] === undefined) {
+                            mergedEntry[k] = v;
+                        }
+                    });
+                    base[storeKey] = mergedEntry;
+                } else if (val !== '') {
+                    base[storeKey] = val;
+                }
+            });
+            return base;
+        }
+
+        function extractStoreAssetsFromAccount(acc) {
+            if (!acc || !window.state) return;
+            const stores = new Set();
+            if (acc.businessName) stores.add(acc.businessName);
+            if (Array.isArray(acc.ownedStores)) {
+                acc.ownedStores.forEach(s => { if (s) stores.add(s); });
+            }
+            if (acc.storeAssets && typeof acc.storeAssets === 'object') {
+                if (acc.storeAssets.storeLogos) {
+                    window.state.storeLogos = mergeStoreMaps(window.state.storeLogos, acc.storeAssets.storeLogos, false);
+                }
+                if (acc.storeAssets.storeCovers) {
+                    window.state.storeCovers = mergeStoreMaps(window.state.storeCovers, acc.storeAssets.storeCovers, false);
+                }
+                if (acc.storeAssets.storeProfiles) {
+                    window.state.storeProfiles = mergeStoreMaps(window.state.storeProfiles, acc.storeAssets.storeProfiles, true);
+                }
+                if (acc.storeAssets.storeDecorations) {
+                    window.state.storeDecorations = mergeStoreMaps(window.state.storeDecorations, acc.storeAssets.storeDecorations, true);
+                }
+            }
+            stores.forEach(storeName => {
+                if (acc.storeLogo && !window.state.storeLogos[storeName]) {
+                    window.state.storeLogos[storeName] = acc.storeLogo;
+                }
+                if (acc.storeCover && !window.state.storeCovers[storeName]) {
+                    window.state.storeCovers[storeName] = acc.storeCover;
+                }
+                if (acc.storeProfile && typeof acc.storeProfile === 'object') {
+                    window.state.storeProfiles = mergeStoreMaps(
+                        window.state.storeProfiles,
+                        { [storeName]: acc.storeProfile },
+                        true
+                    );
+                }
+                if (acc.storeDecoration && typeof acc.storeDecoration === 'object') {
+                    window.state.storeDecorations = mergeStoreMaps(
+                        window.state.storeDecorations,
+                        { [storeName]: acc.storeDecoration },
+                        true
+                    );
+                }
+            });
+        }
+
+        function buildAccountStoreAssetsPayload(accountObj) {
+            if (!accountObj || !window.state) return {};
+            const stores = new Set();
+            if (accountObj.businessName) stores.add(accountObj.businessName);
+            if (Array.isArray(accountObj.ownedStores)) {
+                accountObj.ownedStores.forEach(s => { if (s) stores.add(s); });
+            }
+            const storeLogos = {};
+            const storeCovers = {};
+            const storeProfiles = {};
+            const storeDecorations = {};
+
+            stores.forEach(storeName => {
+                if (window.state.storeLogos?.[storeName]) {
+                    storeLogos[storeName] = window.state.storeLogos[storeName];
+                }
+                if (window.state.storeCovers?.[storeName]) {
+                    storeCovers[storeName] = window.state.storeCovers[storeName];
+                }
+                if (window.state.storeProfiles?.[storeName]) {
+                    storeProfiles[storeName] = window.state.storeProfiles[storeName];
+                }
+                if (window.state.storeDecorations?.[storeName]) {
+                    storeDecorations[storeName] = window.state.storeDecorations[storeName];
+                }
+            });
+
+            return {
+                storeLogos,
+                storeCovers,
+                storeProfiles,
+                storeDecorations
+            };
+        }
+
         window.cmposCloud = {
             ready: false,
             hasFirebaseConfig: true,
@@ -194,6 +297,19 @@
                                 data.admins,
                                 a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                             );
+                            data.admins.forEach(extractStoreAssetsFromAccount);
+                        }
+                        if (data.storeLogos && typeof data.storeLogos === 'object') {
+                            window.state.storeLogos = mergeStoreMaps(window.state.storeLogos, data.storeLogos, false);
+                        }
+                        if (data.storeCovers && typeof data.storeCovers === 'object') {
+                            window.state.storeCovers = mergeStoreMaps(window.state.storeCovers, data.storeCovers, false);
+                        }
+                        if (data.storeProfiles && typeof data.storeProfiles === 'object') {
+                            window.state.storeProfiles = mergeStoreMaps(window.state.storeProfiles, data.storeProfiles, true);
+                        }
+                        if (data.storeDecorations && typeof data.storeDecorations === 'object') {
+                            window.state.storeDecorations = mergeStoreMaps(window.state.storeDecorations, data.storeDecorations, true);
                         }
                         if (data.systemUpdate && typeof data.systemUpdate === 'object') {
                             window.state.systemUpdate = data.systemUpdate;
@@ -223,6 +339,7 @@
                                     remoteAccounts,
                                     a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                                 );
+                                remoteAccounts.forEach(extractStoreAssetsFromAccount);
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
                                 }
@@ -255,6 +372,7 @@
                                     accs,
                                     a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                                 );
+                                accs.forEach(extractStoreAssetsFromAccount);
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
                                 }
@@ -275,11 +393,18 @@
                         if (!auth?.currentUser) {
                             try { await signInAnonymously(auth); } catch (_) {}
                         }
+                        const primaryStore = accountObj.businessName || '';
+                        const storeAssets = buildAccountStoreAssetsPayload(accountObj);
                         const docKey = `${accountObj.username || accountObj.email || 'user'}_${accountObj.businessName || Date.now()}`
                             .toLowerCase()
                             .replace(/[^a-z0-9@._-]/g, '_');
                         await setDoc(doc(usersCollectionRef, docKey), {
                             ...accountObj,
+                            storeLogo: primaryStore ? (window.state?.storeLogos?.[primaryStore] || accountObj.storeLogo || '') : '',
+                            storeCover: primaryStore ? (window.state?.storeCovers?.[primaryStore] || accountObj.storeCover || '') : '',
+                            storeProfile: primaryStore ? (window.state?.storeProfiles?.[primaryStore] || accountObj.storeProfile || {}) : {},
+                            storeDecoration: primaryStore ? (window.state?.storeDecorations?.[primaryStore] || accountObj.storeDecoration || {}) : {},
+                            storeAssets,
                             syncedAt: Date.now()
                         }, { merge: true });
                     } catch (e) {
@@ -321,6 +446,10 @@
                         }
                         await setDoc(cloudDocRef, {
                             admins: window.state.admins || [],
+                            storeLogos: window.state.storeLogos || {},
+                            storeCovers: window.state.storeCovers || {},
+                            storeProfiles: window.state.storeProfiles || {},
+                            storeDecorations: window.state.storeDecorations || {},
                             updatedAt: Date.now()
                         }, { merge: true });
                     } catch (saveErr) {
@@ -1045,6 +1174,10 @@
             admins: [...DEFAULT_ADMINS],
             currentAdmin: null,
             activeStoreName: 'Kopi & Nasi Lemak Heritage',
+            storeLogos: {},
+            storeCovers: {},
+            storeProfiles: {},
+            storeDecorations: {},
             systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
             lastViewId: 'view-landing'
         };
@@ -1062,7 +1195,11 @@
                         window.state = {
                             ...window.state,
                             ...parsed,
-                            admins: Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : [...DEFAULT_ADMINS]
+                            admins: Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : [...DEFAULT_ADMINS],
+                            storeLogos: (parsed.storeLogos && typeof parsed.storeLogos === 'object') ? parsed.storeLogos : {},
+                            storeCovers: (parsed.storeCovers && typeof parsed.storeCovers === 'object') ? parsed.storeCovers : {},
+                            storeProfiles: (parsed.storeProfiles && typeof parsed.storeProfiles === 'object') ? parsed.storeProfiles : {},
+                            storeDecorations: (parsed.storeDecorations && typeof parsed.storeDecorations === 'object') ? parsed.storeDecorations : {}
                         };
                     }
                 }
@@ -1366,6 +1503,7 @@
                 newAccount = {
                     ...newAccount,
                     businessName,
+                    ownedStores: [businessName],
                     industry,
                     industryName,
                     jobRole: roleVal === 'Other' && customRole ? customRole : roleVal,
@@ -1373,6 +1511,19 @@
                     merchantTypes: merchantTypes.length ? merchantTypes : ['Physical Merchant'],
                     serviceModes: serviceModes.length ? serviceModes : ['Dine In', 'Walk In', 'Takeaway']
                 };
+
+                if (!window.state.storeProfiles[businessName]) {
+                    window.state.storeProfiles[businessName] = {
+                        bio: `${industryName} (${industry})`,
+                        address: '',
+                        contact: email,
+                        website: '',
+                        instagram: '',
+                        tiktok: '',
+                        facebook: '',
+                        whatsapp: ''
+                    };
+                }
             }
 
             window.state.admins.push(newAccount);
@@ -1393,7 +1544,7 @@
                 }
             } catch (_) {}
 
-            completeLoginIntoDashboard(newAccount);
+            await completeLoginIntoDashboard(newAccount);
         }
 
         async function handleAdminSignIn(e) {
@@ -1425,7 +1576,7 @@
                 return;
             }
 
-            completeLoginIntoDashboard(matched);
+            await completeLoginIntoDashboard(matched);
         }
 
         async function confirmAccountEmailVerificationAndEnter() {
@@ -1443,7 +1594,7 @@
             } catch (_) {}
             const acc = pendingVerificationAccount;
             pendingVerificationAccount = null;
-            completeLoginIntoDashboard(acc);
+            await completeLoginIntoDashboard(acc);
         }
 
         async function resendAccountEmailVerification() {
@@ -1462,30 +1613,87 @@
             switchAuthTab('signin');
         }
 
-        function completeLoginIntoDashboard(account) {
+        async function completeLoginIntoDashboard(account) {
+            if (window.cmposCloud && typeof window.cmposCloud.pull === 'function') {
+                try {
+                    await window.cmposCloud.pull();
+                } catch (_) {}
+            }
+
+            const storeName = account?.businessName || '';
+            const ownedStores = Array.isArray(account?.ownedStores) && account.ownedStores.length
+                ? account.ownedStores
+                : (storeName ? [storeName] : []);
+
+            // Ensure account-level store assets are hydrated into window.state
+            if (storeName) {
+                if (account?.storeLogo && !window.state.storeLogos[storeName]) {
+                    window.state.storeLogos[storeName] = account.storeLogo;
+                }
+                if (account?.storeCover && !window.state.storeCovers[storeName]) {
+                    window.state.storeCovers[storeName] = account.storeCover;
+                }
+                if (account?.storeProfile && typeof account.storeProfile === 'object') {
+                    window.state.storeProfiles[storeName] = {
+                        ...(account.storeProfile || {}),
+                        ...(window.state.storeProfiles[storeName] || {})
+                    };
+                }
+                if (account?.storeDecoration && typeof account.storeDecoration === 'object') {
+                    window.state.storeDecorations[storeName] = {
+                        ...(account.storeDecoration || {}),
+                        ...(window.state.storeDecorations[storeName] || {})
+                    };
+                }
+            }
+
             window.state.currentAdmin = account;
-            window.state.activeStoreName = account?.businessName || '';
+            window.state.activeStoreName = storeName;
             window.state.lastViewId = 'view-admin-dashboard';
+
+            const scopedLogos = {};
+            const scopedCovers = {};
+            const scopedProfiles = {};
+            const scopedDecorations = {};
+
+            ownedStores.forEach(s => {
+                if (!s) return;
+                if (window.state.storeLogos?.[s]) scopedLogos[s] = window.state.storeLogos[s];
+                if (window.state.storeCovers?.[s]) scopedCovers[s] = window.state.storeCovers[s];
+                if (window.state.storeProfiles?.[s]) scopedProfiles[s] = window.state.storeProfiles[s];
+                if (window.state.storeDecorations?.[s]) scopedDecorations[s] = window.state.storeDecorations[s];
+            });
+
             try {
                 localStorage.setItem('cmpos_active_account_context', JSON.stringify({
                     username: account?.username || '',
                     email: account?.email || '',
                     accessLevel: account?.accessLevel || '',
-                    activeStoreName: account?.businessName || '',
+                    activeStoreName: storeName,
+                    ownedStores,
+                    storeLogo: storeName ? (window.state.storeLogos?.[storeName] || '') : '',
+                    storeCover: storeName ? (window.state.storeCovers?.[storeName] || '') : '',
+                    storeProfile: storeName ? (window.state.storeProfiles?.[storeName] || {}) : {},
+                    storeDecoration: storeName ? (window.state.storeDecorations?.[storeName] || {}) : {},
+                    storeLogos: scopedLogos,
+                    storeCovers: scopedCovers,
+                    storeProfiles: scopedProfiles,
+                    storeDecorations: scopedDecorations,
                     updatedAt: Date.now()
                 }));
             } catch (_) {}
+
             saveState();
             window.location.href = HOME_URL;
         }
 
-        function confirmRestoreDeletedAccount() {
+        async function confirmRestoreDeletedAccount() {
             if (!pendingRestoreAccount) return;
             pendingRestoreAccount.deleted = false;
             const acc = pendingRestoreAccount;
             pendingRestoreAccount = null;
             document.getElementById('modal-confirm-restore-account')?.classList.add('hidden');
-            completeLoginIntoDashboard(acc);
+            await completeLoginIntoDashboard(acc);
         }
 
         function renderGlobalUpdateBanner() {
