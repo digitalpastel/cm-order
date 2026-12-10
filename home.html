@@ -1566,16 +1566,10 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    <!-- POS CHECKOUT TOP NAV BUTTON (POS COUNTER ICON ABOVE LABEL) -->
+                    <!-- POS CHECKOUT TOP NAV BUTTON (CASH REGISTER ICON ABOVE LABEL) -->
                     <button type="button" id="nav-btn-pos-checkout" onclick="openPosCheckoutWorkspaceModal()"
                         class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 shadow-sm ring-1 ring-white/20 cursor-pointer leading-tight">
-                        <svg class="w-4 h-4 shrink-0" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="4" y="2" width="16" height="9" rx="1.5"></rect>
-                            <line x1="7" y1="6" x2="17" y2="6"></line>
-                            <path d="M2 13h20"></path>
-                            <path d="M4 13v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"></path>
-                            <line x1="9" y1="17" x2="15" y2="17"></line>
-                        </svg>
+                        <i class="fa-solid fa-cash-register text-sm"></i>
                         <span data-i18n="navPosCheckout">POS Checkout</span>
                     </button>
 
@@ -3911,10 +3905,17 @@
         /* ===================================================================== */
         /* STORE SWITCHER & ACTIVE STORE HELPERS (1 USER = 1 USERNAME & EMAIL)   */
         /* ===================================================================== */
+        function isStoreOwnerAdmin(account) {
+            if (!account || account.deleted) return false;
+            const lvl = String(account.accessLevel || '').trim().toUpperCase();
+            if (lvl === 'COD_PARTNER' || lvl === 'STAFF') return false;
+            return true;
+        }
+
         function getAllPublicMerchantStores() {
             const set = new Set();
             (window.state.admins || []).forEach(a => {
-                if (!a.deleted && a.accessLevel === 'ADMIN') {
+                if (isStoreOwnerAdmin(a)) {
                     if (Array.isArray(a.ownedStores) && a.ownedStores.length) {
                         a.ownedStores.forEach(s => { if (s) set.add(s); });
                     }
@@ -3944,11 +3945,19 @@
             const ownerEmail = (currentUser.email || '').trim().toLowerCase();
             const myStores = new Set();
 
+            if (currentUser.businessName) {
+                myStores.add(currentUser.businessName);
+            }
+            if (Array.isArray(currentUser.ownedStores)) {
+                currentUser.ownedStores.forEach(s => { if (s) myStores.add(s); });
+            }
+
             (window.state.admins || []).forEach(a => {
-                if (a.deleted || a.accessLevel !== 'ADMIN') return;
-                const sameUsername = (a.username || '').trim().toLowerCase() === ownerUsername;
-                const sameEmail = (a.email || '').trim().toLowerCase() === ownerEmail;
-                if (sameUsername && sameEmail) {
+                if (!isStoreOwnerAdmin(a)) return;
+                const aUser = (a.username || '').trim().toLowerCase();
+                const aEmail = (a.email || '').trim().toLowerCase();
+                const matchesOwner = (ownerUsername && aUser === ownerUsername) || (ownerEmail && aEmail === ownerEmail);
+                if (matchesOwner) {
                     if (a.businessName) myStores.add(a.businessName);
                     if (Array.isArray(a.ownedStores)) {
                         a.ownedStores.forEach(s => { if (s) myStores.add(s); });
@@ -3956,9 +3965,6 @@
                 }
             });
 
-            if (myStores.size === 0 && currentUser.businessName) {
-                myStores.add(currentUser.businessName);
-            }
             return Array.from(myStores);
         }
 
@@ -4040,15 +4046,44 @@
         }
 
         function openAdminStoreManagerModal() {
-            const user = window.state.currentAdmin;
-            if (!user || user.accessLevel !== 'ADMIN') {
-                showToast('Only registered Admin owners can add branch stores.', 'error');
+            let user = window.state.currentAdmin;
+            if (!user) {
+                try {
+                    const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                    if (ctxRaw) {
+                        const ctx = JSON.parse(ctxRaw);
+                        if (ctx && (ctx.username || ctx.email)) {
+                            user = (window.state.admins || []).find(a =>
+                                !a.deleted &&
+                                ((ctx.username && (a.username || '').toLowerCase() === ctx.username.toLowerCase()) ||
+                                 (ctx.email && (a.email || '').toLowerCase() === ctx.email.toLowerCase()))
+                            ) || {
+                                username: ctx.username,
+                                email: ctx.email,
+                                accessLevel: ctx.accessLevel || 'ADMIN',
+                                businessName: ctx.activeStoreName || ''
+                            };
+                            window.state.currentAdmin = user;
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            if (!user) {
+                showToast('Please sign in to your store owner account first.', 'error');
                 return;
             }
 
+            if (!isStoreOwnerAdmin(user)) {
+                showToast('Staff and COD Partner accounts cannot add branches. Please sign in with your Store Owner account.', 'error');
+                return;
+            }
+
+            user.accessLevel = 'ADMIN';
+
             const ownerBadge = document.getElementById('branch-owner-account-label');
             if (ownerBadge) {
-                ownerBadge.textContent = `${user.username} (${user.email})`;
+                ownerBadge.textContent = `${user.username || 'Owner'}${user.email ? ` (${user.email})` : ''}`;
             }
 
             const storeInput = document.getElementById('new-branch-store-name');
@@ -4105,10 +4140,12 @@
         function handleAddNewBranchStore(e) {
             e.preventDefault();
             const currentUser = window.state.currentAdmin;
-            if (!currentUser || currentUser.accessLevel !== 'ADMIN') {
-                showToast('Only an authenticated Admin owner can add a branch.', 'error');
+            if (!currentUser || !isStoreOwnerAdmin(currentUser)) {
+                showToast('Please sign in with your Store Owner account to add a branch.', 'error');
                 return;
             }
+
+            currentUser.accessLevel = 'ADMIN';
 
             const storeName = document.getElementById('new-branch-store-name').value.trim();
             if (!storeName) return;
@@ -4138,7 +4175,7 @@
             const newBranchRecord = {
                 username: currentUser.username,
                 email: currentUser.email,
-                password: currentUser.password,
+                password: currentUser.password || '',
                 accessLevel: 'ADMIN',
                 businessName: storeName,
                 industry,
@@ -4151,8 +4188,16 @@
                 createdAt: new Date().toISOString()
             };
 
+            if (!Array.isArray(currentUser.ownedStores)) {
+                currentUser.ownedStores = currentUser.businessName ? [currentUser.businessName] : [];
+            }
+            if (!currentUser.ownedStores.includes(storeName)) {
+                currentUser.ownedStores.push(storeName);
+            }
+
             window.state.admins.push(newBranchRecord);
             window.state.activeStoreName = storeName;
+            syncPerAccountScopedStorage();
             saveState();
             document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
             renderAdminDashboard();
