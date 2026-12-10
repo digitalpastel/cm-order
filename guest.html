@@ -604,6 +604,23 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- PRODUCT IMAGE ENLARGE LIGHTBOX MODAL                                  -->
+    <!-- ===================================================================== -->
+    <div id="modal-image-lightbox" onclick="if (event.target === this) closeImageModal()" class="hidden fixed inset-0 z-[110] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="relative max-w-2xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl animate-pop-in">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+                <h4 id="lightbox-image-title" class="font-extrabold text-sm text-slate-900 truncate pr-4">Product Image</h4>
+                <button type="button" onclick="closeImageModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer" aria-label="Close Image Preview">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="bg-slate-100 flex items-center justify-center p-3 sm:p-5 max-h-[78vh]">
+                <img id="lightbox-image-src" src="" alt="Enlarged product preview" class="max-h-[70vh] w-auto max-w-full rounded-2xl object-contain shadow-sm">
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- CUSTOMER RECEIPT MODAL                                                -->
     <!-- ===================================================================== -->
     <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-start sm:items-center justify-center p-4 overflow-y-auto">
@@ -1290,6 +1307,23 @@
             renderChatMessages();
         }
 
+        function openImageModal(src, title) {
+            const modal = document.getElementById('modal-image-lightbox');
+            const imgEl = document.getElementById('lightbox-image-src');
+            const titleEl = document.getElementById('lightbox-image-title');
+            if (!modal || !imgEl || !src) return;
+            imgEl.src = src;
+            if (titleEl) titleEl.textContent = title || 'Product Image';
+            modal.classList.remove('hidden');
+        }
+
+        function closeImageModal() {
+            const modal = document.getElementById('modal-image-lightbox');
+            const imgEl = document.getElementById('lightbox-image-src');
+            if (modal) modal.classList.add('hidden');
+            if (imgEl) imgEl.src = '';
+        }
+
         function renderGuestStorefront() {
             window.ensureValidGuestSelectedShop();
             const storeName = guestState.selectedShop || '';
@@ -1524,7 +1558,7 @@
                     price: Number(p.storePrice ?? p.sellPrice ?? 0),
                     category: p.category || 'Products',
                     icon: '🛍️',
-                    desc: p.shortDesc || (p.barcode ? `SKU / Barcode: ${p.barcode}` : 'In stock'),
+                    desc: p.shortDesc || (p.barcode ? `Barcode: ${p.barcode}` : 'In stock'),
                     image: Array.isArray(p.images) && p.images[0] ? p.images[0] : ''
                 }));
 
@@ -1575,25 +1609,52 @@
                     catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No items found in this category for ${escapeHtml(storeName)}.</div>`;
                 } else {
                     catalogGrid.innerHTML = visibleItems.map(item => `
-                        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between gap-3">
-                            <div class="flex items-start gap-3">
-                                ${item.image
-                                    ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0">`
-                                    : `<div class="w-14 h-14 rounded-2xl bg-emerald-50 text-2xl flex items-center justify-center shrink-0">${item.icon || '🛍️'}</div>`}
-                                <div class="min-w-0 flex-1">
+                        <article class="group bg-white rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300">
+                            <div>
+                                <!-- Rounded Square Image Container -->
+                                <div class="relative w-full aspect-[4/3.4] rounded-xl overflow-hidden bg-neutral-100 mb-5 shadow-2xs">
+                                    ${item.image
+                                        ? `<img
+                                            src="${escapeHtml(item.image)}"
+                                            alt="${escapeHtml(item.name)}"
+                                            class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                        >
+                                        <!-- Top-Right Enlarge Button -->
+                                        <button
+                                            type="button"
+                                            onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.name)}')"
+                                            class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
+                                            title="Enlarge image"
+                                        >
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                                            </svg>
+                                            <span>Enlarge</span>
+                                        </button>`
+                                        : `<div class="w-full h-full bg-emerald-50/70 text-5xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
+                                    }
+                                </div>
+
+                                <!-- Product Info -->
+                                <div>
                                     <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">${escapeHtml(item.category || 'General')}</span>
-                                    <h4 class="font-extrabold text-sm text-slate-900 leading-snug">${escapeHtml(item.name)}</h4>
-                                    <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
+                                    <h4 class="font-extrabold text-base text-slate-900 leading-snug mt-0.5">${escapeHtml(item.name)}</h4>
+                                    <p class="text-xs text-slate-500 line-clamp-2 mt-1">${escapeHtml(item.desc || '')}</p>
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+
+                            <!-- Price & Action -->
+                            <div class="flex items-center justify-between pt-4 mt-4 border-t border-slate-100">
                                 <span class="font-mono font-extrabold text-sm text-slate-900">RM ${Number(item.price || 0).toFixed(2)}</span>
-                                <button type="button" onclick="addItemToGuestCart('${escapeHtml(item.id)}', '${escapeHtml(item.name)}', ${Number(item.price || 0)})"
-                                    class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-extrabold transition-colors">
+                                <button
+                                    type="button"
+                                    onclick="addItemToGuestCart('${escapeHtml(item.id)}', '${escapeHtml(item.name)}', ${Number(item.price || 0)})"
+                                    class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-extrabold transition-colors cursor-pointer"
+                                >
                                     + Add
                                 </button>
                             </div>
-                        </div>
+                        </article>
                     `).join('');
                 }
             }
