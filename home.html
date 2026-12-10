@@ -166,6 +166,11 @@
             return Number.isNaN(t) ? 0 : t;
         }
 
+        function formatChatClockTime(ts) {
+            const d = ts ? new Date(ts) : new Date();
+            return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
+        }
+
         function getLocalImageVault() {
             try {
                 const raw = localStorage.getItem('cmpos_product_images_vault_v1');
@@ -293,7 +298,7 @@
 
                 /**
                  * Merges real-time snapshots from `cmpos_chats_threads` into window.state
-                 * so guest presence and messages update live with zero page refresh.
+                 * so guest threads and messages update live with zero page refresh.
                  */
                 const applyChatThreadsSnapshot = (docsList) => {
                     if (!window.state || !Array.isArray(docsList)) return;
@@ -308,7 +313,7 @@
                                 guestLabel: thread.guestLabel || `Guest #${String(thread.guestSessionId).slice(-4)}`,
                                 shopName: thread.shopName,
                                 lastSeenAt: thread.lastSeenAt || thread.updatedAt || Date.now(),
-                                lastSeenTime: thread.lastSeenTime || new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase(),
+                                lastSeenTime: thread.lastSeenTime || formatChatClockTime(thread.lastSeenAt || thread.updatedAt || Date.now()),
                                 online: thread.online !== false
                             });
                         }
@@ -385,8 +390,8 @@
                 };
 
                 /**
-                 * Updates guest presence in `cmpos_chats_threads/{shopKey}__{guestSessionId}`
-                 * so the Admin/Staff/COD dropdown sees online guests immediately.
+                 * Updates guest thread presence in `cmpos_chats_threads/{shopKey}__{guestSessionId}`
+                 * so the Admin/Staff/COD Thread dropdown sees online guests immediately.
                  */
                 window.cmposCloud.upsertGuestChatThreadPresence = async function ({ shopName, guestSessionId, guestLabel, lastSeenAt, lastSeenTime }) {
                     if (!shopName || !guestSessionId || !chatThreadsCollectionRef) return;
@@ -401,7 +406,7 @@
                             guestSessionId,
                             guestLabel: guestLabel || `Guest #${String(guestSessionId).slice(-4)}`,
                             lastSeenAt: lastSeenAt || Date.now(),
-                            lastSeenTime: lastSeenTime || new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase(),
+                            lastSeenTime: lastSeenTime || formatChatClockTime(lastSeenAt || Date.now()),
                             online: true,
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -3364,22 +3369,22 @@
             <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
-                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs truncate">Merchant &amp; COD Live Chat</span>
+                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs truncate">Live Chat Threads (Sweetopiashop)</span>
                 </div>
                 <button type="button" onclick="toggleChatWidget()" class="w-7 h-7 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0">
                     <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
             </div>
 
-            <!-- Active Guest Selector Dropdown -->
+            <!-- Active Guest Thread Selector Dropdown -->
             <div id="cmpos-chat-guest-selector-bar" class="bg-slate-100 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <label for="cmpos-chat-guest-select" class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
                     <i class="fa-solid fa-user-check text-emerald-600"></i>
-                    <span>Guest:</span>
+                    <span>Thread:</span>
                 </label>
                 <select id="cmpos-chat-guest-select" onchange="handleChatGuestSelectChange(this.value)"
                     class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:border-emerald-500">
-                    <option value="ALL">All Active Guests (0)</option>
+                    <option value="ALL">All Active Threads (0)</option>
                 </select>
             </div>
 
@@ -3829,6 +3834,11 @@
         /* Live Chat Active Guest Selector State */
         let selectedAdminChatGuestId = 'ALL';
         let localGuestChatSession = null;
+
+        function formatChatDisplayTime(ts) {
+            const d = ts ? new Date(ts) : new Date();
+            return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
+        }
 
         /**
          * Resolves the currently active chat store and subscribes in real time
@@ -5393,7 +5403,7 @@
             const sess = getOrCreateLocalGuestChatSession();
             const shopName = guestState.selectedShop || window.state?.lastGuestShop || getAllPublicMerchantStores()[0];
             const now = Date.now();
-            const timeStr = new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+            const timeStr = formatChatDisplayTime(now);
 
             window.ensureActiveChatSubscription(false);
 
@@ -5441,11 +5451,12 @@
             (window.state.activeChatGuests || []).forEach(g => {
                 if (!g || String(g.shopName || '').trim().toLowerCase() !== storeKey) return;
                 if (!g.lastSeenAt || (now - g.lastSeenAt) < 24 * 60 * 60 * 1000) {
+                    const ts = g.lastSeenAt || now;
                     activeMap.set(g.guestSessionId, {
                         guestSessionId: g.guestSessionId,
                         guestLabel: g.guestLabel || `Guest #${String(g.guestSessionId).slice(-4)}`,
-                        lastSeenTime: g.lastSeenTime || new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase(),
-                        lastSeenAt: g.lastSeenAt || now
+                        lastSeenTime: g.lastSeenTime || formatChatDisplayTime(ts),
+                        lastSeenAt: ts
                     });
                 }
             });
@@ -5454,11 +5465,12 @@
                 if (!m || String(m.shopName || '').trim().toLowerCase() !== storeKey) return;
                 if (m.guestSessionId && m.guestSessionId !== 'ALL' && m.guestSessionId !== 'broadcast_all') {
                     const prev = activeMap.get(m.guestSessionId);
+                    const ts = m.timestamp || prev?.lastSeenAt || now;
                     activeMap.set(m.guestSessionId, {
                         guestSessionId: m.guestSessionId,
                         guestLabel: m.guestLabel || prev?.guestLabel || `Guest #${String(m.guestSessionId).slice(-4)}`,
-                        lastSeenTime: m.time || prev?.lastSeenTime || '',
-                        lastSeenAt: m.timestamp || prev?.lastSeenAt || now
+                        lastSeenTime: m.time || prev?.lastSeenTime || formatChatDisplayTime(ts),
+                        lastSeenAt: ts
                     });
                 }
             });
@@ -5485,10 +5497,10 @@
             const chatI18n = {
                 en: {
                     liveChatBtn: 'Live Chat',
-                    merchantHeader: 'Merchant & COD Live Chat',
-                    guestHeader: 'Live Chat',
-                    guestLabel: 'Guest:',
-                    allGuests: 'All Active Guests',
+                    merchantHeader: 'Live Chat Threads',
+                    guestHeader: 'Live Chat Threads',
+                    threadLabel: 'Thread:',
+                    allThreads: 'All Active Threads',
                     adminPlaceholder: 'Message active guest or COD rider...',
                     replyPlaceholder: 'Reply to',
                     guestPlaceholder: 'Message',
@@ -5496,10 +5508,10 @@
                 },
                 ms: {
                     liveChatBtn: 'Sembang Langsung',
-                    merchantHeader: 'Sembang Langsung Peniaga & COD',
-                    guestHeader: 'Sembang Langsung',
-                    guestLabel: 'Tetamu:',
-                    allGuests: 'Semua Tetamu Aktif',
+                    merchantHeader: 'Utas Sembang Langsung',
+                    guestHeader: 'Utas Sembang Langsung',
+                    threadLabel: 'Utas:',
+                    allThreads: 'Semua Utas Aktif',
                     adminPlaceholder: 'Mesej tetamu aktif atau penghantar COD...',
                     replyPlaceholder: 'Balas kepada',
                     guestPlaceholder: 'Mesej',
@@ -5507,10 +5519,10 @@
                 },
                 zh: {
                     liveChatBtn: '在线客服',
-                    merchantHeader: '商家与 COD 在线客服',
-                    guestHeader: '在线客服',
-                    guestLabel: '访客：',
-                    allGuests: '所有在线访客',
+                    merchantHeader: '在线客服对话线程',
+                    guestHeader: '在线客服对话线程',
+                    threadLabel: '线程：',
+                    allThreads: '所有活跃线程',
                     adminPlaceholder: '发送消息给在线访客或 COD 骑手...',
                     replyPlaceholder: '回复',
                     guestPlaceholder: '发送消息给',
@@ -5518,10 +5530,10 @@
                 }
             }[lang] || {
                 liveChatBtn: 'Live Chat',
-                merchantHeader: 'Merchant & COD Live Chat',
-                guestHeader: 'Live Chat',
-                guestLabel: 'Guest:',
-                allGuests: 'All Active Guests',
+                merchantHeader: 'Live Chat Threads',
+                guestHeader: 'Live Chat Threads',
+                threadLabel: 'Thread:',
+                allThreads: 'All Active Threads',
                 adminPlaceholder: 'Message active guest or COD rider...',
                 replyPlaceholder: 'Reply to',
                 guestPlaceholder: 'Message',
@@ -5530,7 +5542,7 @@
 
             const btnLabelEl = document.getElementById('chat-widget-btn-label');
             if (btnLabelEl) btnLabelEl.textContent = chatI18n.liveChatBtn;
-            if (guestLabelSpan) guestLabelSpan.textContent = chatI18n.guestLabel;
+            if (guestLabelSpan) guestLabelSpan.textContent = chatI18n.threadLabel;
 
             const isAdminMode = Boolean(window.state?.currentAdmin && !window.state?.isMyStoreGuestView);
             const activeStore = isAdminMode
@@ -5541,9 +5553,7 @@
             window.ensureActiveChatSubscription(false);
 
             if (headerTitle) {
-                headerTitle.textContent = isAdminMode
-                    ? `${chatI18n.merchantHeader} (${activeStore})`
-                    : `${chatI18n.guestHeader} • ${activeStore}`;
+                headerTitle.textContent = `${isAdminMode ? chatI18n.merchantHeader : chatI18n.guestHeader} (${activeStore})`;
             }
 
             let scopedMessages = (window.state.chatMessages || []).filter(m =>
@@ -5565,7 +5575,7 @@
 
                 if (guestSelect) {
                     const optionsHtml = [
-                        `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>${escapeHtml(chatI18n.allGuests)} (${activeGuests.length})</option>`,
+                        `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>${escapeHtml(chatI18n.allThreads)} (${activeGuests.length})</option>`,
                         ...activeGuests.map(g =>
                             `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)} (${escapeHtml(g.lastSeenTime)})</option>`
                         )
@@ -6748,7 +6758,7 @@
             window.ensureActiveChatSubscription(false);
 
             const now = Date.now();
-            const timeStr = new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+            const timeStr = formatChatDisplayTime(now);
 
             if (isAdminMode) {
                 const user = window.state.currentAdmin;
@@ -6764,7 +6774,7 @@
                     role: user?.accessLevel || 'ADMIN',
                     guestSessionId: targetGuest ? targetGuest.guestSessionId : 'ALL',
                     targetGuestId: targetGuest ? targetGuest.guestSessionId : 'ALL',
-                    targetGuestLabel: targetGuest ? targetGuest.guestLabel : 'All Active Guests',
+                    targetGuestLabel: targetGuest ? targetGuest.guestLabel : 'All Active Threads',
                     text,
                     time: timeStr,
                     timestamp: now
