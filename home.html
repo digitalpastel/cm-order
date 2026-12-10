@@ -196,7 +196,6 @@
                         map.set(k, prev);
                     } else {
                         const merged = { ...prev, ...item };
-                        // Never allow empty remote image arrays to wipe saved images from products.html
                         if (!remoteHasImg && localHasImg && !prev._imagesExplicitlyCleared) {
                             merged.images = prev.images;
                             merged.image = prev.image;
@@ -364,6 +363,7 @@
                         if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
                         if (typeof window.renderGuestMerchantDirectory === 'function' && !document.getElementById('view-guest')?.classList.contains('hidden')) {
                             window.renderGuestMerchantDirectory();
+                            window.renderGuestStorefront();
                         }
                         if (typeof window.renderAdminDashboard === 'function' && !document.getElementById('view-admin-dashboard')?.classList.contains('hidden')) {
                             window.renderAdminDashboard();
@@ -505,7 +505,6 @@
                         for (const acc of (window.state.admins || [])) {
                             await window.cmposCloud.syncAccountRecord(acc);
                         }
-                        // Strip oversized data: URLs before writing global_state so products.html image vault stays intact
                         const compactSkus = (window.state.skuProducts || []).map(p => {
                             if (!p) return p;
                             const imgs = (Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []))
@@ -1205,6 +1204,11 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
+                    <button type="button" id="guest-browse-all-stores-btn" onclick="toggleGuestMerchantDirectory()"
+                        class="hidden px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-store"></i>
+                        <span>All Stores</span>
+                    </button>
                     <a href="https://digitalpastel.github.io/cm-order/portal.html" id="guest-header-admin-btn" onclick="return handleGuestHeaderAdminButton(event)"
                         class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs inline-flex items-center">
                         <i class="fa-solid fa-user-shield mr-1"></i> <span id="guest-header-admin-btn-label" data-i18n="adminLogin">Admin Login</span>
@@ -1236,7 +1240,12 @@
                         <div id="guest-store-cover-banner" class="hidden w-full h-36 rounded-2xl bg-cover bg-center border border-slate-200"></div>
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Merchant</div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Merchant</span>
+                                    <span id="guest-qr-scanned-pill" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold">
+                                        <i class="fa-solid fa-qrcode mr-0.5"></i> Scanned Store QR
+                                    </span>
+                                </div>
                                 <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900">Kopi &amp; Nasi Lemak Heritage</h3>
                                 <p id="guest-store-about-text" class="text-xs text-slate-500 mt-1">Freshly prepared meals, drinks &amp; retail products.</p>
                             </div>
@@ -1564,7 +1573,7 @@
                         <span data-i18n="navPosCheckout">POS Checkout</span>
                     </button>
 
-                    <!-- STORE DROPDOWN BUTTON: Store - My Store, Store - Store Decoration, Store - Edit Store -->
+                    <!-- STORE DROPDOWN BUTTON: Store - My Store, Store - Store Decoration, Store - Edit Store, + Branch -->
                     <div class="relative inline-block" id="store-dropdown-wrapper">
                         <button type="button" id="nav-btn-store-dropdown" onclick="toggleStoreDropdownMenu(event)"
                             class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer">
@@ -1574,9 +1583,9 @@
                         </button>
 
                         <div id="store-dropdown-menu"
-                            class="hidden absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-slate-800 text-xs">
+                            class="hidden absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 text-slate-800 text-xs">
                             <div data-i18n="storefrontSettings" class="px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Storefront &amp; Settings</div>
-                            <a href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="prepareExternalMyStoreNavigation();"
+                            <a id="store-dropdown-mystore-link" href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="prepareExternalMyStoreNavigation();"
                                 class="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 font-bold flex items-center gap-2.5">
                                 <i class="fa-solid fa-eye text-amber-500 w-4 text-center"></i>
                                 <div>
@@ -1598,6 +1607,15 @@
                                 <div>
                                     <div data-i18n="storeEditStore">Store - Edit Store</div>
                                     <div data-i18n="storeEditStoreDesc" class="text-[10px] font-normal text-slate-400">Store name, bio &amp; payment terms</div>
+                                </div>
+                            </button>
+                            <div class="my-1.5 border-t border-slate-100"></div>
+                            <button type="button" onclick="handleStoreDropdownAction('ADD_BRANCH')"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-indigo-50 font-extrabold text-indigo-700 flex items-center gap-2.5">
+                                <i class="fa-solid fa-code-branch text-indigo-600 w-4 text-center"></i>
+                                <div>
+                                    <div data-i18n="navBranch">+ Branch</div>
+                                    <div data-i18n="storeAddBranchDesc" class="text-[10px] font-normal text-slate-400">Add a new store branch location</div>
                                 </div>
                             </button>
                         </div>
@@ -1662,12 +1680,6 @@
                             </a>
                         </div>
                     </div>
-
-                    <button type="button" onclick="openAdminStoreManagerModal()"
-                        class="px-3 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
-                        <i class="fa-solid fa-code-branch"></i>
-                        <span data-i18n="navBranch">+ Branch</span>
-                    </button>
 
                     <div class="inline-flex items-center bg-slate-100 border border-slate-200 rounded-xl p-0.5 text-[10px] sm:text-[11px] font-bold">
                         <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-2xs font-extrabold">EN</button>
@@ -1869,7 +1881,7 @@
                                     class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
                                     <i class="fa-regular fa-copy"></i> <span data-i18n="btnCopyLink">Copy Link</span>
                                 </button>
-                                <a href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="prepareExternalMyStoreNavigation();" data-i18n="btnOpen"
+                                <a id="admin-shop-open-btn" href="https://digitalpastel.github.io/cm-order/guest.html" onclick="return openAdminShopDirectLink(event);" data-i18n="btnOpen"
                                     class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center justify-center">
                                     Open
                                 </a>
@@ -1971,7 +1983,7 @@
                     class="w-12 h-11 rounded-full flex items-center justify-center text-indigo-700 hover:bg-indigo-50">
                     <i class="fa-solid fa-barcode text-lg"></i>
                 </button>
-                <a href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="prepareExternalMyStoreNavigation();" aria-label="My Store"
+                <a id="admin-mobile-mystore-link" href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="prepareExternalMyStoreNavigation();" aria-label="My Store"
                     class="w-12 h-11 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100">
                     <i class="fa-solid fa-store text-lg"></i>
                 </a>
@@ -2880,6 +2892,7 @@
                 storeDecorationDesc: 'Theme colors, banners & frames',
                 storeEditStore: 'Store - Edit Store',
                 storeEditStoreDesc: 'Store name, bio & payment terms',
+                storeAddBranchDesc: 'Add a new store branch location',
                 navProducts: 'Products',
                 productsInventoryHeader: 'Products & Inventory',
                 allProducts: 'All Products',
@@ -2972,6 +2985,7 @@
                 storeDecorationDesc: 'Warna tema, sepanduk & bingkai',
                 storeEditStore: 'Kedai - Edit Kedai',
                 storeEditStoreDesc: 'Nama kedai, bio & terma bayaran',
+                storeAddBranchDesc: 'Tambah lokasi cawangan kedai baharu',
                 navProducts: 'Produk',
                 productsInventoryHeader: 'Produk & Inventori',
                 allProducts: 'Semua Produk',
@@ -3064,6 +3078,7 @@
                 storeDecorationDesc: '主题颜色、横幅与边框',
                 storeEditStore: '店铺 - 编辑店铺',
                 storeEditStoreDesc: '店铺名称、简介与付款条款',
+                storeAddBranchDesc: '添加新的店铺分店地址',
                 navProducts: '商品',
                 productsInventoryHeader: '商品与库存',
                 allProducts: '所有商品',
@@ -3201,7 +3216,8 @@
             guestLink: '',
             guestAddress: '',
             notes: '',
-            cart: []
+            cart: [],
+            openedViaQr: false
         };
 
         let activeReceiptOrderNumber = null;
@@ -3219,6 +3235,167 @@
         /* Live Chat Active Guest Selector State */
         let selectedAdminChatGuestId = 'ALL';
         let localGuestChatSession = null;
+
+        /* ===================================================================== */
+        /* STORE QR CODE & DIRECT STORE URL (?{mystorename}) HELPERS             */
+        /* ===================================================================== */
+        function slugifyStoreName(storeName) {
+            return String(storeName || 'store')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '') || 'store';
+        }
+
+        function buildStoreGuestDirectUrl(storeName) {
+            const name = (storeName || getCurrentStoreName() || 'store').trim();
+            return `${GUEST_PAGE_URL}?${encodeURIComponent(name)}`;
+        }
+
+        function buildStoreMyStoreDirectUrl(storeName) {
+            const name = (storeName || getCurrentStoreName() || 'store').trim();
+            return `${MYSTORE_PAGE_URL}?${encodeURIComponent(name)}`;
+        }
+
+        function resolveStoreNameFromUrlQuery() {
+            try {
+                const rawSearch = window.location.search || '';
+                if (!rawSearch || rawSearch.length <= 1) return null;
+
+                const params = new URLSearchParams(rawSearch);
+                let queryStore = params.get('shop') || params.get('store') || params.get('s');
+
+                if (!queryStore) {
+                    const bare = decodeURIComponent(rawSearch.slice(1)).trim();
+                    if (bare && !bare.includes('=')) {
+                        queryStore = bare;
+                    } else if (bare && bare.includes('=')) {
+                        const firstKey = bare.split('=')[0].trim();
+                        if (firstKey && !['code', 'mode', 'oobCode', 'apiKey', 'lang'].includes(firstKey)) {
+                            queryStore = firstKey;
+                        }
+                    }
+                }
+
+                if (!queryStore) return null;
+                const cleaned = queryStore.trim();
+                const allStores = getAllPublicMerchantStores();
+
+                const exactMatch = allStores.find(s => s.toLowerCase() === cleaned.toLowerCase());
+                if (exactMatch) return exactMatch;
+
+                const slugMatch = allStores.find(s => slugifyStoreName(s) === slugifyStoreName(cleaned));
+                if (slugMatch) return slugMatch;
+
+                return cleaned;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function renderAdminShopQrCode() {
+            const storeName = getCurrentStoreName();
+            const storeUrl = buildStoreGuestDirectUrl(storeName);
+            const slug = slugifyStoreName(storeName);
+
+            const urlInput = document.getElementById('admin-shop-menu-url');
+            const badgeEl = document.getElementById('admin-shop-slug-badge');
+            const captionEl = document.getElementById('admin-qr-caption');
+            const openBtn = document.getElementById('admin-shop-open-btn');
+            const qrContainer = document.getElementById('admin-shop-qrcode');
+
+            if (urlInput) urlInput.value = storeUrl;
+            if (badgeEl) badgeEl.textContent = `?${slug}`;
+            if (captionEl) captionEl.textContent = `Scan for ${storeName}`;
+            if (openBtn) openBtn.href = storeUrl;
+
+            if (qrContainer) {
+                qrContainer.innerHTML = '';
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(qrContainer, {
+                        text: storeUrl,
+                        width: 132,
+                        height: 132,
+                        colorDark: '#0f172a',
+                        colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.H
+                    });
+                } else {
+                    qrContainer.innerHTML = `<div class="text-[10px] font-mono text-slate-500 p-2 break-all">${escapeHtml(storeUrl)}</div>`;
+                }
+            }
+        }
+
+        function copyAdminShopMenuLink() {
+            const storeName = getCurrentStoreName();
+            const url = buildStoreGuestDirectUrl(storeName);
+            const input = document.getElementById('admin-shop-menu-url');
+            if (input) {
+                input.value = url;
+                input.select();
+                input.setSelectionRange(0, 99999);
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => {
+                    showToast(`Copied store link for ${storeName}!`, 'success');
+                }).catch(() => {
+                    document.execCommand('copy');
+                    showToast(`Copied store link for ${storeName}!`, 'success');
+                });
+            } else {
+                document.execCommand('copy');
+                showToast(`Copied store link for ${storeName}!`, 'success');
+            }
+        }
+
+        function openAdminShopDirectLink(event) {
+            if (event) event.preventDefault();
+            const storeName = getCurrentStoreName();
+            const url = buildStoreGuestDirectUrl(storeName);
+            window.state.lastGuestShop = storeName;
+            saveState();
+            window.open(url, '_blank', 'noopener,noreferrer');
+            return false;
+        }
+
+        function downloadAdminShopQrPng() {
+            const storeName = getCurrentStoreName();
+            const slug = slugifyStoreName(storeName);
+            const qrContainer = document.getElementById('admin-shop-qrcode');
+            const canvas = qrContainer?.querySelector('canvas');
+            const img = qrContainer?.querySelector('img');
+
+            let dataUrl = '';
+            if (canvas) {
+                dataUrl = canvas.toDataURL('image/png');
+            } else if (img && img.src) {
+                dataUrl = img.src;
+            }
+
+            if (!dataUrl) {
+                showToast('QR code is generating, please try again.', 'warning');
+                return;
+            }
+
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = `${slug}-store-qr.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast(`Downloaded QR code for ${storeName}!`, 'success');
+        }
+
+        function resetAdminShopLinkDefault() {
+            renderAdminShopQrCode();
+            showToast(`Refreshed QR & link for ${getCurrentStoreName()}`, 'info');
+        }
+
+        function toggleGuestMerchantDirectory() {
+            const card = document.getElementById('guest-merchant-directory-card');
+            if (!card) return;
+            card.classList.toggle('hidden');
+        }
 
         /* ===================================================================== */
         /* IMAGE VAULT & CROSS-PAGE SYNCHRONIZATION WITH PRODUCTS.HTML           */
@@ -3350,10 +3527,16 @@
 
         function prepareExternalMyStoreNavigation() {
             closeStoreDropdownMenu();
+            const storeName = getCurrentStoreName();
             if (window.state) {
                 window.state.isMyStoreGuestView = true;
-                window.state.lastGuestShop = getCurrentStoreName();
+                window.state.lastGuestShop = storeName;
             }
+            const ddLink = document.getElementById('store-dropdown-mystore-link');
+            if (ddLink) ddLink.href = buildStoreMyStoreDirectUrl(storeName);
+            const mobLink = document.getElementById('admin-mobile-mystore-link');
+            if (mobLink) mobLink.href = buildStoreMyStoreDirectUrl(storeName);
+
             syncPerAccountScopedStorage();
             saveState();
         }
@@ -3515,7 +3698,7 @@
         }
 
         /* ===================================================================== */
-        /* STORE DROPDOWN MENU: Store - My Store, Store Decoration, Edit Store   */
+        /* STORE DROPDOWN MENU: My Store, Store Decoration, Edit Store, + Branch */
         /* ===================================================================== */
         function toggleStoreDropdownMenu(e) {
             if (e) e.stopPropagation();
@@ -3532,11 +3715,13 @@
             closeStoreDropdownMenu();
             if (action === 'MY_STORE') {
                 prepareExternalMyStoreNavigation();
-                window.location.href = MYSTORE_PAGE_URL;
+                window.location.href = buildStoreMyStoreDirectUrl(getCurrentStoreName());
             } else if (action === 'STORE_DECORATION') {
                 openStoreDecorationModal();
             } else if (action === 'EDIT_STORE') {
                 openEditStoreModal();
+            } else if (action === 'ADD_BRANCH') {
+                openAdminStoreManagerModal();
             }
         }
 
@@ -3552,6 +3737,7 @@
 
             document.getElementById('admin-preview-exit-bar')?.classList.remove('hidden');
             document.getElementById('guest-merchant-directory-card')?.classList.add('hidden');
+            document.getElementById('guest-browse-all-stores-btn')?.classList.add('hidden');
             const sub = document.getElementById('guest-header-mode-subtitle');
             if (sub) sub.textContent = 'My Store — Guest View (View Only)';
             const hdrBtnLabel = document.getElementById('guest-header-admin-btn-label');
@@ -4109,11 +4295,17 @@
             if (displayEl) displayEl.textContent = user ? `${user.username} (${user.accessLevel || 'ADMIN'})` : 'Admin';
             if (badgeNameEl) badgeNameEl.textContent = storeName;
 
+            const ddLink = document.getElementById('store-dropdown-mystore-link');
+            if (ddLink) ddLink.href = buildStoreMyStoreDirectUrl(storeName);
+            const mobLink = document.getElementById('admin-mobile-mystore-link');
+            if (mobLink) mobLink.href = buildStoreMyStoreDirectUrl(storeName);
+
             const prods = getStoreLinkedPosProducts();
             if (linkedBadgeEl) {
                 linkedBadgeEl.textContent = `${prods.length} Product${prods.length === 1 ? '' : 's'} Synced`;
             }
 
+            renderAdminShopQrCode();
             renderAdminOrdersGrid();
             renderChatMessages();
         }
@@ -4387,18 +4579,65 @@
             }
         }
 
-        function enterGuestMode(event, shopName) {
+        function enterGuestMode(event, shopName, options = {}) {
             if (event) event.preventDefault();
             const merchants = getAllPublicMerchantStores();
-            const chosenShop = shopName && merchants.includes(shopName) ? shopName : merchants[0];
+            const requestedShop = shopName || resolveStoreNameFromUrlQuery();
+            const chosenShop = requestedShop || merchants[0];
+
             if (window.state) {
                 window.state.lastGuestShop = chosenShop;
                 window.state.isMyStoreGuestView = false;
                 window.state.lastViewId = 'view-guest';
             }
             saveState();
-            window.location.href = GUEST_PAGE_URL;
+
+            if (options.inPage) {
+                openGuestStoreDirectInPage(chosenShop, Boolean(options.viaQr));
+                return false;
+            }
+
+            window.location.href = requestedShop
+                ? buildStoreGuestDirectUrl(chosenShop)
+                : GUEST_PAGE_URL;
             return false;
+        }
+
+        function openGuestStoreDirectInPage(storeName, viaQr = false) {
+            const merchants = getAllPublicMerchantStores();
+            const chosenShop = storeName || merchants[0];
+
+            guestState.selectedShop = chosenShop;
+            guestState.selectedCategory = 'ALL';
+            guestState.cart = [];
+            guestState.openedViaQr = viaQr;
+
+            if (window.state) {
+                window.state.lastGuestShop = chosenShop;
+                window.state.isMyStoreGuestView = false;
+            }
+
+            showView('view-guest');
+            document.getElementById('admin-preview-exit-bar')?.classList.add('hidden');
+
+            const dirCard = document.getElementById('guest-merchant-directory-card');
+            const browseBtn = document.getElementById('guest-browse-all-stores-btn');
+            const qrPill = document.getElementById('guest-qr-scanned-pill');
+
+            if (viaQr) {
+                dirCard?.classList.add('hidden');
+                browseBtn?.classList.remove('hidden');
+                qrPill?.classList.remove('hidden');
+            } else {
+                dirCard?.classList.remove('hidden');
+                browseBtn?.classList.add('hidden');
+                qrPill?.classList.add('hidden');
+            }
+
+            registerOrPingGuestChatPresence();
+            renderGuestMerchantDirectory();
+            renderGuestStorefront();
+            renderChatMessages();
         }
 
         function renderGuestMerchantDirectory() {
@@ -5217,7 +5456,7 @@
             saveState();
             closeEditStoreModal();
             renderAdminDashboard();
-            showToast('Store settings saved!', 'success');
+            showToast('Store settings & QR link updated!', 'success');
         }
 
         function openStoreDecorationModal() {
@@ -5462,6 +5701,13 @@
                     closeStoreDropdownMenu();
                 }
             });
+
+            // Auto-detect if guest arrived by scanning a store's QR code (?{mystorename} or ?shop=...)
+            const scannedStoreFromUrl = resolveStoreNameFromUrlQuery();
+            if (scannedStoreFromUrl) {
+                openGuestStoreDirectInPage(scannedStoreFromUrl, true);
+                return;
+            }
 
             if (window.state.currentAdmin) {
                 const ownStores = getActiveMerchantStores();
