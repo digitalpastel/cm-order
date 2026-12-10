@@ -36,6 +36,141 @@
             100% { transform: scale(1) translateY(0); opacity: 1; }
         }
         .animate-pop-in { animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* Reference Table Styling: Circular Image, Expiry Badges, Toggle Switch & Action Groups */
+        .circle-image {
+            width: 50px;
+            height: 50px;
+            border-radius: 9999px;
+            object-fit: cover;
+            border: 2px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+            transition: transform 0.15s ease;
+        }
+        .circle-image:hover {
+            transform: scale(1.08);
+        }
+
+        .expiry-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+            white-space: nowrap;
+        }
+        .badge-expired {
+            background-color: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+        .badge-expiring {
+            background-color: #fffbeb;
+            color: #d97706;
+            border: 1px solid #fde68a;
+        }
+        .badge-valid {
+            background-color: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
+        }
+
+        /* Toggle Switch for Expiry Tracking Visibility */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 34px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #cbd5e1;
+            transition: 0.2s;
+            border-radius: 9999px;
+        }
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 14px;
+            width: 14px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: 0.2s;
+            border-radius: 50%;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        .toggle-switch input:checked + .toggle-slider {
+            background-color: #10b981;
+        }
+        .toggle-switch input:checked + .toggle-slider:before {
+            transform: translateX(16px);
+        }
+
+        /* Action Buttons Container & Groups */
+        .action-buttons-container {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 235px;
+        }
+        .actions-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .action-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1.3;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .btn-edit { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+        .btn-edit:hover { background: #dbeafe; }
+        .btn-duplicate { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
+        .btn-duplicate:hover { background: #e2e8f0; }
+        .btn-orders { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+        .btn-orders:hover { background: #d1fae5; }
+        .btn-variations { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+        .btn-variations:hover { background: #ede9fe; }
+        .btn-delete { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+        .btn-delete:hover { background: #fee2e2; }
+        .btn-purchase { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+        .btn-purchase:hover { background: #ccfbf1; }
+        .btn-labels { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+        .btn-labels:hover { background: #ffedd5; }
+
+        /* Print Shelf Labels Media Rule */
+        @media print {
+            body * { visibility: hidden; }
+            #shelf-label-print-area, #shelf-label-print-area * { visibility: visible; }
+            #shelf-label-print-area {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100%;
+                padding: 16px;
+            }
+        }
     </style>
 
     <!-- Firebase SDK v13.4.0 for Live Cloud Sync -->
@@ -101,7 +236,6 @@
                         map.set(k, prev);
                     } else {
                         const merged = { ...prev, ...item };
-                        // Never allow other pages (like home.html) syncing empty image arrays to wipe saved images
                         if (!remoteHasImg && localHasImg && !prev._imagesExplicitlyCleared) {
                             merged.images = prev.images;
                             merged.image = prev.image;
@@ -218,8 +352,6 @@
                     lastLocalMutationAt = Date.now();
                     try {
                         const vault = getLocalImageVault();
-                        // Strip oversized data-URL images from global_state so home.html & Firestore never hit 1MB document limit;
-                        // product_images vault stores the compact image thumbnails safely by ID & name.
                         const compactSkus = (window.state.skuProducts || []).map(p => {
                             if (!p) return p;
                             const imgs = (Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []))
@@ -277,6 +409,20 @@
             <p class="text-[11px] text-center text-emerald-700 font-bold">
                 <i class="fa-solid fa-circle-check mr-1"></i> Synced with My Storefront &amp; POS
             </p>
+        </div>
+    </div>
+
+    <!-- Quick Action Modal (All Orders / Variations / Shelf Labels / Confirm Delete) -->
+    <div id="product-action-modal" onclick="closeProductActionModal()" class="hidden fixed inset-0 z-[135] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white rounded-3xl p-5 max-w-lg w-full shadow-2xl space-y-4 animate-pop-in text-xs">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 id="pam-title" class="font-extrabold text-base text-slate-900">Product Details</h3>
+                <button type="button" onclick="closeProductActionModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="pam-body" class="space-y-3 max-h-[65vh] overflow-y-auto"></div>
+            <div id="pam-footer" class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100"></div>
         </div>
     </div>
 
@@ -368,15 +514,22 @@
         </div>
 
         <!-- ================================================================= -->
-        <!-- SECTION 1: ALL PRODUCTS                                           -->
+        <!-- SECTION 1: ALL PRODUCTS (MATCHING REFERENCE TABLE STRUCTURE)      -->
         <!-- ================================================================= -->
-        <section id="sec-ALL_PRODUCTS" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs animate-pop-in">
+        <section id="sec-ALL_PRODUCTS" class="card-body product-list-region bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs animate-pop-in">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
                     <h2 data-i18n="allProductsTitle" class="font-extrabold text-base sm:text-lg text-slate-900">All Products</h2>
                     <p class="text-slate-500"><span data-i18n="allProductsDesc">View, search, filter, edit, or delete products in</span> <strong id="ap-store-label" class="text-slate-800">Sweetopiashop</strong></p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                    <!-- Bulk Delete Selected Container -->
+                    <div id="deleteSelectedContainer" style="display: none;">
+                        <button type="button" id="deleteSelectedBtn" onclick="confirmBulkDeleteSelected()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span data-i18n="btnDeleteSelected">Delete Selected</span> (<span id="selectedCount">0</span>)
+                        </button>
+                    </div>
                     <button type="button" onclick="startAddNewProduct()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-sm inline-flex items-center gap-1.5">
                         <i class="fa-solid fa-plus"></i> <span data-i18n="btnAddProduct">+ Add a Product</span>
                     </button>
@@ -385,43 +538,75 @@
                 </div>
             </div>
 
-            <!-- Search & Category Filter Bar -->
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <div class="sm:col-span-6 relative">
+            <!-- Search, Category, Stock & Page Size Bar -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                <div class="sm:col-span-5 relative">
                     <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400"><i class="fa-solid fa-magnifying-glass"></i></span>
-                    <input type="text" id="ap-search-input" oninput="renderAllProductsTable()" data-i18n-placeholder="searchProductsPlaceholder" placeholder="Search product name, SKU, or barcode..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold outline-none focus:border-emerald-500">
+                    <input type="text" id="ap-search-input" oninput="resetProductPageAndRender()" data-i18n-placeholder="searchProductsPlaceholder" placeholder="Search product name, SKU, or barcode..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold outline-none focus:border-emerald-500">
                 </div>
                 <div class="sm:col-span-3">
-                    <select id="ap-category-filter" onchange="renderAllProductsTable()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none"></select>
+                    <select id="ap-category-filter" onchange="resetProductPageAndRender()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none"></select>
                 </div>
-                <div class="sm:col-span-3">
-                    <select id="ap-stock-filter" onchange="renderAllProductsTable()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                <div class="sm:col-span-2">
+                    <select id="ap-stock-filter" onchange="resetProductPageAndRender()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
                         <option value="ALL" data-i18n="optAllStock">All Stock Status</option>
                         <option value="IN_STOCK" data-i18n="optInStock">In Stock</option>
                         <option value="LOW_STOCK" data-i18n="optLowStock">Low Stock (≤ Limit)</option>
                         <option value="OUT_OF_STOCK" data-i18n="optOutStock">Out of Stock (0)</option>
                     </select>
                 </div>
+                <div class="sm:col-span-2">
+                    <select id="ap-page-size" onchange="resetProductPageAndRender()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                        <option value="10" selected>10 / page</option>
+                        <option value="25">25 / page</option>
+                        <option value="50">50 / page</option>
+                        <option value="100">100 / page</option>
+                    </select>
+                </div>
             </div>
 
-            <!-- Products Table -->
-            <div class="border border-slate-200 rounded-2xl overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead class="bg-slate-50 border-b border-slate-200 font-extrabold text-slate-600 uppercase text-[11px]">
-                        <tr>
-                            <th class="py-3 px-3 text-center">#</th>
-                            <th data-i18n="thImage" class="py-3 px-3 text-center">Image</th>
-                            <th data-i18n="thProductNameSku" class="py-3 px-3">Product Name &amp; SKU</th>
-                            <th data-i18n="thCategory" class="py-3 px-3">Category</th>
-                            <th data-i18n="thStock" class="py-3 px-3 text-center">Stock</th>
-                            <th data-i18n="thCost" class="py-3 px-3 text-right">Cost (RM)</th>
-                            <th data-i18n="thSell" class="py-3 px-3 text-right">Sell (RM)</th>
-                            <th data-i18n="thExpiry" class="py-3 px-3 text-center">Expiry</th>
-                            <th data-i18n="thActions" class="py-3 px-3 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="ap-products-tbody" class="divide-y divide-slate-100"></tbody>
-                </table>
+            <!-- Products Table Matching Reference Layout -->
+            <div id="datatablesSimple_wrapper" class="dataTables_wrapper no-footer space-y-3">
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table id="datatablesSimple" class="dataTable no-footer w-full text-left border-collapse" aria-describedby="datatablesSimple_info">
+                        <thead class="bg-slate-50 border-b border-slate-200 font-extrabold text-slate-600 uppercase text-[11px]">
+                            <tr>
+                                <th class="select-checkbox sorting_disabled py-3 px-3 text-center w-10">
+                                    <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAllProducts(this.checked)" style="cursor: pointer; width: 17px; height: 17px;" class="rounded accent-emerald-600">
+                                </th>
+                                <th data-i18n="thProductImage" class="sorting_disabled py-3 px-3 text-center w-20">Product Image</th>
+                                <th onclick="toggleProductSort('name')" class="sorting py-3 px-3 cursor-pointer hover:text-slate-900 select-none">
+                                    <span data-i18n="thProductName">Product Name</span> <i id="sort-icon-name" class="fa-solid fa-sort text-slate-400 ml-1"></i>
+                                </th>
+                                <th onclick="toggleProductSort('qty')" class="sorting py-3 px-3 text-center cursor-pointer hover:text-slate-900 select-none">
+                                    <span data-i18n="thQuantity">Quantity</span> <i id="sort-icon-qty" class="fa-solid fa-sort text-slate-400 ml-1"></i>
+                                </th>
+                                <th onclick="toggleProductSort('costPrice')" class="sorting py-3 px-3 text-right cursor-pointer hover:text-slate-900 select-none">
+                                    <span data-i18n="thCostShort">Cost</span> <i id="sort-icon-costPrice" class="fa-solid fa-sort text-slate-400 ml-1"></i>
+                                </th>
+                                <th onclick="toggleProductSort('sellPrice')" class="sorting py-3 px-3 text-right cursor-pointer hover:text-slate-900 select-none">
+                                    <span data-i18n="thSellShort">Sell</span> <i id="sort-icon-sellPrice" class="fa-solid fa-sort text-slate-400 ml-1"></i>
+                                </th>
+                                <th onclick="toggleProductSort('createdAt')" class="sorting py-3 px-3 cursor-pointer hover:text-slate-900 select-none">
+                                    <span data-i18n="thDate">Date</span> <i id="sort-icon-createdAt" class="fa-solid fa-sort text-slate-400 ml-1"></i>
+                                </th>
+                                <th onclick="toggleProductSort('expiryDate')" class="sorting py-3 px-3 text-center cursor-pointer hover:text-slate-900 select-none">
+                                    <span data-i18n="thExpiryDate">Expiry Date</span> <i id="sort-icon-expiryDate" class="fa-solid fa-sort text-slate-400 ml-1"></i>
+                                </th>
+                                <th data-i18n="thActions" class="sorting_disabled py-3 px-3 text-left">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ap-products-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div class="dataTables_info text-slate-500 font-semibold" id="datatablesSimple_info" role="status" aria-live="polite">
+                        Showing 0 to 0 of 0 entries
+                    </div>
+                    <div class="dataTables_paginate paging_simple_numbers flex items-center gap-1" id="datatablesSimple_paginate"></div>
+                </div>
             </div>
         </section>
 
@@ -793,6 +978,12 @@
         let peTempImages = [];
         let currentLang = 'en';
 
+        // Table Selection, Sorting & Pagination State
+        let selectedProductIds = new Set();
+        let apSortField = 'createdAt';
+        let apSortDir = 'desc';
+        let apCurrentPage = 1;
+
         const I18N = {
             en: {
                 dashboard: 'Dashboard',
@@ -815,6 +1006,7 @@
                 allProductsTitle: 'All Products',
                 allProductsDesc: 'View, search, filter, edit, or delete products in',
                 btnAddProduct: '+ Add a Product',
+                btnDeleteSelected: 'Delete Selected',
                 btnCategories: 'Categories',
                 btnStockTransfer: 'Stock Transfer',
                 searchProductsPlaceholder: 'Search product name, SKU, or barcode...',
@@ -823,14 +1015,22 @@
                 optInStock: 'In Stock',
                 optLowStock: 'Low Stock (≤ Limit)',
                 optOutStock: 'Out of Stock (0)',
-                thImage: 'Image',
-                thProductNameSku: 'Product Name & SKU',
-                thCategory: 'Category',
-                thStock: 'Stock',
-                thCost: 'Cost (RM)',
-                thSell: 'Sell (RM)',
-                thExpiry: 'Expiry',
+                thProductImage: 'Product Image',
+                thProductName: 'Product Name',
+                thQuantity: 'Quantity',
+                thCostShort: 'Cost',
+                thSellShort: 'Sell',
+                thDate: 'Date',
+                thExpiryDate: 'Expiry Date',
                 thActions: 'Actions',
+                btnEdit: 'Edit',
+                btnDuplicate: 'Duplicate',
+                btnAllOrders: 'All Orders',
+                btnVariations: 'Variations',
+                btnDelete: 'Delete',
+                btnAddPurchaseAction: 'Add Purchase',
+                btnShelfLabels: 'Shelf Labels',
+                hiddenLabel: 'Hidden',
                 btnBackAllProducts: 'Back to All Products',
                 addProductHeading: '+ Add a Product',
                 editProductHeading: 'Edit Product:',
@@ -888,7 +1088,6 @@
                 lblQtyReceived: 'Qty Received *',
                 lblTotalCost: 'Total Cost (RM) *',
                 btnSavePurchase: 'Save Purchase',
-                thDate: 'Date',
                 thSupplier: 'Supplier',
                 thProductItem: 'Product / Item',
                 thQty: 'Qty',
@@ -909,7 +1108,6 @@
                 thItems: 'Items',
                 thAmount: 'Amount (RM)',
                 thStatus: 'Status',
-                btnEdit: 'Edit',
                 btnMain: 'Main',
                 btnRemove: 'Remove',
                 productsLinked: 'products linked',
@@ -923,6 +1121,7 @@
                 noOtherBranches: 'No other branches under your account',
                 toastSwitched: 'Switched to',
                 toastDeletedProduct: 'Product deleted.',
+                toastDuplicatedProduct: 'Product duplicated!',
                 toastUpdated: 'Updated',
                 toastPublished: 'Published',
                 toastTo: 'to',
@@ -955,6 +1154,7 @@
                 allProductsTitle: 'Semua Produk',
                 allProductsDesc: 'Lihat, cari, tapis, sunting atau padam produk di',
                 btnAddProduct: '+ Tambah Produk',
+                btnDeleteSelected: 'Padam Dipilih',
                 btnCategories: 'Kategori',
                 btnStockTransfer: 'Pindah Stok',
                 searchProductsPlaceholder: 'Cari nama produk, SKU, atau kod bar...',
@@ -963,14 +1163,22 @@
                 optInStock: 'Ada Stok',
                 optLowStock: 'Stok Rendah (≤ Had)',
                 optOutStock: 'Habis Stok (0)',
-                thImage: 'Gambar',
-                thProductNameSku: 'Nama Produk & SKU',
-                thCategory: 'Kategori',
-                thStock: 'Stok',
-                thCost: 'Kos (RM)',
-                thSell: 'Jual (RM)',
-                thExpiry: 'Luput',
+                thProductImage: 'Gambar Produk',
+                thProductName: 'Nama Produk',
+                thQuantity: 'Kuantiti',
+                thCostShort: 'Kos',
+                thSellShort: 'Jual',
+                thDate: 'Tarikh',
+                thExpiryDate: 'Tarikh Luput',
                 thActions: 'Tindakan',
+                btnEdit: 'Sunting',
+                btnDuplicate: 'Salin',
+                btnAllOrders: 'Semua Pesanan',
+                btnVariations: 'Variasi',
+                btnDelete: 'Padam',
+                btnAddPurchaseAction: 'Tambah Belian',
+                btnShelfLabels: 'Label Rak',
+                hiddenLabel: 'Disembunyikan',
                 btnBackAllProducts: 'Kembali ke Semua Produk',
                 addProductHeading: '+ Tambah Produk',
                 editProductHeading: 'Sunting Produk:',
@@ -1028,7 +1236,6 @@
                 lblQtyReceived: 'Kuantiti Diterima *',
                 lblTotalCost: 'Jumlah Kos (RM) *',
                 btnSavePurchase: 'Simpan Pembelian',
-                thDate: 'Tarikh',
                 thSupplier: 'Pembekal',
                 thProductItem: 'Produk / Item',
                 thQty: 'Kuantiti',
@@ -1049,7 +1256,6 @@
                 thItems: 'Item',
                 thAmount: 'Amaun (RM)',
                 thStatus: 'Status',
-                btnEdit: 'Sunting',
                 btnMain: 'Utama',
                 btnRemove: 'Buang',
                 productsLinked: 'produk dipautkan',
@@ -1063,6 +1269,7 @@
                 noOtherBranches: 'Tiada cawangan lain di bawah akaun anda',
                 toastSwitched: 'Bertukar ke',
                 toastDeletedProduct: 'Produk dipadamkan.',
+                toastDuplicatedProduct: 'Produk berjaya disalin!',
                 toastUpdated: 'Dikemas kini',
                 toastPublished: 'Diterbitkan',
                 toastTo: 'ke',
@@ -1095,6 +1302,7 @@
                 allProductsTitle: '所有产品',
                 allProductsDesc: '查看、搜索、筛选、编辑或删除门店产品：',
                 btnAddProduct: '+ 添加产品',
+                btnDeleteSelected: '删除已选',
                 btnCategories: '分类管理',
                 btnStockTransfer: '库存调拨',
                 searchProductsPlaceholder: '搜索产品名称、SKU 或条形码...',
@@ -1103,14 +1311,22 @@
                 optInStock: '有库存',
                 optLowStock: '低库存 (≤ 下限)',
                 optOutStock: '缺货 (0)',
-                thImage: '图片',
-                thProductNameSku: '产品名称 & SKU',
-                thCategory: '分类',
-                thStock: '库存',
-                thCost: '成本 (RM)',
-                thSell: '售价 (RM)',
-                thExpiry: '有效期',
+                thProductImage: '产品图片',
+                thProductName: '产品名称',
+                thQuantity: '库存数量',
+                thCostShort: '成本',
+                thSellShort: '售价',
+                thDate: '创建日期',
+                thExpiryDate: '有效期',
                 thActions: '操作',
+                btnEdit: '编辑',
+                btnDuplicate: '复制',
+                btnAllOrders: '所有订单',
+                btnVariations: '规格变体',
+                btnDelete: '删除',
+                btnAddPurchaseAction: '新增采购',
+                btnShelfLabels: '货架标签',
+                hiddenLabel: '已隐藏',
                 btnBackAllProducts: '返回所有产品',
                 addProductHeading: '+ 添加产品',
                 editProductHeading: '编辑产品：',
@@ -1168,7 +1384,6 @@
                 lblQtyReceived: '入库数量 *',
                 lblTotalCost: '总成本 (RM) *',
                 btnSavePurchase: '保存采购',
-                thDate: '日期',
                 thSupplier: '供应商',
                 thProductItem: '产品 / 物品',
                 thQty: '数量',
@@ -1189,7 +1404,6 @@
                 thItems: '物品',
                 thAmount: '金额 (RM)',
                 thStatus: '状态',
-                btnEdit: '编辑',
                 btnMain: '设为主图',
                 btnRemove: '移除',
                 productsLinked: '个关联产品',
@@ -1203,6 +1417,7 @@
                 noOtherBranches: '您名下暂无其他分店',
                 toastSwitched: '已切换至',
                 toastDeletedProduct: '产品已删除。',
+                toastDuplicatedProduct: '产品已复制！',
                 toastUpdated: '已更新',
                 toastPublished: '已发布',
                 toastTo: '至',
@@ -1358,6 +1573,7 @@
             activeStoreName: 'Kopi & Nasi Lemak Heritage',
             menuItems: [],
             skuProducts: [],
+            sales: [],
             purchases: [],
             supplierOrders: [],
             suppliers: [],
@@ -1410,7 +1626,6 @@
                 }
             });
             writeImageVault(vault);
-            // Also mirror compact image vault into window.name so same-tab navigation across pages never loses data
             try {
                 const wn = window.name && window.name.startsWith('{') ? JSON.parse(window.name) : {};
                 wn.cmposImageVault = vault;
@@ -1470,7 +1685,6 @@
             return collected;
         }
 
-        // Resolves product images from SKU record, persistent vault, or linked MyStore (menuItems)
         function getCleanProductImageList(prod) {
             if (!prod) return [];
             if (prod._imagesExplicitlyCleared) return [];
@@ -1548,6 +1762,19 @@
             document.getElementById('image-lightbox-modal')?.classList.add('hidden');
         }
 
+        function openProductActionModal(title, bodyHtml, footerHtml) {
+            const modal = document.getElementById('product-action-modal');
+            document.getElementById('pam-title').textContent = title;
+            document.getElementById('pam-body').innerHTML = bodyHtml;
+            document.getElementById('pam-footer').innerHTML = footerHtml ||
+                `<button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-white font-extrabold">Close</button>`;
+            modal?.classList.remove('hidden');
+        }
+
+        function closeProductActionModal() {
+            document.getElementById('product-action-modal')?.classList.add('hidden');
+        }
+
         function escapeHtml(str) {
             return String(str ?? '')
                 .replace(/&/g, '&amp;')
@@ -1614,7 +1841,6 @@
                     if (ctx && ctx.activeStoreName) {
                         window.state.activeStoreName = ctx.activeStoreName;
                     }
-                    // Hydrate missing images from active store context if available
                     if (ctx && Array.isArray(ctx.menuItems) && Array.isArray(window.state.menuItems)) {
                         ctx.menuItems.forEach(cm => {
                             if (!cm) return;
@@ -1719,6 +1945,8 @@
             const allowed = getOwnedMerchantStores();
             if (!allowed.includes(newStore)) return;
             window.state.activeStoreName = newStore;
+            selectedProductIds.clear();
+            apCurrentPage = 1;
             saveState();
             window.refreshActiveTabUI();
             showToast(`${t('toastSwitched')} ${newStore}`, 'success');
@@ -1810,8 +2038,362 @@
         }
 
         /* ===================================================================== */
-        /* 1. ALL PRODUCTS TABLE & ACTIONS (MATCHING MYSTORE ITEM IMAGE)         */
+        /* HELPERS FOR REFERENCE TABLE (RELATIVE DATES, EXPIRY STATUS, FALLBACK) */
         /* ===================================================================== */
+        function getDefaultProductAvatarSvg(name) {
+            const initials = (name || 'PR')
+                .replace(/[^a-zA-Z0-9\s]/g, '')
+                .trim()
+                .split(/\s+/)
+                .map(w => w[0] || '')
+                .join('')
+                .toUpperCase()
+                .slice(0, 3) || 'PRD';
+            const svg = `<svg width="50" height="50" xmlns="http://www.w3.org/2000/svg"><rect width="50" height="50" fill="#28a745" rx="25"/><text x="25" y="30" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="white">${initials}</text></svg>`;
+            return 'data:image/svg+xml;base64,' + btoa(svg);
+        }
+
+        function formatDateWithRelative(prod) {
+            let rawDate = prod.createdAt || '';
+            if (!rawDate && prod.updatedAt) {
+                rawDate = new Date(prod.updatedAt).toISOString().split('T')[0];
+            }
+            if (!rawDate) {
+                rawDate = new Date().toISOString().split('T')[0];
+            }
+            const parsed = new Date(rawDate);
+            if (Number.isNaN(parsed.getTime())) {
+                return { relative: 'Recently', formatted: rawDate, sortTs: 0 };
+            }
+            const formatted = parsed.toISOString().split('T')[0];
+            const diffDays = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 86400000));
+            let relative = 'Today';
+            if (diffDays === 1) relative = '1 day ago';
+            else if (diffDays < 30) relative = `${diffDays} days ago`;
+            else if (diffDays < 365) {
+                const months = Math.floor(diffDays / 30);
+                relative = months === 1 ? '1 month ago' : `${months} months ago`;
+            } else {
+                const years = Math.floor(diffDays / 365);
+                relative = years === 1 ? '1 year ago' : `${years} years ago`;
+            }
+            return { relative, formatted, sortTs: parsed.getTime() };
+        }
+
+        function getExpiryStatusInfo(expiryStr) {
+            if (!expiryStr) return null;
+            const expDate = new Date(expiryStr + 'T00:00:00');
+            if (Number.isNaN(expDate.getTime())) return { status: 'valid', badgeCls: 'badge-valid', icon: '' };
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const diffDays = Math.ceil((expDate - today) / 86400000);
+            if (diffDays < 0) {
+                return {
+                    status: 'expired',
+                    badgeCls: 'badge-expired',
+                    icon: '<i class="fa-solid fa-triangle-exclamation"></i>'
+                };
+            }
+            if (diffDays <= 30) {
+                return {
+                    status: 'expiring',
+                    badgeCls: 'badge-expiring',
+                    icon: '<i class="fa-solid fa-clock"></i>'
+                };
+            }
+            return {
+                status: 'valid',
+                badgeCls: 'badge-valid',
+                icon: ''
+            };
+        }
+
+        /* ===================================================================== */
+        /* 1. ALL PRODUCTS TABLE, SORTING, SELECTION, PAGINATION & ACTIONS       */
+        /* ===================================================================== */
+        function resetProductPageAndRender() {
+            apCurrentPage = 1;
+            renderAllProductsTable();
+        }
+
+        function toggleProductSort(field) {
+            if (apSortField === field) {
+                apSortDir = apSortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                apSortField = field;
+                apSortDir = 'asc';
+            }
+            ['name', 'qty', 'costPrice', 'sellPrice', 'createdAt', 'expiryDate'].forEach(f => {
+                const iconEl = document.getElementById(`sort-icon-${f}`);
+                if (!iconEl) return;
+                if (f === apSortField) {
+                    iconEl.className = apSortDir === 'asc'
+                        ? 'fa-solid fa-sort-up text-emerald-600 ml-1'
+                        : 'fa-solid fa-sort-down text-emerald-600 ml-1';
+                } else {
+                    iconEl.className = 'fa-solid fa-sort text-slate-400 ml-1';
+                }
+            });
+            renderAllProductsTable();
+        }
+
+        function updateBulkSelectionUI(pageItems) {
+            const countEl = document.getElementById('selectedCount');
+            const container = document.getElementById('deleteSelectedContainer');
+            const selectAllCb = document.getElementById('selectAllCheckbox');
+            const count = selectedProductIds.size;
+            if (countEl) countEl.textContent = String(count);
+            if (container) container.style.display = count > 0 ? 'block' : 'none';
+            if (selectAllCb && Array.isArray(pageItems)) {
+                selectAllCb.checked = pageItems.length > 0 && pageItems.every(p => selectedProductIds.has(p.id));
+            }
+        }
+
+        function toggleRowCheckbox(prodId, checked) {
+            if (checked) selectedProductIds.add(prodId);
+            else selectedProductIds.delete(prodId);
+            renderAllProductsTable();
+        }
+
+        function toggleSelectAllProducts(checked) {
+            const pageItems = window._currentPageProducts || [];
+            pageItems.forEach(p => {
+                if (checked) selectedProductIds.add(p.id);
+                else selectedProductIds.delete(p.id);
+            });
+            renderAllProductsTable();
+        }
+
+        function confirmBulkDeleteSelected() {
+            const count = selectedProductIds.size;
+            if (!count) return;
+            openProductActionModal(
+                `Delete ${count} Selected Product(s)?`,
+                `<p class="text-slate-600">Are you sure you want to permanently delete <strong>${count}</strong> selected product(s) from <strong>${escapeHtml(getCurrentStoreName())}</strong>? This action cannot be undone.</p>`,
+                `<button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Cancel</button>
+                 <button type="button" onclick="executeBulkDeleteSelected()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold"><i class="fa-solid fa-trash-can mr-1"></i> Delete (${count})</button>`
+            );
+        }
+
+        function executeBulkDeleteSelected() {
+            const storeName = getCurrentStoreName();
+            const idsToDelete = new Set(selectedProductIds);
+            const namesToDelete = new Set();
+
+            (window.state.skuProducts || []).forEach(p => {
+                if (p && p.businessName === storeName && idsToDelete.has(p.id)) {
+                    saveImagesToVault(p, [], true);
+                    namesToDelete.add((p.name || '').trim().toLowerCase());
+                }
+            });
+
+            window.state.skuProducts = (window.state.skuProducts || []).filter(p => !(p.businessName === storeName && idsToDelete.has(p.id)));
+            window.state.menuItems = (window.state.menuItems || []).filter(m =>
+                !(m.businessName === storeName && (idsToDelete.has(m.skuProductId) || namesToDelete.has((m.name || '').trim().toLowerCase())))
+            );
+
+            selectedProductIds.clear();
+            closeProductActionModal();
+            saveState();
+            window.refreshActiveTabUI();
+            showToast(`${idsToDelete.size} product(s) deleted.`, 'info');
+        }
+
+        function toggleProductExpiryVisibility(prodId, isVisible) {
+            const storeName = getCurrentStoreName();
+            const prod = (window.state.skuProducts || []).find(p => p.id === prodId && p.businessName === storeName);
+            if (!prod) return;
+            prod.expiryVisible = isVisible;
+            prod.updatedAt = Date.now();
+            saveState();
+            renderAllProductsTable();
+        }
+
+        function duplicateProductById(prodId) {
+            const storeName = getCurrentStoreName();
+            const orig = (window.state.skuProducts || []).find(p => p.id === prodId && p.businessName === storeName);
+            if (!orig) return;
+            const nowTs = Date.now();
+            const newBarcode = String(89000000 + Math.floor(Math.random() * 999999));
+            const copyName = `${orig.name} (Copy)`;
+            const imgs = getCleanProductImageList(orig);
+
+            const copyProd = {
+                ...orig,
+                id: 'sku-' + nowTs,
+                name: copyName,
+                barcode: newBarcode,
+                skuCode: 'SKU-' + newBarcode,
+                images: imgs,
+                image: imgs[0] || '',
+                imageUrl: imgs[0] || '',
+                createdAt: new Date().toISOString().split('T')[0],
+                updatedAt: nowTs
+            };
+            window.state.skuProducts.unshift(copyProd);
+            if (imgs.length) saveImagesToVault(copyProd, imgs, false);
+
+            if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
+            const copyMenu = {
+                id: 'm-' + (nowTs + 1),
+                skuProductId: copyProd.id,
+                businessName: storeName,
+                ownerKey: orig.ownerKey || normalizeAccountKey(window.state.currentAdmin),
+                name: copyName,
+                price: copyProd.storePrice ?? copyProd.sellPrice ?? 0,
+                sellPrice: copyProd.sellPrice ?? 0,
+                category: copyProd.category || 'Not Applicable',
+                icon: '📦',
+                images: imgs,
+                image: imgs[0] || '',
+                imageUrl: imgs[0] || '',
+                desc: copyProd.shortDesc || `Barcode: ${newBarcode}`,
+                detailDesc: copyProd.detailDesc || '',
+                updatedAt: nowTs
+            };
+            window.state.menuItems.push(copyMenu);
+            if (imgs.length) saveImagesToVault(copyMenu, imgs, false);
+
+            saveState();
+            window.refreshActiveTabUI();
+            showToast(`${t('toastDuplicatedProduct')} (${copyName})`, 'success');
+        }
+
+        function openProductOrdersModal(prodId) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (!p) return;
+            const storeName = getCurrentStoreName();
+            const matchedSales = (window.state.sales || []).filter(s =>
+                s && (!s.businessName || s.businessName === storeName) &&
+                Array.isArray(s.items) && s.items.some(it => it.id === p.id || (it.name || '').toLowerCase() === (p.name || '').toLowerCase())
+            );
+
+            const bodyHtml = matchedSales.length
+                ? `<div class="space-y-2">${matchedSales.map(s => {
+                    const line = s.items.find(it => it.id === p.id || (it.name || '').toLowerCase() === (p.name || '').toLowerCase());
+                    return `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                        <div>
+                            <div class="font-extrabold text-slate-900">Receipt #${escapeHtml(s.receiptNo || s.id)}</div>
+                            <div class="text-[11px] text-slate-500">${escapeHtml(s.date || '')} &bull; Customer: ${escapeHtml(s.customerName || 'Walk-in')}</div>
+                        </div>
+                        <div class="text-right font-mono">
+                            <div class="font-extrabold text-emerald-700">${line?.qty || 1}x RM ${Number(line?.price || p.sellPrice || 0).toFixed(2)}</div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`
+                : `<div class="py-6 text-center text-slate-500">No recorded POS sales orders yet for <strong>${escapeHtml(p.name)}</strong>.</div>`;
+
+            openProductActionModal(`All Orders — ${p.name}`, bodyHtml);
+        }
+
+        function openProductVariationsModal(prodId) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (!p) return;
+            const vars = Array.isArray(p.variations) ? p.variations : [];
+            const listHtml = vars.length
+                ? vars.map((v, idx) => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <div>
+                            <span class="font-extrabold text-slate-900">${escapeHtml(v.name)}</span>
+                            <span class="text-[11px] text-slate-500 ml-2">Stock: ${v.qty ?? 0}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono font-bold text-emerald-700">RM ${Number(v.price || p.sellPrice || 0).toFixed(2)}</span>
+                            <button type="button" onclick="removeProductVariation('${escapeHtml(p.id)}', ${idx})" class="text-rose-600 hover:text-rose-800"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    </div>`).join('')
+                : `<div class="text-center text-slate-400 py-3">No variations added yet (e.g. Size, Color, Pack).</div>`;
+
+            const bodyHtml = `
+                <div class="space-y-3">
+                    <div class="grid grid-cols-12 gap-2">
+                        <input type="text" id="var-name-inp" placeholder="Variation (e.g. Large / Brown)" class="col-span-6 px-3 py-2 rounded-xl border border-slate-300 font-bold">
+                        <input type="number" step="0.01" id="var-price-inp" value="${Number(p.sellPrice || 0).toFixed(2)}" placeholder="Price" class="col-span-3 px-2.5 py-2 rounded-xl border border-slate-300 font-mono">
+                        <button type="button" onclick="addProductVariation('${escapeHtml(p.id)}')" class="col-span-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold">+ Add</button>
+                    </div>
+                    <div class="space-y-1.5">${listHtml}</div>
+                </div>
+            `;
+            openProductActionModal(`Product Variations — ${p.name}`, bodyHtml);
+        }
+
+        function addProductVariation(prodId) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            const vName = (document.getElementById('var-name-inp')?.value || '').trim();
+            const vPrice = parseFloat(document.getElementById('var-price-inp')?.value) || 0;
+            if (!p || !vName) return;
+            if (!Array.isArray(p.variations)) p.variations = [];
+            p.variations.push({ name: vName, price: vPrice, qty: p.qty || 0 });
+            p.updatedAt = Date.now();
+            saveState();
+            openProductVariationsModal(prodId);
+            showToast(`Added variation "${vName}"`, 'success');
+        }
+
+        function removeProductVariation(prodId, idx) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (!p || !Array.isArray(p.variations)) return;
+            p.variations.splice(idx, 1);
+            p.updatedAt = Date.now();
+            saveState();
+            openProductVariationsModal(prodId);
+        }
+
+        function jumpToAddPurchaseForProduct(prodId) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            switchWorkspaceSection('ADD_PURCHASE');
+            if (p) {
+                const itemInp = document.getElementById('pur-item-input');
+                if (itemInp) itemInp.value = p.name;
+            }
+        }
+
+        function openShelfLabelModal(prodId) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (!p) return;
+            const storeName = getCurrentStoreName();
+            const barcodeVal = p.barcode || p.skuCode || '89000000';
+            const bodyHtml = `
+                <div id="shelf-label-print-area" class="border-2 border-dashed border-slate-300 rounded-2xl p-5 bg-white text-center space-y-2 max-w-xs mx-auto">
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">${escapeHtml(storeName)}</div>
+                    <div class="font-extrabold text-base text-slate-900 leading-tight">${escapeHtml(p.name)}</div>
+                    <div class="text-2xl font-black text-emerald-700 font-mono">RM ${Number(p.sellPrice || 0).toFixed(2)}</div>
+                    <svg id="shelf-label-barcode-svg" class="mx-auto"></svg>
+                    <div class="text-[10px] text-slate-400 font-mono">SKU: ${escapeHtml(p.skuCode || '-')} &bull; Unit: ${escapeHtml(p.quantityType || 'Set')}</div>
+                </div>
+            `;
+            const footerHtml = `
+                <button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Close</button>
+                <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold"><i class="fa-solid fa-print mr-1"></i> Print Shelf Label</button>
+            `;
+            openProductActionModal(`Shelf Label — ${p.name}`, bodyHtml, footerHtml);
+            setTimeout(() => {
+                try {
+                    if (typeof JsBarcode !== 'undefined') {
+                        JsBarcode('#shelf-label-barcode-svg', barcodeVal, {
+                            format: 'CODE128',
+                            width: 1.8,
+                            height: 44,
+                            displayValue: true,
+                            fontSize: 11,
+                            margin: 4
+                        });
+                    }
+                } catch (_) {}
+            }, 40);
+        }
+
+        function confirmSingleDeleteProduct(prodId) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (!p) return;
+            openProductActionModal(
+                'Delete Product?',
+                `<p class="text-slate-600">Are you sure you want to delete <strong>${escapeHtml(p.name)}</strong>?</p>`,
+                `<button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Cancel</button>
+                 <button type="button" onclick="deleteProductById('${escapeHtml(p.id)}'); closeProductActionModal();" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold"><i class="fa-solid fa-trash mr-1"></i> Delete</button>`
+            );
+        }
+
         function renderAllProductsTable() {
             const storeName = getCurrentStoreName();
             const label = document.getElementById('ap-store-label');
@@ -1845,60 +2427,201 @@
                 return matchesQuery && matchesCat && matchesStock;
             });
 
+            // Sort products
+            const sorted = [...filtered].sort((a, b) => {
+                let valA = a[apSortField] ?? '';
+                let valB = b[apSortField] ?? '';
+                if (apSortField === 'qty' || apSortField === 'costPrice' || apSortField === 'sellPrice') {
+                    valA = Number(valA || 0);
+                    valB = Number(valB || 0);
+                } else {
+                    valA = String(valA).toLowerCase();
+                    valB = String(valB).toLowerCase();
+                }
+                if (valA < valB) return apSortDir === 'asc' ? -1 : 1;
+                if (valA > valB) return apSortDir === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            // Pagination calculations
+            const pageSize = parseInt(document.getElementById('ap-page-size')?.value || '10', 10) || 10;
+            const totalEntries = sorted.length;
+            const totalPages = Math.max(1, Math.ceil(totalEntries / pageSize));
+            if (apCurrentPage > totalPages) apCurrentPage = totalPages;
+            const startIdx = (apCurrentPage - 1) * pageSize;
+            const endIdx = Math.min(startIdx + pageSize, totalEntries);
+            const pageItems = sorted.slice(startIdx, endIdx);
+            window._currentPageProducts = pageItems;
+
+            updateBulkSelectionUI(pageItems);
+
+            // Render Pagination Info & Buttons
+            const infoEl = document.getElementById('datatablesSimple_info');
+            if (infoEl) {
+                infoEl.textContent = totalEntries === 0
+                    ? 'Showing 0 to 0 of 0 entries'
+                    : `Showing ${startIdx + 1} to ${endIdx} of ${totalEntries} entries`;
+            }
+            const pagEl = document.getElementById('datatablesSimple_paginate');
+            if (pagEl) {
+                if (totalEntries === 0) {
+                    pagEl.innerHTML = '';
+                } else {
+                    let pageBtns = '';
+                    for (let i = 1; i <= totalPages; i++) {
+                        if (i === 1 || i === totalPages || (i >= apCurrentPage - 1 && i <= apCurrentPage + 1)) {
+                            const activeCls = i === apCurrentPage
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300';
+                            pageBtns += `<button type="button" onclick="goToProductPage(${i})" class="px-2.5 py-1 rounded-lg border font-bold text-xs ${activeCls}">${i}</button>`;
+                        } else if (i === apCurrentPage - 2 || i === apCurrentPage + 2) {
+                            pageBtns += `<span class="px-1 text-slate-400">...</span>`;
+                        }
+                    }
+                    pagEl.innerHTML = `
+                        <button type="button" onclick="goToProductPage(${apCurrentPage - 1})" ${apCurrentPage <= 1 ? 'disabled' : ''}
+                            class="px-3 py-1 rounded-lg border border-slate-300 bg-white font-bold text-xs ${apCurrentPage <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 text-slate-700'}">
+                            Previous
+                        </button>
+                        <div class="flex items-center gap-1">${pageBtns}</div>
+                        <button type="button" onclick="goToProductPage(${apCurrentPage + 1})" ${apCurrentPage >= totalPages ? 'disabled' : ''}
+                            class="px-3 py-1 rounded-lg border border-slate-300 bg-white font-bold text-xs ${apCurrentPage >= totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 text-slate-700'}">
+                            Next
+                        </button>
+                    `;
+                }
+            }
+
             const tbody = document.getElementById('ap-products-tbody');
             if (!tbody) return;
-            if (!filtered.length) {
+            if (!pageItems.length) {
                 tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">${escapeHtml(t('emptyProducts'))} <strong>${escapeHtml(storeName)}</strong>. ${escapeHtml(t('emptyProductsHint'))}</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = filtered.map((p, idx) => {
+            tbody.innerHTML = pageItems.map((p, idx) => {
+                const rowParity = idx % 2 === 0 ? 'odd bg-white' : 'even bg-slate-50/40';
+                const isChecked = selectedProductIds.has(p.id);
                 const qty = Number(p.qty ?? 0);
                 const limit = Number(p.limitNum ?? 5);
-                const stockBadge = qty <= 0
-                    ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-extrabold text-[10px]">0 (Out)</span>'
+                const qtyClass = qty <= 0
+                    ? 'stock-status-negative text-rose-600 font-extrabold'
                     : qty <= limit
-                        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-[10px]">${qty} (Low)</span>`
-                        : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">${qty} ${escapeHtml(p.quantityType || '')}</span>`;
+                        ? 'text-amber-600 font-extrabold'
+                        : 'text-slate-900 font-bold';
 
                 const cleanImgs = getCleanProductImageList(p);
-                const primaryImg = cleanImgs[0] || '';
+                const fallbackAvatar = getDefaultProductAvatarSvg(p.name);
+                const primaryImg = cleanImgs[0] || fallbackAvatar;
                 const extraBadge = cleanImgs.length > 1
                     ? `<span class="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-full bg-slate-900 text-white text-[9px] font-extrabold border border-white">+${cleanImgs.length - 1}</span>`
                     : '';
-                const thumb = primaryImg
-                    ? `<button type="button" onclick="openImageLightbox('${escapeHtml(primaryImg)}', '${escapeHtml(p.name)}')" title="Click to preview MyStore image" class="relative w-12 h-12 rounded-xl overflow-visible mx-auto block group focus:outline-none">
-                           <img src="${escapeHtml(primaryImg)}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.parentElement.outerHTML='<div class=\\'w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto border border-slate-200\\'><i class=\\'fa-solid fa-box\\'></i></div>';" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shadow-xs group-hover:scale-105 transition">
-                           ${extraBadge}
-                       </button>`
-                    : `<div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto border border-slate-200"><i class="fa-solid fa-box"></i></div>`;
+
+                const dateInfo = formatDateWithRelative(p);
+                const expInfo = getExpiryStatusInfo(p.expiryDate);
+                const isExpiryVisible = p.expiryVisible !== false;
+
+                let expiryCellHtml = '';
+                if (!expInfo) {
+                    expiryCellHtml = `<span class="text-slate-400 font-extrabold text-sm tracking-wider" title="No expiry date set">—</span>`;
+                } else {
+                    expiryCellHtml = `
+                        <div class="d-flex flex items-center justify-center gap-2">
+                            <div class="expiry-date-container" data-product-id="${escapeHtml(p.id)}" data-exp-status="${expInfo.status}">
+                                ${isExpiryVisible
+                                    ? `<span class="expiry-date-value expiry-badge ${expInfo.badgeCls}">${expInfo.icon} ${escapeHtml(p.expiryDate)}</span>`
+                                    : `<span class="expiry-off-label inline-flex items-center gap-1" style="font-size: 11px; padding: 2px 7px; background: #f1f5f9; color: #64748b; border-radius: 6px; border: 1px dashed #cbd5e1;" title="Expiry date tracking is hidden. Click toggle to show date.">
+                                           <i class="fa-solid fa-eye-slash text-[10px]"></i> ${escapeHtml(t('hiddenLabel'))}
+                                       </span>`
+                                }
+                            </div>
+                            <div class="toggle-container" title="Toggle expiry tracking for this product">
+                                <label class="toggle-switch">
+                                    <input type="checkbox" class="expiry-toggle" ${isExpiryVisible ? 'checked' : ''} onchange="toggleProductExpiryVisibility('${escapeHtml(p.id)}', this.checked)">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                    `;
+                }
 
                 return `
-                    <tr class="hover:bg-slate-50/80 transition">
-                        <td class="py-3 px-3 text-center font-bold text-slate-500">${idx + 1}</td>
-                        <td class="py-3 px-3 text-center">${thumb}</td>
-                        <td class="py-3 px-3">
-                            <div class="font-extrabold text-slate-900">${escapeHtml(p.name)}</div>
-                            <div class="text-[11px] font-mono text-slate-500">SKU: ${escapeHtml(p.skuCode || '-')} &bull; Barcode: ${escapeHtml(p.barcode || '-')}</div>
+                    <tr data-product-token="${escapeHtml(p.id)}" class="${rowParity} hover:bg-slate-100/70 transition">
+                        <td class="select-checkbox py-3 px-3 text-center">
+                            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleRowCheckbox('${escapeHtml(p.id)}', this.checked)"
+                                style="cursor: pointer; width: 16px; height: 16px;" class="rounded accent-emerald-600">
                         </td>
-                        <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(p.category || 'Not Applicable')}</td>
-                        <td class="py-3 px-3 text-center">${stockBadge}</td>
-                        <td class="py-3 px-3 text-right font-mono text-slate-600">${Number(p.costPrice || 0).toFixed(2)}</td>
-                        <td class="py-3 px-3 text-right font-mono font-extrabold text-emerald-700">${Number(p.sellPrice || 0).toFixed(2)}</td>
-                        <td class="py-3 px-3 text-center text-slate-500">${escapeHtml(p.expiryDate || '-')}</td>
-                        <td class="py-3 px-3 text-right whitespace-nowrap">
-                            <button type="button" onclick="editProductById('${escapeHtml(p.id)}')"
-                                class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-extrabold mr-1">
-                                <i class="fa-solid fa-pen"></i> ${escapeHtml(t('btnEdit'))}
+                        <td class="py-3 px-3 text-center">
+                            <button type="button" onclick="openImageLightbox('${escapeHtml(primaryImg)}', '${escapeHtml(p.name)}')" class="relative inline-block focus:outline-none">
+                                <img height="50" width="50" class="circle-image" src="${escapeHtml(primaryImg)}" alt="${escapeHtml(p.name)}"
+                                    onerror="this.onerror=null;this.src='${fallbackAvatar}';">
+                                ${extraBadge}
                             </button>
-                            <button type="button" onclick="deleteProductById('${escapeHtml(p.id)}')"
-                                class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
+                        </td>
+                        <td class="product-name py-3 px-3">
+                            <div class="font-extrabold text-slate-900 text-xs sm:text-[13px]">${escapeHtml(p.name)}</div>
+                            <div class="text-[10px] font-mono text-slate-400 mt-0.5">SKU: ${escapeHtml(p.skuCode || '-')} &bull; ${escapeHtml(p.category || 'Not Applicable')}</div>
+                        </td>
+                        <td class="${qtyClass} py-3 px-3 text-center text-xs">
+                            ${qty}
+                        </td>
+                        <td class="price-column py-3 px-3 text-right font-mono text-slate-700">
+                            ${Number(p.costPrice || 0).toFixed(2)}
+                        </td>
+                        <td class="price-column py-3 px-3 text-right font-mono font-extrabold text-slate-900">
+                            ${Number(p.sellPrice || 0).toFixed(2)}
+                        </td>
+                        <td class="date-column py-3 px-3 whitespace-nowrap">
+                            <div class="font-semibold text-slate-700">${escapeHtml(dateInfo.relative)}</div>
+                            <small class="text-sky-600 font-mono text-[11px] block">${escapeHtml(dateInfo.formatted)}</small>
+                        </td>
+                        <td class="expiry-column py-3 px-3 text-center">
+                            ${expiryCellHtml}
+                        </td>
+                        <td class="actions-column py-3 px-3">
+                            <div class="action-buttons-container">
+                                <!-- Edit/Duplicate Group -->
+                                <div class="actions-group">
+                                    <button type="button" onclick="editProductById('${escapeHtml(p.id)}')" class="action-btn btn-edit">
+                                        <i class="fa-solid fa-pen-to-square"></i> ${escapeHtml(t('btnEdit'))}
+                                    </button>
+                                    <button type="button" onclick="duplicateProductById('${escapeHtml(p.id)}')" class="action-btn btn-duplicate">
+                                        <i class="fa-solid fa-copy"></i> ${escapeHtml(t('btnDuplicate'))}
+                                    </button>
+                                </div>
+
+                                <!-- Orders/Variations/Delete Group -->
+                                <div class="actions-group">
+                                    <button type="button" onclick="openProductOrdersModal('${escapeHtml(p.id)}')" class="action-btn btn-orders">
+                                        <i class="fa-solid fa-dollar-sign"></i> ${escapeHtml(t('btnAllOrders'))}
+                                    </button>
+                                    <button type="button" onclick="openProductVariationsModal('${escapeHtml(p.id)}')" class="action-btn btn-variations">
+                                        <i class="fa-solid fa-box"></i> ${escapeHtml(t('btnVariations'))}
+                                    </button>
+                                    <button type="button" onclick="confirmSingleDeleteProduct('${escapeHtml(p.id)}')" class="action-btn btn-delete">
+                                        <i class="fa-solid fa-trash"></i> ${escapeHtml(t('btnDelete'))}
+                                    </button>
+                                </div>
+
+                                <!-- Purchase/Labels Group -->
+                                <div class="actions-group">
+                                    <button type="button" onclick="jumpToAddPurchaseForProduct('${escapeHtml(p.id)}')" class="action-btn btn-purchase">
+                                        <i class="fa-solid fa-plus"></i> ${escapeHtml(t('btnAddPurchaseAction'))}
+                                    </button>
+                                    <button type="button" onclick="openShelfLabelModal('${escapeHtml(p.id)}')" class="action-btn btn-labels">
+                                        <i class="fa-solid fa-store"></i> ${escapeHtml(t('btnShelfLabels'))}
+                                    </button>
+                                </div>
+                            </div>
                         </td>
                     </tr>
                 `;
             }).join('');
+        }
+
+        function goToProductPage(pageNum) {
+            apCurrentPage = Math.max(1, pageNum);
+            renderAllProductsTable();
         }
 
         function startAddNewProduct() {
@@ -1958,6 +2681,7 @@
             if (targetProd) {
                 saveImagesToVault(targetProd, [], true);
             }
+            selectedProductIds.delete(prodId);
             window.state.skuProducts = (window.state.skuProducts || []).filter(p => !(p.id === prodId && p.businessName === storeName));
             if (targetProd) {
                 window.state.menuItems = (window.state.menuItems || []).filter(m =>
@@ -2095,39 +2819,6 @@
             });
         }
 
-        async function handlePmImageFileChange(event) {
-            const files = Array.from(event.target?.files || []);
-            for (const file of files) {
-                if (peTempImages.length >= 10) break;
-                const dataUrl = await compressImageFileToDataUrl(file, 500, 0.78);
-                if (dataUrl && peTempImages.length < 10) {
-                    peTempImages.push({ url: dataUrl, rotate: 0 });
-                    renderPeImagesGallery();
-                }
-            }
-            event.target.value = '';
-        }
-
-        function addPeImageFromUrl() {
-            const input = document.getElementById('pm-image-url');
-            const url = (input?.value || '').trim();
-            if (!url || peTempImages.length >= 10) return;
-            peTempImages.push({ url, rotate: 0 });
-            input.value = '';
-            renderPeImagesGallery();
-        }
-
-        function modifyPeImage(idx, op) {
-            if (!peTempImages[idx]) return;
-            if (op === 'main') {
-                const [picked] = peTempImages.splice(idx, 1);
-                peTempImages.unshift(picked);
-            } else if (op === 'delete') {
-                peTempImages.splice(idx, 1);
-            }
-            renderPeImagesGallery();
-        }
-
         function renderPeImagesGallery() {
             const gallery = document.getElementById('pe-images-gallery');
             if (!gallery) return;
@@ -2211,7 +2902,6 @@
                     saveImagesToVault(existing, imageUrls, explicitlyCleared);
                 }
 
-                // Sync image, price, category & description to ALL matching Customer Storefront (MyStore) menuItems
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
                 const matchedMenus = window.state.menuItems.filter(m =>
                     m && m.businessName === storeName &&
@@ -2281,6 +2971,7 @@
                     detailDesc,
                     storePrice,
                     expiryDate,
+                    expiryVisible: true,
                     images: imageUrls,
                     image: primaryImage,
                     imageUrl: primaryImage,
@@ -2340,7 +3031,7 @@
             if (prodSel) {
                 const prods = getStoreProducts();
                 prodSel.innerHTML = prods.map(p =>
-                    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(t('thStock'))}: ${p.qty ?? 0})</option>`
+                    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(t('thQuantity'))}: ${p.qty ?? 0})</option>`
                 ).join('');
             }
 
