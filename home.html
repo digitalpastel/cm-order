@@ -1866,7 +1866,7 @@
                     <div class="space-y-2.5 flex-1 w-full">
                         <div class="flex items-center gap-2 flex-wrap">
                             <h2 data-i18n="qrMenuTitle" class="text-base sm:text-lg font-extrabold text-slate-900">Customer QR Menu &amp; Store Link</h2>
-                            <span id="admin-shop-slug-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">?shop</span>
+                            <span id="admin-shop-slug-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">?storename</span>
                         </div>
                         <p data-i18n="qrMenuSub" class="text-xs text-slate-500">
                             Customers can scan this QR code or open your direct link to view your store and place orders directly.
@@ -1881,7 +1881,7 @@
                                     class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
                                     <i class="fa-regular fa-copy"></i> <span data-i18n="btnCopyLink">Copy Link</span>
                                 </button>
-                                <a id="admin-shop-open-btn" href="https://digitalpastel.github.io/cm-order/guest.html" onclick="return openAdminShopDirectLink(event);" data-i18n="btnOpen"
+                                <a id="admin-shop-open-btn" href="https://digitalpastel.github.io/cm-order/guest/store.html" onclick="return openAdminShopDirectLink(event);" data-i18n="btnOpen"
                                     class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center justify-center">
                                     Open
                                 </a>
@@ -2816,6 +2816,7 @@
         const GUEST_SESSION_STORAGE_KEY = 'cmpos_guest_chat_session_v1';
         const PORTAL_PAGE_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_PAGE_URL  = 'https://digitalpastel.github.io/cm-order/guest.html';
+        const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
         const PRODUCTS_PAGE_URL = 'https://digitalpastel.github.io/cm-order/products.html';
         const MYSTORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/mystore.html';
 
@@ -3237,7 +3238,7 @@
         let localGuestChatSession = null;
 
         /* ===================================================================== */
-        /* STORE QR CODE & DIRECT STORE URL (?{mystorename}) HELPERS             */
+        /* STORE QR CODE & DIRECT STORE URL (?{storename}) HELPERS               */
         /* ===================================================================== */
         function slugifyStoreName(storeName) {
             return String(storeName || 'store')
@@ -3249,7 +3250,7 @@
 
         function buildStoreGuestDirectUrl(storeName) {
             const name = (storeName || getCurrentStoreName() || 'store').trim();
-            return `${GUEST_PAGE_URL}?${encodeURIComponent(name)}`;
+            return `${GUEST_STORE_PAGE_URL}?${encodeURIComponent(name)}`;
         }
 
         function buildStoreMyStoreDirectUrl(storeName) {
@@ -3296,7 +3297,6 @@
         function renderAdminShopQrCode() {
             const storeName = getCurrentStoreName();
             const storeUrl = buildStoreGuestDirectUrl(storeName);
-            const slug = slugifyStoreName(storeName);
 
             const urlInput = document.getElementById('admin-shop-menu-url');
             const badgeEl = document.getElementById('admin-shop-slug-badge');
@@ -3305,7 +3305,7 @@
             const qrContainer = document.getElementById('admin-shop-qrcode');
 
             if (urlInput) urlInput.value = storeUrl;
-            if (badgeEl) badgeEl.textContent = `?${slug}`;
+            if (badgeEl) badgeEl.textContent = `?${storeName}`;
             if (captionEl) captionEl.textContent = `Scan for ${storeName}`;
             if (openBtn) openBtn.href = storeUrl;
 
@@ -5702,7 +5702,7 @@
                 }
             });
 
-            // Auto-detect if guest arrived by scanning a store's QR code (?{mystorename} or ?shop=...)
+            // Auto-detect if guest arrived by scanning a store's QR code (?{storename} or ?shop=...)
             const scannedStoreFromUrl = resolveStoreNameFromUrlQuery();
             if (scannedStoreFromUrl) {
                 openGuestStoreDirectInPage(scannedStoreFromUrl, true);
