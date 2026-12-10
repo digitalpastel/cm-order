@@ -62,7 +62,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0 -->
+    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Logo, Profile & Product Image Sync -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -93,7 +93,23 @@
         let db = null;
         let isApplyingRemote = false;
         let cloudDocRef = null;
+        let imageVaultDocRef = null;
+        let storeMediaDocRef = null;
         let usersCollectionRef = null;
+        let storeProfilesColRef = null;
+
+        function extractValidUrl(val) {
+            if (!val) return '';
+            if (typeof val === 'string') {
+                const s = val.trim();
+                return (s && s !== '[object Object]' && s !== 'null' && s !== 'undefined') ? s : '';
+            }
+            if (typeof val === 'object') {
+                const candidate = val.url || val.src || val.dataUrl || val.logoUrl || val.profilePhoto || val.image || val.imageUrl || val.bannerUrl || val.coverPhoto || '';
+                return extractValidUrl(candidate);
+            }
+            return '';
+        }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
             const map = new Map();
@@ -108,6 +124,109 @@
                 }
             });
             return Array.from(map.values());
+        }
+
+        function mergeStoreMediaObjects(targetObj, incomingObj) {
+            if (!incomingObj || typeof incomingObj !== 'object') return;
+            Object.entries(incomingObj).forEach(([rawKey, rawVal]) => {
+                const cleanKey = String(rawKey || '').trim();
+                if (!cleanKey) return;
+                const lowerKey = cleanKey.toLowerCase();
+
+                if (typeof rawVal === 'string') {
+                    const url = extractValidUrl(rawVal);
+                    if (url) {
+                        targetObj[cleanKey] = url;
+                        targetObj[lowerKey] = url;
+                    }
+                } else if (rawVal && typeof rawVal === 'object') {
+                    const existing = (targetObj[cleanKey] && typeof targetObj[cleanKey] === 'object')
+                        ? targetObj[cleanKey]
+                        : (targetObj[lowerKey] && typeof targetObj[lowerKey] === 'object' ? targetObj[lowerKey] : {});
+                    const merged = { ...existing, ...rawVal };
+                    const resolvedPhoto = extractValidUrl(
+                        rawVal.profilePhoto || rawVal.logoUrl || rawVal.logo || rawVal.image || rawVal.imageUrl || rawVal.avatar || rawVal.photo ||
+                        existing.profilePhoto || existing.logoUrl || existing.logo || existing.image || existing.imageUrl
+                    );
+                    if (resolvedPhoto) {
+                        merged.profilePhoto = resolvedPhoto;
+                        merged.logoUrl = resolvedPhoto;
+                    }
+                    const resolvedBanner = extractValidUrl(
+                        rawVal.bannerUrl || rawVal.coverPhoto || rawVal.banner || rawVal.headerImage ||
+                        existing.bannerUrl || existing.coverPhoto || existing.banner || existing.headerImage
+                    );
+                    if (resolvedBanner) {
+                        merged.bannerUrl = resolvedBanner;
+                        merged.coverPhoto = resolvedBanner;
+                    }
+                    targetObj[cleanKey] = merged;
+                    targetObj[lowerKey] = merged;
+                }
+            });
+        }
+
+        function hydrateLogosFromAllAccountSources() {
+            if (!window.state) return;
+            if (!window.state.storeLogos || typeof window.state.storeLogos !== 'object') window.state.storeLogos = {};
+            if (!window.state.storeProfiles || typeof window.state.storeProfiles !== 'object') window.state.storeProfiles = {};
+
+            // 1. Extract uploaded store logos / photos directly from registered admin/staff accounts
+            (window.state.admins || []).forEach(acc => {
+                if (!acc || acc.deleted) return;
+                const logoCandidate = extractValidUrl(
+                    acc.storeLogo || acc.logoUrl || acc.profilePhoto || acc.businessLogo || acc.avatar || acc.photo || acc.image
+                );
+                const bannerCandidate = extractValidUrl(
+                    acc.storeBanner || acc.bannerUrl || acc.coverPhoto || acc.banner
+                );
+                const storeNames = new Set();
+                if (acc.businessName) storeNames.add(String(acc.businessName).trim());
+                if (acc.workAt) storeNames.add(String(acc.workAt).trim());
+                if (Array.isArray(acc.ownedStores)) {
+                    acc.ownedStores.forEach(s => { if (s) storeNames.add(String(s).trim()); });
+                }
+
+                storeNames.forEach(sName => {
+                    if (!sName) return;
+                    const sLower = sName.toLowerCase();
+                    if (logoCandidate) {
+                        window.state.storeLogos[sName] = logoCandidate;
+                        window.state.storeLogos[sLower] = logoCandidate;
+                    }
+                    if (logoCandidate || bannerCandidate) {
+                        const prevProf = window.state.storeProfiles[sName] || window.state.storeProfiles[sLower] || {};
+                        const nextProf = {
+                            ...prevProf,
+                            ...(logoCandidate ? { profilePhoto: logoCandidate, logoUrl: logoCandidate } : {}),
+                            ...(bannerCandidate ? { bannerUrl: bannerCandidate, coverPhoto: bannerCandidate } : {})
+                        };
+                        window.state.storeProfiles[sName] = nextProf;
+                        window.state.storeProfiles[sLower] = nextProf;
+                    }
+                });
+            });
+
+            // 2. Sync storeProfiles <-> storeLogos bidirectionally
+            Object.entries(window.state.storeProfiles).forEach(([k, prof]) => {
+                if (!prof || typeof prof !== 'object') return;
+                const url = extractValidUrl(prof.profilePhoto || prof.logoUrl || prof.logo || prof.image || prof.imageUrl);
+                if (url) {
+                    window.state.storeLogos[k] = url;
+                    window.state.storeLogos[k.toLowerCase()] = url;
+                }
+            });
+
+            Object.entries(window.state.storeLogos).forEach(([k, urlVal]) => {
+                const url = extractValidUrl(urlVal);
+                if (!url) return;
+                const existing = window.state.storeProfiles[k] || window.state.storeProfiles[k.toLowerCase()] || {};
+                if (!extractValidUrl(existing.profilePhoto || existing.logoUrl)) {
+                    const updated = { ...existing, profilePhoto: url, logoUrl: url };
+                    window.state.storeProfiles[k] = updated;
+                    window.state.storeProfiles[k.toLowerCase()] = updated;
+                }
+            });
         }
 
         window.cmposCloud = {
@@ -142,9 +261,13 @@
                 }
 
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                imageVaultDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'product_images');
+                storeMediaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'store_media');
                 usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
+                storeProfilesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_profiles');
 
                 const refreshGuestSelectionAndViews = () => {
+                    hydrateLogosFromAllAccountSources();
                     if (typeof window.ensureValidGuestSelectedShop === 'function') {
                         window.ensureValidGuestSelectedShop();
                     }
@@ -194,13 +317,13 @@
                             window.state.hiredCodPartners = { ...window.state.hiredCodPartners, ...data.hiredCodPartners };
                         }
                         if (data.storeDecorations && typeof data.storeDecorations === 'object') {
-                            window.state.storeDecorations = { ...window.state.storeDecorations, ...data.storeDecorations };
+                            mergeStoreMediaObjects(window.state.storeDecorations, data.storeDecorations);
                         }
                         if (data.storeProfiles && typeof data.storeProfiles === 'object') {
-                            window.state.storeProfiles = { ...window.state.storeProfiles, ...data.storeProfiles };
+                            mergeStoreMediaObjects(window.state.storeProfiles, data.storeProfiles);
                         }
                         if (data.storeLogos && typeof data.storeLogos === 'object') {
-                            window.state.storeLogos = { ...window.state.storeLogos, ...data.storeLogos };
+                            mergeStoreMediaObjects(window.state.storeLogos, data.storeLogos);
                         }
                         if (data.portfolios && typeof data.portfolios === 'object') {
                             window.state.portfolios = { ...window.state.portfolios, ...data.portfolios };
@@ -212,6 +335,9 @@
                             window.state.systemUpdate = data.systemUpdate;
                             if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
                         }
+
+                        hydrateLogosFromAllAccountSources();
+
                         if (typeof window.persistLocalCacheOnly === 'function') {
                             window.persistLocalCacheOnly();
                         }
@@ -219,6 +345,54 @@
                         refreshGuestSelectionAndViews();
                     } finally {
                         isApplyingRemote = false;
+                    }
+                };
+
+                const applyStoreMediaPayload = (mediaData) => {
+                    if (!mediaData || typeof mediaData !== 'object' || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        if (mediaData.storeLogos && typeof mediaData.storeLogos === 'object') {
+                            mergeStoreMediaObjects(window.state.storeLogos, mediaData.storeLogos);
+                        }
+                        if (mediaData.storeProfiles && typeof mediaData.storeProfiles === 'object') {
+                            mergeStoreMediaObjects(window.state.storeProfiles, mediaData.storeProfiles);
+                        }
+                        if (mediaData.storeDecorations && typeof mediaData.storeDecorations === 'object') {
+                            mergeStoreMediaObjects(window.state.storeDecorations, mediaData.storeDecorations);
+                        }
+                        if (mediaData.items && typeof mediaData.items === 'object') {
+                            mergeStoreMediaObjects(window.state.storeProfiles, mediaData.items);
+                            mergeStoreMediaObjects(window.state.storeLogos, mediaData.items);
+                        }
+                        hydrateLogosFromAllAccountSources();
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                        refreshGuestSelectionAndViews();
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
+                const applyImageVaultPayload = (vaultData) => {
+                    if (!vaultData || typeof vaultData !== 'object' || !vaultData.items || !window.state) return;
+                    let changed = false;
+                    Object.entries(vaultData.items).forEach(([k, entry]) => {
+                        if (k.startsWith('store:') || k.startsWith('logo:')) {
+                            const sName = k.replace(/^(store|logo):/, '').trim();
+                            const imgUrl = extractValidUrl(Array.isArray(entry?.images) ? entry.images[0] : entry);
+                            if (sName && imgUrl) {
+                                window.state.storeLogos[sName] = imgUrl;
+                                window.state.storeLogos[sName.toLowerCase()] = imgUrl;
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed) {
+                        hydrateLogosFromAllAccountSources();
+                        if (typeof window.persistLocalCacheOnly === 'function') window.persistLocalCacheOnly();
+                        refreshGuestSelectionAndViews();
                     }
                 };
 
@@ -238,6 +412,7 @@
                                     remoteAccounts,
                                     a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                                 );
+                                hydrateLogosFromAllAccountSources();
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
                                 }
@@ -249,15 +424,68 @@
                     } catch (_) {}
                 };
 
+                const pullAllStoreProfileDocs = async () => {
+                    if (!storeProfilesColRef || !window.state) return;
+                    try {
+                        const snap = await getDocs(storeProfilesColRef);
+                        const incoming = {};
+                        snap.forEach(d => {
+                            if (d.exists()) {
+                                const data = d.data();
+                                const nameKey = data.businessName || data.storeName || d.id;
+                                if (nameKey) incoming[nameKey] = data;
+                            }
+                        });
+                        if (Object.keys(incoming).length > 0) {
+                            applyStoreMediaPayload({ storeProfiles: incoming });
+                        }
+                    } catch (_) {}
+                };
+
                 try {
-                    const initialSnap = await getDoc(cloudDocRef);
-                    if (initialSnap.exists()) {
+                    const [initialSnap, mediaSnap, vaultSnap] = await Promise.all([
+                        getDoc(cloudDocRef).catch(() => null),
+                        getDoc(storeMediaDocRef).catch(() => null),
+                        getDoc(imageVaultDocRef).catch(() => null)
+                    ]);
+                    if (initialSnap && initialSnap.exists()) {
                         applyCloudPayload(initialSnap.data());
                     }
-                    await pullAllAccountDocs();
+                    if (mediaSnap && mediaSnap.exists()) {
+                        applyStoreMediaPayload(mediaSnap.data());
+                    }
+                    if (vaultSnap && vaultSnap.exists()) {
+                        applyImageVaultPayload(vaultSnap.data());
+                    }
+                    await Promise.all([
+                        pullAllAccountDocs(),
+                        pullAllStoreProfileDocs()
+                    ]);
 
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
+                    }, () => {});
+
+                    onSnapshot(storeMediaDocRef, (snap) => {
+                        if (snap.exists()) applyStoreMediaPayload(snap.data());
+                    }, () => {});
+
+                    onSnapshot(imageVaultDocRef, (snap) => {
+                        if (snap.exists()) applyImageVaultPayload(snap.data());
+                    }, () => {});
+
+                    onSnapshot(storeProfilesColRef, (qs) => {
+                        const incoming = {};
+                        qs.forEach(d => {
+                            if (d.exists()) {
+                                const data = d.data();
+                                const nameKey = data.businessName || data.storeName || d.id;
+                                if (nameKey) incoming[nameKey] = data;
+                            }
+                        });
+                        if (Object.keys(incoming).length > 0) {
+                            applyStoreMediaPayload({ storeProfiles: incoming });
+                        }
                     }, () => {});
 
                     onSnapshot(usersCollectionRef, (qs) => {
@@ -271,6 +499,7 @@
                                     accs,
                                     a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
                                 );
+                                hydrateLogosFromAllAccountSources();
                                 if (typeof window.persistLocalCacheOnly === 'function') {
                                     window.persistLocalCacheOnly();
                                 }
@@ -295,7 +524,14 @@
                             const s = await getDoc(cloudDocRef);
                             if (s.exists()) applyCloudPayload(s.data());
                         }
-                        await pullAllAccountDocs();
+                        if (storeMediaDocRef) {
+                            const ms = await getDoc(storeMediaDocRef);
+                            if (ms.exists()) applyStoreMediaPayload(ms.data());
+                        }
+                        await Promise.all([
+                            pullAllAccountDocs(),
+                            pullAllStoreProfileDocs()
+                        ]);
                     } catch (_) {}
                 };
 
@@ -487,6 +723,78 @@
 
         let currentGuestIdentity = null;
 
+        function resolveCleanMediaUrl(val) {
+            if (!val) return '';
+            if (typeof val === 'string') {
+                const s = val.trim();
+                return (s && s !== '[object Object]' && s !== 'null' && s !== 'undefined') ? s : '';
+            }
+            if (typeof val === 'object') {
+                return resolveCleanMediaUrl(
+                    val.url || val.src || val.dataUrl || val.logoUrl || val.profilePhoto || val.image || val.imageUrl || val.bannerUrl || val.coverPhoto || ''
+                );
+            }
+            return '';
+        }
+
+        function getResolvedStoreMedia(storeName) {
+            const cleanName = String(storeName || '').trim();
+            const lowerName = cleanName.toLowerCase();
+            const profiles = window.state?.storeProfiles || {};
+            const logos = window.state?.storeLogos || {};
+            const decos = window.state?.storeDecorations || {};
+
+            const findCaseInsensitive = (obj) => {
+                if (!obj || typeof obj !== 'object') return null;
+                if (obj[cleanName] !== undefined) return obj[cleanName];
+                if (obj[lowerName] !== undefined) return obj[lowerName];
+                const foundKey = Object.keys(obj).find(k => k.trim().toLowerCase() === lowerName);
+                return foundKey ? obj[foundKey] : null;
+            };
+
+            const profObj = findCaseInsensitive(profiles) || {};
+            const decoObj = findCaseInsensitive(decos) || {};
+            const rawLogo = findCaseInsensitive(logos);
+
+            const adminObj = (window.state?.admins || []).find(a =>
+                a && !a.deleted &&
+                ((a.businessName || '').trim().toLowerCase() === lowerName ||
+                 (a.workAt || '').trim().toLowerCase() === lowerName ||
+                 (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === lowerName)))
+            ) || {};
+
+            const logoUrl = resolveCleanMediaUrl(
+                rawLogo ||
+                profObj.profilePhoto ||
+                profObj.logoUrl ||
+                profObj.logo ||
+                profObj.image ||
+                profObj.imageUrl ||
+                decoObj.logoUrl ||
+                decoObj.profilePhoto ||
+                adminObj.storeLogo ||
+                adminObj.logoUrl ||
+                adminObj.profilePhoto ||
+                adminObj.businessLogo ||
+                adminObj.avatar ||
+                adminObj.photo
+            );
+
+            const bannerUrl = resolveCleanMediaUrl(
+                profObj.bannerUrl ||
+                profObj.coverPhoto ||
+                profObj.banner ||
+                decoObj.bannerUrl ||
+                decoObj.coverPhoto ||
+                decoObj.banner ||
+                adminObj.storeBanner ||
+                adminObj.bannerUrl ||
+                adminObj.coverPhoto
+            );
+
+            return { logoUrl, bannerUrl, adminObj, profile: profObj };
+        }
+
         function getOrCreatePortalGuestIdentity() {
             if (currentGuestIdentity) return currentGuestIdentity;
             const urlParams = new URLSearchParams(window.location.search);
@@ -559,6 +867,7 @@
                             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
                             chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
                             activeGuests: Array.isArray(parsed.activeGuests) ? parsed.activeGuests : [],
+                            storeDecorations: (parsed.storeDecorations && typeof parsed.storeDecorations === 'object') ? parsed.storeDecorations : {},
                             storeProfiles: (parsed.storeProfiles && typeof parsed.storeProfiles === 'object') ? parsed.storeProfiles : {},
                             storeLogos: (parsed.storeLogos && typeof parsed.storeLogos === 'object') ? parsed.storeLogos : {}
                         };
@@ -678,32 +987,38 @@
             }
 
             grid.innerHTML = merchants.map(storeName => {
-                const storeKey = storeName.toLowerCase();
-                const adminObj = (window.state.admins || []).find(a =>
-                    !a.deleted &&
-                    ((a.businessName || '').trim().toLowerCase() === storeKey ||
-                     (a.workAt || '').trim().toLowerCase() === storeKey ||
-                     (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeKey)))
-                ) || {};
-                const profile = (window.state.storeProfiles || {})[storeName] || {};
-                const logoUrl = (window.state.storeLogos || {})[storeName] || profile.profilePhoto || profile.logoUrl || '';
+                const { logoUrl, bannerUrl, adminObj } = getResolvedStoreMedia(storeName);
                 const badgeType = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
                     : 'Dine In • Walk In • Takeaway';
                 const targetHref = buildGuestStoreHref(storeName);
+
+                const avatarHtml = logoUrl
+                    ? `<div class="w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center">
+                           <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover"
+                               onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\\'fa-solid fa-store text-emerald-700 text-lg\\'></i>';">
+                       </div>`
+                    : `<div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-extrabold shrink-0"><i class="fa-solid fa-store"></i></div>`;
+
                 return `
                     <a href="${escapeHtml(targetHref)}" onclick="return selectGuestMerchant('${escapeHtml(storeName)}', event)"
-                        class="p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-emerald-400 hover:shadow-sm text-left transition-all flex items-center gap-3.5">
-                        ${logoUrl
-                            ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0">`
-                            : `<div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-extrabold shrink-0"><i class="fa-solid fa-store"></i></div>`}
-                        <div class="min-w-0 flex-1 space-y-1">
-                            <div class="flex items-start justify-between gap-2">
-                                <span class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 underline-offset-4 truncate">${escapeHtml(storeName)}</span>
-                                <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(badgeType)}</span>
+                        class="group overflow-hidden rounded-2xl border-2 border-slate-200 bg-white hover:border-emerald-400 hover:shadow-sm text-left transition-all flex flex-col">
+                        ${bannerUrl ? `
+                            <div class="w-full h-24 bg-slate-100 border-b border-slate-100 overflow-hidden">
+                                <img src="${escapeHtml(bannerUrl)}" alt="${escapeHtml(storeName)} Banner" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                    onerror="this.parentElement.style.display='none';">
                             </div>
-                            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(modes)}</div>
+                        ` : ''}
+                        <div class="p-4 flex items-center gap-3.5">
+                            ${avatarHtml}
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 underline-offset-4 truncate">${escapeHtml(storeName)}</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(badgeType)}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 truncate">${escapeHtml(modes)}</div>
+                            </div>
                         </div>
                     </a>
                 `;
