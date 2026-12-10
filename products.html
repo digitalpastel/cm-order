@@ -169,6 +169,9 @@
                 top: 0;
                 width: 100%;
                 padding: 16px;
+                display: flex;
+                justify-content: center;
+                align-items: center;
             }
         }
     </style>
@@ -414,14 +417,14 @@
 
     <!-- Quick Action Modal (All Orders / Variations / Shelf Labels / Confirm Delete) -->
     <div id="product-action-modal" onclick="closeProductActionModal()" class="hidden fixed inset-0 z-[135] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-        <div onclick="event.stopPropagation()" class="bg-white rounded-3xl p-5 max-w-lg w-full shadow-2xl space-y-4 animate-pop-in text-xs">
+        <div onclick="event.stopPropagation()" id="pam-dialog" class="bg-white rounded-3xl p-5 max-w-lg w-full shadow-2xl space-y-4 animate-pop-in text-xs transition-all">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 id="pam-title" class="font-extrabold text-base text-slate-900">Product Details</h3>
                 <button type="button" onclick="closeProductActionModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
-            <div id="pam-body" class="space-y-3 max-h-[65vh] overflow-y-auto"></div>
+            <div id="pam-body" class="space-y-3 max-h-[75vh] overflow-y-auto"></div>
             <div id="pam-footer" class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100"></div>
         </div>
     </div>
@@ -862,35 +865,61 @@
         <!-- ================================================================= -->
         <section id="sec-PURCHASES" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs animate-pop-in">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                    <h2 id="pur-section-heading" class="font-extrabold text-base sm:text-lg text-slate-900">All Purchases &amp; Stock Receiving</h2>
-                    <p class="text-slate-500"><span data-i18n="purchasesDesc">Record supplier purchases and automatically restock inventory for</span> <strong id="purchases-store-badge-name" class="text-slate-800">Sweetopiashop</strong></p>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="switchWorkspaceSection('ALL_PRODUCTS')" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-chevron-left"></i>
+                        <span data-i18n="btnBack">Back</span>
+                    </button>
+                    <div>
+                        <h2 id="pur-section-heading" class="font-extrabold text-base sm:text-lg text-slate-900">All Purchases &amp; Stock Receiving</h2>
+                        <p class="text-slate-500"><span data-i18n="purchasesDesc">Record supplier purchases and automatically restock inventory for</span> <strong id="purchases-store-badge-name" class="text-slate-800">Sweetopiashop</strong></p>
+                    </div>
                 </div>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="switchWorkspaceSection('SUPPLIER_ORDERS')" data-i18n="btnSupplierOrders" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold">Supplier / Delivery Orders</button>
                 </div>
             </div>
 
-            <form id="inline-add-purchase-form" onsubmit="handleSavePurchaseRecord(event)" class="bg-teal-50/70 border border-teal-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                <div class="sm:col-span-3">
-                    <label data-i18n="lblSupplierName" class="block font-bold mb-1">Supplier Name *</label>
-                    <input type="text" id="pur-supplier-input" required placeholder="e.g. Fresh Mart Wholesale" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold">
+            <!-- Multi-Item Purchase Entry Card (Matching Reference Layout) -->
+            <form id="inline-add-purchase-form" onsubmit="handleSavePurchaseRecord(event)" class="bg-teal-50/70 border border-teal-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div class="sm:col-span-5">
+                        <label for="pur-supplier-input" data-i18n="lblSupplier" class="block font-bold text-slate-700 mb-1">Supplier</label>
+                        <input type="text" id="pur-supplier-input" list="pur-suppliers-datalist" placeholder="Not Applicable (or type supplier)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-teal-500">
+                        <datalist id="pur-suppliers-datalist"></datalist>
+                    </div>
+                    <div class="sm:col-span-4">
+                        <label for="pur-date-input" data-i18n="lblPurchaseDate" class="block font-bold text-slate-700 mb-1">Purchase Date *</label>
+                        <input type="date" id="pur-date-input" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-teal-500">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <button type="button" id="addPurchaseItem" onclick="addPurchaseEntryRow()" class="w-full py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold shadow-sm inline-flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> <span data-i18n="btnAddProductRow">Add Product</span>
+                        </button>
+                    </div>
                 </div>
-                <div class="sm:col-span-3">
-                    <label data-i18n="lblProductItem" class="block font-bold mb-1">Product / Item *</label>
-                    <input type="text" id="pur-item-input" list="pur-existing-products-list" required placeholder="Select or type item..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold">
-                    <datalist id="pur-existing-products-list"></datalist>
+
+                <!-- Purchase Items Table -->
+                <div class="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+                    <div class="min-w-[680px]">
+                        <div class="grid grid-cols-12 gap-2 bg-slate-100 border-b border-slate-200 px-3 py-2.5 font-extrabold text-slate-600 uppercase text-[11px]">
+                            <div class="col-span-5">Product</div>
+                            <div class="col-span-2 text-center">Quantity</div>
+                            <div class="col-span-2 text-right">Product Cost</div>
+                            <div class="col-span-2 text-right">Sell Price</div>
+                            <div class="col-span-1 text-center">Remove</div>
+                        </div>
+                        <div id="purchaseItemsBody" class="divide-y divide-slate-100"></div>
+                    </div>
                 </div>
-                <div class="sm:col-span-2">
-                    <label data-i18n="lblQtyReceived" class="block font-bold mb-1">Qty Received *</label>
-                    <input type="number" id="pur-qty-input" min="1" value="1" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-center">
-                </div>
-                <div class="sm:col-span-2">
-                    <label data-i18n="lblTotalCost" class="block font-bold mb-1">Total Cost (RM) *</label>
-                    <input type="number" step="0.01" min="0" id="pur-cost-input" required placeholder="120.00" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-teal-700">
-                </div>
-                <div class="sm:col-span-2">
-                    <button type="submit" data-i18n="btnSavePurchase" class="w-full py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold">Save Purchase</button>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <small class="text-slate-500 font-medium">Add multiple products here and save them together.</small>
+                    <div class="flex items-center gap-4">
+                        <strong class="text-slate-800">Total Items: <span id="purchaseItemCount" class="text-teal-700">1</span></strong>
+                        <strong class="text-slate-800">Total Cost: <span id="purchaseTotalPreview" class="font-mono text-teal-700">RM 0.00</span></strong>
+                        <button type="submit" data-i18n="btnSavePurchase" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-sm">Save</button>
+                    </div>
                 </div>
             </form>
 
@@ -966,6 +995,99 @@
             </div>
         </section>
 
+        <!-- ================================================================= -->
+        <!-- SECTION 7: PRODUCT ORDERS / SALES REPORT VIEW (FROM ALL ORDERS)   -->
+        <!-- ================================================================= -->
+        <section id="sec-PRODUCT_ORDERS" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs animate-pop-in">
+            <!-- Header Toolbar -->
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div class="flex items-center gap-2.5">
+                    <button type="button" onclick="switchWorkspaceSection('ALL_PRODUCTS')" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-chevron-left"></i>
+                        <span data-i18n="btnBackAllProducts">Back to All Products</span>
+                    </button>
+                    <a href="https://digitalpastel.github.io/cm-order/home.html" onclick="saveState()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold inline-flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-plus"></i> Add Sale
+                    </a>
+                </div>
+
+                <div class="text-center">
+                    <div id="po-summary-text" class="text-slate-700 font-semibold">
+                        <strong>0</strong> Sells (<i><strong>2015-01-01</strong> To <strong>2026-12-10</strong></i>)
+                    </div>
+                    <div id="po-product-filter-badge" class="text-[11px] text-emerald-700 font-extrabold mt-0.5"></div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleProductOrdersFilterPanel()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-extrabold inline-flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-filter"></i> Filter
+                    </button>
+                </div>
+            </div>
+
+            <!-- Collapsible Date & Product Filter Panel -->
+            <div id="po-filter-panel" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div class="sm:col-span-4">
+                    <label class="block font-bold text-slate-700 mb-1">Filter Product</label>
+                    <select id="po-product-select" onchange="poCurrentPage=1; renderProductOrdersView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"></select>
+                </div>
+                <div class="sm:col-span-3">
+                    <label class="block font-bold text-slate-700 mb-1">From Date</label>
+                    <input type="date" id="po-date-from" value="2015-01-01" onchange="poCurrentPage=1; renderProductOrdersView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                </div>
+                <div class="sm:col-span-3">
+                    <label class="block font-bold text-slate-700 mb-1">To Date</label>
+                    <input type="date" id="po-date-to" onchange="poCurrentPage=1; renderProductOrdersView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                </div>
+                <div class="sm:col-span-2">
+                    <button type="button" onclick="resetProductOrdersFilter()" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold">Reset Filter</button>
+                </div>
+            </div>
+
+            <!-- Store Switcher Pill Banner (Matching Reference) -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="inline-flex items-center gap-2 px-3.5 py-2 bg-white rounded-full shadow-xs border border-slate-200">
+                    <span class="w-7 h-7 rounded-full bg-emerald-500/15 text-emerald-600 inline-flex items-center justify-center text-xs shrink-0">
+                        <i class="fa-solid fa-store"></i>
+                    </span>
+                    <span class="text-slate-500 font-medium text-xs">You are viewing store</span>
+                    <span id="po-store-badge-name" class="font-extrabold text-slate-900 text-xs">Sweetopiashop</span>
+                    <button type="button" onclick="openStoreSwitcherModal()" class="ml-1 px-2.5 py-0.5 rounded-full border border-emerald-500/40 text-emerald-700 hover:bg-emerald-600 hover:text-white font-bold text-[11px] inline-flex items-center gap-1 transition">
+                        <span>Switch</span>
+                        <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search & Per Page Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                <div class="flex flex-wrap items-center gap-2 flex-1">
+                    <input type="search" id="po-search-input" oninput="poCurrentPage=1; renderProductOrdersView()" placeholder="Search order, product or customer" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold min-w-[220px] flex-1 sm:flex-initial outline-none focus:border-sky-500">
+                    <button type="button" onclick="poCurrentPage=1; renderProductOrdersView()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold">Search</button>
+                    <label class="inline-flex items-center gap-1.5 font-bold text-slate-600 ml-1">
+                        Per page
+                        <select id="po-page-size" onchange="poCurrentPage=1; renderProductOrdersView()" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                            <option value="25" selected>25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="flex items-center gap-2 font-bold text-slate-600">
+                    <span id="po-page-range">0–0 of 0 sales</span>
+                    <div class="inline-flex items-center gap-1">
+                        <button type="button" id="po-prev-btn" onclick="changePoPage(-1)" disabled class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white disabled:opacity-40">‹</button>
+                        <span id="po-page-indicator" class="px-2">1 / 1</span>
+                        <button type="button" id="po-next-btn" onclick="changePoPage(1)" disabled class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white disabled:opacity-40">›</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Orders Results Container -->
+            <div id="po-orders-content"></div>
+        </section>
+
     </main>
 
     <!-- ===================================================================== -->
@@ -983,6 +1105,17 @@
         let apSortField = 'createdAt';
         let apSortDir = 'desc';
         let apCurrentPage = 1;
+
+        // Multi-Item Purchase Entry Rows State
+        let purchaseEntryRows = [];
+
+        // All Orders (Sales Report) State
+        let poSelectedProductId = 'ALL';
+        let poCurrentPage = 1;
+
+        const QUOTE_OF_THE_DAY = {
+            text: '"People who are unable to motivate themselves must be content with mediocrity, no matter how impressive their other talents." -- Andrew Carnegie'
+        };
 
         const I18N = {
             en: {
@@ -1005,8 +1138,8 @@
                 kpiSupplierOrders: 'Supplier Orders',
                 allProductsTitle: 'All Products',
                 allProductsDesc: 'View, search, filter, edit, or delete products in',
-                btnAddProduct: '+ Add a Product',
                 btnDeleteSelected: 'Delete Selected',
+                btnAddProduct: '+ Add a Product',
                 btnCategories: 'Categories',
                 btnStockTransfer: 'Stock Transfer',
                 searchProductsPlaceholder: 'Search product name, SKU, or barcode...',
@@ -1023,14 +1156,13 @@
                 thDate: 'Date',
                 thExpiryDate: 'Expiry Date',
                 thActions: 'Actions',
-                btnEdit: 'Edit',
+                hiddenLabel: 'Hidden',
                 btnDuplicate: 'Duplicate',
                 btnAllOrders: 'All Orders',
                 btnVariations: 'Variations',
                 btnDelete: 'Delete',
                 btnAddPurchaseAction: 'Add Purchase',
                 btnShelfLabels: 'Shelf Labels',
-                hiddenLabel: 'Hidden',
                 btnBackAllProducts: 'Back to All Products',
                 addProductHeading: '+ Add a Product',
                 editProductHeading: 'Edit Product:',
@@ -1084,10 +1216,14 @@
                 purchasesDesc: 'Record supplier purchases and automatically restock inventory for',
                 btnSupplierOrders: 'Supplier / Delivery Orders',
                 lblSupplierName: 'Supplier Name *',
+                lblSupplier: 'Supplier',
+                lblPurchaseDate: 'Purchase Date *',
+                btnAddProductRow: 'Add Product',
+                btnBack: 'Back',
                 lblProductItem: 'Product / Item *',
                 lblQtyReceived: 'Qty Received *',
                 lblTotalCost: 'Total Cost (RM) *',
-                btnSavePurchase: 'Save Purchase',
+                btnSavePurchase: 'Save',
                 thSupplier: 'Supplier',
                 thProductItem: 'Product / Item',
                 thQty: 'Qty',
@@ -1108,6 +1244,7 @@
                 thItems: 'Items',
                 thAmount: 'Amount (RM)',
                 thStatus: 'Status',
+                btnEdit: 'Edit',
                 btnMain: 'Main',
                 btnRemove: 'Remove',
                 productsLinked: 'products linked',
@@ -1153,8 +1290,8 @@
                 kpiSupplierOrders: 'Pesanan Pembekal',
                 allProductsTitle: 'Semua Produk',
                 allProductsDesc: 'Lihat, cari, tapis, sunting atau padam produk di',
+                btnDeleteSelected: 'Padam Pilihan',
                 btnAddProduct: '+ Tambah Produk',
-                btnDeleteSelected: 'Padam Dipilih',
                 btnCategories: 'Kategori',
                 btnStockTransfer: 'Pindah Stok',
                 searchProductsPlaceholder: 'Cari nama produk, SKU, atau kod bar...',
@@ -1171,14 +1308,13 @@
                 thDate: 'Tarikh',
                 thExpiryDate: 'Tarikh Luput',
                 thActions: 'Tindakan',
-                btnEdit: 'Sunting',
-                btnDuplicate: 'Salin',
+                hiddenLabel: 'Tersembunyi',
+                btnDuplicate: 'Duplikasi',
                 btnAllOrders: 'Semua Pesanan',
                 btnVariations: 'Variasi',
                 btnDelete: 'Padam',
                 btnAddPurchaseAction: 'Tambah Belian',
                 btnShelfLabels: 'Label Rak',
-                hiddenLabel: 'Disembunyikan',
                 btnBackAllProducts: 'Kembali ke Semua Produk',
                 addProductHeading: '+ Tambah Produk',
                 editProductHeading: 'Sunting Produk:',
@@ -1232,10 +1368,14 @@
                 purchasesDesc: 'Rekod pembelian pembekal dan tambah stok inventori secara automatik untuk',
                 btnSupplierOrders: 'Pesanan Pembekal / Penghantaran',
                 lblSupplierName: 'Nama Pembekal *',
+                lblSupplier: 'Pembekal',
+                lblPurchaseDate: 'Tarikh Pembelian *',
+                btnAddProductRow: 'Tambah Produk',
+                btnBack: 'Kembali',
                 lblProductItem: 'Produk / Item *',
                 lblQtyReceived: 'Kuantiti Diterima *',
                 lblTotalCost: 'Jumlah Kos (RM) *',
-                btnSavePurchase: 'Simpan Pembelian',
+                btnSavePurchase: 'Simpan',
                 thSupplier: 'Pembekal',
                 thProductItem: 'Produk / Item',
                 thQty: 'Kuantiti',
@@ -1256,6 +1396,7 @@
                 thItems: 'Item',
                 thAmount: 'Amaun (RM)',
                 thStatus: 'Status',
+                btnEdit: 'Sunting',
                 btnMain: 'Utama',
                 btnRemove: 'Buang',
                 productsLinked: 'produk dipautkan',
@@ -1269,7 +1410,7 @@
                 noOtherBranches: 'Tiada cawangan lain di bawah akaun anda',
                 toastSwitched: 'Bertukar ke',
                 toastDeletedProduct: 'Produk dipadamkan.',
-                toastDuplicatedProduct: 'Produk berjaya disalin!',
+                toastDuplicatedProduct: 'Produk diduplikasi!',
                 toastUpdated: 'Dikemas kini',
                 toastPublished: 'Diterbitkan',
                 toastTo: 'ke',
@@ -1301,8 +1442,8 @@
                 kpiSupplierOrders: '供应商订单',
                 allProductsTitle: '所有产品',
                 allProductsDesc: '查看、搜索、筛选、编辑或删除门店产品：',
+                btnDeleteSelected: '删除所选',
                 btnAddProduct: '+ 添加产品',
-                btnDeleteSelected: '删除已选',
                 btnCategories: '分类管理',
                 btnStockTransfer: '库存调拨',
                 searchProductsPlaceholder: '搜索产品名称、SKU 或条形码...',
@@ -1313,20 +1454,19 @@
                 optOutStock: '缺货 (0)',
                 thProductImage: '产品图片',
                 thProductName: '产品名称',
-                thQuantity: '库存数量',
+                thQuantity: '数量',
                 thCostShort: '成本',
                 thSellShort: '售价',
-                thDate: '创建日期',
+                thDate: '日期',
                 thExpiryDate: '有效期',
                 thActions: '操作',
-                btnEdit: '编辑',
+                hiddenLabel: '已隐藏',
                 btnDuplicate: '复制',
                 btnAllOrders: '所有订单',
-                btnVariations: '规格变体',
+                btnVariations: '规格',
                 btnDelete: '删除',
                 btnAddPurchaseAction: '新增采购',
                 btnShelfLabels: '货架标签',
-                hiddenLabel: '已隐藏',
                 btnBackAllProducts: '返回所有产品',
                 addProductHeading: '+ 添加产品',
                 editProductHeading: '编辑产品：',
@@ -1380,10 +1520,14 @@
                 purchasesDesc: '记录供应商采购并自动为门店补充库存：',
                 btnSupplierOrders: '供应商 / 送货订单',
                 lblSupplierName: '供应商名称 *',
+                lblSupplier: '供应商',
+                lblPurchaseDate: '采购日期 *',
+                btnAddProductRow: '添加产品',
+                btnBack: '返回',
                 lblProductItem: '产品 / 物品 *',
                 lblQtyReceived: '入库数量 *',
                 lblTotalCost: '总成本 (RM) *',
-                btnSavePurchase: '保存采购',
+                btnSavePurchase: '保存',
                 thSupplier: '供应商',
                 thProductItem: '产品 / 物品',
                 thQty: '数量',
@@ -1404,6 +1548,7 @@
                 thItems: '物品',
                 thAmount: '金额 (RM)',
                 thStatus: '状态',
+                btnEdit: '编辑',
                 btnMain: '设为主图',
                 btnRemove: '移除',
                 productsLinked: '个关联产品',
@@ -1573,7 +1718,6 @@
             activeStoreName: 'Kopi & Nasi Lemak Heritage',
             menuItems: [],
             skuProducts: [],
-            sales: [],
             purchases: [],
             supplierOrders: [],
             suppliers: [],
@@ -1762,8 +1906,12 @@
             document.getElementById('image-lightbox-modal')?.classList.add('hidden');
         }
 
-        function openProductActionModal(title, bodyHtml, footerHtml) {
+        function openProductActionModal(title, bodyHtml, footerHtml, maxWidthClass = 'max-w-lg') {
             const modal = document.getElementById('product-action-modal');
+            const dialog = document.getElementById('pam-dialog');
+            if (dialog) {
+                dialog.className = `bg-white rounded-3xl p-5 ${maxWidthClass} w-full shadow-2xl space-y-4 animate-pop-in text-xs transition-all`;
+            }
             document.getElementById('pam-title').textContent = title;
             document.getElementById('pam-body').innerHTML = bodyHtml;
             document.getElementById('pam-footer').innerHTML = footerHtml ||
@@ -1966,7 +2114,7 @@
         /* ===================================================================== */
         function switchWorkspaceSection(sectionKey) {
             activeSection = sectionKey;
-            const sections = ['ALL_PRODUCTS', 'ADD_PRODUCT', 'STOCK_TRANSFER', 'CATEGORY_MANAGEMENT', 'PURCHASES', 'SUPPLIER_ORDERS'];
+            const sections = ['ALL_PRODUCTS', 'ADD_PRODUCT', 'STOCK_TRANSFER', 'CATEGORY_MANAGEMENT', 'PURCHASES', 'SUPPLIER_ORDERS', 'PRODUCT_ORDERS'];
             sections.forEach(s => document.getElementById(`sec-${s}`)?.classList.add('hidden'));
 
             const targetId = (sectionKey === 'ALL_PURCHASES' || sectionKey === 'ADD_PURCHASE')
@@ -1992,10 +2140,12 @@
             if (sectionKey === 'ADD_PURCHASE') {
                 const heading = document.getElementById('pur-section-heading');
                 if (heading) heading.textContent = t('addPurchaseHeading');
+                ensurePurchaseEntryInitialized();
                 setTimeout(() => document.getElementById('pur-supplier-input')?.focus(), 80);
             } else if (sectionKey === 'ALL_PURCHASES') {
                 const heading = document.getElementById('pur-section-heading');
                 if (heading) heading.textContent = t('allPurchasesHeading');
+                ensurePurchaseEntryInitialized();
             }
 
             window.refreshActiveTabUI();
@@ -2021,6 +2171,9 @@
             renderProductCategoriesView();
             renderPurchasesSection();
             renderSupplierOrdersSection();
+            if (activeSection === 'PRODUCT_ORDERS') {
+                renderProductOrdersView();
+            }
         };
 
         function updateKpiCards() {
@@ -2260,30 +2413,195 @@
         }
 
         function openProductOrdersModal(prodId) {
-            const p = getStoreProducts().find(item => item.id === prodId);
-            if (!p) return;
-            const storeName = getCurrentStoreName();
-            const matchedSales = (window.state.sales || []).filter(s =>
-                s && (!s.businessName || s.businessName === storeName) &&
-                Array.isArray(s.items) && s.items.some(it => it.id === p.id || (it.name || '').toLowerCase() === (p.name || '').toLowerCase())
+            poSelectedProductId = prodId || 'ALL';
+            poCurrentPage = 1;
+            const toInput = document.getElementById('po-date-to');
+            if (toInput && !toInput.value) {
+                toInput.value = new Date().toISOString().split('T')[0];
+            }
+            switchWorkspaceSection('PRODUCT_ORDERS');
+        }
+
+        function toggleProductOrdersFilterPanel() {
+            document.getElementById('po-filter-panel')?.classList.toggle('hidden');
+        }
+
+        function resetProductOrdersFilter() {
+            poSelectedProductId = 'ALL';
+            const sel = document.getElementById('po-product-select');
+            if (sel) sel.value = 'ALL';
+            const fromEl = document.getElementById('po-date-from');
+            if (fromEl) fromEl.value = '2015-01-01';
+            const toEl = document.getElementById('po-date-to');
+            if (toEl) toEl.value = new Date().toISOString().split('T')[0];
+            const searchEl = document.getElementById('po-search-input');
+            if (searchEl) searchEl.value = '';
+            poCurrentPage = 1;
+            renderProductOrdersView();
+        }
+
+        function changePoPage(delta) {
+            poCurrentPage = Math.max(1, poCurrentPage + delta);
+            renderProductOrdersView();
+        }
+
+        function openStoreSwitcherModal() {
+            const stores = getOwnedMerchantStores();
+            const current = getCurrentStoreName();
+            const gridHtml = `
+                <p class="text-slate-500 mb-3">Choose which store location you want to work with</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    ${stores.map(s => {
+                        const isActive = s === current;
+                        return `
+                            <button type="button" onclick="handleSwitchActiveStore('${escapeHtml(s)}'); closeProductActionModal();"
+                                class="p-3.5 rounded-2xl border text-left flex items-center gap-3 transition ${isActive
+                                    ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white border-emerald-600 shadow-md'
+                                    : 'bg-white hover:border-emerald-500 text-slate-900 border-slate-200'}">
+                                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isActive ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-600'}">
+                                    <i class="fa-solid fa-store"></i>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <div class="font-extrabold text-sm truncate">${escapeHtml(s)}</div>
+                                    <div class="text-[11px] ${isActive ? 'text-white/90 font-semibold' : 'text-slate-500'}">
+                                        ${isActive ? '<i class="fa-solid fa-circle-check mr-1"></i> Currently Active' : 'Click to switch'}
+                                    </div>
+                                </div>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+            openProductActionModal(
+                'Select Store',
+                gridHtml,
+                `<button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Cancel</button>`,
+                'max-w-xl'
             );
+        }
 
-            const bodyHtml = matchedSales.length
-                ? `<div class="space-y-2">${matchedSales.map(s => {
-                    const line = s.items.find(it => it.id === p.id || (it.name || '').toLowerCase() === (p.name || '').toLowerCase());
-                    return `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
-                        <div>
-                            <div class="font-extrabold text-slate-900">Receipt #${escapeHtml(s.receiptNo || s.id)}</div>
-                            <div class="text-[11px] text-slate-500">${escapeHtml(s.date || '')} &bull; Customer: ${escapeHtml(s.customerName || 'Walk-in')}</div>
-                        </div>
-                        <div class="text-right font-mono">
-                            <div class="font-extrabold text-emerald-700">${line?.qty || 1}x RM ${Number(line?.price || p.sellPrice || 0).toFixed(2)}</div>
-                        </div>
-                    </div>`;
-                }).join('')}</div>`
-                : `<div class="py-6 text-center text-slate-500">No recorded POS sales orders yet for <strong>${escapeHtml(p.name)}</strong>.</div>`;
+        function renderProductOrdersView() {
+            const storeName = getCurrentStoreName();
+            const storeBadge = document.getElementById('po-store-badge-name');
+            if (storeBadge) storeBadge.textContent = storeName;
 
-            openProductActionModal(`All Orders — ${p.name}`, bodyHtml);
+            const prods = getStoreProducts();
+            const prodSel = document.getElementById('po-product-select');
+            if (prodSel) {
+                prodSel.innerHTML = `<option value="ALL">All Products</option>` +
+                    prods.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === poSelectedProductId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+                if (poSelectedProductId !== 'ALL' && !prods.some(p => p.id === poSelectedProductId)) {
+                    poSelectedProductId = 'ALL';
+                    prodSel.value = 'ALL';
+                } else {
+                    prodSel.value = poSelectedProductId;
+                }
+            }
+
+            const selectedProdObj = prods.find(p => p.id === poSelectedProductId);
+            const filterBadge = document.getElementById('po-product-filter-badge');
+            if (filterBadge) {
+                filterBadge.textContent = selectedProdObj ? `Filtered by Product: ${selectedProdObj.name}` : 'Showing All Products';
+            }
+
+            const fromDateStr = document.getElementById('po-date-from')?.value || '2015-01-01';
+            const toDateStr = document.getElementById('po-date-to')?.value || new Date().toISOString().split('T')[0];
+            const searchQ = (document.getElementById('po-search-input')?.value || '').trim().toLowerCase();
+
+            const allStoreSales = (window.state.sales || []).filter(s => s && (!s.businessName || s.businessName === storeName));
+            const filteredSales = allStoreSales.filter(s => {
+                const items = Array.isArray(s.items) ? s.items : [];
+                if (selectedProdObj) {
+                    const hasProd = items.some(it =>
+                        it.id === selectedProdObj.id ||
+                        (it.name || '').trim().toLowerCase() === (selectedProdObj.name || '').trim().toLowerCase()
+                    );
+                    if (!hasProd) return false;
+                }
+                if (searchQ) {
+                    const hay = `${s.receiptNo || s.id || ''} ${s.customerName || ''} ${items.map(i => i.name).join(' ')}`.toLowerCase();
+                    if (!hay.includes(searchQ)) return false;
+                }
+                return true;
+            });
+
+            const summaryEl = document.getElementById('po-summary-text');
+            if (summaryEl) {
+                summaryEl.innerHTML = `<strong>${filteredSales.length}</strong> Sells (<i><strong>${escapeHtml(fromDateStr)}</strong> To <strong>${escapeHtml(toDateStr)}</strong></i>)`;
+            }
+
+            const pageSize = parseInt(document.getElementById('po-page-size')?.value || '25', 10) || 25;
+            const totalSales = filteredSales.length;
+            const totalPages = Math.max(1, Math.ceil(totalSales / pageSize));
+            if (poCurrentPage > totalPages) poCurrentPage = totalPages;
+            const startIdx = (poCurrentPage - 1) * pageSize;
+            const endIdx = Math.min(startIdx + pageSize, totalSales);
+            const pageSales = filteredSales.slice(startIdx, endIdx);
+
+            const rangeEl = document.getElementById('po-page-range');
+            if (rangeEl) rangeEl.textContent = totalSales === 0 ? '0–0 of 0 sales' : `${startIdx + 1}–${endIdx} of ${totalSales} sales`;
+            const indEl = document.getElementById('po-page-indicator');
+            if (indEl) indEl.textContent = `${poCurrentPage} / ${totalPages}`;
+            const prevBtn = document.getElementById('po-prev-btn');
+            const nextBtn = document.getElementById('po-next-btn');
+            if (prevBtn) prevBtn.disabled = poCurrentPage <= 1;
+            if (nextBtn) nextBtn.disabled = poCurrentPage >= totalPages;
+
+            const container = document.getElementById('po-orders-content');
+            if (!container) return;
+
+            if (!pageSales.length) {
+                container.innerHTML = `
+                    <div class="rounded-2xl border border-sky-200 bg-sky-50/80 p-6 text-sky-950 space-y-3">
+                        <div class="flex items-center gap-2">
+                            <h4 class="font-extrabold text-base text-sky-900">Quote of the Day!</h4>
+                        </div>
+                        <p class="italic text-sm text-sky-900 leading-relaxed">
+                            ${escapeHtml(QUOTE_OF_THE_DAY.text)}
+                            <i class="fa-solid fa-face-smile text-teal-700 ml-1"></i>
+                        </p>
+                        <hr class="border-sky-200">
+                        <p class="text-xs text-sky-900">No Data for <strong>Lifetime Sales</strong>${selectedProdObj ? ` for <strong>${escapeHtml(selectedProdObj.name)}</strong>` : ''}.</p>
+                        <p class="text-xs text-sky-800">Click below or above icon to see your previous sales</p>
+                        <div class="pt-1 flex justify-center">
+                            <button type="button" onclick="toggleProductOrdersFilterPanel()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-extrabold inline-flex items-center gap-2 shadow-sm">
+                                <i class="fa-solid fa-table"></i> Previous Sales
+                            </button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="border border-slate-200 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 border-b border-slate-200 font-extrabold text-slate-600 uppercase text-[11px]">
+                            <tr>
+                                <th class="py-3 px-3">Receipt #</th>
+                                <th class="py-3 px-3">Date</th>
+                                <th class="py-3 px-3">Customer</th>
+                                <th class="py-3 px-3">Items</th>
+                                <th class="py-3 px-3 text-right">Total (RM)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${pageSales.map(s => {
+                                const itemsSummary = (s.items || []).map(i => `${i.qty || 1}x ${i.name}`).join(', ');
+                                return `
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="py-3 px-3 font-mono font-extrabold text-slate-900">#${escapeHtml(s.receiptNo || s.id)}</td>
+                                        <td class="py-3 px-3 text-slate-500">${escapeHtml(s.date || '-')}</td>
+                                        <td class="py-3 px-3 font-bold text-slate-800">${escapeHtml(s.customerName || 'Walk-in Customer')}</td>
+                                        <td class="py-3 px-3 text-slate-600">${escapeHtml(itemsSummary)}</td>
+                                        <td class="py-3 px-3 text-right font-mono font-extrabold text-emerald-700">RM ${Number(s.total || 0).toFixed(2)}</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
         }
 
         function openProductVariationsModal(prodId) {
@@ -2341,45 +2659,171 @@
 
         function jumpToAddPurchaseForProduct(prodId) {
             const p = getStoreProducts().find(item => item.id === prodId);
+            purchaseEntryRows = [{
+                productId: p ? p.id : '',
+                searchQuery: '',
+                qty: 1,
+                costPrice: p ? Number(p.costPrice || 0).toFixed(2) : '0.00',
+                sellPrice: p ? Number(p.sellPrice || 0).toFixed(2) : '0.00'
+            }];
             switchWorkspaceSection('ADD_PURCHASE');
-            if (p) {
-                const itemInp = document.getElementById('pur-item-input');
-                if (itemInp) itemInp.value = p.name;
+        }
+
+        function buildShelfLabelCardHtml(prod, templateNum, barcodeSvgId) {
+            const pName = escapeHtml(prod.name || '');
+            const pSku = escapeHtml(prod.skuCode || '');
+            const pPrice = `RM ${Number(prod.sellPrice || 0).toFixed(2)}`;
+            const pCode = escapeHtml(prod.barcode || prod.skuCode || prod.id || '89000000');
+
+            const barcodeBox = `
+                <div style="margin: 6px auto 0; text-align: center; width: 100%; max-width: 175px; overflow: hidden; box-sizing: border-box;">
+                    <svg id="${barcodeSvgId}" style="width: 100%; max-width: 100%; height: 34px; display: block; margin: 0 auto;"></svg>
+                    <div style="font-size: 10px; font-weight: bold; letter-spacing: 1px; margin-top: 2px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${pCode}</div>
+                </div>
+            `;
+
+            if (templateNum === 1) {
+                return `
+                    <div style="border: 2px dashed #ff0000; padding: 15px; width: 250px; text-align: center; font-family: Verdana, sans-serif; background-color: #f9f9f9; margin: 0 auto;">
+                        <p style="margin: 5px 0; font-size: 14px; font-weight: 600; color: #111;">${pName}</p>
+                        <p style="margin: 5px 0; font-size: 12px; color: #555;">SKU: ${pSku}</p>
+                        <p style="margin: 5px 0; font-size: 22px; font-weight: bold; color: #ff0000;">${pPrice}</p>
+                        ${barcodeBox}
+                    </div>
+                `;
             }
+            if (templateNum === 2) {
+                return `
+                    <div style="border: 1px solid #000; padding: 10px; width: 210px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 0 auto;">
+                        <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: #000;">${pName}</h3>
+                        <p style="margin: 5px 0; font-size: 14px; color: #333;">SKU: ${pSku}</p>
+                        <p style="margin: 5px 0; font-size: 20px; font-weight: bold; color: #000;">${pPrice}</p>
+                        ${barcodeBox}
+                    </div>
+                `;
+            }
+            if (templateNum === 3) {
+                return `
+                    <div style="border: 1px solid #008cba; padding: 10px; width: 250px; font-family: 'Segoe UI', sans-serif; background-color: #e6f7ff; color: #005f73; margin: 0 auto; text-align: center;">
+                        <h3 style="margin: 0; font-size: 16px; font-weight: 700;">${pName}</h3>
+                        <p style="margin: 5px 0; font-size: 14px;">SKU: ${pSku}</p>
+                        <p style="margin: 5px 0; font-size: 22px; font-weight: bold;">${pPrice}</p>
+                        ${barcodeBox}
+                    </div>
+                `;
+            }
+            if (templateNum === 4) {
+                return `
+                    <div style="border: 1px solid #000; padding: 18px; width: 270px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 0 auto;">
+                        <h3 style="margin: 0; font-size: 21px; font-weight: bold; color: #000;">${pName}</h3>
+                        <p style="margin: 8px 0; font-size: 15px; color: #333;">SKU: ${pSku}</p>
+                        <p style="margin: 8px 0; font-size: 28px; font-weight: bold; color: #ff5722;">${pPrice}</p>
+                        ${barcodeBox}
+                    </div>
+                `;
+            }
+            return `
+                <div style="border: 1px solid #ddd; padding: 15px; width: 260px; text-align: center; font-family: 'Georgia', serif; background-color: #fdfdfd; margin: 0 auto;">
+                    <h3 style="margin: 0; font-size: 19px; font-weight: 700; color: #1e293b;">${pName}</h3>
+                    <p style="margin: 5px 0; font-size: 14px; color: #475569;">SKU: ${pSku}</p>
+                    <p style="margin: 5px 0; font-size: 24px; font-weight: bold; color: #27ae60;">${pPrice}</p>
+                    ${barcodeBox}
+                </div>
+            `;
+        }
+
+        function printSelectedShelfTemplate(prodId, templateNum) {
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (!p) return;
+            const printZone = document.getElementById('shelf-label-print-area');
+            if (!printZone) return;
+
+            if (templateNum === 'STICKER_50x30') {
+                const pName = escapeHtml(p.name || '');
+                const pPrice = `RM ${Number(p.sellPrice || 0).toFixed(2)}`;
+                const pCode = escapeHtml(p.barcode || p.skuCode || '89000000');
+                printZone.innerHTML = `
+                    <div style="width: 50mm; height: 30mm; border: 1px solid #000; padding: 2mm; text-align: center; font-family: Arial, sans-serif; background: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+                        <div style="font-size: 9px; font-weight: bold; line-height: 1.1; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">${pName}</div>
+                        <svg id="shelf-print-barcode-target" style="max-width: 44mm; height: 12mm;"></svg>
+                        <div style="font-size: 8px; font-weight: bold; letter-spacing: 0.5px;">${pCode} &bull; ${pPrice}</div>
+                    </div>
+                `;
+            } else {
+                printZone.innerHTML = buildShelfLabelCardHtml(p, templateNum, 'shelf-print-barcode-target');
+            }
+
+            const barcodeVal = p.barcode || p.skuCode || p.id || '89000000';
+            try {
+                if (typeof JsBarcode !== 'undefined') {
+                    JsBarcode('#shelf-print-barcode-target', barcodeVal, {
+                        format: 'CODE128',
+                        width: 1.6,
+                        height: 30,
+                        displayValue: false,
+                        margin: 0
+                    });
+                }
+            } catch (_) {}
+            setTimeout(() => window.print(), 80);
         }
 
         function openShelfLabelModal(prodId) {
             const p = getStoreProducts().find(item => item.id === prodId);
             if (!p) return;
-            const storeName = getCurrentStoreName();
-            const barcodeVal = p.barcode || p.skuCode || '89000000';
+            const barcodeVal = p.barcode || p.skuCode || p.id || '89000000';
+            const templates = [1, 2, 3, 4, 5];
+
+            const cardsHtml = templates.map(tpl => `
+                <div class="border border-slate-200 rounded-2xl p-3.5 text-center bg-slate-50/70 shadow-xs flex flex-col justify-between gap-3">
+                    <div class="overflow-x-auto py-1 flex items-center justify-center">
+                        ${buildShelfLabelCardHtml(p, tpl, `shelf-tpl-svg-${tpl}`)}
+                    </div>
+                    <button type="button" onclick="printSelectedShelfTemplate('${escapeHtml(p.id)}', ${tpl})"
+                        class="w-full py-2 px-3 rounded-xl border border-blue-600 text-blue-700 hover:bg-blue-600 hover:text-white font-extrabold transition inline-flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> Print Template #${tpl}
+                    </button>
+                </div>
+            `).join('');
+
             const bodyHtml = `
-                <div id="shelf-label-print-area" class="border-2 border-dashed border-slate-300 rounded-2xl p-5 bg-white text-center space-y-2 max-w-xs mx-auto">
-                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">${escapeHtml(storeName)}</div>
-                    <div class="font-extrabold text-base text-slate-900 leading-tight">${escapeHtml(p.name)}</div>
-                    <div class="text-2xl font-black text-emerald-700 font-mono">RM ${Number(p.sellPrice || 0).toFixed(2)}</div>
-                    <svg id="shelf-label-barcode-svg" class="mx-auto"></svg>
-                    <div class="text-[10px] text-slate-400 font-mono">SKU: ${escapeHtml(p.skuCode || '-')} &bull; Unit: ${escapeHtml(p.quantityType || 'Set')}</div>
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                        <button type="button" onclick="printSelectedShelfTemplate('${escapeHtml(p.id)}', 'STICKER_50x30')"
+                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-sm inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-barcode"></i> Print Barcode Sticker (50×30mm)
+                        </button>
+                        <span class="text-slate-500 font-semibold">Choose an A4 Shelf Label layout below</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                        ${cardsHtml}
+                    </div>
+                    <div id="shelf-label-print-area" class="hidden print:block"></div>
                 </div>
             `;
+
             const footerHtml = `
-                <button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Close</button>
-                <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold"><i class="fa-solid fa-print mr-1"></i> Print Shelf Label</button>
+                <button type="button" onclick="closeProductActionModal()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-chevron-left"></i> Back
+                </button>
             `;
-            openProductActionModal(`Shelf Label — ${p.name}`, bodyHtml, footerHtml);
+
+            openProductActionModal(`Shelf Labels — ${p.name}`, bodyHtml, footerHtml, 'max-w-5xl');
+
             setTimeout(() => {
-                try {
-                    if (typeof JsBarcode !== 'undefined') {
-                        JsBarcode('#shelf-label-barcode-svg', barcodeVal, {
-                            format: 'CODE128',
-                            width: 1.8,
-                            height: 44,
-                            displayValue: true,
-                            fontSize: 11,
-                            margin: 4
-                        });
-                    }
-                } catch (_) {}
+                templates.forEach(tpl => {
+                    try {
+                        if (typeof JsBarcode !== 'undefined') {
+                            JsBarcode(`#shelf-tpl-svg-${tpl}`, barcodeVal, {
+                                format: 'CODE128',
+                                width: 1.5,
+                                height: 28,
+                                displayValue: false,
+                                margin: 0
+                            });
+                        }
+                    } catch (_) {}
+                });
             }, 40);
         }
 
