@@ -182,7 +182,7 @@
         }
     </style>
 
-    <!-- Firebase SDK v13.4.0 for Live Cloud Sync -->
+    <!-- Firebase SDK v13.4.0 for Live Cloud Sync (Products, Cross-Device Images & Admin-Guest Chat) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -257,6 +257,18 @@
             return Array.from(map.values());
         }
 
+        function mergeChatMessages(localChats, remoteChats) {
+            const map = new Map();
+            const addMsg = (m) => {
+                if (!m) return;
+                const key = m.id || `${m.timestamp || ''}_${m.sender || ''}_${(m.text || '').slice(0, 24)}`;
+                if (!map.has(key)) map.set(key, m);
+            };
+            (Array.isArray(localChats) ? localChats : []).forEach(addMsg);
+            (Array.isArray(remoteChats) ? remoteChats : []).forEach(addMsg);
+            return Array.from(map.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).slice(-300);
+        }
+
         window.cmposCloud = {
             ready: false,
             markLocalEdit: function () {
@@ -309,31 +321,41 @@
 
                 const applyPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
-                    if (Date.now() - lastLocalMutationAt < 8000) return;
 
                     isApplyingRemote = true;
                     try {
-                        if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                        // Always merge live chat messages immediately so admin receives guest messages in real time
+                        if (Array.isArray(data.chatMessages)) {
+                            window.state.chatMessages = mergeChatMessages(window.state.chatMessages, data.chatMessages);
+                            if (typeof window.renderChatMessages === 'function') {
+                                window.renderChatMessages(true);
+                            }
                         }
-                        if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || `${m.businessName}_${m.name}`);
+
+                        if (Date.now() - lastLocalMutationAt >= 6000) {
+                            if (Array.isArray(data.skuProducts)) {
+                                window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                            }
+                            if (Array.isArray(data.menuItems)) {
+                                window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || `${m.businessName}_${m.name}`);
+                            }
+                            if (Array.isArray(data.productCategories)) {
+                                window.state.productCategories = mergeByKey(window.state.productCategories, data.productCategories, c => c.id || `${c.businessName}_${c.name}`);
+                            }
+                            if (Array.isArray(data.purchases)) {
+                                window.state.purchases = mergeByKey(window.state.purchases, data.purchases, p => p.id);
+                            }
+                            if (Array.isArray(data.supplierOrders)) {
+                                window.state.supplierOrders = mergeByKey(window.state.supplierOrders, data.supplierOrders, s => s.id || s.orderNumber);
+                            }
+                            if (Array.isArray(data.suppliers)) {
+                                window.state.suppliers = mergeByKey(window.state.suppliers, data.suppliers, s => s.id || s.name);
+                            }
+                            if (typeof window.normalizeAllProductImages === 'function') window.normalizeAllProductImages();
+                            if (typeof window.refreshActiveTabUI === 'function') window.refreshActiveTabUI();
                         }
-                        if (Array.isArray(data.productCategories)) {
-                            window.state.productCategories = mergeByKey(window.state.productCategories, data.productCategories, c => c.id || `${c.businessName}_${c.name}`);
-                        }
-                        if (Array.isArray(data.purchases)) {
-                            window.state.purchases = mergeByKey(window.state.purchases, data.purchases, p => p.id);
-                        }
-                        if (Array.isArray(data.supplierOrders)) {
-                            window.state.supplierOrders = mergeByKey(window.state.supplierOrders, data.supplierOrders, s => s.id || s.orderNumber);
-                        }
-                        if (Array.isArray(data.suppliers)) {
-                            window.state.suppliers = mergeByKey(window.state.suppliers, data.suppliers, s => s.id || s.name);
-                        }
-                        if (typeof window.normalizeAllProductImages === 'function') window.normalizeAllProductImages();
+
                         if (typeof window.persistLocalCacheOnly === 'function') window.persistLocalCacheOnly();
-                        if (typeof window.refreshActiveTabUI === 'function') window.refreshActiveTabUI();
                     } finally {
                         isApplyingRemote = false;
                     }
@@ -361,26 +383,30 @@
                     lastLocalMutationAt = Date.now();
                     try {
                         const vault = getLocalImageVault();
-                        const compactSkus = (window.state.skuProducts || []).map(p => {
+                        // Keep primary image thumbnail (compressed ~15-35KB) inside skuProducts & menuItems so ALL guests & devices see product images directly!
+                        const syncedSkus = (window.state.skuProducts || []).map(p => {
                             if (!p) return p;
-                            const imgs = (Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []))
-                                .filter(u => typeof u === 'string' && !u.startsWith('data:'));
-                            return { ...p, images: imgs, image: imgs[0] || '', imageUrl: imgs[0] || '' };
+                            const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : (p.image ? [p.image] : []);
+                            const primary = imgs[0] || p.image || p.imageUrl || '';
+                            const cloudImgs = primary ? [primary] : [];
+                            return { ...p, images: cloudImgs, image: primary, imageUrl: primary };
                         });
-                        const compactMenus = (window.state.menuItems || []).map(m => {
+                        const syncedMenus = (window.state.menuItems || []).map(m => {
                             if (!m) return m;
-                            const imgs = (Array.isArray(m.images) ? m.images : (m.image ? [m.image] : []))
-                                .filter(u => typeof u === 'string' && !u.startsWith('data:'));
-                            return { ...m, images: imgs, image: imgs[0] || '', imageUrl: imgs[0] || '' };
+                            const imgs = Array.isArray(m.images) ? m.images.filter(Boolean) : (m.image ? [m.image] : []);
+                            const primary = imgs[0] || m.image || m.imageUrl || '';
+                            const cloudImgs = primary ? [primary] : [];
+                            return { ...m, images: cloudImgs, image: primary, imageUrl: primary };
                         });
                         await Promise.all([
                             setDoc(cloudDocRef, {
-                                skuProducts: compactSkus,
-                                menuItems: compactMenus,
+                                skuProducts: syncedSkus,
+                                menuItems: syncedMenus,
                                 productCategories: window.state.productCategories || [],
                                 purchases: window.state.purchases || [],
                                 supplierOrders: window.state.supplierOrders || [],
                                 suppliers: window.state.suppliers || [],
+                                chatMessages: (window.state.chatMessages || []).slice(-250),
                                 updatedAt: Date.now()
                             }, { merge: true }),
                             imageVaultDocRef ? setDoc(imageVaultDocRef, {
@@ -416,7 +442,7 @@
                 <img id="lightbox-img" src="" alt="Product Preview" class="max-h-full max-w-full object-contain rounded-xl">
             </div>
             <p class="text-[11px] text-center text-emerald-700 font-bold">
-                <i class="fa-solid fa-circle-check mr-1"></i> <span data-i18n="lightboxSynced">Synced with My Storefront &amp; POS</span>
+                <i class="fa-solid fa-circle-check mr-1"></i> <span data-i18n="lightboxSynced">Synced with My Storefront &amp; POS (All Devices &amp; Guests)</span>
             </p>
         </div>
     </div>
@@ -1153,6 +1179,52 @@
     </main>
 
     <!-- ===================================================================== -->
+    <!-- FLOATING ADMIN-TO-GUEST & COD LIVE CHAT WIDGET                        -->
+    <!-- ===================================================================== -->
+    <div id="cmpos-chat-widget" class="fixed bottom-4 right-4 z-[110] no-print-sheet">
+        <!-- Floating Toggle Button -->
+        <button type="button" onclick="toggleChatWidget()" class="w-13 h-13 px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all relative">
+            <i class="fa-solid fa-comments text-emerald-400 text-base"></i>
+            <span id="chat-widget-btn-label" data-i18n="liveChat">Live Chat</span>
+            <span id="chat-active-guest-badge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">0</span>
+        </button>
+
+        <!-- Chat Panel -->
+        <div id="cmpos-chat-panel" class="hidden absolute bottom-14 right-0 w-80 sm:w-96 bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+                    <span id="cmpos-chat-header-title" class="font-extrabold text-xs truncate">Merchant &amp; COD Live Chat (Sweetopiashop)</span>
+                </div>
+                <button type="button" onclick="toggleChatWidget()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Active Guest Selector Dropdown -->
+            <div id="cmpos-chat-guest-selector-bar" class="bg-slate-100 border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <label for="cmpos-chat-guest-select" class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
+                    <i class="fa-solid fa-user-check text-emerald-600"></i>
+                    <span data-i18n="chatGuestLabel">Guest:</span>
+                </label>
+                <select id="cmpos-chat-guest-select" onchange="handleChatGuestSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-900 outline-none focus:border-emerald-500">
+                    <option value="ALL" selected>All Active Guests (0)</option>
+                </select>
+            </div>
+
+            <div id="cmpos-chat-messages" class="h-64 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50 text-xs">
+                <div class="text-center text-slate-400 py-8 text-[11px]">No messages yet. Start the conversation below.</div>
+            </div>
+            <form onsubmit="handleSendChatMessage(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
+                <input type="text" id="cmpos-chat-input" required data-i18n-placeholder="chatInputPlaceholder" placeholder="Message active guest or COD rider..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- JAVASCRIPT LOGIC (SHARED STATE WITH MAIN CMPOS APP)                   -->
     <!-- ===================================================================== -->
     <script>
@@ -1180,6 +1252,11 @@
             showBarcode: true,
             showQr: true
         };
+
+        // Live Chat State
+        let isChatPanelOpen = false;
+        let selectedChatGuestKey = 'ALL';
+        let lastSeenChatCount = 0;
 
         const I18N = {
             en: {
@@ -1237,7 +1314,7 @@
                 editProductHeading: 'Edit Product:',
                 addProductSub: 'Complete product details, barcode generator, pricing & store sync',
                 cloudSynced: 'Cloud & POS Synced',
-                lightboxSynced: 'Synced with My Storefront & POS',
+                lightboxSynced: 'Synced with My Storefront & POS (All Devices & Guests)',
                 lblProductName: 'Product Name *',
                 placeholderProdName: 'e.g. Classic Brown Bag',
                 lblQuantityType: 'Quantity Type *',
@@ -1458,8 +1535,8 @@
                 toastBulkDeleted: '{count} product(s) deleted.',
                 toastDuplicatedProduct: 'Product duplicated!',
                 toastAddedVariation: 'Added variation "{name}"',
-                toastPhotoSaved: 'Photo saved to product!',
-                toastUrlSaved: 'Image URL saved to product!',
+                toastPhotoSaved: 'Photo saved & synced across devices!',
+                toastUrlSaved: 'Image URL saved & synced across devices!',
                 toastSelectAtLeastOnePurchase: 'Please select at least one product and quantity.',
                 toastUpdated: 'Updated',
                 toastPublished: 'Published',
@@ -1471,7 +1548,13 @@
                 toastPurchaseSaved: 'Purchase recorded!',
                 toastPurchaseSavedRestocked: 'Purchase recorded & stock updated!',
                 toastSupplierOrderAdded: 'Supplier delivery order added!',
-                toastStorageFull: 'Browser storage full. Use smaller images or image URLs.'
+                toastStorageFull: 'Browser storage full. Use smaller images or image URLs.',
+                liveChat: 'Live Chat',
+                chatHeaderTitle: 'Merchant & COD Live Chat ({store})',
+                chatGuestLabel: 'Guest:',
+                chatAllActiveGuests: 'All Active Guests ({count})',
+                chatEmptyMessages: 'No messages yet. Start the conversation below.',
+                chatInputPlaceholder: 'Message active guest or COD rider...'
             },
             ms: {
                 pageDocumentTitle: 'Produk, Inventori & Pembelian — My Business cmPOS',
@@ -1528,7 +1611,7 @@
                 editProductHeading: 'Sunting Produk:',
                 addProductSub: 'Lengkapkan butiran produk, penjana kod bar, harga & penyegerakan kedai',
                 cloudSynced: 'Disegerakkan ke Awan & POS',
-                lightboxSynced: 'Disegerakkan dengan Kedai & POS Saya',
+                lightboxSynced: 'Disegerakkan dengan Kedai & POS Saya (Semua Peranti & Tetamu)',
                 lblProductName: 'Nama Produk *',
                 placeholderProdName: 'cth. Beg Coklat Klasik',
                 lblQuantityType: 'Jenis Kuantiti *',
@@ -1749,8 +1832,8 @@
                 toastBulkDeleted: '{count} produk dipadamkan.',
                 toastDuplicatedProduct: 'Produk diduplikasi!',
                 toastAddedVariation: 'Variasi "{name}" ditambah',
-                toastPhotoSaved: 'Foto disimpan ke produk!',
-                toastUrlSaved: 'URL gambar disimpan ke produk!',
+                toastPhotoSaved: 'Foto disimpan & disegerakkan ke semua peranti!',
+                toastUrlSaved: 'URL gambar disimpan & disegerakkan ke semua peranti!',
                 toastSelectAtLeastOnePurchase: 'Sila pilih sekurang-kurangnya satu produk dan kuantiti.',
                 toastUpdated: 'Dikemas kini',
                 toastPublished: 'Diterbitkan',
@@ -1762,7 +1845,13 @@
                 toastPurchaseSaved: 'Pembelian direkodkan!',
                 toastPurchaseSavedRestocked: 'Pembelian direkodkan & stok dikemas kini!',
                 toastSupplierOrderAdded: 'Pesanan penghantaran pembekal ditambah!',
-                toastStorageFull: 'Storan pelayar penuh. Gunakan gambar yang lebih kecil atau URL gambar.'
+                toastStorageFull: 'Storan pelayar penuh. Gunakan gambar yang lebih kecil atau URL gambar.',
+                liveChat: 'Sembang',
+                chatHeaderTitle: 'Sembang Langsung Kedai & COD ({store})',
+                chatGuestLabel: 'Tetamu:',
+                chatAllActiveGuests: 'Semua Tetamu Aktif ({count})',
+                chatEmptyMessages: 'Tiada mesej lagi. Mulakan perbualan di bawah.',
+                chatInputPlaceholder: 'Mesej tetamu aktif atau penghantar COD...'
             },
             zh: {
                 pageDocumentTitle: '产品、库存与采购 — My Business cmPOS',
@@ -1819,7 +1908,7 @@
                 editProductHeading: '编辑产品：',
                 addProductSub: '填写产品详情、条形码生成、定价及门店同步',
                 cloudSynced: '云端与 POS 已同步',
-                lightboxSynced: '已与我的线上门店和 POS 同步',
+                lightboxSynced: '已与我的线上门店、所有设备及访客同步',
                 lblProductName: '产品名称 *',
                 placeholderProdName: '例如：经典棕色手提袋',
                 lblQuantityType: '计量单位 *',
@@ -2040,8 +2129,8 @@
                 toastBulkDeleted: '已删除 {count} 个产品。',
                 toastDuplicatedProduct: '产品已复制！',
                 toastAddedVariation: '已添加规格“{name}”',
-                toastPhotoSaved: '图片已保存到产品！',
-                toastUrlSaved: '图片链接已保存到产品！',
+                toastPhotoSaved: '图片已保存并同步至所有设备及访客！',
+                toastUrlSaved: '图片链接已保存并同步至所有设备及访客！',
                 toastSelectAtLeastOnePurchase: '请至少选择一个产品和数量。',
                 toastUpdated: '已更新',
                 toastPublished: '已发布',
@@ -2053,7 +2142,13 @@
                 toastPurchaseSaved: '采购记录已保存！',
                 toastPurchaseSavedRestocked: '采购已记录且库存已更新！',
                 toastSupplierOrderAdded: '供应商送货订单已添加！',
-                toastStorageFull: '浏览器存储空间已满，请使用更小的图片或图片链接。'
+                toastStorageFull: '浏览器存储空间已满，请使用更小的图片或图片链接。',
+                liveChat: '在线客服',
+                chatHeaderTitle: '商家与货到付款实时聊天 ({store})',
+                chatGuestLabel: '访客：',
+                chatAllActiveGuests: '所有活跃访客 ({count})',
+                chatEmptyMessages: '暂无消息，请在下方开始对话。',
+                chatInputPlaceholder: '向活跃访客或配送员发送消息...'
             }
         };
 
@@ -2124,6 +2219,10 @@
             const purHeading = document.getElementById('pur-section-heading');
             if (purHeading) {
                 purHeading.textContent = activeSection === 'ADD_PURCHASE' ? t('addPurchaseHeading') : t('allPurchasesHeading');
+            }
+
+            if (typeof window.renderChatMessages === 'function') {
+                window.renderChatMessages(false);
             }
         }
 
@@ -2208,18 +2307,200 @@
         window.state = {
             admins: [],
             currentAdmin: null,
-            activeStoreName: 'Kopi & Nasi Lemak Heritage',
+            activeStoreName: 'Sweetopiashop',
             menuItems: [],
             skuProducts: [],
             purchases: [],
             supplierOrders: [],
             suppliers: [],
             productCategories: [],
-            stockTransfers: []
+            stockTransfers: [],
+            chatMessages: []
         };
 
         /* ===================================================================== */
-        /* IMAGE EXTRACTION, PERSISTENT VAULT & MYSTORE SYNCHRONIZATION          */
+        /* LIVE ADMIN-TO-GUEST & COD CHAT WIDGET                                 */
+        /* ===================================================================== */
+        function toggleChatWidget() {
+            isChatPanelOpen = !isChatPanelOpen;
+            const panel = document.getElementById('cmpos-chat-panel');
+            if (!panel) return;
+            if (isChatPanelOpen) {
+                panel.classList.remove('hidden');
+                const storeMsgs = getStoreChatMessages();
+                lastSeenChatCount = storeMsgs.length;
+                updateChatUnreadBadge(0);
+                window.renderChatMessages(true);
+                setTimeout(() => document.getElementById('cmpos-chat-input')?.focus(), 60);
+            } else {
+                panel.classList.add('hidden');
+            }
+        }
+
+        function updateChatUnreadBadge(unreadCount) {
+            const badge = document.getElementById('chat-active-guest-badge');
+            if (!badge) return;
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function getStoreChatMessages() {
+            const storeName = getCurrentStoreName();
+            const all = Array.isArray(window.state.chatMessages) ? window.state.chatMessages : [];
+            return all.filter(m => !m.businessName || m.businessName === storeName);
+        }
+
+        function getGuestIdentifierFromMsg(msg) {
+            if (!msg) return null;
+            if (msg.guestId) return String(msg.guestId);
+            if (msg.guestEmail) return String(msg.guestEmail).toLowerCase();
+            if (msg.guestName && msg.senderRole === 'GUEST') return String(msg.guestName);
+            if (msg.senderRole === 'GUEST' && msg.sender) return String(msg.sender);
+            if (msg.targetGuestId && msg.targetGuestId !== 'ALL') return String(msg.targetGuestId);
+            return null;
+        }
+
+        function handleChatGuestSelectChange(val) {
+            selectedChatGuestKey = val || 'ALL';
+            window.renderChatMessages(true);
+        }
+
+        window.renderChatMessages = function (autoScroll = false) {
+            const storeName = getCurrentStoreName();
+            const headerTitle = document.getElementById('cmpos-chat-header-title');
+            if (headerTitle) {
+                headerTitle.textContent = t('chatHeaderTitle', { store: storeName });
+            }
+
+            const storeMsgs = getStoreChatMessages();
+
+            // Update unread badge if closed
+            if (!isChatPanelOpen) {
+                const unread = Math.max(0, storeMsgs.length - lastSeenChatCount);
+                updateChatUnreadBadge(unread);
+            } else {
+                lastSeenChatCount = storeMsgs.length;
+                updateChatUnreadBadge(0);
+            }
+
+            // Build active guests list from store messages
+            const guestsMap = new Map();
+            storeMsgs.forEach(m => {
+                const gKey = getGuestIdentifierFromMsg(m);
+                if (gKey && gKey !== 'ALL') {
+                    const label = m.guestName || (m.senderRole === 'GUEST' ? m.sender : null) || gKey;
+                    if (!guestsMap.has(gKey) || (m.guestName && guestsMap.get(gKey) === gKey)) {
+                        guestsMap.set(gKey, label);
+                    }
+                }
+            });
+
+            const guestSelect = document.getElementById('cmpos-chat-guest-select');
+            if (guestSelect) {
+                const prevVal = selectedChatGuestKey;
+                let opts = `<option value="ALL">${escapeHtml(t('chatAllActiveGuests', { count: guestsMap.size }))}</option>`;
+                guestsMap.forEach((label, key) => {
+                    opts += `<option value="${escapeHtml(key)}" ${key === prevVal ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                });
+                guestSelect.innerHTML = opts;
+                if (prevVal !== 'ALL' && !guestsMap.has(prevVal)) {
+                    selectedChatGuestKey = 'ALL';
+                }
+                guestSelect.value = selectedChatGuestKey;
+            }
+
+            const box = document.getElementById('cmpos-chat-messages');
+            if (!box) return;
+
+            const filteredMsgs = selectedChatGuestKey === 'ALL'
+                ? storeMsgs
+                : storeMsgs.filter(m => {
+                    const gKey = getGuestIdentifierFromMsg(m);
+                    return gKey === selectedChatGuestKey || m.targetGuestId === 'ALL';
+                });
+
+            if (!filteredMsgs.length) {
+                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">${escapeHtml(t('chatEmptyMessages'))}</div>`;
+                return;
+            }
+
+            box.innerHTML = filteredMsgs.map(m => {
+                const isAdmin = m.senderRole === 'ADMIN' || m.senderRole === 'MERCHANT' || m.senderRole === 'STAFF';
+                const senderLabel = escapeHtml(m.sender || (isAdmin ? 'Store Admin' : 'Guest'));
+                const timeStr = m.time || (m.timestamp ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+                const guestTag = (!isAdmin && m.guestName && selectedChatGuestKey === 'ALL')
+                    ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">${escapeHtml(m.guestName)}</span>`
+                    : (isAdmin && m.targetGuestName && m.targetGuestId !== 'ALL' && selectedChatGuestKey === 'ALL')
+                        ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-white/20 text-white text-[9px] font-bold">&rarr; ${escapeHtml(m.targetGuestName)}</span>`
+                        : '';
+
+                if (isAdmin) {
+                    return `
+                        <div class="flex flex-col items-end">
+                            <div class="text-[10px] text-slate-400 mb-0.5 font-semibold">${senderLabel} &bull; ${escapeHtml(timeStr)}</div>
+                            <div class="max-w-[85%] px-3 py-2 rounded-2xl rounded-tr-sm bg-emerald-600 text-white shadow-xs">
+                                <div class="leading-relaxed break-words">${escapeHtml(m.text || '')}${guestTag}</div>
+                            </div>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="flex flex-col items-start">
+                        <div class="text-[10px] text-slate-500 mb-0.5 font-bold">${senderLabel}${guestTag} &bull; ${escapeHtml(timeStr)}</div>
+                        <div class="max-w-[85%] px-3 py-2 rounded-2xl rounded-tl-sm bg-white border border-slate-200 text-slate-800 shadow-xs">
+                            <div class="leading-relaxed break-words">${escapeHtml(m.text || '')}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (autoScroll) {
+                box.scrollTop = box.scrollHeight;
+            }
+        };
+
+        function handleSendChatMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('cmpos-chat-input');
+            const text = (input?.value || '').trim();
+            if (!text) return;
+
+            const storeName = getCurrentStoreName();
+            const adminName = window.state.currentAdmin?.username || `${storeName} Admin`;
+            const guestSel = document.getElementById('cmpos-chat-guest-select');
+            const targetGuestId = selectedChatGuestKey || 'ALL';
+            const targetGuestName = (targetGuestId !== 'ALL' && guestSel)
+                ? (guestSel.options[guestSel.selectedIndex]?.text || targetGuestId)
+                : 'All Guests';
+
+            if (!Array.isArray(window.state.chatMessages)) window.state.chatMessages = [];
+            const now = Date.now();
+            window.state.chatMessages.push({
+                id: 'chat-' + now + '-' + Math.floor(Math.random() * 1000),
+                businessName: storeName,
+                sender: adminName,
+                senderRole: 'ADMIN',
+                targetGuestId,
+                targetGuestName,
+                guestId: targetGuestId !== 'ALL' ? targetGuestId : '',
+                guestName: targetGuestId !== 'ALL' ? targetGuestName : '',
+                text,
+                time: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                timestamp: now
+            });
+
+            input.value = '';
+            lastSeenChatCount = getStoreChatMessages().length;
+            saveState();
+            window.renderChatMessages(true);
+        }
+
+        /* ===================================================================== */
+        /* IMAGE EXTRACTION, PERSISTENT VAULT & CROSS-DEVICE/GUEST SYNC          */
         /* ===================================================================== */
         const IMAGE_VAULT_KEY = 'cmpos_product_images_vault_v1';
 
@@ -2498,6 +2779,7 @@
                     }
                 }
                 window.normalizeAllProductImages();
+                lastSeenChatCount = getStoreChatMessages().length;
             } catch (e) {
                 console.warn('State load notice:', e);
             }
@@ -2552,7 +2834,7 @@
         function getOwnedMerchantStores() {
             const user = window.state.currentAdmin;
             if (!user) {
-                return [window.state.activeStoreName || 'Kopi & Nasi Lemak Heritage'];
+                return [window.state.activeStoreName || 'Sweetopiashop'];
             }
             if (user.accessLevel === 'STAFF') {
                 const s = user.workAt || user.businessName;
@@ -2578,7 +2860,7 @@
             if (window.state.activeStoreName && stores.includes(window.state.activeStoreName)) {
                 return window.state.activeStoreName;
             }
-            window.state.activeStoreName = stores[0] || 'Kopi & Nasi Lemak Heritage';
+            window.state.activeStoreName = stores[0] || 'Sweetopiashop';
             return window.state.activeStoreName;
         }
 
@@ -2587,7 +2869,9 @@
             if (!allowed.includes(newStore)) return;
             window.state.activeStoreName = newStore;
             selectedProductIds.clear();
+            selectedChatGuestKey = 'ALL';
             apCurrentPage = 1;
+            lastSeenChatCount = getStoreChatMessages().length;
             saveState();
             window.refreshActiveTabUI();
             showToast(`${t('toastSwitched')} ${newStore}`, 'success');
@@ -2664,6 +2948,7 @@
             renderProductCategoriesView();
             renderPurchasesSection();
             renderSupplierOrdersSection();
+            window.renderChatMessages(false);
             if (activeSection === 'PRODUCT_ORDERS') {
                 renderProductOrdersView();
             }
@@ -4746,6 +5031,7 @@
             loadState();
             applyStaticTranslations();
             switchWorkspaceSection('ALL_PRODUCTS');
+            window.renderChatMessages(false);
         });
     </script>
 </body>
