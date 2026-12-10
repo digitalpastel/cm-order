@@ -99,10 +99,6 @@
         let activeThreadUnsubscribe = null;
         let activeSubscribedThreadId = null;
 
-        /**
-         * Deep-merges objects per store key so remote images, profiles, and social links
-         * saved from desktop always update other devices without losing nested keys.
-         */
         function mergeStoreRecordMap(localMap, remoteMap) {
             const out = { ...(localMap && typeof localMap === 'object' ? localMap : {}) };
             if (!remoteMap || typeof remoteMap !== 'object') return out;
@@ -131,9 +127,6 @@
             return Array.from(map.values());
         }
 
-        /**
-         * Builds a deterministic Firestore document ID for a store + guest chat thread.
-         */
         function buildChatThreadDocId(shopName, guestId) {
             const safeShop = String(shopName || 'store')
                 .trim()
@@ -148,10 +141,6 @@
             return `${safeShop}__${safeGuest}`;
         }
 
-        /**
-         * Normalizes incoming messages from a cmpos_chats_threads document and merges
-         * them into window.state.chatMessages while preserving chronological order.
-         */
         function applyChatThreadDocument(threadData, fallbackDocId = '') {
             if (!threadData || typeof threadData !== 'object' || !window.state) return;
             const threadShopName = String(threadData.shopName || threadData.businessName || '').trim();
@@ -319,10 +308,6 @@
                     }
                 };
 
-                /**
-                 * Syncs account-level store images, social links, and product items stored
-                 * inside individual cmpos_accounts documents so mobile/other devices receive desktop edits.
-                 */
                 const applyAccountDocsPayload = (remoteAccounts) => {
                     if (!Array.isArray(remoteAccounts) || !remoteAccounts.length || !window.state) return;
                     isApplyingRemote = true;
@@ -397,11 +382,6 @@
                     } catch (_) {}
                 };
 
-                /**
-                 * Subscribes in real time to the active store + guest thread document
-                 * in `cmpos_chats_threads` so replies from Store Admin, Staff, or COD Partner
-                 * arrive immediately without page reload.
-                 */
                 window.cmposCloud.subscribeChatThread = function (shopName, guestId) {
                     if (!db || !shopName || !guestId) return;
                     const threadId = buildChatThreadDocId(shopName, guestId);
@@ -428,9 +408,6 @@
                     });
                 };
 
-                /**
-                 * Pulls existing thread data from `cmpos_chats_threads` for the current store & guest.
-                 */
                 const pullActiveChatThread = async () => {
                     if (!db || !window.state) return;
                     const identity = typeof window.getOrCreatePortalGuestIdentity === 'function'
@@ -454,10 +431,6 @@
                     } catch (_) {}
                 };
 
-                /**
-                 * Writes/merges the store + guest conversation thread into `cmpos_chats_threads`
-                 * so Merchant Portal, Staff POS, and COD Partners receive messages in real time.
-                 */
                 window.cmposCloud.syncChatThread = async function (threadPayload) {
                     if (!db || !threadPayload || !threadPayload.shopName || !threadPayload.guestId) return;
                     try {
@@ -496,6 +469,10 @@
                             shopKey,
                             guestId,
                             guestName,
+                            guestLabel: guestName,
+                            status: 'online',
+                            online: true,
+                            lastSeenAt: Date.now(),
                             hiredCodPartners: Array.isArray(threadPayload.hiredCodPartners) ? threadPayload.hiredCodPartners : [],
                             messages: threadMessages,
                             lastMessage: lastMsg ? lastMsg.text : '',
@@ -533,7 +510,6 @@
                         }
                     }, () => {});
 
-                    // Real-time collection listener for cmpos_chats_threads scoped to current store & guest
                     onSnapshot(chatThreadsCollectionRef, (qs) => {
                         if (!window.state) return;
                         const identity = typeof window.getOrCreatePortalGuestIdentity === 'function'
@@ -675,7 +651,7 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <!-- Language Switcher (Visible on both Mobile & Desktop) -->
+                    <!-- Language Switcher -->
                     <div class="inline-flex items-center gap-0.5 sm:gap-1 bg-slate-100 border border-slate-200 rounded-full p-0.5 text-[10px] sm:text-[11px] font-bold">
                         <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-2 sm:px-2.5 py-1 rounded-full bg-white text-slate-900 shadow-2xs transition-all font-extrabold">EN</button>
                         <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-2 sm:px-2.5 py-1 rounded-full text-slate-500 hover:text-slate-800 transition-all">BM</button>
@@ -693,7 +669,7 @@
 
         <!-- Main Content -->
         <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
-            <!-- Empty/Missing Store Fallback (Shown only if opened without ?{storename}) -->
+            <!-- Empty/Missing Store Fallback -->
             <div id="store-missing-card" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-center space-y-3">
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">
                     <i class="fa-solid fa-store"></i>
@@ -714,7 +690,7 @@
                         <div id="guest-store-cover-banner" class="w-full h-40 sm:h-52 bg-gradient-to-r from-slate-800 via-emerald-900 to-slate-900 bg-cover bg-center relative"></div>
 
                         <div class="p-5 sm:p-6 pt-0 space-y-4">
-                            <!-- Profile Photo, Store Title & Social Media / Website Icons (Always Below Store Name) -->
+                            <!-- Profile Photo, Store Title & Social Media / Website Icons -->
                             <div class="flex items-start justify-between gap-3 -mt-10 sm:-mt-12 relative z-10">
                                 <div class="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                                     <div id="guest-store-profile-avatar" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white border-4 border-white shadow-lg overflow-hidden flex items-center justify-center text-3xl font-extrabold text-emerald-700 shrink-0">
@@ -1110,14 +1086,15 @@
             orderType: 'Walk In',
             tableOrName: '',
             guestAddress: '',
+            codFeeRate: 5.00,
+            codPartnerLabel: 'COD Delivery Fee',
+            taxRate: 0,
+            sstRate: 0,
             cart: []
         };
 
         let currentGuestIdentity = null;
 
-        /**
-         * Case-insensitive lookup helper for store-keyed maps (storeLogos, storeProfiles, etc.).
-         */
         function getStoreMapEntry(mapObj, storeName) {
             if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
             if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName]) {
@@ -1132,10 +1109,6 @@
             return null;
         }
 
-        /**
-         * Resolves a valid displayable image source (supports https://, data:image/..., or relative paths;
-         * rejects expired browser-local blob: URLs that cannot load across devices).
-         */
         function resolveValidImageSrc(rawSrc) {
             const val = String(rawSrc || '').trim();
             if (!val) return '';
@@ -1333,9 +1306,6 @@
                 .replace(/'/g, '&#39;');
         }
 
-        /**
-         * Safely normalizes an external URL provided by a store owner so it opens properly.
-         */
         function normalizeExternalUrl(rawUrl) {
             const val = String(rawUrl || '').trim();
             if (!val) return '';
@@ -1346,9 +1316,6 @@
             return `https://${val.replace(/^\/+/, '')}`;
         }
 
-        /**
-         * Resolves matching social media or website icon & styling based on key or URL domain.
-         */
         function getSocialPlatformMeta(keyHint, url) {
             const combined = `${String(keyHint || '')} ${String(url || '')}`.toLowerCase();
             if (combined.includes('facebook') || combined.includes('fb.com') || combined.includes('fb.me') || combined === 'fb') {
@@ -1387,10 +1354,6 @@
             return { label: 'Website', icon: 'fa-solid fa-globe', bg: 'bg-emerald-500/10 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-500/25' };
         }
 
-        /**
-         * Collects only populated social media & website links from Edit Store data
-         * across storeProfiles, storeSettings, storeDecorations, and adminObj.
-         */
         function collectStoreSocialLinks(profile, settings, deco, adminObj) {
             const sources = [
                 profile,
@@ -1708,9 +1671,6 @@
             if (imgEl) imgEl.src = '';
         }
 
-        /**
-         * Extracts the best valid image URL from a product or menu item object across all schema variants.
-         */
         function extractItemImageSrc(item) {
             if (!item || typeof item !== 'object') return '';
             const candidates = [
@@ -2282,12 +2242,12 @@
             const qrBox = document.getElementById('guest-merchant-qr-box');
             const qrImg = document.getElementById('guest-merchant-qr-img');
             const qrNoteEl = document.getElementById('guest-merchant-qr-note');
-            const wantsQr = String(val || '').toLowerCase().includes('qr') || String(val || '').toLowerCase().includes('duitnow');
 
+            const isQrOrTransfer = /qr|online|transfer|duitnow/i.test(String(val || ''));
             if (qrBox && qrImg) {
-                if (wantsQr && qrUrl) {
+                if (qrUrl && isQrOrTransfer) {
                     qrImg.src = qrUrl;
-                    if (qrNoteEl) qrNoteEl.textContent = qrNote || `Scan to pay ${storeName}`;
+                    if (qrNoteEl) qrNoteEl.textContent = qrNote || 'Please scan & show receipt at counter.';
                     qrBox.classList.remove('hidden');
                 } else {
                     qrBox.classList.add('hidden');
@@ -2295,66 +2255,81 @@
             }
         }
 
+        function computeGuestCartTotals() {
+            const subTotal = guestState.cart.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.qty || 1)), 0);
+            const isCod = String(guestState.orderType || '').toLowerCase().includes('cod');
+            const codFee = (isCod && subTotal > 0) ? Number(guestState.codFeeRate || 0) : 0;
+            const taxVal = subTotal * (Number(guestState.taxRate || 0) / 100);
+            const sstVal = subTotal * (Number(guestState.sstRate || 0) / 100);
+            const grandTotal = subTotal + codFee + taxVal + sstVal;
+            return { subTotal, isCod, codFee, taxVal, sstVal, grandTotal };
+        }
+
         function renderGuestCart() {
             const listEl = document.getElementById('guest-cart-items-list');
-            const countBadge = document.getElementById('guest-cart-count-badge');
+            const badgeEl = document.getElementById('guest-cart-count-badge');
             const subEl = document.getElementById('guest-cart-subtotal');
             const codRow = document.getElementById('guest-cart-cod-row');
-            const codLabelEl = document.getElementById('guest-cart-cod-label');
+            const codLabel = document.getElementById('guest-cart-cod-label');
             const codFeeEl = document.getElementById('guest-cart-cod-fee');
             const taxRow = document.getElementById('guest-cart-tax-row');
-            const taxLabelEl = document.getElementById('guest-cart-tax-label');
+            const taxLabel = document.getElementById('guest-cart-tax-label');
             const taxValEl = document.getElementById('guest-cart-tax-val');
             const sstRow = document.getElementById('guest-cart-sst-row');
-            const sstLabelEl = document.getElementById('guest-cart-sst-label');
+            const sstLabel = document.getElementById('guest-cart-sst-label');
             const sstValEl = document.getElementById('guest-cart-sst-val');
             const grandEl = document.getElementById('guest-cart-grand-total');
 
-            const totalQty = guestState.cart.reduce((s, i) => s + i.qty, 0);
-            const subTotal = guestState.cart.reduce((s, i) => s + (i.price * i.qty), 0);
-            const currentMode = document.getElementById('guest-order-type-select')?.value || guestState.orderType;
-            const isCod = String(currentMode || '').toLowerCase().includes('cod');
-            const codFee = isCod ? Number(guestState.codFeeRate || 0) : 0;
-            const taxAmt = subTotal * (Number(guestState.taxRate || 0) / 100);
-            const sstAmt = subTotal * (Number(guestState.sstRate || 0) / 100);
-            const grandTotal = subTotal + codFee + taxAmt + sstAmt;
+            const totalQty = guestState.cart.reduce((sum, it) => sum + Number(it.qty || 1), 0);
+            if (badgeEl) badgeEl.textContent = String(totalQty);
 
-            if (countBadge) countBadge.textContent = String(totalQty);
-            if (subEl) subEl.textContent = `RM ${subTotal.toFixed(2)}`;
-            if (codRow) codRow.classList.toggle('hidden', !isCod);
-            if (codLabelEl) codLabelEl.textContent = guestState.codPartnerLabel || 'COD Delivery Fee';
-            if (codFeeEl) codFeeEl.textContent = `RM ${codFee.toFixed(2)}`;
-            if (taxRow) taxRow.classList.toggle('hidden', !(guestState.taxRate > 0));
-            if (taxLabelEl) taxLabelEl.textContent = `Tax (${guestState.taxRate}%)`;
-            if (taxValEl) taxValEl.textContent = `RM ${taxAmt.toFixed(2)}`;
-            if (sstRow) sstRow.classList.toggle('hidden', !(guestState.sstRate > 0));
-            if (sstLabelEl) sstLabelEl.textContent = `SST (${guestState.sstRate}%)`;
-            if (sstValEl) sstValEl.textContent = `RM ${sstAmt.toFixed(2)}`;
-            if (grandEl) grandEl.textContent = `RM ${grandTotal.toFixed(2)}`;
-
-            if (!listEl) return;
-            if (!guestState.cart.length) {
-                listEl.innerHTML = '<p class="text-slate-400 text-center py-6">Your cart is empty. Tap "+ Add" on any item.</p>';
-                return;
+            if (listEl) {
+                if (!guestState.cart.length) {
+                    listEl.innerHTML = `<p class="text-slate-400 text-center py-6">Your cart is empty. Tap "+ Add" on any item.</p>`;
+                } else {
+                    listEl.innerHTML = guestState.cart.map((item, idx) => `
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <div class="min-w-0 flex-1">
+                                <div class="font-extrabold text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                                <div class="text-[11px] font-mono text-slate-500">RM ${Number(item.price || 0).toFixed(2)} each</div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="updateGuestCartQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-extrabold text-slate-700 flex items-center justify-center">-</button>
+                                <span class="w-5 text-center font-extrabold text-slate-900">${item.qty}</span>
+                                <button type="button" onclick="updateGuestCartQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white font-extrabold flex items-center justify-center">+</button>
+                            </div>
+                        </div>
+                    `).join('');
+                }
             }
-            listEl.innerHTML = guestState.cart.map((item, idx) => `
-                <div class="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                    <div class="min-w-0 flex-1">
-                        <div class="font-bold text-slate-900 truncate">${escapeHtml(item.name)}</div>
-                        <div class="text-[11px] font-mono text-slate-500">RM ${item.price.toFixed(2)} each</div>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" onclick="updateGuestCartQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-extrabold">-</button>
-                        <span class="w-5 text-center font-extrabold">${item.qty}</span>
-                        <button type="button" onclick="updateGuestCartQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-slate-900 text-white font-extrabold">+</button>
-                    </div>
-                </div>
-            `).join('');
+
+            const { subTotal, isCod, codFee, taxVal, sstVal, grandTotal } = computeGuestCartTotals();
+            if (subEl) subEl.textContent = `RM ${subTotal.toFixed(2)}`;
+
+            if (codRow) {
+                codRow.classList.toggle('hidden', !isCod || codFee <= 0);
+                if (codLabel) codLabel.textContent = guestState.codPartnerLabel || 'COD Delivery Fee';
+                if (codFeeEl) codFeeEl.textContent = `RM ${codFee.toFixed(2)}`;
+            }
+            if (taxRow) {
+                const hasTax = Number(guestState.taxRate || 0) > 0;
+                taxRow.classList.toggle('hidden', !hasTax);
+                if (taxLabel) taxLabel.textContent = `Tax (${guestState.taxRate}%)`;
+                if (taxValEl) taxValEl.textContent = `RM ${taxVal.toFixed(2)}`;
+            }
+            if (sstRow) {
+                const hasSst = Number(guestState.sstRate || 0) > 0;
+                sstRow.classList.toggle('hidden', !hasSst);
+                if (sstLabel) sstLabel.textContent = `SST (${guestState.sstRate}%)`;
+                if (sstValEl) sstValEl.textContent = `RM ${sstVal.toFixed(2)}`;
+            }
+            if (grandEl) grandEl.textContent = `RM ${grandTotal.toFixed(2)}`;
         }
 
         function submitGuestOrder(e) {
             e.preventDefault();
-            if (!guestState.selectedShop) {
+            const storeName = (guestState.selectedShop || '').trim();
+            if (!storeName) {
                 showToast('Please select a registered store first.', 'warning');
                 return;
             }
@@ -2362,196 +2337,223 @@
                 showToast('Please add at least one item to your cart.', 'warning');
                 return;
             }
-            const storeName = guestState.selectedShop;
-            const orderType = document.getElementById('guest-order-type-select')?.value || 'Walk In';
-            const tableOrName = document.getElementById('guest-table-or-name')?.value.trim() || 'Guest';
-            const codAddress = document.getElementById('guest-cod-address')?.value.trim() || '';
-            const payMethod = document.getElementById('guest-payment-method')?.value || 'Pay at Counter';
 
-            if (tableOrName && tableOrName.toLowerCase() !== 'guest') {
-                const identity = getOrCreatePortalGuestIdentity();
-                identity.name = tableOrName;
-                window.registerCurrentGuestPresence(false);
+            const orderType = document.getElementById('guest-order-type-select')?.value || 'Walk In';
+            const tableOrName = (document.getElementById('guest-table-or-name')?.value || '').trim();
+            const codAddress = (document.getElementById('guest-cod-address')?.value || '').trim();
+            const paymentMethod = document.getElementById('guest-payment-method')?.value || 'Cash (pay at counter)';
+            const isCod = orderType.toLowerCase().includes('cod');
+
+            if (!tableOrName) {
+                showToast('Please enter your Table No. or Name.', 'warning');
+                return;
+            }
+            if (isCod && !codAddress) {
+                showToast('Please enter your COD delivery address.', 'warning');
+                return;
             }
 
-            const isCod = String(orderType || '').toLowerCase().includes('cod');
-            const subTotal = guestState.cart.reduce((s, i) => s + (i.price * i.qty), 0);
-            const codFee = isCod ? Number(guestState.codFeeRate || 0) : 0;
-            const taxRate = Number(guestState.taxRate || 0);
-            const sstRate = Number(guestState.sstRate || 0);
-            const taxAmt = subTotal * (taxRate / 100);
-            const sstAmt = subTotal * (sstRate / 100);
-            const grandTotal = subTotal + codFee + taxAmt + sstAmt;
-            const orderNumber = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
+            const identity = getOrCreatePortalGuestIdentity();
+            const { subTotal, codFee, taxVal, sstVal, grandTotal } = computeGuestCartTotals();
+            const orderNumber = 'ORD-' + String(Date.now()).slice(-6);
+            const timestamp = new Date().toLocaleString();
+            const hiredCodList = getHiredCodPartnersForStore(storeName);
 
-            const newOrder = {
+            const orderRecord = {
                 orderNumber,
                 businessName: storeName,
+                guestId: identity.id,
+                guestName: identity.name,
                 tableOrName,
                 orderType,
-                codAddress,
-                codFee,
-                taxRate,
-                sstRate,
-                taxAmt,
-                sstAmt,
-                paymentMethod: payMethod,
+                codAddress: isCod ? codAddress : '',
+                codPartner: isCod && hiredCodList.length ? hiredCodList[0] : '',
+                paymentMethod,
                 status: 'PENDING',
-                items: guestState.cart.map(i => ({ ...i })),
+                paymentStatus: 'Unpaid',
+                items: guestState.cart.map(c => ({ ...c })),
                 subTotal,
+                codFee,
+                taxRate: guestState.taxRate || 0,
+                taxVal,
+                sstRate: guestState.sstRate || 0,
+                sstVal,
                 grandTotal,
-                timestamp: new Date().toLocaleString()
+                timestamp,
+                createdAt: Date.now()
             };
 
-            window.state.orders.unshift(newOrder);
-            guestState.cart = [];
+            if (!Array.isArray(window.state.orders)) window.state.orders = [];
+            window.state.orders.unshift(orderRecord);
             saveState();
+
+            showOrderReceiptModal(orderRecord);
+            guestState.cart = [];
             renderGuestCart();
-            openReceiptModal(orderNumber);
-            showToast(`Order ${orderNumber} placed!`, 'success');
+            showToast(`Order ${orderNumber} placed at ${storeName}!`, 'success');
         }
 
-        function openReceiptModal(orderNumber) {
-            const ord = (window.state.orders || []).find(o => o.orderNumber === orderNumber);
-            if (!ord) return;
+        function showOrderReceiptModal(order) {
+            const modal = document.getElementById('modal-receipt');
+            if (!modal || !order) return;
 
-            document.getElementById('receipt-timestamp').textContent = `${ord.businessName} • ${ord.timestamp}`;
-            document.getElementById('receipt-order-number').textContent = ord.orderNumber;
-            document.getElementById('receipt-table-or-name').textContent = ord.tableOrName;
-            document.getElementById('receipt-order-type').textContent = ord.orderType;
-            document.getElementById('receipt-paymethod-val').textContent = ord.paymentMethod || 'Pay at Counter';
+            document.getElementById('receipt-timestamp').textContent = order.timestamp || new Date().toLocaleString();
+            document.getElementById('receipt-order-number').textContent = order.orderNumber;
+            document.getElementById('receipt-table-or-name').textContent = order.tableOrName;
+            document.getElementById('receipt-order-type').textContent = order.orderType;
+
             const payBanner = document.getElementById('receipt-pay-banner');
-            if (payBanner) payBanner.textContent = `Please proceed to ${ord.paymentMethod || 'Pay at Counter'}`;
-
-            const itemsList = document.getElementById('receipt-items-list');
-            if (itemsList) {
-                itemsList.innerHTML = (ord.items || []).map(it => `
-                    <div class="grid grid-cols-12 items-center py-2.5 text-[13px]">
-                        <div class="col-span-2 text-center font-bold">${it.qty}</div>
-                        <div class="col-span-7 text-left font-medium">${escapeHtml(it.name)}</div>
-                        <div class="col-span-3 text-right font-mono">${(Number(it.price) * Number(it.qty)).toFixed(2)}</div>
-                    </div>
-                `).join('');
+            if (payBanner) {
+                const pm = String(order.paymentMethod || '').toLowerCase();
+                if (pm.includes('cod')) payBanner.textContent = 'Pay Cash on Delivery upon arrival';
+                else if (pm.includes('qr') || pm.includes('online') || pm.includes('transfer')) payBanner.textContent = 'Show Payment Proof at Counter';
+                else payBanner.textContent = 'Please proceed to Pay at Counter';
             }
 
-            document.getElementById('receipt-sub-total').textContent = `RM ${Number(ord.subTotal || 0).toFixed(2)}`;
-            const codRow = document.getElementById('receipt-cod-fee-row');
-            if (codRow) codRow.classList.toggle('hidden', !(ord.codFee > 0));
-            document.getElementById('receipt-cod-fee-val').textContent = `RM ${Number(ord.codFee || 0).toFixed(2)}`;
-            document.getElementById('receipt-tax-rate-label').textContent = String(ord.taxRate || 0);
-            document.getElementById('receipt-tax').textContent = `RM ${Number(ord.taxAmt || 0).toFixed(2)}`;
-            document.getElementById('receipt-sst-rate-label').textContent = String(ord.sstRate || 0);
-            document.getElementById('receipt-sst').textContent = `RM ${Number(ord.sstAmt || 0).toFixed(2)}`;
-            document.getElementById('receipt-grand-total').textContent = `RM ${Number(ord.grandTotal || 0).toFixed(2)}`;
+            const itemsContainer = document.getElementById('receipt-items-list');
+            if (itemsContainer) {
+                itemsContainer.innerHTML = (order.items || []).map(it => {
+                    const lineTotal = Number(it.price || 0) * Number(it.qty || 1);
+                    return `
+                        <div class="grid grid-cols-12 items-center py-2.5">
+                            <div class="col-span-2 text-center font-semibold">${it.qty}</div>
+                            <div class="col-span-7 text-left pl-2">${escapeHtml(it.name)}</div>
+                            <div class="col-span-3 text-right font-mono">${lineTotal.toFixed(2)}</div>
+                        </div>
+                    `;
+                }).join('');
+            }
 
-            document.getElementById('modal-receipt')?.classList.remove('hidden');
+            document.getElementById('receipt-sub-total').textContent = `RM ${Number(order.subTotal || 0).toFixed(2)}`;
+            const codFeeRow = document.getElementById('receipt-cod-fee-row');
+            if (codFeeRow) {
+                const hasCod = Number(order.codFee || 0) > 0;
+                codFeeRow.classList.toggle('hidden', !hasCod);
+                document.getElementById('receipt-cod-fee-val').textContent = `RM ${Number(order.codFee || 0).toFixed(2)}`;
+            }
+            document.getElementById('receipt-discount').textContent = 'RM 0.00';
+            document.getElementById('receipt-points').textContent = Math.floor(Number(order.subTotal || 0)).toFixed(2);
+            document.getElementById('receipt-tax-rate-label').textContent = String(order.taxRate || 0);
+            document.getElementById('receipt-tax').textContent = `RM ${Number(order.taxVal || 0).toFixed(2)}`;
+            document.getElementById('receipt-sst-rate-label').textContent = String(order.sstRate || 0);
+            document.getElementById('receipt-sst').textContent = `RM ${Number(order.sstVal || 0).toFixed(2)}`;
+            document.getElementById('receipt-grand-total').textContent = `RM ${Number(order.grandTotal || 0).toFixed(2)}`;
+            document.getElementById('receipt-paymethod-val').textContent = order.paymentMethod || 'Pay at Counter';
+
+            modal.classList.remove('hidden');
         }
 
         function closeReceiptModal() {
             document.getElementById('modal-receipt')?.classList.add('hidden');
         }
 
-        function renderChatMessages() {
+        /* ===================================================================== */
+        /* SCOPED REAL-TIME STORE & COD LIVE CHAT                                */
+        /* ===================================================================== */
+        function toggleChatWidget() {
+            const panel = document.getElementById('cmpos-chat-panel');
+            if (!panel) return;
+            const willOpen = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden');
+            if (willOpen) {
+                renderChatMessages();
+                setTimeout(() => document.getElementById('cmpos-chat-input')?.focus(), 60);
+            }
+        }
+
+        window.renderChatMessages = function () {
             const box = document.getElementById('cmpos-chat-messages');
-            if (!box) return;
-            const currentShop = (guestState.selectedShop || '').trim();
-            const currentShopKey = currentShop.toLowerCase();
-            if (!currentShopKey) { box.innerHTML = ''; return; }
+            const storeName = (guestState.selectedShop || '').trim();
+            if (!box || !storeName) return;
 
             const identity = getOrCreatePortalGuestIdentity();
-            const hiredCodList = getHiredCodPartnersForStore(currentShop);
-            const hiredCodKeys = new Set(hiredCodList.map(c => c.toLowerCase()));
+            const storeKey = storeName.toLowerCase();
 
             const msgs = (window.state.chatMessages || []).filter(m => {
-                if (!m || !m.shopName) return false;
-                const msgShopKey = String(m.shopName).trim().toLowerCase();
-                if (msgShopKey !== currentShopKey) return false;
-                if (m.targetGuestId && m.targetGuestId !== identity.id) return false;
+                if (!m || !m.text) return false;
+                const mShop = String(m.shopName || m.businessName || '').trim().toLowerCase();
+                if (mShop !== storeKey) return false;
                 if (m.guestId && m.guestId !== identity.id) return false;
-                if (m.senderRole === 'COD_PARTNER') {
-                    const senderKey = String(m.sender || '').trim().toLowerCase();
-                    return hiredCodKeys.size === 0 || hiredCodKeys.has(senderKey) || m.codPartnerStore === currentShop;
-                }
+                if (m.targetGuestId && m.targetGuestId !== 'ALL' && m.targetGuestId !== identity.id) return false;
                 return true;
             });
 
             if (!msgs.length) {
-                const codHint = hiredCodList.length ? ` &amp; COD Partner (${escapeHtml(hiredCodList.join(', '))})` : '';
-                box.innerHTML = `<p class="text-slate-400 text-center py-8">Start a conversation with <strong>${escapeHtml(currentShop)}</strong>${codHint}.</p>`;
+                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">Ask <strong>${escapeHtml(storeName)}</strong> a question or check your order status!</div>`;
                 return;
             }
 
             box.innerHTML = msgs.map(m => {
-                const isGuest = (m.senderRole === 'GUEST') || (m.guestId === identity.id && m.senderRole !== 'ADMIN' && m.senderRole !== 'STAFF' && m.senderRole !== 'COD_PARTNER') || (String(m.sender || '').toLowerCase() === 'guest');
-                const isCodPartner = m.senderRole === 'COD_PARTNER' || hiredCodKeys.has(String(m.sender || '').trim().toLowerCase());
-                const badgeTag = isCodPartner
-                    ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">COD Delivery</span>'
-                    : (!isGuest ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold">${escapeHtml(currentShop)}</span>` : '');
-                return `
-                    <div class="${isGuest ? 'bg-emerald-50 border-emerald-200 ml-4' : 'bg-white border-slate-200 mr-4'} p-2.5 rounded-2xl border shadow-2xs">
-                        <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5 gap-1">
-                            <span class="truncate"><strong class="text-slate-700">${escapeHtml(m.sender || identity.name)}</strong>${badgeTag}</span>
-                            <span class="shrink-0">${escapeHtml(m.time || '')}</span>
+                const isGuest = m.senderRole === 'GUEST' || m.guestId === identity.id && !m.senderRole;
+                const senderLabel = escapeHtml(m.sender || (isGuest ? identity.name : storeName));
+                const timeStr = escapeHtml(m.time || '');
+                if (isGuest) {
+                    return `
+                        <div class="bg-emerald-600 text-white p-2.5 rounded-2xl shadow-2xs ml-8">
+                            <div class="flex items-center justify-between gap-2 text-[10px] text-emerald-100 mb-0.5">
+                                <strong>${senderLabel}</strong>
+                                <span>${timeStr}</span>
+                            </div>
+                            <p class="leading-relaxed break-words">${escapeHtml(m.text)}</p>
                         </div>
-                        <p class="text-slate-800">${escapeHtml(m.text || '')}</p>
+                    `;
+                }
+                return `
+                    <div class="bg-white border border-slate-200 text-slate-800 p-2.5 rounded-2xl shadow-2xs mr-8">
+                        <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400 mb-0.5">
+                            <strong class="text-slate-700">${senderLabel}</strong>
+                            <span>${timeStr}</span>
+                        </div>
+                        <p class="leading-relaxed break-words">${escapeHtml(m.text)}</p>
                     </div>
                 `;
             }).join('');
-            box.scrollTop = box.scrollHeight;
-        }
-        window.renderChatMessages = renderChatMessages;
 
-        function toggleChatWidget() {
-            if (!guestState.selectedShop) return;
-            const panel = document.getElementById('cmpos-chat-panel');
-            if (!panel) return;
-            panel.classList.toggle('hidden');
-            if (!panel.classList.contains('hidden')) {
-                const identity = getOrCreatePortalGuestIdentity();
-                if (window.cmposCloud && typeof window.cmposCloud.subscribeChatThread === 'function') {
-                    window.cmposCloud.subscribeChatThread(guestState.selectedShop, identity.id);
-                }
-                window.registerCurrentGuestPresence(true);
-                renderChatMessages();
-            }
-        }
+            box.scrollTop = box.scrollHeight;
+        };
 
         function handleSendChatMessage(e) {
             e.preventDefault();
-            if (!guestState.selectedShop) return;
             const input = document.getElementById('cmpos-chat-input');
-            const text = input?.value.trim();
-            if (!text) return;
+            const text = (input?.value || '').trim();
+            const storeName = (guestState.selectedShop || '').trim();
+            if (!text || !storeName) return;
 
             const identity = getOrCreatePortalGuestIdentity();
-            const currentShop = guestState.selectedShop.trim();
-            const hiredCodList = getHiredCodPartnersForStore(currentShop);
-            const nowMs = Date.now();
+            const now = Date.now();
+            const timeStr = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const hiredCodPartners = getHiredCodPartnersForStore(storeName);
 
-            window.registerCurrentGuestPresence(false);
-            window.state.chatMessages.push({
-                id: 'msg-' + nowMs,
-                shopName: currentShop,
-                hiredCodPartners: hiredCodList,
-                sender: identity.name,
-                senderRole: 'GUEST',
+            const msgObj = {
+                id: `msg-${now}-${Math.floor(Math.random() * 1000)}`,
+                shopName: storeName,
+                businessName: storeName,
                 guestId: identity.id,
                 guestName: identity.name,
+                sender: identity.name,
+                senderRole: 'GUEST',
                 text,
-                createdAt: nowMs,
-                time: new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            });
+                time: timeStr,
+                createdAt: now,
+                timestamp: now
+            };
+
+            if (!Array.isArray(window.state.chatMessages)) window.state.chatMessages = [];
+            window.state.chatMessages.push(msgObj);
             input.value = '';
-            saveState();
+
+            window.registerCurrentGuestPresence(false);
+            renderChatMessages();
+
             if (window.cmposCloud && typeof window.cmposCloud.syncChatThread === 'function') {
                 window.cmposCloud.syncChatThread({
-                    shopName: currentShop,
+                    shopName: storeName,
                     guestId: identity.id,
                     guestName: identity.name,
-                    hiredCodPartners: hiredCodList
+                    hiredCodPartners
                 });
             }
-            renderChatMessages();
+            saveState();
         }
 
         function renderGlobalUpdateBanner() {
@@ -2587,15 +2589,14 @@
         function completeSystemUpdateRestart() {
             if (window.state?.systemUpdate) { window.state.systemUpdate.available = false; saveState(); }
             renderGlobalUpdateBanner();
-            showToast('System updated to latest version!', 'success');
         }
 
-        window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY) {
-                loadSavedState();
-                window.renderStorefrontPage();
+        // Keep guest online presence & chat thread heartbeat fresh while viewing storefront
+        setInterval(() => {
+            if (guestState.selectedShop) {
+                window.registerCurrentGuestPresence(false);
             }
-        });
+        }, 30000);
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
