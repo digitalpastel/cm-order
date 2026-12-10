@@ -161,18 +161,22 @@
 
         /* Print Shelf Labels Media Rule */
         @media print {
+            @page { size: A4 portrait; margin: 8mm 10mm; }
             body * { visibility: hidden; }
-            #shelf-label-print-area, #shelf-label-print-area * { visibility: visible; }
-            #shelf-label-print-area {
+            #a4-shelf-print-sheet, #a4-shelf-print-sheet * { visibility: visible; }
+            #a4-shelf-print-sheet {
                 position: fixed;
                 left: 0;
                 top: 0;
-                width: 100%;
-                padding: 16px;
-                display: flex;
-                justify-content: center;
-                align-items: center;
+                width: 100% !important;
+                min-height: auto !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                background: #ffffff !important;
+                z-index: 99999;
             }
+            .no-print-sheet { display: none !important; }
         }
     </style>
 
@@ -426,6 +430,32 @@
             </div>
             <div id="pam-body" class="space-y-3 max-h-[75vh] overflow-y-auto"></div>
             <div id="pam-footer" class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100"></div>
+        </div>
+    </div>
+
+    <!-- A4 Shelf Labels Full-Screen Print Sheet Overlay (Matching Reference Print Template #1-#5) -->
+    <div id="shelf-a4-print-overlay" class="hidden fixed inset-0 z-[145] bg-slate-200 overflow-y-auto">
+        <div class="no-print-sheet sticky top-0 z-10 text-center py-3 px-4 bg-slate-800 text-white flex justify-center items-center gap-2.5 flex-wrap shadow-md">
+            <button type="button" onclick="window.print()"
+                class="px-5 py-2.5 text-xs sm:text-sm font-extrabold bg-sky-500 hover:bg-sky-400 text-white rounded-lg inline-flex items-center gap-2 cursor-pointer transition">
+                <i class="fa-solid fa-print"></i> Print A4 Shelf Labels
+            </button>
+            <button type="button" id="a4-overlay-sticker-btn"
+                class="px-5 py-2.5 text-xs sm:text-sm font-extrabold bg-emerald-500 hover:bg-emerald-400 text-white rounded-lg inline-flex items-center gap-2 cursor-pointer transition">
+                <i class="fa-solid fa-barcode"></i> Print Barcode Sticker (50x30mm)
+            </button>
+            <button type="button" id="a4-overlay-change-tpl-btn"
+                class="px-4 py-2.5 text-xs sm:text-sm font-bold bg-slate-600 hover:bg-slate-500 text-white rounded-lg inline-flex items-center gap-2 cursor-pointer transition">
+                Change Template
+            </button>
+            <button type="button" onclick="closeA4ShelfPrintOverlay()"
+                class="px-3.5 py-2.5 text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-500 text-white rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition">
+                <i class="fa-solid fa-xmark"></i> Close
+            </button>
+        </div>
+
+        <div id="a4-shelf-print-sheet"
+            style="width: 210mm; min-height: 297mm; margin: 15px auto; padding: 10mm; background: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.1); box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: space-between; align-content: flex-start;">
         </div>
     </div>
 
@@ -2676,16 +2706,16 @@
             const pCode = escapeHtml(prod.barcode || prod.skuCode || prod.id || '89000000');
 
             const barcodeBox = `
-                <div style="margin: 6px auto 0; text-align: center; width: 100%; max-width: 175px; overflow: hidden; box-sizing: border-box;">
-                    <svg id="${barcodeSvgId}" style="width: 100%; max-width: 100%; height: 34px; display: block; margin: 0 auto;"></svg>
+                <div style="margin: 3px auto; text-align: center; width: 100%; max-width: 155px; overflow: hidden; box-sizing: border-box;">
+                    <svg id="${barcodeSvgId}" class="shelf-barcode-svg" data-code="${pCode}" style="width: 100%; max-width: 100%; height: 26px; display: block; margin: 0 auto;"></svg>
                     <div style="font-size: 10px; font-weight: bold; letter-spacing: 1px; margin-top: 2px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${pCode}</div>
                 </div>
             `;
 
             if (templateNum === 1) {
                 return `
-                    <div style="border: 2px dashed #ff0000; padding: 15px; width: 250px; text-align: center; font-family: Verdana, sans-serif; background-color: #f9f9f9; margin: 0 auto;">
-                        <p style="margin: 5px 0; font-size: 14px; font-weight: 600; color: #111;">${pName}</p>
+                    <div style="border: 2px dashed #ff0000; padding: 15px; width: 250px; text-align: center; font-family: Verdana, sans-serif; background-color: #f9f9f9; margin: 10px; box-sizing: border-box;">
+                        <p style="margin: 5px 0; font-size: 14px; color: #111;">${pName}</p>
                         <p style="margin: 5px 0; font-size: 12px; color: #555;">SKU: ${pSku}</p>
                         <p style="margin: 5px 0; font-size: 22px; font-weight: bold; color: #ff0000;">${pPrice}</p>
                         ${barcodeBox}
@@ -2694,8 +2724,8 @@
             }
             if (templateNum === 2) {
                 return `
-                    <div style="border: 1px solid #000; padding: 10px; width: 210px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 0 auto;">
-                        <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: #000;">${pName}</h3>
+                    <div style="border: 1px solid #000; padding: 10px; width: 200px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 10px; box-sizing: border-box;">
+                        <h3 style="margin: 0; font-size: 16px; color: #000;">${pName}</h3>
                         <p style="margin: 5px 0; font-size: 14px; color: #333;">SKU: ${pSku}</p>
                         <p style="margin: 5px 0; font-size: 20px; font-weight: bold; color: #000;">${pPrice}</p>
                         ${barcodeBox}
@@ -2704,8 +2734,8 @@
             }
             if (templateNum === 3) {
                 return `
-                    <div style="border: 1px solid #008cba; padding: 10px; width: 250px; font-family: 'Segoe UI', sans-serif; background-color: #e6f7ff; color: #005f73; margin: 0 auto; text-align: center;">
-                        <h3 style="margin: 0; font-size: 16px; font-weight: 700;">${pName}</h3>
+                    <div style="border: 1px solid #008cba; padding: 10px; width: 250px; font-family: 'Segoe UI', sans-serif; background-color: #e6f7ff; color: #005f73; margin: 10px; text-align: center; box-sizing: border-box;">
+                        <h3 style="margin: 0; font-size: 16px;">${pName}</h3>
                         <p style="margin: 5px 0; font-size: 14px;">SKU: ${pSku}</p>
                         <p style="margin: 5px 0; font-size: 22px; font-weight: bold;">${pPrice}</p>
                         ${barcodeBox}
@@ -2714,17 +2744,17 @@
             }
             if (templateNum === 4) {
                 return `
-                    <div style="border: 1px solid #000; padding: 18px; width: 270px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 0 auto;">
-                        <h3 style="margin: 0; font-size: 21px; font-weight: bold; color: #000;">${pName}</h3>
-                        <p style="margin: 8px 0; font-size: 15px; color: #333;">SKU: ${pSku}</p>
-                        <p style="margin: 8px 0; font-size: 28px; font-weight: bold; color: #ff5722;">${pPrice}</p>
+                    <div style="border: 1px solid #000; padding: 20px; width: 300px; text-align: center; font-family: Arial, sans-serif; background-color: #ffffff; margin: 10px; box-sizing: border-box;">
+                        <h3 style="margin: 0; font-size: 24px; font-weight: bold; color: #000;">${pName}</h3>
+                        <p style="margin: 10px 0; font-size: 18px; color: #333;">SKU: ${pSku}</p>
+                        <p style="margin: 10px 0; font-size: 32px; font-weight: bold; color: #ff5722;">${pPrice}</p>
                         ${barcodeBox}
                     </div>
                 `;
             }
             return `
-                <div style="border: 1px solid #ddd; padding: 15px; width: 260px; text-align: center; font-family: 'Georgia', serif; background-color: #fdfdfd; margin: 0 auto;">
-                    <h3 style="margin: 0; font-size: 19px; font-weight: 700; color: #1e293b;">${pName}</h3>
+                <div style="border: 1px solid #ddd; padding: 15px; width: 280px; text-align: center; font-family: 'Georgia', serif; background-color: #fdfdfd; margin: 10px; box-sizing: border-box;">
+                    <h3 style="margin: 0; font-size: 20px; color: #1e293b;">${pName}</h3>
                     <p style="margin: 5px 0; font-size: 14px; color: #475569;">SKU: ${pSku}</p>
                     <p style="margin: 5px 0; font-size: 24px; font-weight: bold; color: #27ae60;">${pPrice}</p>
                     ${barcodeBox}
@@ -2732,40 +2762,70 @@
             `;
         }
 
+        function renderAllBarcodesInContainer(containerEl, barcodeVal) {
+            if (!containerEl || typeof JsBarcode === 'undefined') return;
+            containerEl.querySelectorAll('.shelf-barcode-svg').forEach(svgEl => {
+                try {
+                    JsBarcode(svgEl, barcodeVal, {
+                        format: 'CODE128',
+                        width: 1.5,
+                        height: 26,
+                        displayValue: false,
+                        margin: 0
+                    });
+                } catch (_) {}
+            });
+        }
+
+        function closeA4ShelfPrintOverlay() {
+            document.getElementById('shelf-a4-print-overlay')?.classList.add('hidden');
+        }
+
         function printSelectedShelfTemplate(prodId, templateNum) {
             const p = getStoreProducts().find(item => item.id === prodId);
             if (!p) return;
-            const printZone = document.getElementById('shelf-label-print-area');
-            if (!printZone) return;
+            const overlay = document.getElementById('shelf-a4-print-overlay');
+            const sheet = document.getElementById('a4-shelf-print-sheet');
+            if (!overlay || !sheet) return;
+
+            closeProductActionModal();
+
+            const stickerBtn = document.getElementById('a4-overlay-sticker-btn');
+            const changeTplBtn = document.getElementById('a4-overlay-change-tpl-btn');
+            if (stickerBtn) stickerBtn.onclick = () => printSelectedShelfTemplate(prodId, 'STICKER_50x30');
+            if (changeTplBtn) changeTplBtn.onclick = () => {
+                closeA4ShelfPrintOverlay();
+                openShelfLabelModal(prodId);
+            };
+
+            const barcodeVal = p.barcode || p.skuCode || p.id || '89000000';
 
             if (templateNum === 'STICKER_50x30') {
                 const pName = escapeHtml(p.name || '');
                 const pPrice = `RM ${Number(p.sellPrice || 0).toFixed(2)}`;
-                const pCode = escapeHtml(p.barcode || p.skuCode || '89000000');
-                printZone.innerHTML = `
-                    <div style="width: 50mm; height: 30mm; border: 1px solid #000; padding: 2mm; text-align: center; font-family: Arial, sans-serif; background: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+                const pCode = escapeHtml(barcodeVal);
+                sheet.style.justifyContent = 'center';
+                sheet.style.alignContent = 'center';
+                sheet.innerHTML = `
+                    <div style="width: 50mm; height: 30mm; border: 1px solid #000; padding: 2mm; text-align: center; font-family: Arial, sans-serif; background: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; box-sizing: border-box;">
                         <div style="font-size: 9px; font-weight: bold; line-height: 1.1; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">${pName}</div>
-                        <svg id="shelf-print-barcode-target" style="max-width: 44mm; height: 12mm;"></svg>
+                        <svg class="shelf-barcode-svg" style="max-width: 44mm; height: 12mm; margin: 1mm 0;"></svg>
                         <div style="font-size: 8px; font-weight: bold; letter-spacing: 0.5px;">${pCode} &bull; ${pPrice}</div>
                     </div>
                 `;
             } else {
-                printZone.innerHTML = buildShelfLabelCardHtml(p, templateNum, 'shelf-print-barcode-target');
+                const labelCount = templateNum === 4 ? 6 : templateNum === 2 ? 12 : 8;
+                sheet.style.justifyContent = 'space-between';
+                sheet.style.alignContent = 'flex-start';
+                let cards = '';
+                for (let i = 0; i < labelCount; i++) {
+                    cards += buildShelfLabelCardHtml(p, templateNum, `a4-card-svg-${i}`);
+                }
+                sheet.innerHTML = cards;
             }
 
-            const barcodeVal = p.barcode || p.skuCode || p.id || '89000000';
-            try {
-                if (typeof JsBarcode !== 'undefined') {
-                    JsBarcode('#shelf-print-barcode-target', barcodeVal, {
-                        format: 'CODE128',
-                        width: 1.6,
-                        height: 30,
-                        displayValue: false,
-                        margin: 0
-                    });
-                }
-            } catch (_) {}
-            setTimeout(() => window.print(), 80);
+            overlay.classList.remove('hidden');
+            renderAllBarcodesInContainer(sheet, barcodeVal);
         }
 
         function openShelfLabelModal(prodId) {
@@ -2798,7 +2858,6 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                         ${cardsHtml}
                     </div>
-                    <div id="shelf-label-print-area" class="hidden print:block"></div>
                 </div>
             `;
 
@@ -2811,19 +2870,7 @@
             openProductActionModal(`Shelf Labels — ${p.name}`, bodyHtml, footerHtml, 'max-w-5xl');
 
             setTimeout(() => {
-                templates.forEach(tpl => {
-                    try {
-                        if (typeof JsBarcode !== 'undefined') {
-                            JsBarcode(`#shelf-tpl-svg-${tpl}`, barcodeVal, {
-                                format: 'CODE128',
-                                width: 1.5,
-                                height: 28,
-                                displayValue: false,
-                                margin: 0
-                            });
-                        }
-                    } catch (_) {}
-                });
+                renderAllBarcodesInContainer(document.getElementById('pam-body'), barcodeVal);
             }, 40);
         }
 
@@ -3415,7 +3462,6 @@
                     detailDesc,
                     storePrice,
                     expiryDate,
-                    expiryVisible: true,
                     images: imageUrls,
                     image: primaryImage,
                     imageUrl: primaryImage,
@@ -3605,39 +3651,214 @@
         }
 
         /* ===================================================================== */
-        /* 5. PURCHASES & STOCK RECEIVING                                        */
+        /* 5. PURCHASES & STOCK RECEIVING (MULTI-ITEM PURCHASE ENTRY)            */
         /* ===================================================================== */
+        function ensurePurchaseEntryInitialized() {
+            const dateInp = document.getElementById('pur-date-input');
+            if (dateInp && !dateInp.value) {
+                dateInp.value = new Date().toISOString().split('T')[0];
+            }
+            if (!Array.isArray(purchaseEntryRows) || purchaseEntryRows.length === 0) {
+                const prods = getStoreProducts();
+                const firstProd = prods[0] || null;
+                purchaseEntryRows = [{
+                    productId: firstProd ? firstProd.id : '',
+                    searchQuery: '',
+                    qty: 1,
+                    costPrice: firstProd ? Number(firstProd.costPrice || 0).toFixed(2) : '0.00',
+                    sellPrice: firstProd ? Number(firstProd.sellPrice || 0).toFixed(2) : '0.00'
+                }];
+            }
+        }
+
+        function addPurchaseEntryRow() {
+            const prods = getStoreProducts();
+            const defaultProd = prods[0] || null;
+            purchaseEntryRows.push({
+                productId: defaultProd ? defaultProd.id : '',
+                searchQuery: '',
+                qty: 1,
+                costPrice: defaultProd ? Number(defaultProd.costPrice || 0).toFixed(2) : '0.00',
+                sellPrice: defaultProd ? Number(defaultProd.sellPrice || 0).toFixed(2) : '0.00'
+            });
+            renderPurchaseEntryRows();
+        }
+
+        function removePurchaseEntryRow(idx) {
+            if (purchaseEntryRows.length <= 1) return;
+            purchaseEntryRows.splice(idx, 1);
+            renderPurchaseEntryRows();
+        }
+
+        function handlePurchaseRowSearch(idx, query) {
+            if (!purchaseEntryRows[idx]) return;
+            purchaseEntryRows[idx].searchQuery = query;
+            const q = query.trim().toLowerCase();
+            if (q) {
+                const matched = getStoreProducts().find(p =>
+                    (p.name || '').toLowerCase().includes(q) ||
+                    (p.skuCode || '').toLowerCase().includes(q) ||
+                    (p.barcode || '').toLowerCase().includes(q)
+                );
+                if (matched) {
+                    purchaseEntryRows[idx].productId = matched.id;
+                    purchaseEntryRows[idx].costPrice = Number(matched.costPrice || 0).toFixed(2);
+                    purchaseEntryRows[idx].sellPrice = Number(matched.sellPrice || 0).toFixed(2);
+                }
+            }
+            renderPurchaseEntryRows(true);
+        }
+
+        function handlePurchaseRowProductSelect(idx, prodId) {
+            if (!purchaseEntryRows[idx]) return;
+            purchaseEntryRows[idx].productId = prodId;
+            const p = getStoreProducts().find(item => item.id === prodId);
+            if (p) {
+                purchaseEntryRows[idx].costPrice = Number(p.costPrice || 0).toFixed(2);
+                purchaseEntryRows[idx].sellPrice = Number(p.sellPrice || 0).toFixed(2);
+            }
+            renderPurchaseEntryRows();
+        }
+
+        function handlePurchaseRowFieldChange(idx, field, val) {
+            if (!purchaseEntryRows[idx]) return;
+            purchaseEntryRows[idx][field] = val;
+            updatePurchaseEntryTotals();
+        }
+
+        function updatePurchaseEntryTotals() {
+            const countEl = document.getElementById('purchaseItemCount');
+            const totalEl = document.getElementById('purchaseTotalPreview');
+            if (countEl) countEl.textContent = String(purchaseEntryRows.length);
+            const sum = purchaseEntryRows.reduce((acc, r) => {
+                const q = Math.max(0, parseInt(r.qty, 10) || 0);
+                const c = Math.max(0, parseFloat(r.costPrice) || 0);
+                return acc + (q * c);
+            }, 0);
+            if (totalEl) totalEl.textContent = `RM ${sum.toFixed(2)}`;
+        }
+
+        function renderPurchaseEntryRows(preserveFocus = false) {
+            ensurePurchaseEntryInitialized();
+            const body = document.getElementById('purchaseItemsBody');
+            if (!body) return;
+            const prods = getStoreProducts();
+
+            body.innerHTML = purchaseEntryRows.map((row, idx) => {
+                const q = (row.searchQuery || '').trim().toLowerCase();
+                const filteredProds = q
+                    ? prods.filter(p => (p.name || '').toLowerCase().includes(q) || (p.skuCode || '').toLowerCase().includes(q))
+                    : prods;
+                const optionsList = filteredProds.length ? filteredProds : prods;
+
+                return `
+                    <div class="grid grid-cols-12 gap-2 px-3 py-2.5 items-center bg-white">
+                        <div class="col-span-5 space-y-1">
+                            <input type="text" value="${escapeHtml(row.searchQuery || '')}"
+                                oninput="handlePurchaseRowSearch(${idx}, this.value)"
+                                placeholder="Search product..." autocomplete="off"
+                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs font-semibold outline-none focus:border-teal-500">
+                            <select required onchange="handlePurchaseRowProductSelect(${idx}, this.value)"
+                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-teal-500">
+                                <option value="">-- Select Product --</option>
+                                ${optionsList.map(p => `
+                                    <option value="${escapeHtml(p.id)}" ${p.id === row.productId ? 'selected' : ''}>
+                                        ${escapeHtml(p.name)}
+                                    </option>
+                                `).join('')}
+                            </select>
+                        </div>
+                        <div class="col-span-2">
+                            <input type="number" required step="1" min="1" value="${escapeHtml(row.qty)}"
+                                oninput="handlePurchaseRowFieldChange(${idx}, 'qty', this.value)"
+                                placeholder="Quantity"
+                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-extrabold text-center outline-none focus:border-teal-500">
+                        </div>
+                        <div class="col-span-2">
+                            <input type="number" required step="0.01" min="0" value="${escapeHtml(row.costPrice)}"
+                                oninput="handlePurchaseRowFieldChange(${idx}, 'costPrice', this.value)"
+                                placeholder="Amount"
+                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono font-bold text-right outline-none focus:border-teal-500">
+                        </div>
+                        <div class="col-span-2">
+                            <input type="number" required step="0.01" min="0" value="${escapeHtml(row.sellPrice)}"
+                                oninput="handlePurchaseRowFieldChange(${idx}, 'sellPrice', this.value)"
+                                placeholder="Amount"
+                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono font-bold text-right text-emerald-700 outline-none focus:border-teal-500">
+                        </div>
+                        <div class="col-span-1 text-center">
+                            <button type="button" onclick="removePurchaseEntryRow(${idx})" ${purchaseEntryRows.length <= 1 ? 'disabled' : ''}
+                                title="Remove"
+                                class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-35 disabled:cursor-not-allowed">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updatePurchaseEntryTotals();
+        }
+
         function handleSavePurchaseRecord(e) {
             e.preventDefault();
             const storeName = getCurrentStoreName();
-            const supplier = document.getElementById('pur-supplier-input').value.trim();
-            const itemName = document.getElementById('pur-item-input').value.trim();
-            const qty = parseInt(document.getElementById('pur-qty-input').value, 10) || 1;
-            const totalCost = parseFloat(document.getElementById('pur-cost-input').value) || 0;
+            const supplier = (document.getElementById('pur-supplier-input')?.value || '').trim() || 'Not Applicable';
+            const purchaseDate = document.getElementById('pur-date-input')?.value || new Date().toISOString().split('T')[0];
 
-            window.state.purchases.unshift({
-                id: 'pur-' + Date.now(),
-                businessName: storeName,
-                supplier,
-                itemName,
-                qty,
-                totalCost,
-                date: new Date().toLocaleDateString()
-            });
-
-            const matchedProd = getStoreProducts().find(p => (p.name || '').toLowerCase() === itemName.toLowerCase());
-            if (matchedProd) {
-                matchedProd.qty = Number(matchedProd.qty || 0) + qty;
-                if (qty > 0 && totalCost > 0) {
-                    matchedProd.costPrice = Number((totalCost / qty).toFixed(2));
-                }
-                matchedProd.updatedAt = Date.now();
+            const validRows = purchaseEntryRows.filter(r => r.productId && (parseInt(r.qty, 10) || 0) > 0);
+            if (!validRows.length) {
+                showToast('Please select at least one product and quantity.', 'warning');
+                return;
             }
 
-            e.target.reset();
+            let restockedAny = false;
+            validRows.forEach((row, i) => {
+                const matchedProd = getStoreProducts().find(p => p.id === row.productId);
+                const qty = parseInt(row.qty, 10) || 1;
+                const unitCost = parseFloat(row.costPrice) || 0;
+                const unitSell = parseFloat(row.sellPrice) || 0;
+                const lineTotalCost = Number((qty * unitCost).toFixed(2));
+                const itemName = matchedProd ? matchedProd.name : 'Unknown Product';
+
+                window.state.purchases.unshift({
+                    id: 'pur-' + (Date.now() + i),
+                    businessName: storeName,
+                    supplier,
+                    itemName,
+                    qty,
+                    unitCost,
+                    sellPrice: unitSell,
+                    totalCost: lineTotalCost,
+                    date: purchaseDate
+                });
+
+                if (matchedProd) {
+                    matchedProd.qty = Number(matchedProd.qty || 0) + qty;
+                    if (unitCost > 0) matchedProd.costPrice = unitCost;
+                    if (unitSell > 0) {
+                        matchedProd.sellPrice = unitSell;
+                        matchedProd.storePrice = unitSell;
+                    }
+                    matchedProd.updatedAt = Date.now();
+                    restockedAny = true;
+
+                    const linkedMenu = (window.state.menuItems || []).find(m =>
+                        m && m.businessName === storeName && (m.skuProductId === matchedProd.id || m.name === matchedProd.name)
+                    );
+                    if (linkedMenu && unitSell > 0) {
+                        linkedMenu.price = unitSell;
+                        linkedMenu.sellPrice = unitSell;
+                        linkedMenu.updatedAt = Date.now();
+                    }
+                }
+            });
+
+            purchaseEntryRows = [];
+            ensurePurchaseEntryInitialized();
             saveState();
             window.refreshActiveTabUI();
-            showToast(matchedProd ? t('toastPurchaseSavedRestocked') : t('toastPurchaseSaved'), 'success');
+            showToast(restockedAny ? t('toastPurchaseSavedRestocked') : t('toastPurchaseSaved'), 'success');
         }
 
         function deletePurchaseRecord(purId) {
@@ -3651,10 +3872,15 @@
             const badge = document.getElementById('purchases-store-badge-name');
             if (badge) badge.textContent = storeName;
 
-            const dl = document.getElementById('pur-existing-products-list');
-            if (dl) {
-                dl.innerHTML = getStoreProducts().map(p => `<option value="${escapeHtml(p.name)}"></option>`).join('');
+            const supDl = document.getElementById('pur-suppliers-datalist');
+            if (supDl) {
+                const names = new Set(['Not Applicable']);
+                (window.state.suppliers || []).forEach(s => { if (s && s.name) names.add(s.name); });
+                (window.state.purchases || []).forEach(p => { if (p && p.supplier) names.add(p.supplier); });
+                supDl.innerHTML = Array.from(names).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
             }
+
+            renderPurchaseEntryRows();
 
             const list = (window.state.purchases || []).filter(p => p.businessName === storeName);
             const tbody = document.getElementById('purchases-tbody');
