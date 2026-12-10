@@ -688,25 +688,52 @@
                             <option value="Inch">Inch</option>
                             <option value="Kilogram">Kilogram</option>
                             <option value="Kilometer">Kilometer</option>
+                            <option value="Litre">Litre</option>
+                            <option value="m2">m2</option>
+                            <option value="Meter">Meter</option>
+                            <option value="Metric Ton">Metric Ton</option>
+                            <option value="Microgram">Microgram</option>
+                            <option value="Mile">Mile</option>
+                            <option value="Miligram">Miligram</option>
+                            <option value="MiliLitre">MiliLitre</option>
+                            <option value="Milimeter">Milimeter</option>
+                            <option value="Ounce">Ounce</option>
+                            <option value="Pack">Pack</option>
+                            <option value="Pair">Pair</option>
+                            <option value="Piece">Piece</option>
+                            <option value="Pound">Pound</option>
+                            <option value="Roll">Roll</option>
+                            <option value="Set" selected>Set</option>
+                            <option value="Strip">Strip</option>
+                            <option value="Ton">Ton</option>
+                            <option value="Unit">Unit</option>
+                            <option value="Yard">Yard</option>
+                        </select>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                         <label for="pm-sku-input" data-i18n="lblSku" class="block font-bold text-slate-700 mb-1">SKU</label>
-                        <input type="text" id="pm-sku-input" placeholder="SKU" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-semibold outline-none focus:border-emerald-500">
+                        <input type="text" id="pm-sku-input" placeholder="SKU (auto-generates if empty)" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-semibold outline-none focus:border-emerald-500">
                         <div class="mt-1.5">
                             <button type="button" onclick="generateSubPageProductSku()" class="px-3 py-1.5 rounded-lg border border-indigo-500 text-indigo-700 hover:bg-indigo-50 font-bold inline-flex items-center gap-1.5 text-[11px]">
-                                <i class="fa-solid fa-wand-magic-sparkles"></i> <span data-i18n="btnGenerateSku">Generate SKU</span>
+                                <i class="fa-solid fa-hashtag"></i> <span data-i18n="btnGenerateSku">Generate SKU</span>
                             </button>
                         </div>
                     </div>
 
                     <div>
-                        <label for="pm-barcode-input" data-i18n="lblBarcode" class="block font-bold text-slate-700 mb-1">Barcode</label>
-                        <input type="text" id="pm-barcode-input" placeholder="Barcode" oninput="renderProductBarcodePreview(); renderProductQrPreview();" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
-                        <div id="pe-barcode-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1">
+                        <label for="pm-barcode-input" data-i18n="lblBarcode" class="block font-bold text-slate-700 mb-1">Barcode (SVG)</label>
+                        <input type="text" id="pm-barcode-input" placeholder="Leave blank if none" oninput="renderProductBarcodePreview(); renderProductQrPreview();" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
+                        <div id="pe-barcode-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1.5">
                             <svg id="barcode-svg" class="mx-auto max-w-full"></svg>
-                            <div>
+                            <div class="flex items-center justify-center gap-3">
                                 <button type="button" onclick="downloadSubPageBarcodeSvg()" class="text-sky-600 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
-                                    <i class="fa-solid fa-download"></i> <span data-i18n="btnDownload">Download</span>
+                                    <i class="fa-solid fa-download"></i> <span data-i18n="btnDownload">Download SVG</span>
+                                </button>
+                                <button type="button" onclick="clearSubPageProductBarcode()" class="text-rose-600 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
+                                    <i class="fa-solid fa-trash-can"></i> <span data-i18n="btnRemove">Remove</span>
                                 </button>
                             </div>
                         </div>
@@ -718,14 +745,17 @@
                     </div>
 
                     <div>
-                        <label for="pm-qr-input" data-i18n="lblQrCode" class="block font-bold text-slate-700 mb-1">QR Code (Price &amp; Info)</label>
-                        <input type="text" id="pm-qr-input" placeholder="Auto or custom QR text" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-xs font-semibold outline-none focus:border-emerald-500">
-                        <div id="pe-qr-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1">
+                        <label for="pm-qr-input" data-i18n="lblQrCode" class="block font-bold text-slate-700 mb-1">QR Code (SVG — Price &amp; Info)</label>
+                        <input type="text" id="pm-qr-input" placeholder="Leave blank if no QR code" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-xs font-semibold outline-none focus:border-emerald-500">
+                        <div id="pe-qr-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1.5">
                             <div id="product-qr-box" class="inline-flex items-center justify-center bg-white p-1.5 rounded-lg border border-slate-200"></div>
-                            <div class="text-[10px] font-bold text-emerald-700">Scan with phone to view price</div>
-                            <div>
-                                <button type="button" onclick="downloadSubPageQrPng()" class="text-emerald-700 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
-                                    <i class="fa-solid fa-download"></i> <span data-i18n="btnDownloadQr">Download QR</span>
+                            <div class="text-[10px] font-bold text-emerald-700">SVG QR — Scan with phone to view price &amp; SKU</div>
+                            <div class="flex items-center justify-center gap-3">
+                                <button type="button" onclick="downloadSubPageQrSvg()" class="text-emerald-700 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
+                                    <i class="fa-solid fa-download"></i> <span data-i18n="btnDownloadQr">Download SVG</span>
+                                </button>
+                                <button type="button" onclick="clearSubPageProductQr()" class="text-rose-600 hover:underline font-bold inline-flex items-center gap-1 text-[11px]">
+                                    <i class="fa-solid fa-trash-can"></i> <span data-i18n="btnRemove">Remove</span>
                                 </button>
                             </div>
                         </div>
@@ -1144,6 +1174,12 @@
         // All Orders (Sales Report) State
         let poSelectedProductId = 'ALL';
         let poCurrentPage = 1;
+
+        // Shelf Label Display Preferences (Barcode & QR Code toggles)
+        let shelfLabelPrefs = {
+            showBarcode: true,
+            showQr: true
+        };
 
         const QUOTE_OF_THE_DAY = {
             text: '"People who are unable to motivate themselves must be content with mediocrity, no matter how impressive their other talents." -- Andrew Carnegie'
@@ -2717,20 +2753,36 @@
             const pName = escapeHtml(prod.name || '');
             const pSku = escapeHtml(prod.skuCode || '');
             const pPrice = `RM ${Number(prod.sellPrice || 0).toFixed(2)}`;
-            const pCode = escapeHtml(prod.barcode || prod.skuCode || prod.id || '89000000');
+            const rawBarcode = (prod.barcode || '').trim();
+            const rawQrData = (prod.qrCodeData || '').trim();
 
-            const codesBox = `
-                <div style="margin: 6px auto 0; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box;">
-                    <div style="text-align: center; flex: 1; max-width: 132px; overflow: hidden; box-sizing: border-box;">
+            const hasBarcode = Boolean(rawBarcode) && shelfLabelPrefs.showBarcode;
+            const hasQr = Boolean(rawQrData) && shelfLabelPrefs.showQr;
+            const pCode = escapeHtml(rawBarcode);
+
+            let codesBox = '';
+            if (hasBarcode || hasQr) {
+                const barcodePart = hasBarcode ? `
+                    <div style="text-align: center; flex: 1; max-width: ${hasQr ? '132px' : '165px'}; overflow: hidden; box-sizing: border-box;">
                         <svg id="${barcodeSvgId}" class="shelf-barcode-svg" data-code="${pCode}" style="width: 100%; max-width: 100%; height: 28px; display: block; margin: 0 auto;"></svg>
                         <div style="font-size: 9px; font-weight: bold; letter-spacing: 0.8px; margin-top: 2px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${pCode}</div>
                     </div>
+                ` : '';
+
+                const qrPart = hasQr ? `
                     <div style="text-align: center; flex-shrink: 0; background: #fff; padding: 3px; border: 1px solid #cbd5e1; border-radius: 4px;">
-                        <div class="shelf-qr-box" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;"></div>
-                        <div style="font-size: 7px; font-weight: 800; color: #059669; margin-top: 1px; line-height: 1;">SCAN PRICE</div>
+                        <div class="shelf-qr-box" data-qr-size="44" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;"></div>
+                        <div style="font-size: 7px; font-weight: 800; color: #059669; margin-top: 1px; line-height: 1;">SCAN PHONE</div>
                     </div>
-                </div>
-            `;
+                ` : '';
+
+                codesBox = `
+                    <div style="margin: 6px auto 0; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box;">
+                        ${barcodePart}
+                        ${qrPart}
+                    </div>
+                `;
+            }
 
             if (templateNum === 1) {
                 return `
@@ -2782,21 +2834,38 @@
             `;
         }
 
-        function buildProductPriceQrPayload(prod) {
-            const store = getCurrentStoreName();
-            const pName = prod?.name || 'Product';
-            const pPrice = `RM ${Number(prod?.sellPrice || 0).toFixed(2)}`;
-            const pSku = prod?.skuCode || '-';
-            const pCode = prod?.barcode || prod?.skuCode || prod?.id || '';
-            return `${store}\n${pName}\nPrice: ${pPrice}\nSKU: ${pSku}\nBarcode: ${pCode}`;
+        function renderSvgQrIntoElement(el, text, size) {
+            if (!el || !text || typeof QRCode === 'undefined') return;
+            el.innerHTML = '';
+            try {
+                new QRCode(el, {
+                    text,
+                    width: size,
+                    height: size,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M,
+                    useSVG: true
+                });
+                const svg = el.querySelector('svg');
+                if (svg) {
+                    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                    svg.style.width = `${size}px`;
+                    svg.style.height = `${size}px`;
+                    svg.style.display = 'block';
+                }
+            } catch (_) {}
         }
 
         function renderAllBarcodesInContainer(containerEl, barcodeVal, prodObj) {
             if (!containerEl) return;
-            if (typeof JsBarcode !== 'undefined') {
+            const rawBarcode = (barcodeVal || '').trim();
+            const rawQrText = (prodObj?.qrCodeData || '').trim();
+
+            if (rawBarcode && typeof JsBarcode !== 'undefined') {
                 containerEl.querySelectorAll('.shelf-barcode-svg').forEach(svgEl => {
                     try {
-                        JsBarcode(svgEl, barcodeVal, {
+                        JsBarcode(svgEl, rawBarcode, {
                             format: 'CODE128',
                             width: 1.4,
                             height: 28,
@@ -2806,21 +2875,10 @@
                     } catch (_) {}
                 });
             }
-            if (typeof QRCode !== 'undefined') {
-                const qrText = buildProductPriceQrPayload(prodObj || { barcode: barcodeVal });
+            if (rawQrText && typeof QRCode !== 'undefined') {
                 containerEl.querySelectorAll('.shelf-qr-box').forEach(qrEl => {
                     const size = parseInt(qrEl.dataset.qrSize || '44', 10) || 44;
-                    qrEl.innerHTML = '';
-                    try {
-                        new QRCode(qrEl, {
-                            text: qrText,
-                            width: size,
-                            height: size,
-                            colorDark: '#000000',
-                            colorLight: '#ffffff',
-                            correctLevel: QRCode.CorrectLevel.M
-                        });
-                    } catch (_) {}
+                    renderSvgQrIntoElement(qrEl, rawQrText, size);
                 });
             }
         }
@@ -2846,12 +2904,15 @@
                 openShelfLabelModal(prodId);
             };
 
-            const barcodeVal = p.barcode || p.skuCode || p.id || '89000000';
+            const rawBarcode = (p.barcode || '').trim();
+            const rawQrData = (p.qrCodeData || '').trim();
+            const showBc = Boolean(rawBarcode) && shelfLabelPrefs.showBarcode;
+            const showQr = Boolean(rawQrData) && shelfLabelPrefs.showQr;
 
             if (templateNum === 'STICKER_50x30') {
                 const pName = escapeHtml(p.name || '');
                 const pPrice = `RM ${Number(p.sellPrice || 0).toFixed(2)}`;
-                const pCode = escapeHtml(barcodeVal);
+                const pCode = escapeHtml(rawBarcode);
                 sheet.style.justifyContent = 'center';
                 sheet.style.alignContent = 'center';
                 sheet.innerHTML = `
@@ -2860,12 +2921,15 @@
                             <div style="font-size: 8.5px; font-weight: bold; line-height: 1.1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1;">${pName}</div>
                             <div style="font-size: 10px; font-weight: 900; color: #000; white-space: nowrap;">${pPrice}</div>
                         </div>
-                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; flex: 1; padding-top: 1px;">
-                            <div style="flex: 1; text-align: center; overflow: hidden;">
-                                <svg class="shelf-barcode-svg" style="max-width: 31mm; height: 11mm; margin: 0 auto; display: block;"></svg>
-                                <div style="font-size: 7px; font-weight: bold; letter-spacing: 0.4px; margin-top: 1px;">${pCode}</div>
-                            </div>
-                            <div class="shelf-qr-box" data-qr-size="42" style="width: 42px; height: 42px; flex-shrink: 0;"></div>
+                        <div style="display: flex; align-items: center; justify-content: ${showBc && showQr ? 'space-between' : 'center'}; gap: 4px; flex: 1; padding-top: 1px;">
+                            ${showBc ? `
+                                <div style="flex: 1; text-align: center; overflow: hidden;">
+                                    <svg class="shelf-barcode-svg" style="max-width: ${showQr ? '31mm' : '44mm'}; height: 11mm; margin: 0 auto; display: block;"></svg>
+                                    <div style="font-size: 7px; font-weight: bold; letter-spacing: 0.4px; margin-top: 1px;">${pCode}</div>
+                                </div>
+                            ` : ''}
+                            ${showQr ? `<div class="shelf-qr-box" data-qr-size="42" style="width: 42px; height: 42px; flex-shrink: 0;"></div>` : ''}
+                            ${!showBc && !showQr ? `<div style="font-size: 9px; color: #64748b;">SKU: ${escapeHtml(p.skuCode || '-')}</div>` : ''}
                         </div>
                     </div>
                 `;
@@ -2881,13 +2945,23 @@
             }
 
             overlay.classList.remove('hidden');
-            renderAllBarcodesInContainer(sheet, barcodeVal, p);
+            renderAllBarcodesInContainer(sheet, rawBarcode, p);
+        }
+
+        function toggleShelfLabelOption(prodId, key) {
+            shelfLabelPrefs[key] = !shelfLabelPrefs[key];
+            openShelfLabelModal(prodId);
         }
 
         function openShelfLabelModal(prodId) {
             const p = getStoreProducts().find(item => item.id === prodId);
             if (!p) return;
-            const barcodeVal = p.barcode || p.skuCode || p.id || '89000000';
+            const rawBarcode = (p.barcode || '').trim();
+            const rawQrData = (p.qrCodeData || '').trim();
+
+            if (!rawBarcode) shelfLabelPrefs.showBarcode = false;
+            if (!rawQrData) shelfLabelPrefs.showQr = false;
+
             const templates = [1, 2, 3, 4, 5];
 
             const cardsHtml = templates.map(tpl => `
@@ -2902,15 +2976,82 @@
                 </div>
             `).join('');
 
+            const bcBtnActive = rawBarcode && shelfLabelPrefs.showBarcode;
+            const qrBtnActive = rawQrData && shelfLabelPrefs.showQr;
+
             const bodyHtml = `
                 <div class="space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                    <!-- Guide Box Explaining Barcode vs QR Code on Shelf Labels -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-sky-50/80 border border-sky-200 rounded-2xl p-3.5 text-slate-800">
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-barcode"></i>
+                            </div>
+                            <div>
+                                <div class="font-extrabold text-xs text-slate-900">Barcode (SVG) — Untuk Mesin Pengimbas POS</div>
+                                <p class="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+                                    Sesuai untuk pengimbas laser / kamera kaunter POS supaya juruwang dapat imbas kod produk dengan pantas semasa pembayaran.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-qrcode"></i>
+                            </div>
+                            <div>
+                                <div class="font-extrabold text-xs text-emerald-900">QR Code (SVG) — Sesuai Untuk Imbasan Telefon (Phone)</div>
+                                <p class="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+                                    Sesuai diimbas terus menggunakan kamera telefon pintar pelanggan atau staf untuk memaparkan <strong>harga produk, nombor SKU, nama kedai &amp; butiran produk</strong>.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Option Controls: Select Barcode and/or QR Code + Print 50x30mm Sticker -->
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-extrabold text-slate-700 mr-1">Pilihan Label:</span>
+
+                            <button type="button" ${!rawBarcode ? 'disabled' : ''}
+                                onclick="toggleShelfLabelOption('${escapeHtml(p.id)}', 'showBarcode')"
+                                class="px-3 py-1.5 rounded-xl font-extrabold border inline-flex items-center gap-1.5 transition ${!rawBarcode
+                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                    : bcBtnActive
+                                        ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">
+                                <i class="fa-solid ${bcBtnActive ? 'fa-square-check text-emerald-400' : 'fa-square text-slate-300'}"></i>
+                                <i class="fa-solid fa-barcode"></i>
+                                <span>Barcode ${!rawBarcode ? '(Tiada / Kosong)' : ''}</span>
+                            </button>
+
+                            <button type="button" ${!rawQrData ? 'disabled' : ''}
+                                onclick="toggleShelfLabelOption('${escapeHtml(p.id)}', 'showQr')"
+                                class="px-3 py-1.5 rounded-xl font-extrabold border inline-flex items-center gap-1.5 transition ${!rawQrData
+                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                    : qrBtnActive
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'}">
+                                <i class="fa-solid ${qrBtnActive ? 'fa-square-check text-white' : 'fa-square text-slate-300'}"></i>
+                                <i class="fa-solid fa-qrcode"></i>
+                                <span>QR Code ${!rawQrData ? '(Tidak Dijana / Kosong)' : ''}</span>
+                            </button>
+                        </div>
+
                         <button type="button" onclick="printSelectedShelfTemplate('${escapeHtml(p.id)}', 'STICKER_50x30')"
                             class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-sm inline-flex items-center gap-1.5">
-                            <i class="fa-solid fa-barcode"></i> Print Barcode + QR Sticker (50×30mm)
+                            <i class="fa-solid fa-print"></i> Print Sticker (50×30mm)
                         </button>
-                        <span class="text-slate-500 font-semibold"><i class="fa-solid fa-qrcode text-emerald-600 mr-1"></i> Scan QR with phone to view product price</span>
                     </div>
+
+                    ${!rawQrData ? `
+                        <div class="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold flex items-center justify-between gap-2">
+                            <span><i class="fa-solid fa-circle-info mr-1"></i> QR Code dibiarkan kosong untuk produk ini, jadi ia tidak dimasukkan ke dalam label rak.</span>
+                            <button type="button" onclick="closeProductActionModal(); editProductById('${escapeHtml(p.id)}');" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold whitespace-nowrap">
+                                Jana QR di Edit
+                            </button>
+                        </div>
+                    ` : ''}
+
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                         ${cardsHtml}
                     </div>
@@ -2926,7 +3067,7 @@
             openProductActionModal(`Shelf Labels — ${p.name}`, bodyHtml, footerHtml, 'max-w-5xl');
 
             setTimeout(() => {
-                renderAllBarcodesInContainer(document.getElementById('pam-body'), barcodeVal, p);
+                renderAllBarcodesInContainer(document.getElementById('pam-body'), rawBarcode, p);
             }, 40);
         }
 
@@ -3195,6 +3336,128 @@
             switchWorkspaceSection('ADD_PRODUCT');
         }
 
+        function generateSubPageProductSku() {
+            const nameVal = (document.getElementById('pm-prod-name')?.value || '').trim();
+            const prefix = nameVal
+                .replace(/[^a-zA-Z0-9]/g, '')
+                .toUpperCase()
+                .slice(0, 3)
+                .padEnd(3, 'P');
+            const randNum = Math.floor(100000 + Math.random() * 900000);
+            const skuCode = `SKU-${prefix}-${randNum}`;
+            const skuInp = document.getElementById('pm-sku-input');
+            if (skuInp) {
+                skuInp.value = skuCode;
+                renderProductQrPreview();
+            }
+        }
+
+        function clearSubPageProductBarcode() {
+            const input = document.getElementById('pm-barcode-input');
+            if (input) {
+                input.value = '';
+                renderProductBarcodePreview();
+                renderProductQrPreview();
+            }
+        }
+
+        function generateSubPageProductBarcode() {
+            let base12 = '955';
+            for (let i = 0; i < 9; i++) base12 += Math.floor(Math.random() * 10);
+            const code = base12 + String(computeEan13CheckDigit(base12));
+            const input = document.getElementById('pm-barcode-input');
+            if (input) {
+                input.value = code;
+                renderProductBarcodePreview();
+                renderProductQrPreview();
+            }
+        }
+
+        function buildFormProductQrPayload() {
+            const store = getCurrentStoreName();
+            const name = (document.getElementById('pm-prod-name')?.value || '').trim() || 'Product';
+            const sell = parseFloat(document.getElementById('pm-prod-sell-price')?.value || '0') || 0;
+            const sku = (document.getElementById('pm-sku-input')?.value || '').trim() || '-';
+            const barcode = (document.getElementById('pm-barcode-input')?.value || '').trim() || '-';
+            return `${store}\n${name}\nPrice: RM ${sell.toFixed(2)}\nSKU: ${sku}\nBarcode: ${barcode}`;
+        }
+
+        function generateSubPageProductQr() {
+            if (!document.getElementById('pm-sku-input')?.value.trim()) {
+                generateSubPageProductSku();
+            }
+            const qrInp = document.getElementById('pm-qr-input');
+            if (qrInp) {
+                qrInp.value = buildFormProductQrPayload();
+                delete qrInp.dataset.manuallyEdited;
+                renderProductQrPreview(true);
+            }
+        }
+
+        function clearSubPageProductQr() {
+            const qrInp = document.getElementById('pm-qr-input');
+            const previewArea = document.getElementById('pe-qr-preview-area');
+            const genArea = document.getElementById('generate-qr-area');
+            const qrBox = document.getElementById('product-qr-box');
+            if (qrInp) {
+                qrInp.value = '';
+                delete qrInp.dataset.manuallyEdited;
+            }
+            if (qrBox) qrBox.innerHTML = '';
+            previewArea?.classList.add('hidden');
+            genArea?.classList.remove('hidden');
+        }
+
+        function renderProductQrPreview(forceShow = false) {
+            const qrInp = document.getElementById('pm-qr-input');
+            const previewArea = document.getElementById('pe-qr-preview-area');
+            const genArea = document.getElementById('generate-qr-area');
+            const qrBox = document.getElementById('product-qr-box');
+            if (!qrInp || !previewArea || !qrBox) return;
+
+            if (document.activeElement === qrInp) {
+                qrInp.dataset.manuallyEdited = '1';
+            }
+
+            const hasPreviewOpen = !previewArea.classList.contains('hidden');
+            if (!forceShow && !hasPreviewOpen && !qrInp.value.trim()) {
+                previewArea.classList.add('hidden');
+                genArea?.classList.remove('hidden');
+                return;
+            }
+
+            if (!qrInp.dataset.manuallyEdited && (forceShow || hasPreviewOpen)) {
+                qrInp.value = buildFormProductQrPayload();
+            }
+
+            const textVal = qrInp.value.trim();
+            if (!textVal) {
+                previewArea.classList.add('hidden');
+                genArea?.classList.remove('hidden');
+                return;
+            }
+
+            previewArea.classList.remove('hidden');
+            genArea?.classList.add('hidden');
+            renderSvgQrIntoElement(qrBox, textVal, 96);
+        }
+
+        function downloadSubPageQrSvg() {
+            const qrBox = document.getElementById('product-qr-box');
+            if (!qrBox) return;
+            const svg = qrBox.querySelector('svg');
+            if (!svg) return;
+            const svgStr = new XMLSerializer().serializeToString(svg);
+            const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const sku = (document.getElementById('pm-sku-input')?.value || 'product').trim();
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `qr_${sku}.svg`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
         function editProductById(prodId) {
             const p = getStoreProducts().find(item => item.id === prodId);
             if (!p) return;
@@ -3233,147 +3496,7 @@
             peTempImages = cleanUrls.map(url => ({ url, rotate: 0 }));
             renderPeImagesGallery();
             renderProductBarcodePreview();
-            renderProductQrPreview();
-        }
-        function generateSubPageProductSku() {
-            const nameVal = (document.getElementById('pm-prod-name')?.value || '').trim();
-            const prefix = nameVal
-                .replace(/[^a-zA-Z0-9]/g, '')
-                .toUpperCase()
-                .slice(0, 3)
-                .padEnd(3, 'P');
-            const randNum = Math.floor(100000 + Math.random() * 900000);
-            const skuCode = `SKU-${prefix}-${randNum}`;
-            const skuInp = document.getElementById('pm-sku-input');
-            if (skuInp) {
-                skuInp.value = skuCode;
-                renderProductQrPreview();
-            }
-        }
-
-        function generateSubPageProductBarcode() {
-            let base12 = '955';
-            for (let i = 0; i < 9; i++) base12 += Math.floor(Math.random() * 10);
-            const code = base12 + String(computeEan13CheckDigit(base12));
-            const input = document.getElementById('pm-barcode-input');
-            if (input) {
-                input.value = code;
-                renderProductBarcodePreview();
-                renderProductQrPreview();
-            }
-        }
-
-        function buildFormProductQrPayload() {
-            const store = getCurrentStoreName();
-            const name = (document.getElementById('pm-prod-name')?.value || '').trim() || 'Product';
-            const sell = parseFloat(document.getElementById('pm-prod-sell-price')?.value || '0') || 0;
-            const sku = (document.getElementById('pm-sku-input')?.value || '').trim() || '-';
-            const barcode = (document.getElementById('pm-barcode-input')?.value || '').trim() || '-';
-            return `${store}\n${name}\nPrice: RM ${sell.toFixed(2)}\nSKU: ${sku}\nBarcode: ${barcode}`;
-        }
-
-        function generateSubPageProductQr() {
-            if (!document.getElementById('pm-sku-input')?.value.trim()) {
-                generateSubPageProductSku();
-            }
-            if (!document.getElementById('pm-barcode-input')?.value.trim()) {
-                generateSubPageProductBarcode();
-            }
-            const qrInp = document.getElementById('pm-qr-input');
-            if (qrInp) {
-                qrInp.value = buildFormProductQrPayload();
-                delete qrInp.dataset.manuallyEdited;
-                renderProductQrPreview(true);
-            }
-        }
-
-        function renderProductQrPreview(forceShow = false) {
-            const qrInp = document.getElementById('pm-qr-input');
-            const previewArea = document.getElementById('pe-qr-preview-area');
-            const qrBox = document.getElementById('product-qr-box');
-            if (!qrInp || !previewArea || !qrBox) return;
-
-            if (document.activeElement === qrInp) {
-                qrInp.dataset.manuallyEdited = '1';
-            }
-
-            const hasPreviewOpen = !previewArea.classList.contains('hidden');
-            if (!forceShow && !hasPreviewOpen && !qrInp.value.trim()) {
-                return;
-            }
-
-            if (!qrInp.dataset.manuallyEdited) {
-                qrInp.value = buildFormProductQrPayload();
-            }
-
-            const textVal = qrInp.value.trim();
-            if (!textVal) {
-                previewArea.classList.add('hidden');
-                return;
-            }
-
-            previewArea.classList.remove('hidden');
-            qrBox.innerHTML = '';
-            if (typeof QRCode !== 'undefined') {
-                try {
-                    new QRCode(qrBox, {
-                        text: textVal,
-                        width: 96,
-                        height: 96,
-                        colorDark: '#000000',
-                        colorLight: '#ffffff',
-                        correctLevel: QRCode.CorrectLevel.M
-                    });
-                } catch (_) {}
-            }
-        }
-
-        function downloadSubPageQrPng() {
-            const qrBox = document.getElementById('product-qr-box');
-            if (!qrBox) return;
-            const canvas = qrBox.querySelector('canvas');
-            const img = qrBox.querySelector('img');
-            const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
-            if (!dataUrl) return;
-            const sku = (document.getElementById('pm-sku-input')?.value || 'product').trim();
-            const a = document.createElement('a');
-            a.href = dataUrl;
-            a.download = `qr_${sku}.png`;
-            a.click();
-        }
-
-        function editProductById(prodId) {
-            const p = getStoreProducts().find(item => item.id === prodId);
-            if (!p) return;
-            switchWorkspaceSection('ADD_PRODUCT');
-            document.getElementById('pe-editing-id').value = p.id;
-            document.getElementById('pe-form-heading').textContent = `${t('editProductHeading')} ${p.name}`;
-            document.getElementById('pe-submit-btn').textContent = t('btnUpdateProduct');
-
-            document.getElementById('pm-prod-name').value = p.name || '';
-            document.getElementById('pm-quantity-type').value = p.quantityType || 'Set';
-            document.getElementById('pm-sku-input').value = p.skuCode || '';
-            document.getElementById('pm-barcode-input').value = p.barcode || '';
-            document.getElementById('pm-prod-expiry').value = p.expiryDate || '';
-            document.getElementById('pm-prod-qty').value = p.qty ?? 0;
-            document.getElementById('pm-prod-cost').value = Number(p.costPrice || 0).toFixed(2);
-            document.getElementById('pm-prod-sell-price').value = Number(p.sellPrice || 0).toFixed(2);
-            document.getElementById('pm-commission-rate').value = p.commissionRate ?? '';
-            document.getElementById('pm-limit-num').value = p.limitNum ?? 5;
-            document.getElementById('pm-prod-category').value = p.category || 'Not Applicable';
-            document.getElementById('pm-prod-notes').value = p.notes || '';
-            document.getElementById('pm-short-desc').value = p.shortDesc || '';
-            document.getElementById('pm-detail-desc').value = p.detailDesc || '';
-            const storePriceEl = document.getElementById('pm-store-price');
-            if (storePriceEl) {
-                storePriceEl.value = p.storePrice ?? p.sellPrice ?? 0;
-                storePriceEl.dataset.manuallyEdited = '1';
-            }
-
-            const cleanUrls = getCleanProductImageList(p);
-            peTempImages = cleanUrls.map(url => ({ url, rotate: 0 }));
-            renderPeImagesGallery();
-            renderProductBarcodePreview();
+            renderProductQrPreview(Boolean(p.qrCodeData));
         }
 
         function deleteProductById(prodId) {
@@ -3423,17 +3546,6 @@
             }
             const mod = sum % 10;
             return mod === 0 ? 0 : 10 - mod;
-        }
-
-        function generateSubPageProductBarcode() {
-            let base12 = '955';
-            for (let i = 0; i < 9; i++) base12 += Math.floor(Math.random() * 10);
-            const code = base12 + String(computeEan13CheckDigit(base12));
-            const input = document.getElementById('pm-barcode-input');
-            if (input) {
-                input.value = code;
-                renderProductBarcodePreview();
-            }
         }
 
         function renderProductBarcodePreview() {
@@ -3545,7 +3657,7 @@
             const editingId = document.getElementById('pe-editing-id')?.value || '';
             const name = document.getElementById('pm-prod-name').value.trim();
             const quantityType = document.getElementById('pm-quantity-type')?.value || 'Set';
-            const barcode = document.getElementById('pm-barcode-input').value.trim() || String(89000000 + Math.floor(Math.random() * 999999));
+            const barcode = document.getElementById('pm-barcode-input').value.trim();
             let skuInput = document.getElementById('pm-sku-input').value.trim();
             if (!skuInput) {
                 const prefix = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3).padEnd(3, 'P');
