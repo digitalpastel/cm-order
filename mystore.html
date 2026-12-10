@@ -64,7 +64,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, getDocs, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
@@ -76,6 +76,23 @@
         };
 
         let isApplyingRemote = false;
+
+        /**
+         * Deep-merges per-store maps so remote images, profiles, settings, and social links
+         * saved from desktop synchronize cleanly across mobile and other devices.
+         */
+        function mergeStoreRecordMap(localMap, remoteMap) {
+            const out = { ...(localMap && typeof localMap === 'object' ? localMap : {}) };
+            if (!remoteMap || typeof remoteMap !== 'object') return out;
+            Object.entries(remoteMap).forEach(([key, val]) => {
+                if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
+                    out[key] = { ...out[key], ...val };
+                } else if (val !== undefined && val !== null && val !== '') {
+                    out[key] = val;
+                }
+            });
+            return out;
+        }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
             const map = new Map();
@@ -117,6 +134,7 @@
                 }
 
                 const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                const usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
 
                 const applyCloudPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
@@ -130,10 +148,18 @@
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || (m.businessName + '_' + m.name));
+                            window.state.menuItems = mergeByKey(
+                                window.state.menuItems,
+                                data.menuItems,
+                                m => m.id || `${(m.businessName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
+                            );
                         }
                         if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                            window.state.skuProducts = mergeByKey(
+                                window.state.skuProducts,
+                                data.skuProducts,
+                                p => p.id || `${(p.businessName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                            );
                         }
                         if (Array.isArray(data.orders)) {
                             window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
@@ -145,16 +171,19 @@
                             window.state.activeGuests = mergeByKey(window.state.activeGuests, data.activeGuests, g => g.id || g.guestId || g.name);
                         }
                         if (data.storeLogos && typeof data.storeLogos === 'object') {
-                            window.state.storeLogos = { ...window.state.storeLogos, ...data.storeLogos };
+                            window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, data.storeLogos);
                         }
                         if (data.storeCovers && typeof data.storeCovers === 'object') {
-                            window.state.storeCovers = { ...window.state.storeCovers, ...data.storeCovers };
+                            window.state.storeCovers = mergeStoreRecordMap(window.state.storeCovers, data.storeCovers);
                         }
                         if (data.storeDecorations && typeof data.storeDecorations === 'object') {
-                            window.state.storeDecorations = { ...window.state.storeDecorations, ...data.storeDecorations };
+                            window.state.storeDecorations = mergeStoreRecordMap(window.state.storeDecorations, data.storeDecorations);
                         }
                         if (data.storeProfiles && typeof data.storeProfiles === 'object') {
-                            window.state.storeProfiles = { ...window.state.storeProfiles, ...data.storeProfiles };
+                            window.state.storeProfiles = mergeStoreRecordMap(window.state.storeProfiles, data.storeProfiles);
+                        }
+                        if (data.storeSettings && typeof data.storeSettings === 'object') {
+                            window.state.storeSettings = mergeStoreRecordMap(window.state.storeSettings, data.storeSettings);
                         }
                         if (typeof window.persistLocalCacheOnly === 'function') {
                             window.persistLocalCacheOnly();
@@ -173,19 +202,116 @@
                     }
                 };
 
+                /**
+                 * Syncs account-level store images, social links, and product items stored
+                 * inside individual cmpos_accounts documents across devices.
+                 */
+                const applyAccountDocsPayload = (remoteAccounts) => {
+                    if (!Array.isArray(remoteAccounts) || !remoteAccounts.length || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        window.state.admins = mergeByKey(
+                            window.state.admins,
+                            remoteAccounts,
+                            a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                        );
+
+                        remoteAccounts.forEach(acc => {
+                            if (!acc || acc.deleted) return;
+                            const bName = String(acc.businessName || acc.workAt || '').trim();
+                            if (!bName) return;
+
+                            const accLogo = acc.logoUrl || acc.profilePhoto || acc.profilePicture || acc.storeLogo || acc.photo || '';
+                            if (accLogo) {
+                                window.state.storeLogos[bName] = accLogo;
+                            }
+
+                            const accCover = acc.coverPhoto || acc.coverImage || acc.bannerUrl || '';
+                            if (accCover) {
+                                window.state.storeCovers[bName] = accCover;
+                            }
+
+                            if (acc.storeProfile && typeof acc.storeProfile === 'object') {
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    ...acc.storeProfile
+                                };
+                            }
+
+                            if (acc.storeDecoration && typeof acc.storeDecoration === 'object') {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    ...acc.storeDecoration
+                                };
+                            }
+
+                            if (Array.isArray(acc.menuItems) && acc.menuItems.length) {
+                                window.state.menuItems = mergeByKey(
+                                    window.state.menuItems,
+                                    acc.menuItems,
+                                    m => m.id || `${(m.businessName || bName).toLowerCase()}_${(m.name || '').toLowerCase()}`
+                                );
+                            }
+
+                            if (Array.isArray(acc.skuProducts) && acc.skuProducts.length) {
+                                window.state.skuProducts = mergeByKey(
+                                    window.state.skuProducts,
+                                    acc.skuProducts,
+                                    p => p.id || `${(p.businessName || bName).toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                                );
+                            }
+                        });
+
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                        if (typeof window.renderMyStorePage === 'function') {
+                            window.renderMyStorePage();
+                        }
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
+                const pullAllAccountDocs = async () => {
+                    if (!usersCollectionRef || !window.state) return;
+                    try {
+                        const snap = await getDocs(usersCollectionRef);
+                        const remoteAccounts = [];
+                        snap.forEach(d => {
+                            if (d.exists()) remoteAccounts.push(d.data());
+                        });
+                        if (remoteAccounts.length > 0) {
+                            applyAccountDocsPayload(remoteAccounts);
+                        }
+                    } catch (_) {}
+                };
+
                 const initialSnap = await getDoc(cloudDocRef);
                 if (initialSnap.exists()) {
                     applyCloudPayload(initialSnap.data());
                 }
+                await pullAllAccountDocs();
 
                 onSnapshot(cloudDocRef, (snap) => {
                     if (snap.exists()) applyCloudPayload(snap.data());
+                }, () => {});
+
+                onSnapshot(usersCollectionRef, (qs) => {
+                    const accs = [];
+                    qs.forEach(d => { if (d.exists()) accs.push(d.data()); });
+                    if (accs.length > 0) {
+                        applyAccountDocsPayload(accs);
+                    }
                 }, () => {});
 
                 window.cmposCloud.ready = true;
                 window.cmposCloud.save = async function () {
                     if (isApplyingRemote || !window.state) return;
                     try {
+                        if (!auth?.currentUser) {
+                            try { await signInAnonymously(auth); } catch (_) {}
+                        }
                         await setDoc(cloudDocRef, {
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
@@ -194,9 +320,12 @@
                             storeCovers: window.state.storeCovers || {},
                             storeDecorations: window.state.storeDecorations || {},
                             storeProfiles: window.state.storeProfiles || {},
+                            storeSettings: window.state.storeSettings || {},
                             updatedAt: Date.now()
                         }, { merge: true });
-                    } catch (_) {}
+                    } catch (saveErr) {
+                        console.warn('Firestore save notice:', saveErr);
+                    }
                 };
             } catch (err) {
                 console.warn('Cloud fallback to local storage:', err);
@@ -285,8 +414,8 @@
 
                     <!-- Hero Body with Left Admin Profile Picture -->
                     <div class="p-5 sm:p-6 pt-0 space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-10 sm:-mt-12 relative z-10">
-                            <div class="flex items-start sm:items-end gap-3.5 min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-3 -mt-10 sm:-mt-12 relative z-10">
+                            <div class="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                                 <!-- Left Profile Picture -->
                                 <div class="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-md border border-slate-200 shrink-0 overflow-hidden">
                                     <img id="guest-admin-profile-img" src="" alt="Admin Profile Picture" class="hidden w-full h-full object-cover rounded-xl">
@@ -302,17 +431,19 @@
                                     </label>
                                 </div>
 
-                                <!-- Store Name & Icon-Only Social / Marketplace Links (Beside or Stacked Cleanly Below) -->
-                                <div class="pt-11 sm:pt-12 min-w-0 flex-1">
-                                    <div id="guest-store-title-row" class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                                        <h3 id="guest-store-name-heading" class="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight break-words">Storefront</h3>
+                                <!-- Store Name & Icon-Only Social / Website Links (Always Stacked Cleanly Below Store Name) -->
+                                <div class="pt-11 sm:pt-13 min-w-0 flex-1">
+                                    <div id="guest-store-title-row" class="flex flex-col items-start gap-1.5">
+                                        <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Storefront</h3>
                                         <div id="guest-store-social-icons" class="hidden flex flex-wrap items-center gap-1.5"></div>
                                     </div>
                                     <div id="guest-store-meta-badges" class="flex flex-wrap items-center gap-1.5 mt-1.5"></div>
                                 </div>
                             </div>
 
-                            <span id="guest-store-category-pill" class="self-start sm:self-end px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-bold shrink-0">Store</span>
+                            <div class="pt-11 sm:pt-13 shrink-0">
+                                <span id="guest-store-category-pill" class="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-2xs whitespace-nowrap">Store</span>
+                            </div>
                         </div>
 
                         <p id="guest-store-about-text" class="text-xs text-slate-500">Browse items, add to cart &amp; place your order instantly.</p>
@@ -579,7 +710,8 @@
             storeLogos: {},
             storeCovers: {},
             storeDecorations: {},
-            storeProfiles: {}
+            storeProfiles: {},
+            storeSettings: {}
         };
 
         let guestState = {
@@ -602,9 +734,72 @@
                 .replace(/'/g, '&#39;');
         }
 
+        /**
+         * Case-insensitive lookup helper for store-keyed maps (storeLogos, storeProfiles, etc.).
+         */
+        function getStoreMapEntry(mapObj, storeName) {
+            if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
+            if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName]) {
+                return mapObj[storeName];
+            }
+            const targetKey = String(storeName).trim().toLowerCase();
+            for (const [k, v] of Object.entries(mapObj)) {
+                if (String(k).trim().toLowerCase() === targetKey && v) {
+                    return v;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Resolves a valid displayable image source (supports https://, data:image/..., or relative paths;
+         * rejects expired browser-local blob: URLs that cannot load across devices).
+         */
+        function resolveValidImageSrc(rawSrc) {
+            const val = String(rawSrc || '').trim();
+            if (!val) return '';
+            if (/^blob:/i.test(val)) return '';
+            if (/^(javascript|vbscript):/i.test(val)) return '';
+            return val;
+        }
+
+        /**
+         * Compresses uploaded desktop/mobile images to keep data URLs well under Firestore limits
+         * so they sync reliably across all devices.
+         */
+        function compressImageFileToDataUrl(file, maxDim = 960, quality = 0.82) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Failed to read image file'));
+                reader.onload = (ev) => {
+                    const dataUrl = ev.target?.result;
+                    if (!dataUrl) return reject(new Error('Empty image data'));
+                    const img = new Image();
+                    img.onerror = () => resolve(dataUrl);
+                    img.onload = () => {
+                        let { width, height } = img;
+                        if (width <= maxDim && height <= maxDim && dataUrl.length < 350000) {
+                            resolve(dataUrl);
+                            return;
+                        }
+                        const scale = Math.min(maxDim / width, maxDim / height, 1);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(width * scale);
+                        canvas.height = Math.round(height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = dataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
         function sanitizeExternalUrl(raw) {
             const val = String(raw || '').trim();
             if (!val) return '';
+            if (/^(javascript|data|vbscript|blob):/i.test(val)) return '';
             if (/^https?:\/\//i.test(val)) return val;
             if (/^(wa\.me|api\.whatsapp\.com|facebook\.com|www\.facebook\.com|fb\.com|threads\.net|www\.threads\.net|instagram\.com|www\.instagram\.com|tiktok\.com|www\.tiktok\.com|youtube\.com|www\.youtube\.com|youtu\.be|x\.com|twitter\.com|t\.me|telegram\.me|linkedin\.com|www\.linkedin\.com|shopee\.|www\.shopee\.|lazada\.|www\.lazada\.)/i.test(val)) {
                 return 'https://' + val;
@@ -628,109 +823,143 @@
             return '';
         }
 
-        function buildStoreSocialIconButtons(profile, adminObj, storeName) {
-            const p = profile || {};
-            const a = adminObj || {};
-            const linksMap = (p.socialLinks && typeof p.socialLinks === 'object')
-                ? p.socialLinks
-                : ((a.socialLinks && typeof a.socialLinks === 'object') ? a.socialLinks : {});
-
-            const platforms = [
-                {
-                    key: 'facebook',
-                    label: 'Facebook',
-                    raw: p.facebookUrl || p.facebook || linksMap.facebook || a.facebookUrl || a.facebook || '',
-                    iconHtml: '<i class="fa-brands fa-facebook-f text-[12px]"></i>',
-                    btnClass: 'bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2] hover:text-white border-[#1877F2]/25'
-                },
-                {
-                    key: 'threads',
-                    label: 'Threads',
-                    raw: p.threadsUrl || p.threads || linksMap.threads || a.threadsUrl || a.threads || '',
-                    iconHtml: '<i class="fa-brands fa-threads text-[12px]"></i>',
-                    btnClass: 'bg-slate-900/10 text-slate-900 hover:bg-slate-900 hover:text-white border-slate-900/20'
-                },
-                {
-                    key: 'instagram',
-                    label: 'Instagram',
-                    raw: p.instagramUrl || p.instagram || linksMap.instagram || a.instagramUrl || a.instagram || '',
-                    iconHtml: '<i class="fa-brands fa-instagram text-[13px]"></i>',
-                    btnClass: 'bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F] hover:text-white border-[#E4405F]/25'
-                },
-                {
-                    key: 'tiktok',
-                    label: 'TikTok',
-                    raw: p.tiktokUrl || p.tiktok || linksMap.tiktok || a.tiktokUrl || a.tiktok || '',
-                    iconHtml: '<i class="fa-brands fa-tiktok text-[12px]"></i>',
-                    btnClass: 'bg-slate-950/10 text-slate-950 hover:bg-slate-950 hover:text-white border-slate-950/20'
-                },
-                {
-                    key: 'whatsapp',
-                    label: 'WhatsApp',
-                    raw: p.whatsappUrl || p.whatsapp || p.whatsappNumber || linksMap.whatsapp || a.whatsappUrl || a.whatsapp || a.whatsappNumber || '',
-                    isWhatsApp: true,
-                    iconHtml: '<i class="fa-brands fa-whatsapp text-[13px]"></i>',
-                    btnClass: 'bg-[#25D366]/15 text-[#15803d] hover:bg-[#25D366] hover:text-white border-[#25D366]/30'
-                },
-                {
-                    key: 'youtube',
-                    label: 'YouTube',
-                    raw: p.youtubeUrl || p.youtube || linksMap.youtube || a.youtubeUrl || a.youtube || '',
-                    iconHtml: '<i class="fa-brands fa-youtube text-[12px]"></i>',
-                    btnClass: 'bg-[#FF0000]/10 text-[#FF0000] hover:bg-[#FF0000] hover:text-white border-[#FF0000]/25'
-                },
-                {
-                    key: 'x',
-                    label: 'X',
-                    raw: p.xUrl || p.twitterUrl || p.x || p.twitter || linksMap.x || linksMap.twitter || a.xUrl || a.twitterUrl || '',
-                    iconHtml: '<i class="fa-brands fa-x-twitter text-[12px]"></i>',
-                    btnClass: 'bg-slate-900/10 text-slate-900 hover:bg-slate-900 hover:text-white border-slate-900/20'
-                },
-                {
-                    key: 'telegram',
-                    label: 'Telegram',
-                    raw: p.telegramUrl || p.telegram || linksMap.telegram || a.telegramUrl || a.telegram || '',
-                    iconHtml: '<i class="fa-brands fa-telegram text-[13px]"></i>',
-                    btnClass: 'bg-[#26A5E4]/12 text-[#0284c7] hover:bg-[#26A5E4] hover:text-white border-[#26A5E4]/25'
-                },
-                {
-                    key: 'linkedin',
-                    label: 'LinkedIn',
-                    raw: p.linkedinUrl || p.linkedin || linksMap.linkedin || a.linkedinUrl || a.linkedin || '',
-                    iconHtml: '<i class="fa-brands fa-linkedin-in text-[12px]"></i>',
-                    btnClass: 'bg-[#0A66C2]/10 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white border-[#0A66C2]/25'
-                },
-                {
-                    key: 'shopee',
+        function getSocialPlatformMeta(keyHint, url) {
+            const combined = `${String(keyHint || '')} ${String(url || '')}`.toLowerCase();
+            if (combined.includes('facebook') || combined.includes('fb.com') || combined.includes('fb.me') || combined === 'fb') {
+                return { label: 'Facebook', iconHtml: '<i class="fa-brands fa-facebook-f text-[12px]"></i>', btnClass: 'bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2] hover:text-white border-[#1877F2]/25' };
+            }
+            if (combined.includes('threads') || combined.includes('threads.net')) {
+                return { label: 'Threads', iconHtml: '<i class="fa-brands fa-threads text-[12px]"></i>', btnClass: 'bg-slate-900/10 text-slate-900 hover:bg-slate-900 hover:text-white border-slate-900/20' };
+            }
+            if (combined.includes('instagram') || combined.includes('instagr.am') || combined === 'ig') {
+                return { label: 'Instagram', iconHtml: '<i class="fa-brands fa-instagram text-[13px]"></i>', btnClass: 'bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F] hover:text-white border-[#E4405F]/25' };
+            }
+            if (combined.includes('tiktok')) {
+                return { label: 'TikTok', iconHtml: '<i class="fa-brands fa-tiktok text-[12px]"></i>', btnClass: 'bg-slate-950/10 text-slate-950 hover:bg-slate-950 hover:text-white border-slate-950/20' };
+            }
+            if (combined.includes('whatsapp') || combined.includes('wa.me')) {
+                return { label: 'WhatsApp', iconHtml: '<i class="fa-brands fa-whatsapp text-[13px]"></i>', btnClass: 'bg-[#25D366]/15 text-[#15803d] hover:bg-[#25D366] hover:text-white border-[#25D366]/30' };
+            }
+            if (combined.includes('youtube') || combined.includes('youtu.be')) {
+                return { label: 'YouTube', iconHtml: '<i class="fa-brands fa-youtube text-[12px]"></i>', btnClass: 'bg-[#FF0000]/10 text-[#FF0000] hover:bg-[#FF0000] hover:text-white border-[#FF0000]/25' };
+            }
+            if (combined.includes('twitter') || combined.includes('x.com') || combined === 'x') {
+                return { label: 'X', iconHtml: '<i class="fa-brands fa-x-twitter text-[12px]"></i>', btnClass: 'bg-slate-900/10 text-slate-900 hover:bg-slate-900 hover:text-white border-slate-900/20' };
+            }
+            if (combined.includes('telegram') || combined.includes('t.me')) {
+                return { label: 'Telegram', iconHtml: '<i class="fa-brands fa-telegram text-[13px]"></i>', btnClass: 'bg-[#26A5E4]/12 text-[#0284c7] hover:bg-[#26A5E4] hover:text-white border-[#26A5E4]/25' };
+            }
+            if (combined.includes('linkedin')) {
+                return { label: 'LinkedIn', iconHtml: '<i class="fa-brands fa-linkedin-in text-[12px]"></i>', btnClass: 'bg-[#0A66C2]/10 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white border-[#0A66C2]/25' };
+            }
+            if (combined.includes('shopee')) {
+                return {
                     label: 'Shopee',
-                    raw: p.shopeeUrl || p.shopee || linksMap.shopee || a.shopeeUrl || a.shopee || '',
                     iconHtml: `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4H5.5A1.5 1.5 0 0 0 4 7.5v12A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5v-12A1.5 1.5 0 0 0 18.5 6H16a4 4 0 0 0-4-4zm0 2a2 2 0 0 1 2 2h-4a2 2 0 0 1 2-2zm.2 6.2c1.7 0 2.9.7 3.4 1.6l-1.4.9c-.4-.6-1-.9-2-.9-1 0-1.6.4-1.6 1 0 .6.6.9 1.9 1.2 2.1.4 3.4 1.2 3.4 3 0 1.9-1.6 3.1-3.9 3.1-2 0-3.4-.8-4-2l1.5-.9c.4.8 1.2 1.2 2.5 1.2 1.2 0 2-.5 2-1.2 0-.7-.6-1-2.1-1.3-2-.4-3.2-1.1-3.2-2.8 0-1.8 1.5-2.9 3.5-2.9z"/></svg>`,
                     btnClass: 'bg-[#EE4D2D]/12 text-[#EE4D2D] hover:bg-[#EE4D2D] hover:text-white border-[#EE4D2D]/25'
-                },
-                {
-                    key: 'lazada',
+                };
+            }
+            if (combined.includes('lazada')) {
+                return {
                     label: 'Lazada',
-                    raw: p.lazadaUrl || p.lazada || linksMap.lazada || a.lazadaUrl || a.lazada || '',
                     iconHtml: `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M12 3.5 3 8.6v6.8l9 5.1 9-5.1V8.6l-9-5.1zm0 2.3 6.2 3.5L12 12.8 5.8 9.3 12 5.8zm-7 5.3 6 3.4v4.7l-6-3.4v-4.7zm8 8.1v-4.7l6-3.4v4.7l-6 3.4z"/></svg>`,
                     btnClass: 'bg-[#0F146D]/10 text-[#0F146D] hover:bg-[#0F146D] hover:text-white border-[#0F146D]/25'
-                },
-                {
-                    key: 'website',
-                    label: 'Website',
-                    raw: p.websiteUrl || p.website || p.officialWebsite || linksMap.website || a.websiteUrl || a.website || '',
-                    iconHtml: '<i class="fa-solid fa-globe text-[12px]"></i>',
-                    btnClass: 'bg-emerald-600/12 text-emerald-700 hover:bg-emerald-600 hover:text-white border-emerald-600/25'
-                }
+                };
+            }
+            return { label: 'Website', iconHtml: '<i class="fa-solid fa-globe text-[12px]"></i>', btnClass: 'bg-emerald-600/12 text-emerald-700 hover:bg-emerald-600 hover:text-white border-emerald-600/25' };
+        }
+
+        function buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName) {
+            const sources = [
+                profile,
+                profile?.storeProfile,
+                settings,
+                deco,
+                adminObj,
+                adminObj?.storeProfile
+            ].filter(s => s && typeof s === 'object');
+
+            const seenUrls = new Set();
+            const activeLinks = [];
+
+            const addLink = (keyHint, rawVal) => {
+                const isWa = String(keyHint || '').toLowerCase().includes('whatsapp') || String(keyHint || '').toLowerCase() === 'wa';
+                const href = isWa ? normalizeWhatsAppHref(rawVal) : sanitizeExternalUrl(rawVal);
+                if (!href) return;
+                const dedupeKey = href.toLowerCase().replace(/\/+$/, '');
+                if (seenUrls.has(dedupeKey)) return;
+                seenUrls.add(dedupeKey);
+                const meta = getSocialPlatformMeta(keyHint, href);
+                activeLinks.push({ href, ...meta });
+            };
+
+            const knownKeys = [
+                'facebook', 'facebookUrl', 'facebookLink', 'fb', 'fbUrl', 'fbLink',
+                'threads', 'threadsUrl', 'threadsLink', 'thread', 'threadUrl',
+                'instagram', 'instagramUrl', 'instagramLink', 'ig', 'igUrl', 'igLink',
+                'tiktok', 'tiktokUrl', 'tiktokLink',
+                'whatsapp', 'whatsappUrl', 'whatsappLink', 'whatsappNumber', 'waUrl',
+                'youtube', 'youtubeUrl', 'youtubeLink',
+                'twitter', 'twitterUrl', 'xUrl', 'xLink', 'x', 'twitter',
+                'telegram', 'telegramUrl', 'telegramLink',
+                'linkedin', 'linkedinUrl', 'linkedinLink',
+                'shopee', 'shopeeUrl', 'shopeeLink',
+                'lazada', 'lazadaUrl', 'lazadaLink',
+                'website', 'websiteUrl', 'websiteLink', 'web', 'webUrl', 'storeUrl', 'storeWebsite', 'officialWebsite', 'link', 'url'
             ];
 
-            const activeLinks = platforms
-                .map(item => {
-                    const href = item.isWhatsApp
-                        ? normalizeWhatsAppHref(item.raw)
-                        : sanitizeExternalUrl(item.raw);
-                    return href ? { ...item, href } : null;
-                })
-                .filter(Boolean);
+            const containerKeys = ['socialLinks', 'socials', 'socialMedia', 'links', 'customLinks'];
+
+            sources.forEach(src => {
+                knownKeys.forEach(k => {
+                    if (typeof src[k] === 'string' && src[k].trim()) {
+                        addLink(k, src[k]);
+                    }
+                });
+
+                Object.entries(src).forEach(([k, v]) => {
+                    if (typeof v !== 'string' || !v.trim()) return;
+                    const kl = k.toLowerCase();
+                    if (
+                        kl.includes('social') ||
+                        kl.includes('website') ||
+                        kl.includes('facebook') ||
+                        kl.includes('instagram') ||
+                        kl.includes('tiktok') ||
+                        kl.includes('threads') ||
+                        kl.includes('youtube') ||
+                        kl.includes('telegram') ||
+                        kl.includes('whatsapp') ||
+                        kl.includes('shopee') ||
+                        kl.includes('lazada')
+                    ) {
+                        addLink(k, v);
+                    }
+                });
+
+                containerKeys.forEach(ck => {
+                    const bag = src[ck];
+                    if (!bag || typeof bag !== 'object') return;
+                    if (Array.isArray(bag)) {
+                        bag.forEach(item => {
+                            if (typeof item === 'string') addLink('', item);
+                            else if (item && typeof item === 'object') {
+                                addLink(
+                                    item.platform || item.name || item.type || item.label || '',
+                                    item.url || item.link || item.href || item.value || ''
+                                );
+                            }
+                        });
+                    } else {
+                        Object.entries(bag).forEach(([k, v]) => {
+                            if (typeof v === 'string') addLink(k, v);
+                            else if (v && typeof v === 'object') {
+                                addLink(k, v.url || v.link || v.href || v.value || '');
+                            }
+                        });
+                    }
+                });
+            });
 
             if (!activeLinks.length) return '';
 
@@ -914,7 +1143,8 @@
                             storeLogos: parsed.storeLogos || {},
                             storeCovers: parsed.storeCovers || {},
                             storeDecorations: parsed.storeDecorations || {},
-                            storeProfiles: parsed.storeProfiles || {}
+                            storeProfiles: parsed.storeProfiles || {},
+                            storeSettings: parsed.storeSettings || {}
                         };
                     }
                 }
@@ -925,13 +1155,33 @@
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
                     if (ctx && ctx.activeStoreName) {
-                        window.state.activeStoreName = ctx.activeStoreName;
+                        const sName = ctx.activeStoreName.trim();
+                        window.state.activeStoreName = sName;
+                        if (ctx.logoUrl || ctx.profilePhoto || ctx.profilePicture) {
+                            window.state.storeLogos[sName] = ctx.logoUrl || ctx.profilePhoto || ctx.profilePicture;
+                        }
+                        if (ctx.coverPhoto || ctx.coverImage) {
+                            window.state.storeCovers[sName] = ctx.coverPhoto || ctx.coverImage;
+                        }
+                        if (ctx.storeProfile && typeof ctx.storeProfile === 'object') {
+                            window.state.storeProfiles[sName] = {
+                                ...(window.state.storeProfiles[sName] || {}),
+                                ...ctx.storeProfile
+                            };
+                        }
                     }
                     if (ctx && Array.isArray(ctx.products) && ctx.products.length) {
                         ctx.products.forEach(cp => {
-                            if (!window.state.skuProducts.some(p => p.id === cp.id)) {
-                                window.state.skuProducts.push(cp);
-                            }
+                            const idx = window.state.skuProducts.findIndex(p => p.id === cp.id);
+                            if (idx >= 0) window.state.skuProducts[idx] = { ...window.state.skuProducts[idx], ...cp };
+                            else window.state.skuProducts.push(cp);
+                        });
+                    }
+                    if (ctx && Array.isArray(ctx.menuItems) && ctx.menuItems.length) {
+                        ctx.menuItems.forEach(cm => {
+                            const idx = window.state.menuItems.findIndex(m => m.id === cm.id);
+                            if (idx >= 0) window.state.menuItems[idx] = { ...window.state.menuItems[idx], ...cm };
+                            else window.state.menuItems.push(cm);
                         });
                     }
                 }
@@ -1020,6 +1270,10 @@
             const avatarFallback = document.getElementById('guest-admin-profile-fallback');
             if (avatarImg) {
                 if (avatarUrl) {
+                    avatarImg.onerror = () => {
+                        avatarImg.classList.add('hidden');
+                        avatarFallback?.classList.remove('hidden');
+                    };
                     avatarImg.src = avatarUrl;
                     avatarImg.classList.remove('hidden');
                     avatarFallback?.classList.add('hidden');
@@ -1031,39 +1285,43 @@
             }
         }
 
-        function handleAdminCoverPhotoUpload(event) {
+        async function handleAdminCoverPhotoUpload(event) {
             const file = event.target?.files?.[0];
             if (!file) return;
             const storeName = guestState.selectedShop;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                if (!ev.target?.result) return;
+            try {
+                const compressedUrl = await compressImageFileToDataUrl(file, 1200, 0.82);
                 if (!window.state.storeCovers) window.state.storeCovers = {};
-                window.state.storeCovers[storeName] = ev.target.result;
+                window.state.storeCovers[storeName] = compressedUrl;
                 if (!window.state.storeDecorations[storeName]) window.state.storeDecorations[storeName] = {};
-                window.state.storeDecorations[storeName].coverImage = ev.target.result;
+                window.state.storeDecorations[storeName].coverImage = compressedUrl;
+                window.state.storeDecorations[storeName].coverPhoto = compressedUrl;
                 saveState();
                 window.renderMyStorePage();
-                showToast('Cover photo updated!', 'success');
-            };
-            reader.readAsDataURL(file);
+                showToast('Cover photo updated & synced!', 'success');
+            } catch (_) {
+                showToast('Could not process cover photo.', 'error');
+            }
             event.target.value = '';
         }
 
-        function handleAdminProfilePhotoUpload(event) {
+        async function handleAdminProfilePhotoUpload(event) {
             const file = event.target?.files?.[0];
             if (!file) return;
             const storeName = guestState.selectedShop;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                if (!ev.target?.result) return;
+            try {
+                const compressedUrl = await compressImageFileToDataUrl(file, 512, 0.85);
                 if (!window.state.storeLogos) window.state.storeLogos = {};
-                window.state.storeLogos[storeName] = ev.target.result;
+                window.state.storeLogos[storeName] = compressedUrl;
+                if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+                window.state.storeProfiles[storeName].profilePhoto = compressedUrl;
+                window.state.storeProfiles[storeName].logoUrl = compressedUrl;
                 saveState();
                 window.renderMyStorePage();
-                showToast('Admin profile picture updated!', 'success');
-            };
-            reader.readAsDataURL(file);
+                showToast('Profile picture updated & synced!', 'success');
+            } catch (_) {
+                showToast('Could not process profile picture.', 'error');
+            }
             event.target.value = '';
         }
 
@@ -1167,6 +1425,27 @@
             }
         }
 
+        /**
+         * Extracts the best valid image URL from a product or menu item across all schema variants.
+         */
+        function extractItemImageSrc(item) {
+            if (!item || typeof item !== 'object') return '';
+            const candidates = [
+                item.image,
+                item.imageUrl,
+                item.photo,
+                item.photoUrl,
+                item.img,
+                item.thumbnail,
+                Array.isArray(item.images) ? item.images[0] : ''
+            ];
+            for (const c of candidates) {
+                const valid = resolveValidImageSrc(c);
+                if (valid) return valid;
+            }
+            return '';
+        }
+
         window.renderMyStorePage = function () {
             const urlParams = new URLSearchParams(window.location.search);
             const isPublicShopLink = Boolean(urlParams.get('shop'));
@@ -1204,7 +1483,7 @@
             const dirGrid = document.getElementById('guest-merchant-directory-grid');
             if (dirGrid) {
                 dirGrid.innerHTML = merchants.map(mName => {
-                    const aObj = (window.state.admins || []).find(a => !a.deleted && a.businessName === mName) || {};
+                    const aObj = (window.state.admins || []).find(a => !a.deleted && (a.businessName || '').trim().toLowerCase() === mName.trim().toLowerCase()) || {};
                     const active = mName === guestState.selectedShop;
                     return `
                         <button type="button" onclick="selectGuestMerchant('${escapeHtml(mName)}')"
@@ -1222,22 +1501,50 @@
                 guestState.selectedShop = window.state.activeStoreName;
             }
             const storeName = guestState.selectedShop || merchants[0];
-            const adminObj = (window.state.admins || []).find(a => !a.deleted && a.businessName === storeName)
-                || (isAdminPreview ? window.state.currentAdmin : {})
-                || {};
-            const profile = (window.state.storeProfiles || {})[storeName] || {};
-            const deco = (window.state.storeDecorations || {})[storeName] || {};
+            const storeKey = String(storeName || '').trim().toLowerCase();
+            const adminObj = (window.state.admins || []).find(a =>
+                !a.deleted &&
+                ((a.businessName || '').trim().toLowerCase() === storeKey ||
+                 (a.workAt || '').trim().toLowerCase() === storeKey ||
+                 (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeKey)))
+            ) || (isAdminPreview ? window.state.currentAdmin : {}) || {};
+
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const deco = getStoreMapEntry(window.state.storeDecorations, storeName) || {};
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
 
             syncStoreServiceModesAndPayment(storeName, adminObj, profile);
 
-            const coverUrl = (window.state.storeCovers || {})[storeName] || deco.coverImage || adminObj.coverPhoto || '';
-            const avatarUrl = (window.state.storeLogos || {})[storeName] || deco.logoImage || adminObj.profilePicture || '';
+            const coverUrl = resolveValidImageSrc(
+                getStoreMapEntry(window.state.storeCovers, storeName) ||
+                deco.coverImage ||
+                deco.coverPhoto ||
+                deco.bannerUrl ||
+                profile.coverPhoto ||
+                profile.bannerUrl ||
+                adminObj.coverPhoto ||
+                adminObj.coverImage ||
+                ''
+            );
+            const avatarUrl = resolveValidImageSrc(
+                getStoreMapEntry(window.state.storeLogos, storeName) ||
+                profile.profilePhoto ||
+                profile.logoUrl ||
+                profile.avatar ||
+                profile.photo ||
+                deco.logoImage ||
+                deco.logoUrl ||
+                deco.profilePhoto ||
+                adminObj.profilePicture ||
+                adminObj.profilePhoto ||
+                adminObj.logoUrl ||
+                ''
+            );
             applyGuestStoreCoverAndProfile(coverUrl, avatarUrl);
 
             const badge = document.getElementById('guest-active-merchant-badge');
             const heading = document.getElementById('guest-store-name-heading');
             const socialIconsWrap = document.getElementById('guest-store-social-icons');
-            const titleRow = document.getElementById('guest-store-title-row');
             const metaBadges = document.getElementById('guest-store-meta-badges');
             const about = document.getElementById('guest-store-about-text');
             const catPill = document.getElementById('guest-store-category-pill');
@@ -1246,21 +1553,12 @@
             if (badge) badge.textContent = storeName;
             if (heading) heading.textContent = storeName;
 
+            // Always render social media & website icon-only buttons directly below the store name
             if (socialIconsWrap) {
-                const iconsHtml = buildStoreSocialIconButtons(profile, adminObj, storeName);
+                const iconsHtml = buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName);
                 if (iconsHtml) {
                     socialIconsWrap.innerHTML = iconsHtml;
                     socialIconsWrap.classList.remove('hidden');
-                    // Stack icons neatly underneath if store name is long so it stays balanced on mobile & desktop
-                    if (titleRow) {
-                        if (String(storeName || '').length > 26) {
-                            titleRow.classList.remove('flex-wrap', 'items-center');
-                            titleRow.classList.add('flex-col', 'items-start');
-                        } else {
-                            titleRow.classList.remove('flex-col', 'items-start');
-                            titleRow.classList.add('flex-wrap', 'items-center');
-                        }
-                    }
                 } else {
                     socialIconsWrap.innerHTML = '';
                     socialIconsWrap.classList.add('hidden');
@@ -1302,23 +1600,33 @@
                 }
             }
 
-            const menuItems = (window.state.menuItems || []).filter(m => m.businessName === storeName);
+            const menuItems = (window.state.menuItems || [])
+                .filter(m => m && (m.businessName || '').trim().toLowerCase() === storeKey)
+                .map(m => ({
+                    ...m,
+                    image: extractItemImageSrc(m)
+                }));
             const skuItems = (window.state.skuProducts || [])
-                .filter(p => p.businessName === storeName)
+                .filter(p => p && (p.businessName || '').trim().toLowerCase() === storeKey)
                 .map(p => ({
                     id: p.id,
                     businessName: storeName,
                     name: p.name,
                     price: Number(p.storePrice ?? p.sellPrice ?? 0),
                     category: p.category || 'Products',
-                    icon: '🛍️',
+                    icon: p.icon || '🛍️',
                     desc: p.shortDesc || (p.barcode ? `SKU / Barcode: ${p.barcode}` : 'In stock'),
-                    image: Array.isArray(p.images) && p.images[0] ? p.images[0] : ''
+                    image: extractItemImageSrc(p)
                 }));
 
             const combined = [...menuItems];
             skuItems.forEach(s => {
-                if (!combined.some(m => m.name === s.name)) combined.push(s);
+                const matchIdx = combined.findIndex(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase());
+                if (matchIdx === -1) {
+                    combined.push(s);
+                } else if (!combined[matchIdx].image && s.image) {
+                    combined[matchIdx].image = s.image;
+                }
             });
 
             const categories = ['ALL', ...Array.from(new Set(combined.map(i => i.category || 'General')))];
@@ -1371,7 +1679,7 @@
                                         ? `<img
                                             src="${escapeHtml(item.image)}"
                                             alt="${escapeHtml(item.name)}"
-                                            onerror="this.onerror=null;this.src='https://placehold.co/300x300/10b981/ffffff?text=Item';"
+                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-4xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
                                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         >
                                         <button
