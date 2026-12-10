@@ -182,11 +182,20 @@
         }
     </style>
 
-    <!-- Firebase SDK v13.4.0 for Live Cloud Sync (Products, Cross-Device Images & Admin-Guest Chat) -->
+    <!-- Firebase SDK v13.4.0: Real-Time Cloud Sync, Per-Product Images (products/{productId}) & Dedicated cmpos_chats_threads -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            deleteDoc,
+            collection,
+            getDocs,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
@@ -200,13 +209,25 @@
         let isApplyingRemote = false;
         let cloudDocRef = null;
         let imageVaultDocRef = null;
+        let productsColRef = null;
+        let chatThreadsColRef = null;
         let lastLocalMutationAt = 0;
+
+        // Track dedicated chat threads by threadId (so guest <-> admin/staff chat syncs instantaneously)
+        const remoteChatThreadsMap = new Map();
 
         function parseTimestamp(val) {
             if (!val) return 0;
             if (typeof val === 'number') return val;
             const t = Date.parse(val);
             return Number.isNaN(t) ? 0 : t;
+        }
+
+        function sanitizeDocId(raw) {
+            return String(raw || '')
+                .trim()
+                .replace(/[^a-zA-Z0-9._-]/g, '_')
+                .slice(0, 140) || ('doc_' + Date.now());
         }
 
         function getLocalImageVault() {
@@ -261,18 +282,149 @@
             const map = new Map();
             const addMsg = (m) => {
                 if (!m) return;
-                const key = m.id || `${m.timestamp || ''}_${m.sender || ''}_${(m.text || '').slice(0, 24)}`;
-                if (!map.has(key)) map.set(key, m);
+                const key = m.id || `${m.timestamp || ''}_${m.sender || ''}_${(m.text || '').slice(0, 32)}`;
+                const prev = map.get(key);
+                if (!prev || (m.timestamp || 0) >= (prev.timestamp || 0)) {
+                    map.set(key, m);
+                }
             };
             (Array.isArray(localChats) ? localChats : []).forEach(addMsg);
             (Array.isArray(remoteChats) ? remoteChats : []).forEach(addMsg);
-            return Array.from(map.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).slice(-300);
+            return Array.from(map.values())
+                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+                .slice(-400);
+        }
+
+        function flattenChatThreadsToMessages() {
+            const out = [];
+            remoteChatThreadsMap.forEach((threadData, threadId) => {
+                if (!threadData || typeof threadData !== 'object') return;
+                const bName = threadData.businessName || '';
+                const gId = threadData.guestId || threadId;
+                const gName = threadData.guestName || threadData.customerName || '';
+                const gEmail = threadData.guestEmail || '';
+                const msgs = Array.isArray(threadData.messages) ? threadData.messages : [];
+                msgs.forEach((m, idx) => {
+                    if (!m) return;
+                    const ts = parseTimestamp(m.timestamp || m.createdAt || threadData.updatedAt) || (Date.now() - (msgs.length - idx));
+                    const isGuestMsg = m.senderRole === 'GUEST' || m.senderType === 'guest' || m.role === 'guest';
+                    out.push({
+                        id: m.id || `${threadId}_msg_${ts}_${idx}`,
+                        threadId,
+                        businessName: m.businessName || bName,
+                        sender: m.sender || m.senderName || (isGuestMsg ? (gName || 'Guest') : 'Store Admin'),
+                        senderRole: isGuestMsg ? 'GUEST' : 'ADMIN',
+                        guestId: m.guestId || gId,
+                        guestName: m.guestName || gName,
+                        guestEmail: m.guestEmail || gEmail,
+                        targetGuestId: m.targetGuestId || (!isGuestMsg ? gId : ''),
+                        targetGuestName: m.targetGuestName || (!isGuestMsg ? gName : ''),
+                        text: m.text || m.message || '',
+                        time: m.time || new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        timestamp: ts
+                    });
+                });
+            });
+            return out;
+        }
+
+        function syncMergedChatThreadsIntoState() {
+            if (!window.state) return;
+            const threadMsgs = flattenChatThreadsToMessages();
+            if (threadMsgs.length > 0) {
+                window.state.chatMessages = mergeChatMessages(window.state.chatMessages, threadMsgs);
+                if (typeof window.renderChatMessages === 'function') {
+                    window.renderChatMessages(true);
+                }
+                if (typeof window.persistLocalCacheOnly === 'function') {
+                    window.persistLocalCacheOnly();
+                }
+            }
         }
 
         window.cmposCloud = {
             ready: false,
             markLocalEdit: function () {
                 lastLocalMutationAt = Date.now();
+            },
+            saveProductDoc: async function (prodObj) {
+                if (!productsColRef || !prodObj || !prodObj.id) return;
+                try {
+                    const docRef = doc(productsColRef, sanitizeDocId(prodObj.id));
+                    const cleanImgs = Array.isArray(prodObj.images)
+                        ? prodObj.images.filter(Boolean).slice(0, 5)
+                        : (prodObj.image ? [prodObj.image] : []);
+                    const primary = cleanImgs[0] || prodObj.image || prodObj.imageUrl || '';
+                    await setDoc(docRef, {
+                        ...prodObj,
+                        images: cleanImgs,
+                        image: primary,
+                        imageUrl: primary,
+                        updatedAt: prodObj.updatedAt || Date.now()
+                    }, { merge: true });
+                } catch (e) {
+                    console.warn('Per-product image sync warning:', e);
+                }
+            },
+            deleteProductDoc: async function (prodId) {
+                if (!productsColRef || !prodId) return;
+                try {
+                    await deleteDoc(doc(productsColRef, sanitizeDocId(prodId)));
+                } catch (e) {
+                    console.warn('Per-product delete sync warning:', e);
+                }
+            },
+            saveChatMessageToThread: async function (msgObj) {
+                if (!chatThreadsColRef || !msgObj) return;
+                try {
+                    const storeName = msgObj.businessName || window.state?.activeStoreName || 'Sweetopiashop';
+                    const targetGuest = (msgObj.targetGuestId && msgObj.targetGuestId !== 'ALL')
+                        ? msgObj.targetGuestId
+                        : (msgObj.guestId || 'general_broadcast');
+                    const threadId = msgObj.threadId || sanitizeDocId(`${storeName}__${targetGuest}`);
+                    const threadDocRef = doc(chatThreadsColRef, threadId);
+
+                    const existingThread = remoteChatThreadsMap.get(threadId) || {
+                        threadId,
+                        businessName: storeName,
+                        guestId: targetGuest,
+                        guestName: msgObj.targetGuestName || msgObj.guestName || targetGuest,
+                        messages: []
+                    };
+
+                    const normalizedMsg = {
+                        id: msgObj.id || ('chat-' + Date.now()),
+                        threadId,
+                        businessName: storeName,
+                        sender: msgObj.sender || 'Store Admin',
+                        senderRole: msgObj.senderRole || 'ADMIN',
+                        guestId: targetGuest,
+                        guestName: msgObj.targetGuestName || msgObj.guestName || '',
+                        targetGuestId: msgObj.targetGuestId || targetGuest,
+                        targetGuestName: msgObj.targetGuestName || '',
+                        text: msgObj.text || '',
+                        time: msgObj.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        timestamp: msgObj.timestamp || Date.now()
+                    };
+
+                    const nextMessages = mergeChatMessages(existingThread.messages, [normalizedMsg]);
+                    const updatedThread = {
+                        ...existingThread,
+                        threadId,
+                        businessName: storeName,
+                        guestId: targetGuest,
+                        guestName: normalizedMsg.guestName || existingThread.guestName || targetGuest,
+                        lastMessage: normalizedMsg.text,
+                        lastSender: normalizedMsg.sender,
+                        updatedAt: normalizedMsg.timestamp,
+                        messages: nextMessages
+                    };
+
+                    remoteChatThreadsMap.set(threadId, updatedThread);
+                    await setDoc(threadDocRef, updatedThread, { merge: true });
+                } catch (e) {
+                    console.warn('Chat thread sync warning:', e);
+                }
             },
             save: async function () {}
         };
@@ -297,6 +449,60 @@
 
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 imageVaultDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'product_images');
+                productsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'products');
+                chatThreadsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads');
+
+                // Apply per-product documents from artifacts/{appId}/public/data/products/{productId}
+                const applyPerProductSnapshot = (querySnap) => {
+                    if (!querySnap || !window.state) return;
+                    const remotePerProducts = [];
+                    const localVault = getLocalImageVault();
+                    let vaultChanged = false;
+
+                    querySnap.forEach(docSnap => {
+                        if (!docSnap.exists()) return;
+                        const pData = docSnap.data();
+                        if (!pData || !pData.id) return;
+                        remotePerProducts.push(pData);
+
+                        const imgs = Array.isArray(pData.images) ? pData.images.filter(Boolean) : (pData.image ? [pData.image] : []);
+                        if (imgs.length > 0) {
+                            const idKey = `id:${pData.id}`;
+                            const localEntry = localVault[idKey];
+                            if (!localEntry || (pData.updatedAt || 0) >= (localEntry.updatedAt || 0)) {
+                                localVault[idKey] = { images: imgs, updatedAt: pData.updatedAt || Date.now() };
+                                vaultChanged = true;
+                            }
+                            if (pData.businessName && pData.name) {
+                                const nameKey = `name:${String(pData.businessName).trim().toLowerCase()}::${String(pData.name).trim().toLowerCase()}`;
+                                localVault[nameKey] = { images: imgs, updatedAt: pData.updatedAt || Date.now() };
+                                vaultChanged = true;
+                            }
+                        }
+                    });
+
+                    if (vaultChanged) setLocalImageVault(localVault);
+
+                    if (remotePerProducts.length > 0 && Date.now() - lastLocalMutationAt >= 3500) {
+                        window.state.skuProducts = mergeByKey(window.state.skuProducts, remotePerProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                        if (typeof window.normalizeAllProductImages === 'function') window.normalizeAllProductImages();
+                        if (typeof window.persistLocalCacheOnly === 'function') window.persistLocalCacheOnly();
+                        if (typeof window.refreshActiveTabUI === 'function') window.refreshActiveTabUI();
+                    }
+                };
+
+                // Apply dedicated chat threads from artifacts/{appId}/public/data/cmpos_chats_threads
+                const applyChatThreadsSnapshot = (querySnap) => {
+                    if (!querySnap) return;
+                    querySnap.docChanges().forEach(change => {
+                        if (change.type === 'removed') {
+                            remoteChatThreadsMap.delete(change.doc.id);
+                        } else {
+                            remoteChatThreadsMap.set(change.doc.id, change.doc.data());
+                        }
+                    });
+                    syncMergedChatThreadsIntoState();
+                };
 
                 const applyImageVaultPayload = (vaultData) => {
                     if (!vaultData || typeof vaultData !== 'object' || !vaultData.items) return;
@@ -324,7 +530,6 @@
 
                     isApplyingRemote = true;
                     try {
-                        // Always merge live chat messages immediately so admin receives guest messages in real time
                         if (Array.isArray(data.chatMessages)) {
                             window.state.chatMessages = mergeChatMessages(window.state.chatMessages, data.chatMessages);
                             if (typeof window.renderChatMessages === 'function') {
@@ -361,14 +566,36 @@
                     }
                 };
 
-                const [snap, vaultSnap] = await Promise.all([getDoc(cloudDocRef), getDoc(imageVaultDocRef)]);
+                // Initial fetch across global_state, product_images, per-product docs, and chat threads
+                const [snap, vaultSnap, prodsSnap, threadsSnap] = await Promise.all([
+                    getDoc(cloudDocRef),
+                    getDoc(imageVaultDocRef),
+                    getDocs(productsColRef).catch(() => null),
+                    getDocs(chatThreadsColRef).catch(() => null)
+                ]);
                 if (vaultSnap.exists()) applyImageVaultPayload(vaultSnap.data());
+                if (prodsSnap) applyPerProductSnapshot(prodsSnap);
                 if (snap.exists()) applyPayload(snap.data());
+                if (threadsSnap) {
+                    threadsSnap.forEach(d => remoteChatThreadsMap.set(d.id, d.data()));
+                    syncMergedChatThreadsIntoState();
+                }
 
+                // Real-time listeners
                 onSnapshot(imageVaultDocRef, s => {
                     if (s.exists() && !s.metadata.hasPendingWrites) {
                         applyImageVaultPayload(s.data());
                     }
+                }, () => {});
+
+                onSnapshot(productsColRef, qSnap => {
+                    if (!qSnap.metadata.hasPendingWrites) {
+                        applyPerProductSnapshot(qSnap);
+                    }
+                }, () => {});
+
+                onSnapshot(chatThreadsColRef, qSnap => {
+                    applyChatThreadsSnapshot(qSnap);
                 }, () => {});
 
                 onSnapshot(cloudDocRef, s => {
@@ -383,7 +610,7 @@
                     lastLocalMutationAt = Date.now();
                     try {
                         const vault = getLocalImageVault();
-                        // Keep primary image thumbnail (compressed ~15-35KB) inside skuProducts & menuItems so ALL guests & devices see product images directly!
+                        // Store lightweight metadata + primary thumbnail in global_state while full high-res images reside in products/{productId}
                         const syncedSkus = (window.state.skuProducts || []).map(p => {
                             if (!p) return p;
                             const imgs = Array.isArray(p.images) ? p.images.filter(Boolean) : (p.image ? [p.image] : []);
@@ -398,6 +625,12 @@
                             const cloudImgs = primary ? [primary] : [];
                             return { ...m, images: cloudImgs, image: primary, imageUrl: primary };
                         });
+
+                        // Also sync individual product docs in artifacts/{appId}/public/data/products/{productId}
+                        const perProductWrites = (window.state.skuProducts || []).map(p =>
+                            p && p.id ? window.cmposCloud.saveProductDoc(p) : Promise.resolve()
+                        );
+
                         await Promise.all([
                             setDoc(cloudDocRef, {
                                 skuProducts: syncedSkus,
@@ -412,7 +645,8 @@
                             imageVaultDocRef ? setDoc(imageVaultDocRef, {
                                 items: vault,
                                 updatedAt: Date.now()
-                            }, { merge: true }) : Promise.resolve()
+                            }, { merge: true }) : Promise.resolve(),
+                            ...perProductWrites
                         ]);
                     } catch (saveErr) {
                         console.warn('Cloud sync warning:', saveErr);
@@ -1839,7 +2073,7 @@
                 toastPublished: 'Diterbitkan',
                 toastTo: 'ke',
                 toastTransferNoBranch: 'Tambah cawangan kedai lain di bawah akaun anda dahulu untuk memindahkan stok.',
-                toastTransferInvalid: 'Kuantiti pemindahan tidak sah atau stok tidak mencukupi.',
+                toastTransferInvalid: 'Kuantiti pemindahan tidak sah atau stok tidak mencupi.',
                 toastTransferred: 'Dipindahkan',
                 toastCategoryAdded: 'Kategori ditambah!',
                 toastPurchaseSaved: 'Pembelian direkodkan!',
@@ -2249,6 +2483,9 @@
                 existing._imagesExplicitlyCleared = explicitlyCleared;
                 existing.updatedAt = Date.now();
                 saveImagesToVault(existing, imageUrls, explicitlyCleared);
+                if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                    window.cmposCloud.saveProductDoc(existing);
+                }
             }
             (window.state.menuItems || []).forEach(m => {
                 if (m && m.businessName === storeName && (m.skuProductId === editingId || (existing && (m.name || '').trim().toLowerCase() === (existing.name || '').trim().toLowerCase()))) {
@@ -2266,7 +2503,7 @@
             const files = Array.from(event.target?.files || []);
             for (const file of files) {
                 if (peTempImages.length >= 10) break;
-                const dataUrl = await compressImageFileToDataUrl(file, 260, 0.65);
+                const dataUrl = await compressImageFileToDataUrl(file, 320, 0.72);
                 if (dataUrl && peTempImages.length < 10) {
                     peTempImages.push({ url: dataUrl, rotate: 0 });
                     renderPeImagesGallery();
@@ -2319,7 +2556,7 @@
         };
 
         /* ===================================================================== */
-        /* LIVE ADMIN-TO-GUEST & COD CHAT WIDGET                                 */
+        /* LIVE ADMIN-TO-GUEST & COD CHAT WIDGET (SYNCED WITH cmpos_chats_threads)*/
         /* ===================================================================== */
         function toggleChatWidget() {
             isChatPanelOpen = !isChatPanelOpen;
@@ -2356,7 +2593,7 @@
 
         function getGuestIdentifierFromMsg(msg) {
             if (!msg) return null;
-            if (msg.guestId) return String(msg.guestId);
+            if (msg.guestId && msg.guestId !== 'ALL') return String(msg.guestId);
             if (msg.guestEmail) return String(msg.guestEmail).toLowerCase();
             if (msg.guestName && msg.senderRole === 'GUEST') return String(msg.guestName);
             if (msg.senderRole === 'GUEST' && msg.sender) return String(msg.sender);
@@ -2378,7 +2615,6 @@
 
             const storeMsgs = getStoreChatMessages();
 
-            // Update unread badge if closed
             if (!isChatPanelOpen) {
                 const unread = Math.max(0, storeMsgs.length - lastSeenChatCount);
                 updateChatUnreadBadge(unread);
@@ -2387,11 +2623,10 @@
                 updateChatUnreadBadge(0);
             }
 
-            // Build active guests list from store messages
             const guestsMap = new Map();
             storeMsgs.forEach(m => {
                 const gKey = getGuestIdentifierFromMsg(m);
-                if (gKey && gKey !== 'ALL') {
+                if (gKey && gKey !== 'ALL' && gKey !== 'general_broadcast') {
                     const label = m.guestName || (m.senderRole === 'GUEST' ? m.sender : null) || gKey;
                     if (!guestsMap.has(gKey) || (m.guestName && guestsMap.get(gKey) === gKey)) {
                         guestsMap.set(gKey, label);
@@ -2479,7 +2714,7 @@
 
             if (!Array.isArray(window.state.chatMessages)) window.state.chatMessages = [];
             const now = Date.now();
-            window.state.chatMessages.push({
+            const newMsg = {
                 id: 'chat-' + now + '-' + Math.floor(Math.random() * 1000),
                 businessName: storeName,
                 sender: adminName,
@@ -2491,10 +2726,15 @@
                 text,
                 time: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 timestamp: now
-            });
+            };
+            window.state.chatMessages.push(newMsg);
 
             input.value = '';
             lastSeenChatCount = getStoreChatMessages().length;
+
+            if (window.cmposCloud && typeof window.cmposCloud.saveChatMessageToThread === 'function') {
+                window.cmposCloud.saveChatMessageToThread(newMsg);
+            }
             saveState();
             window.renderChatMessages(true);
         }
@@ -2535,7 +2775,7 @@
             if (!prod) return;
             const vault = readImageVault();
             const keys = getVaultKeysForProduct(prod);
-            const clean = Array.isArray(imageUrls) ? imageUrls.map(extractImageUrl).filter(Boolean).slice(0, 3) : [];
+            const clean = Array.isArray(imageUrls) ? imageUrls.map(extractImageUrl).filter(Boolean).slice(0, 5) : [];
             keys.forEach(k => {
                 if (explicitlyCleared) {
                     delete vault[k];
@@ -3115,6 +3355,9 @@
                 if (p && p.businessName === storeName && idsToDelete.has(p.id)) {
                     saveImagesToVault(p, [], true);
                     namesToDelete.add((p.name || '').trim().toLowerCase());
+                    if (window.cmposCloud && typeof window.cmposCloud.deleteProductDoc === 'function') {
+                        window.cmposCloud.deleteProductDoc(p.id);
+                    }
                 }
             });
 
@@ -3163,6 +3406,9 @@
             };
             window.state.skuProducts.unshift(copyProd);
             if (imgs.length) saveImagesToVault(copyProd, imgs, false);
+            if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                window.cmposCloud.saveProductDoc(copyProd);
+            }
 
             if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
             const copyMenu = {
@@ -4219,6 +4465,9 @@
             if (targetProd) {
                 saveImagesToVault(targetProd, [], true);
             }
+            if (window.cmposCloud && typeof window.cmposCloud.deleteProductDoc === 'function') {
+                window.cmposCloud.deleteProductDoc(prodId);
+            }
             selectedProductIds.delete(prodId);
             window.state.skuProducts = (window.state.skuProducts || []).filter(p => !(p.id === prodId && p.businessName === storeName));
             if (targetProd) {
@@ -4308,7 +4557,7 @@
             URL.revokeObjectURL(url);
         }
 
-        function compressImageFileToDataUrl(file, maxDim = 260, quality = 0.65) {
+        function compressImageFileToDataUrl(file, maxDim = 320, quality = 0.72) {
             return new Promise((resolve) => {
                 const reader = new FileReader();
                 reader.onload = (ev) => {
@@ -4433,6 +4682,9 @@
                         updatedAt: nowTs
                     });
                     saveImagesToVault(existing, imageUrls, explicitlyCleared);
+                    if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                        window.cmposCloud.saveProductDoc(existing);
+                    }
                 }
 
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
@@ -4514,6 +4766,9 @@
                 };
                 window.state.skuProducts.unshift(newSkuObj);
                 saveImagesToVault(newSkuObj, imageUrls, explicitlyCleared);
+                if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                    window.cmposCloud.saveProductDoc(newSkuObj);
+                }
 
                 if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
                 const newMenuObj = {
@@ -4609,7 +4864,7 @@
                 dest.qty = Number(dest.qty || 0) + qty;
                 dest.updatedAt = Date.now();
             } else {
-                window.state.skuProducts.unshift({
+                const newDest = {
                     ...src,
                     id: 'sku-' + Date.now(),
                     businessName: toStore,
@@ -4617,7 +4872,11 @@
                     qty,
                     createdAt: new Date().toISOString().split('T')[0],
                     updatedAt: Date.now()
-                });
+                };
+                window.state.skuProducts.unshift(newDest);
+                if (window.cmposCloud && typeof window.cmposCloud.saveProductDoc === 'function') {
+                    window.cmposCloud.saveProductDoc(newDest);
+                }
             }
             if (!Array.isArray(window.state.stockTransfers)) window.state.stockTransfers = [];
             window.state.stockTransfers.unshift({
