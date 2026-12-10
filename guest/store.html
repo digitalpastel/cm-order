@@ -95,6 +95,23 @@
         let cloudDocRef = null;
         let usersCollectionRef = null;
 
+        /**
+         * Deep-merges objects per store key so remote images, profiles, and social links
+         * saved from desktop always update other devices without losing nested keys.
+         */
+        function mergeStoreRecordMap(localMap, remoteMap) {
+            const out = { ...(localMap && typeof localMap === 'object' ? localMap : {}) };
+            if (!remoteMap || typeof remoteMap !== 'object') return out;
+            Object.entries(remoteMap).forEach(([key, val]) => {
+                if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
+                    out[key] = { ...out[key], ...val };
+                } else if (val !== undefined && val !== null && val !== '') {
+                    out[key] = val;
+                }
+            });
+            return out;
+        }
+
         function mergeByKey(localArr, remoteArr, keyFn) {
             const map = new Map();
             (Array.isArray(localArr) ? localArr : []).forEach(item => {
@@ -165,10 +182,18 @@
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || (m.businessName + '_' + m.name));
+                            window.state.menuItems = mergeByKey(
+                                window.state.menuItems,
+                                data.menuItems,
+                                m => m.id || `${(m.businessName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
+                            );
                         }
                         if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                            window.state.skuProducts = mergeByKey(
+                                window.state.skuProducts,
+                                data.skuProducts,
+                                p => p.id || `${(p.businessName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                            );
                         }
                         if (Array.isArray(data.orders)) {
                             window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
@@ -188,28 +213,28 @@
                             );
                         }
                         if (data.hiredCodPartners && typeof data.hiredCodPartners === 'object') {
-                            window.state.hiredCodPartners = { ...window.state.hiredCodPartners, ...data.hiredCodPartners };
+                            window.state.hiredCodPartners = mergeStoreRecordMap(window.state.hiredCodPartners, data.hiredCodPartners);
                         }
                         if (data.storeDecorations && typeof data.storeDecorations === 'object') {
-                            window.state.storeDecorations = { ...window.state.storeDecorations, ...data.storeDecorations };
+                            window.state.storeDecorations = mergeStoreRecordMap(window.state.storeDecorations, data.storeDecorations);
                         }
                         if (data.storeProfiles && typeof data.storeProfiles === 'object') {
-                            window.state.storeProfiles = { ...window.state.storeProfiles, ...data.storeProfiles };
+                            window.state.storeProfiles = mergeStoreRecordMap(window.state.storeProfiles, data.storeProfiles);
                         }
                         if (data.storeSettings && typeof data.storeSettings === 'object') {
-                            window.state.storeSettings = { ...window.state.storeSettings, ...data.storeSettings };
+                            window.state.storeSettings = mergeStoreRecordMap(window.state.storeSettings, data.storeSettings);
                         }
                         if (data.paymentSettings && typeof data.paymentSettings === 'object') {
-                            window.state.paymentSettings = { ...window.state.paymentSettings, ...data.paymentSettings };
+                            window.state.paymentSettings = mergeStoreRecordMap(window.state.paymentSettings, data.paymentSettings);
                         }
                         if (data.storeLogos && typeof data.storeLogos === 'object') {
-                            window.state.storeLogos = { ...window.state.storeLogos, ...data.storeLogos };
+                            window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, data.storeLogos);
                         }
                         if (data.portfolios && typeof data.portfolios === 'object') {
-                            window.state.portfolios = { ...window.state.portfolios, ...data.portfolios };
+                            window.state.portfolios = mergeStoreRecordMap(window.state.portfolios, data.portfolios);
                         }
                         if (data.roleForms && typeof data.roleForms === 'object') {
-                            window.state.roleForms = { ...window.state.roleForms, ...data.roleForms };
+                            window.state.roleForms = mergeStoreRecordMap(window.state.roleForms, data.roleForms);
                         }
                         if (data.systemUpdate && typeof data.systemUpdate === 'object') {
                             window.state.systemUpdate = data.systemUpdate;
@@ -225,6 +250,70 @@
                     }
                 };
 
+                /**
+                 * Syncs account-level store images, social links, and product items stored
+                 * inside individual cmpos_accounts documents so mobile/other devices receive desktop edits.
+                 */
+                const applyAccountDocsPayload = (remoteAccounts) => {
+                    if (!Array.isArray(remoteAccounts) || !remoteAccounts.length || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        window.state.admins = mergeByKey(
+                            window.state.admins,
+                            remoteAccounts,
+                            a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                        );
+
+                        remoteAccounts.forEach(acc => {
+                            if (!acc || acc.deleted) return;
+                            const bName = String(acc.businessName || acc.workAt || '').trim();
+                            if (!bName) return;
+
+                            const accLogo = acc.logoUrl || acc.profilePhoto || acc.storeLogo || acc.photo || '';
+                            if (accLogo) {
+                                window.state.storeLogos[bName] = accLogo;
+                            }
+
+                            if (acc.storeProfile && typeof acc.storeProfile === 'object') {
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    ...acc.storeProfile
+                                };
+                            }
+
+                            if (acc.storeDecoration && typeof acc.storeDecoration === 'object') {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    ...acc.storeDecoration
+                                };
+                            }
+
+                            if (Array.isArray(acc.menuItems) && acc.menuItems.length) {
+                                window.state.menuItems = mergeByKey(
+                                    window.state.menuItems,
+                                    acc.menuItems,
+                                    m => m.id || `${(m.businessName || bName).toLowerCase()}_${(m.name || '').toLowerCase()}`
+                                );
+                            }
+
+                            if (Array.isArray(acc.skuProducts) && acc.skuProducts.length) {
+                                window.state.skuProducts = mergeByKey(
+                                    window.state.skuProducts,
+                                    acc.skuProducts,
+                                    p => p.id || `${(p.businessName || bName).toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                                );
+                            }
+                        });
+
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                        refreshStorefrontViews();
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
                 const pullAllAccountDocs = async () => {
                     if (!usersCollectionRef || !window.state) return;
                     try {
@@ -234,20 +323,7 @@
                             if (d.exists()) remoteAccounts.push(d.data());
                         });
                         if (remoteAccounts.length > 0) {
-                            isApplyingRemote = true;
-                            try {
-                                window.state.admins = mergeByKey(
-                                    window.state.admins,
-                                    remoteAccounts,
-                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
-                                );
-                                if (typeof window.persistLocalCacheOnly === 'function') {
-                                    window.persistLocalCacheOnly();
-                                }
-                                refreshStorefrontViews();
-                            } finally {
-                                isApplyingRemote = false;
-                            }
+                            applyAccountDocsPayload(remoteAccounts);
                         }
                     } catch (_) {}
                 };
@@ -266,21 +342,8 @@
                     onSnapshot(usersCollectionRef, (qs) => {
                         const accs = [];
                         qs.forEach(d => { if (d.exists()) accs.push(d.data()); });
-                        if (accs.length > 0 && window.state) {
-                            isApplyingRemote = true;
-                            try {
-                                window.state.admins = mergeByKey(
-                                    window.state.admins,
-                                    accs,
-                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
-                                );
-                                if (typeof window.persistLocalCacheOnly === 'function') {
-                                    window.persistLocalCacheOnly();
-                                }
-                                refreshStorefrontViews();
-                            } finally {
-                                isApplyingRemote = false;
-                            }
+                        if (accs.length > 0) {
+                            applyAccountDocsPayload(accs);
                         }
                     }, () => {});
                 } catch (fsErr) {
@@ -432,18 +495,20 @@
                         <div id="guest-store-cover-banner" class="w-full h-40 sm:h-52 bg-gradient-to-r from-slate-800 via-emerald-900 to-slate-900 bg-cover bg-center relative"></div>
 
                         <div class="p-5 sm:p-6 pt-0 space-y-4">
-                            <!-- Profile Photo, Store Title & Social Media / Website Icons Row -->
-                            <div class="flex flex-wrap items-end justify-between gap-4 -mt-10 sm:-mt-12 relative z-10">
-                                <div class="flex items-end gap-3.5 min-w-0 flex-1">
+                            <!-- Profile Photo, Store Title & Social Media / Website Icons (Always Below Store Name) -->
+                            <div class="flex items-start justify-between gap-3 -mt-10 sm:-mt-12 relative z-10">
+                                <div class="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                                     <div id="guest-store-profile-avatar" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white border-4 border-white shadow-lg overflow-hidden flex items-center justify-center text-3xl font-extrabold text-emerald-700 shrink-0">
                                         <i class="fa-solid fa-store"></i>
                                     </div>
-                                    <div id="guest-store-title-social-wrap" class="pb-1 min-w-0 flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                                        <h3 id="guest-store-name-heading" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight break-words">Loading Store...</h3>
-                                        <div id="guest-store-social-icons" class="hidden inline-flex items-center flex-wrap gap-1.5"></div>
+                                    <div id="guest-store-title-social-wrap" class="pt-11 sm:pt-13 min-w-0 flex-1 flex flex-col items-start gap-1.5">
+                                        <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Loading Store...</h3>
+                                        <div id="guest-store-social-icons" class="hidden flex items-center flex-wrap gap-1.5"></div>
                                     </div>
                                 </div>
-                                <span id="guest-store-category-pill" class="px-3.5 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold shadow-2xs shrink-0">Storefront</span>
+                                <div class="pt-11 sm:pt-13 shrink-0">
+                                    <span id="guest-store-category-pill" class="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-2xs whitespace-nowrap">Storefront</span>
+                                </div>
                             </div>
 
                             <!-- Store Bio / About Us & Store Details -->
@@ -831,6 +896,35 @@
 
         let currentGuestIdentity = null;
 
+        /**
+         * Case-insensitive lookup helper for store-keyed maps (storeLogos, storeProfiles, etc.).
+         */
+        function getStoreMapEntry(mapObj, storeName) {
+            if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
+            if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName]) {
+                return mapObj[storeName];
+            }
+            const targetKey = String(storeName).trim().toLowerCase();
+            for (const [k, v] of Object.entries(mapObj)) {
+                if (String(k).trim().toLowerCase() === targetKey && v) {
+                    return v;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Resolves a valid displayable image source (supports https://, data:image/..., or relative paths;
+         * rejects expired browser-local blob: URLs that cannot load across devices).
+         */
+        function resolveValidImageSrc(rawSrc) {
+            const val = String(rawSrc || '').trim();
+            if (!val) return '';
+            if (/^blob:/i.test(val)) return '';
+            if (/^(javascript|vbscript):/i.test(val)) return '';
+            return val;
+        }
+
         function extractStoreNameFromUrl() {
             const rawSearch = (window.location.search || '').replace(/^\?/, '').trim();
             if (!rawSearch) return '';
@@ -947,17 +1041,27 @@
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
                     if (ctx && ctx.activeStoreName && !isLegacySampleStore(ctx.activeStoreName)) {
+                        const storeName = ctx.activeStoreName.trim();
                         const exists = (window.state.admins || []).some(a =>
-                            !a.deleted && (a.businessName || '').trim().toLowerCase() === ctx.activeStoreName.trim().toLowerCase()
+                            !a.deleted && (a.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
                         );
                         if (!exists) {
                             window.state.admins.push({
                                 username: ctx.username || 'admin',
                                 email: ctx.email || '',
                                 accessLevel: ctx.accessLevel || 'ADMIN',
-                                businessName: ctx.activeStoreName.trim(),
+                                businessName: storeName,
                                 deleted: false
                             });
+                        }
+                        if (ctx.logoUrl || ctx.profilePhoto) {
+                            window.state.storeLogos[storeName] = ctx.logoUrl || ctx.profilePhoto;
+                        }
+                        if (ctx.storeProfile && typeof ctx.storeProfile === 'object') {
+                            window.state.storeProfiles[storeName] = {
+                                ...(window.state.storeProfiles[storeName] || {}),
+                                ...ctx.storeProfile
+                            };
                         }
                         if (Array.isArray(ctx.products) && ctx.products.length > 0) {
                             ctx.products.forEach(cp => {
@@ -1010,8 +1114,10 @@
         function normalizeExternalUrl(rawUrl) {
             const val = String(rawUrl || '').trim();
             if (!val) return '';
-            if (/^(javascript|data|vbscript):/i.test(val)) return '';
+            if (/^(javascript|data|vbscript|blob):/i.test(val)) return '';
             if (/^https?:\/\//i.test(val)) return val;
+            if (val.startsWith('@')) return '';
+            if (!val.includes('.')) return '';
             return `https://${val.replace(/^\/+/, '')}`;
         }
 
@@ -1020,13 +1126,13 @@
          */
         function getSocialPlatformMeta(keyHint, url) {
             const combined = `${String(keyHint || '')} ${String(url || '')}`.toLowerCase();
-            if (combined.includes('facebook') || combined.includes('fb.com') || combined.includes('fb.me')) {
+            if (combined.includes('facebook') || combined.includes('fb.com') || combined.includes('fb.me') || combined === 'fb') {
                 return { label: 'Facebook', icon: 'fa-brands fa-facebook-f', bg: 'bg-[#1877F2]/10 hover:bg-[#1877F2] text-[#1877F2] hover:text-white border-[#1877F2]/25' };
             }
             if (combined.includes('threads') || combined.includes('threads.net')) {
                 return { label: 'Threads', icon: 'fa-brands fa-threads', bg: 'bg-slate-900/10 hover:bg-slate-900 text-slate-900 hover:text-white border-slate-900/20' };
             }
-            if (combined.includes('instagram') || combined.includes('instagr.am')) {
+            if (combined.includes('instagram') || combined.includes('instagr.am') || combined === 'ig') {
                 return { label: 'Instagram', icon: 'fa-brands fa-instagram', bg: 'bg-pink-500/10 hover:bg-pink-600 text-pink-600 hover:text-white border-pink-500/25' };
             }
             if (combined.includes('tiktok')) {
@@ -1038,7 +1144,7 @@
             if (combined.includes('youtube') || combined.includes('youtu.be')) {
                 return { label: 'YouTube', icon: 'fa-brands fa-youtube', bg: 'bg-red-500/10 hover:bg-red-600 text-red-600 hover:text-white border-red-500/25' };
             }
-            if (combined.includes('twitter') || combined.includes('x.com')) {
+            if (combined.includes('twitter') || combined.includes('x.com') || combined === 'x') {
                 return { label: 'X (Twitter)', icon: 'fa-brands fa-x-twitter', bg: 'bg-slate-900/10 hover:bg-slate-900 text-slate-900 hover:text-white border-slate-900/20' };
             }
             if (combined.includes('telegram') || combined.includes('t.me')) {
@@ -1057,10 +1163,19 @@
         }
 
         /**
-         * Collects only populated social media & website links from Edit Store data (no raw text URLs displayed).
+         * Collects only populated social media & website links from Edit Store data
+         * across storeProfiles, storeSettings, storeDecorations, and adminObj.
          */
         function collectStoreSocialLinks(profile, settings, deco, adminObj) {
-            const sources = [profile, settings, deco, adminObj].filter(s => s && typeof s === 'object');
+            const sources = [
+                profile,
+                profile?.storeProfile,
+                settings,
+                deco,
+                adminObj,
+                adminObj?.storeProfile
+            ].filter(s => s && typeof s === 'object');
+
             const seenUrls = new Set();
             const results = [];
 
@@ -1075,19 +1190,21 @@
             };
 
             const knownKeys = [
-                'facebook', 'facebookUrl', 'fb', 'fbUrl',
-                'threads', 'threadsUrl', 'thread', 'threadUrl',
-                'instagram', 'instagramUrl', 'ig', 'igUrl',
-                'tiktok', 'tiktokUrl',
-                'whatsapp', 'whatsappUrl', 'waUrl',
-                'youtube', 'youtubeUrl',
-                'twitter', 'twitterUrl', 'xUrl',
-                'telegram', 'telegramUrl',
-                'linkedin', 'linkedinUrl',
-                'shopee', 'shopeeUrl',
-                'lazada', 'lazadaUrl',
-                'website', 'websiteUrl', 'web', 'webUrl', 'storeUrl', 'link'
+                'facebook', 'facebookUrl', 'facebookLink', 'fb', 'fbUrl', 'fbLink',
+                'threads', 'threadsUrl', 'threadsLink', 'thread', 'threadUrl',
+                'instagram', 'instagramUrl', 'instagramLink', 'ig', 'igUrl', 'igLink',
+                'tiktok', 'tiktokUrl', 'tiktokLink',
+                'whatsapp', 'whatsappUrl', 'whatsappLink', 'waUrl',
+                'youtube', 'youtubeUrl', 'youtubeLink',
+                'twitter', 'twitterUrl', 'xUrl', 'xLink',
+                'telegram', 'telegramUrl', 'telegramLink',
+                'linkedin', 'linkedinUrl', 'linkedinLink',
+                'shopee', 'shopeeUrl', 'shopeeLink',
+                'lazada', 'lazadaUrl', 'lazadaLink',
+                'website', 'websiteUrl', 'websiteLink', 'web', 'webUrl', 'storeUrl', 'storeWebsite', 'officialWebsite', 'link', 'url'
             ];
+
+            const containerKeys = ['socialLinks', 'socials', 'socialMedia', 'links', 'customLinks'];
 
             sources.forEach(src => {
                 knownKeys.forEach(k => {
@@ -1096,31 +1213,49 @@
                     }
                 });
 
-                if (src.socialLinks && typeof src.socialLinks === 'object') {
-                    if (Array.isArray(src.socialLinks)) {
-                        src.socialLinks.forEach(item => {
-                            if (typeof item === 'string') addLink('', item);
-                            else if (item && typeof item === 'object') addLink(item.platform || item.name || item.type || '', item.url || item.link || item.href || '');
-                        });
-                    } else {
-                        Object.entries(src.socialLinks).forEach(([k, v]) => {
-                            if (typeof v === 'string') addLink(k, v);
-                        });
+                // Also scan any dynamic key containing social/website keywords
+                Object.entries(src).forEach(([k, v]) => {
+                    if (typeof v !== 'string' || !v.trim()) return;
+                    const kl = k.toLowerCase();
+                    if (
+                        kl.includes('social') ||
+                        kl.includes('website') ||
+                        kl.includes('facebook') ||
+                        kl.includes('instagram') ||
+                        kl.includes('tiktok') ||
+                        kl.includes('threads') ||
+                        kl.includes('youtube') ||
+                        kl.includes('telegram') ||
+                        kl.includes('whatsapp') ||
+                        kl.includes('shopee') ||
+                        kl.includes('lazada')
+                    ) {
+                        addLink(k, v);
                     }
-                }
+                });
 
-                if (src.socials && typeof src.socials === 'object') {
-                    if (Array.isArray(src.socials)) {
-                        src.socials.forEach(item => {
+                containerKeys.forEach(ck => {
+                    const bag = src[ck];
+                    if (!bag || typeof bag !== 'object') return;
+                    if (Array.isArray(bag)) {
+                        bag.forEach(item => {
                             if (typeof item === 'string') addLink('', item);
-                            else if (item && typeof item === 'object') addLink(item.platform || item.name || item.type || '', item.url || item.link || item.href || '');
+                            else if (item && typeof item === 'object') {
+                                addLink(
+                                    item.platform || item.name || item.type || item.label || '',
+                                    item.url || item.link || item.href || item.value || ''
+                                );
+                            }
                         });
                     } else {
-                        Object.entries(src.socials).forEach(([k, v]) => {
+                        Object.entries(bag).forEach(([k, v]) => {
                             if (typeof v === 'string') addLink(k, v);
+                            else if (v && typeof v === 'object') {
+                                addLink(k, v.url || v.link || v.href || v.value || '');
+                            }
                         });
                     }
-                }
+                });
             });
 
             return results;
@@ -1345,6 +1480,27 @@
             if (imgEl) imgEl.src = '';
         }
 
+        /**
+         * Extracts the best valid image URL from a product or menu item object across all schema variants.
+         */
+        function extractItemImageSrc(item) {
+            if (!item || typeof item !== 'object') return '';
+            const candidates = [
+                item.image,
+                item.imageUrl,
+                item.photo,
+                item.photoUrl,
+                item.img,
+                item.thumbnail,
+                Array.isArray(item.images) ? item.images[0] : ''
+            ];
+            for (const c of candidates) {
+                const valid = resolveValidImageSrc(c);
+                if (valid) return valid;
+            }
+            return '';
+        }
+
         window.renderStorefrontPage = function () {
             window.resolveSelectedStoreFromUrl();
             const storeName = guestState.selectedShop || '';
@@ -1369,7 +1525,6 @@
 
             const heading = document.getElementById('guest-store-name-heading');
             const socialIconsEl = document.getElementById('guest-store-social-icons');
-            const titleSocialWrap = document.getElementById('guest-store-title-social-wrap');
             const about = document.getElementById('guest-store-about-text');
             const catPill = document.getElementById('guest-store-category-pill');
             const heroCard = document.getElementById('guest-store-hero-card');
@@ -1387,30 +1542,39 @@
                  (a.workAt || '').trim().toLowerCase() === storeKey ||
                  (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeKey)))
             ) || {};
-            const profile = (window.state.storeProfiles || {})[storeName] || {};
-            const deco = (window.state.storeDecorations || {})[storeName] || {};
-            const settings = (window.state.storeSettings || {})[storeName] || {};
-            const payCfg = (window.state.paymentSettings || {})[storeName] || {};
-            const logoUrl = (window.state.storeLogos || {})[storeName] || profile.profilePhoto || profile.logoUrl || '';
-            const coverUrl = deco.coverPhoto || deco.bannerUrl || profile.coverPhoto || profile.bannerUrl || '';
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const deco = getStoreMapEntry(window.state.storeDecorations, storeName) || {};
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const payCfg = getStoreMapEntry(window.state.paymentSettings, storeName) || {};
+            const storedLogo = getStoreMapEntry(window.state.storeLogos, storeName);
+
+            const logoUrl = resolveValidImageSrc(
+                storedLogo ||
+                profile.profilePhoto ||
+                profile.logoUrl ||
+                profile.avatar ||
+                profile.photo ||
+                deco.logoUrl ||
+                deco.profilePhoto ||
+                adminObj.logoUrl ||
+                adminObj.profilePhoto ||
+                ''
+            );
+
+            const coverUrl = resolveValidImageSrc(
+                deco.coverPhoto ||
+                deco.bannerUrl ||
+                profile.coverPhoto ||
+                profile.bannerUrl ||
+                adminObj.coverPhoto ||
+                ''
+            );
 
             if (heading) heading.textContent = storeName;
 
-            // Render clickable icon-only links next to store name, or below if store name is long
+            // Always place social media & website icon-only buttons directly below the store name
             if (socialIconsEl) {
                 const socialLinks = collectStoreSocialLinks(profile, settings, deco, adminObj);
-                const isLongName = storeName.length > 22;
-
-                if (titleSocialWrap) {
-                    if (isLongName) {
-                        titleSocialWrap.classList.remove('flex-wrap', 'items-center');
-                        titleSocialWrap.classList.add('flex-col', 'items-start');
-                    } else {
-                        titleSocialWrap.classList.remove('flex-col', 'items-start');
-                        titleSocialWrap.classList.add('flex-wrap', 'items-center');
-                    }
-                }
-
                 if (socialLinks.length > 0) {
                     socialIconsEl.classList.remove('hidden');
                     socialIconsEl.innerHTML = socialLinks.map(item => `
@@ -1420,7 +1584,7 @@
                             rel="noopener noreferrer"
                             aria-label="${escapeHtml(item.label)}"
                             title="${escapeHtml(item.label)}"
-                            class="w-7 h-7 sm:w-8 sm:h-8 rounded-full border inline-flex items-center justify-center text-xs sm:text-sm transition-all shadow-2xs ${item.bg}"
+                            class="w-7 h-7 rounded-full border inline-flex items-center justify-center text-xs transition-all shadow-2xs ${item.bg}"
                         >
                             <i class="${item.icon}"></i>
                         </a>
@@ -1451,7 +1615,7 @@
             }
             if (profileAvatar) {
                 if (logoUrl) {
-                    profileAvatar.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover">`;
+                    profileAvatar.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-store\\'></i>'" class="w-full h-full object-cover">`;
                 } else {
                     profileAvatar.innerHTML = `<i class="fa-solid fa-store"></i>`;
                 }
@@ -1533,7 +1697,7 @@
             }
 
             const paySelect = document.getElementById('guest-payment-method');
-            const qrImgUrl = payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '';
+            const qrImgUrl = resolveValidImageSrc(payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '');
             const qrNoteText = payCfg.qrNote || settings.qrNote || profile.qrNote || '';
             const acceptedMethods = Array.isArray(profile.acceptedPayments) && profile.acceptedPayments.length
                 ? [...profile.acceptedPayments]
@@ -1579,9 +1743,13 @@
                 }
             }
 
-            const menuItems = (window.state.menuItems || []).filter(m =>
-                m && (m.businessName || '').trim().toLowerCase() === storeKey
-            );
+            const menuItems = (window.state.menuItems || [])
+                .filter(m => m && (m.businessName || '').trim().toLowerCase() === storeKey)
+                .map(m => ({
+                    ...m,
+                    image: extractItemImageSrc(m)
+                }));
+
             const skuItems = (window.state.skuProducts || [])
                 .filter(p => p && (p.businessName || '').trim().toLowerCase() === storeKey)
                 .map(p => ({
@@ -1590,15 +1758,19 @@
                     name: p.name,
                     price: Number(p.storePrice ?? p.sellPrice ?? 0),
                     category: p.category || 'Products',
-                    icon: '🛍️',
+                    icon: p.icon || '🛍️',
                     desc: p.shortDesc || (p.barcode ? `Barcode: ${p.barcode}` : 'In stock'),
-                    image: Array.isArray(p.images) && p.images[0] ? p.images[0] : ''
+                    image: extractItemImageSrc(p)
                 }));
 
             const combined = [...menuItems];
             skuItems.forEach(s => {
-                if (!combined.some(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase())) {
+                const matchIdx = combined.findIndex(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase());
+                if (matchIdx === -1) {
                     combined.push(s);
+                } else if (!combined[matchIdx].image && s.image) {
+                    // Inherit product image from SKU product if menu item image is empty
+                    combined[matchIdx].image = s.image;
                 }
             });
 
@@ -1669,6 +1841,7 @@
                                         ? `<img
                                             src="${escapeHtml(item.image)}"
                                             alt="${escapeHtml(item.name)}"
+                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-4xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
                                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         >
                                         <button
@@ -1717,7 +1890,7 @@
         function renderGuestPortfolioSection(storeName) {
             const grid = document.getElementById('guest-portfolio-grid');
             if (!grid) return;
-            const portfolioData = (window.state.portfolios || {})[storeName];
+            const portfolioData = getStoreMapEntry(window.state.portfolios, storeName);
             const items = Array.isArray(portfolioData)
                 ? portfolioData
                 : Array.isArray(portfolioData?.items)
@@ -1727,21 +1900,24 @@
                 grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400">No portfolio items published by ${escapeHtml(storeName)} yet.</div>`;
                 return;
             }
-            grid.innerHTML = items.map(item => `
-                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
-                    ${item.url || item.image ? `<img src="${escapeHtml(item.url || item.image)}" alt="${escapeHtml(item.title || 'Portfolio')}" class="w-full h-44 object-cover">` : ''}
-                    <div class="p-3">
-                        <div class="font-extrabold text-xs text-slate-900">${escapeHtml(item.title || 'Showcase Item')}</div>
-                        ${item.desc ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.desc)}</p>` : ''}
+            grid.innerHTML = items.map(item => {
+                const imgSrc = resolveValidImageSrc(item.url || item.image || '');
+                return `
+                    <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
+                        ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title || 'Portfolio')}" class="w-full h-44 object-cover">` : ''}
+                        <div class="p-3">
+                            <div class="font-extrabold text-xs text-slate-900">${escapeHtml(item.title || 'Showcase Item')}</div>
+                            ${item.desc ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.desc)}</p>` : ''}
+                        </div>
                     </div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
         }
 
         function renderGuestRoleFormSection(storeName) {
             const formEl = document.getElementById('guest-dynamic-role-form');
             if (!formEl) return;
-            const formCfg = (window.state.roleForms || {})[storeName];
+            const formCfg = getStoreMapEntry(window.state.roleForms, storeName);
             const fields = Array.isArray(formCfg)
                 ? formCfg
                 : Array.isArray(formCfg?.fields)
@@ -1867,12 +2043,12 @@
 
         function handleGuestPaymentMethodChange(val, overrideQrUrl, overrideQrNote) {
             const storeName = guestState.selectedShop || '';
-            const settings = (window.state.storeSettings || {})[storeName] || {};
-            const payCfg = (window.state.paymentSettings || {})[storeName] || {};
-            const profile = (window.state.storeProfiles || {})[storeName] || {};
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const payCfg = getStoreMapEntry(window.state.paymentSettings, storeName) || {};
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const qrUrl = overrideQrUrl !== undefined
                 ? overrideQrUrl
-                : (payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '');
+                : resolveValidImageSrc(payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '');
             const qrNote = overrideQrNote !== undefined
                 ? overrideQrNote
                 : (payCfg.qrNote || settings.qrNote || profile.qrNote || '');
