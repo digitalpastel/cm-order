@@ -317,9 +317,9 @@
                     </div>
                 </div>
 
-                <!-- Product Grid (3 columns on desktop/tablet, 2 on mobile) + Bottom Pagination -->
+                <!-- Product Grid (4 columns on desktop, 3 on tablet, 2 on mobile) + Bottom Pagination -->
                 <div id="guest-catalog-wrap" class="space-y-4">
-                    <div id="guest-catalog-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3.5"></div>
+                    <div id="guest-catalog-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
                     <div id="guest-menu-pagination-wrap" class="hidden flex justify-center pt-1">
                         <nav aria-label="Product Pagination" class="inline-flex items-center gap-3 bg-white/90 px-4 py-2 rounded-full border border-neutral-200/80 shadow-2xs">
                             <button id="prev-page-btn" type="button" onclick="changePage(guestState.currentPage - 1)" aria-label="Previous page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
@@ -585,7 +585,7 @@
             selectedShop: '',
             selectedCategory: 'ALL',
             currentPage: 1,
-            itemsPerPage: 6,
+            itemsPerPage: 8,
             orderType: 'Dine In',
             cart: []
         };
@@ -634,8 +634,6 @@
             const guestNameParam = urlParams.get('guestName') || urlParams.get('name');
             const guestIdParam = urlParams.get('guestId');
 
-            // Only store locally for sender identification when/if the guest sends a chat message.
-            // Do NOT push to window.state.activeGuests yet so active chat guests stay at 0 until they actually chat.
             if (isGuestParam || guestNameParam || guestIdParam) {
                 const now = Date.now();
                 const gId = guestIdParam || ('guest-' + (guestNameParam || now));
@@ -664,7 +662,6 @@
                 (window.state.admins || []).map(a => (a.businessName || '').toLowerCase()).filter(Boolean)
             );
 
-            // Only count guests who have actually initiated/sent a chat message in this store
             (window.state.chatMessages || []).forEach(m => {
                 if (!m || !m.text) return;
                 if (m.shopName && storeName && m.shopName !== storeName) return;
@@ -672,7 +669,6 @@
                 const senderLower = (m.sender || '').toLowerCase();
                 const isSenderAdmin = adminNames.has(senderLower) || adminDisplayNames.has(senderLower);
 
-                // Ignore merchant/admin-only messages that were not sent by a guest
                 if (isSenderAdmin && !m.guestId) return;
 
                 if (m.guestId && !isSenderAdmin && !seen.has(m.guestId)) {
@@ -1185,7 +1181,7 @@
                     if (paginationWrap) paginationWrap.classList.add('hidden');
                     catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No items listed yet for ${escapeHtml(storeName)}.</div>`;
                 } else {
-                    const perPage = guestState.itemsPerPage || 6;
+                    const perPage = guestState.itemsPerPage || 8;
                     const totalPages = Math.max(1, Math.ceil(visibleItems.length / perPage));
                     if (guestState.currentPage > totalPages) guestState.currentPage = totalPages;
                     if (guestState.currentPage < 1) guestState.currentPage = 1;
@@ -1206,6 +1202,7 @@
                                         ? `<img
                                             src="${escapeHtml(item.image)}"
                                             alt="${escapeHtml(item.name)}"
+                                            onerror="this.onerror=null;this.src='https://placehold.co/300x300/10b981/ffffff?text=Item';"
                                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         >
                                         <button
@@ -1477,7 +1474,6 @@
 
             const msgTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            // Only register the guest into activeGuests once they actually send a chat message
             if (!isAdminUser && guestId) {
                 if (!Array.isArray(window.state.activeGuests)) window.state.activeGuests = [];
                 const idx = window.state.activeGuests.findIndex(g => (g.id || g.guestId) === guestId);
@@ -1513,7 +1509,6 @@
             window.renderChatMessages();
         }
 
-        // Live sync across tabs/windows when Admin/Staff updates Edit Store info or a Guest sends a chat message
         window.addEventListener('storage', (e) => {
             if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context' || e.key === PORTAL_GUEST_SESSION_KEY) {
                 loadSavedState();
