@@ -414,9 +414,9 @@
                         <h2 data-i18n="selectMerchantHeading" class="text-lg font-extrabold text-slate-900">Select a Registered Store</h2>
                         <p data-i18n="selectMerchantSub" class="text-xs text-slate-500 mt-0.5">Click an underlined registered store name below to browse their applied menu &amp; place an order</p>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold">
+                    <a href="https://digitalpastel.github.io/cm-order/guest/store.html" class="px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-extrabold transition-colors">
                         <i class="fa-solid fa-store mr-1"></i> <span id="guest-active-merchant-badge">Click a Store Below</span>
-                    </span>
+                    </a>
                 </div>
                 <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
             </div>
@@ -747,6 +747,7 @@
         const STORAGE_KEY = 'my_business_cmpos_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const PORTAL_URL  = 'https://digitalpastel.github.io/cm-order/portal.html';
+        const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
 
         const I18N_DICTIONARY = {
@@ -1046,6 +1047,11 @@
             return false;
         }
 
+        function buildGuestStoreHref(storeName) {
+            if (!storeName) return GUEST_STORE_PAGE_URL;
+            return `${GUEST_STORE_PAGE_URL}?${encodeURIComponent(storeName)}`;
+        }
+
         function setGuestLanguage(lang) {
             window.state.lang = lang;
             const dict = I18N_DICTIONARY[lang] || I18N_DICTIONARY.en;
@@ -1235,8 +1241,9 @@
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
                     : 'Dine In • Walk In • Takeaway';
+                const targetHref = buildGuestStoreHref(storeName);
                 return `
-                    <button type="button" onclick="selectGuestMerchant('${escapeHtml(storeName)}')"
+                    <a href="${escapeHtml(targetHref)}" onclick="return selectGuestMerchant('${escapeHtml(storeName)}', event)"
                         class="p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3.5 ${isSelected ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-400'}">
                         ${logoUrl
                             ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0">`
@@ -1248,12 +1255,13 @@
                             </div>
                             <div class="text-[11px] text-slate-500 truncate">${escapeHtml(modes)}</div>
                         </div>
-                    </button>
+                    </a>
                 `;
             }).join('');
         }
 
-        function selectGuestMerchant(storeName) {
+        function selectGuestMerchant(storeName, event) {
+            if (event) event.preventDefault();
             guestState.selectedShop = storeName;
             guestState.activeSection = 'MENU';
             guestState.selectedCategory = 'ALL';
@@ -1262,15 +1270,9 @@
             if (window.state) {
                 window.state.lastGuestShop = storeName;
             }
-            window.registerCurrentGuestPresence(true);
-            // Close chat panel when switching between different stores so each store opens fresh
-            document.getElementById('cmpos-chat-panel')?.classList.add('hidden');
-            renderGuestMerchantDirectory();
-            renderGuestStorefront();
-            const workspace = document.getElementById('guest-storefront-workspace');
-            if (workspace) {
-                workspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
+            window.registerCurrentGuestPresence(false);
+            window.location.href = buildGuestStoreHref(storeName);
+            return false;
         }
 
         function updateStoreScopedChatWidget() {
