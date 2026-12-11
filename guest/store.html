@@ -62,7 +62,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0 -->
+    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -93,8 +93,14 @@
         let auth = null;
         let db = null;
         let isApplyingRemote = false;
-        let cloudDocRef = null;
-        let usersCollectionRef = null;
+
+        // 5-Vault Firestore References
+        let cloudDocRef = null;             // Vault 1: cmpos_cloud/global_state
+        let usersCollectionRef = null;      // Vault 2: cmpos_accounts
+        let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, profilePhoto, logoUrl)
+        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding)
+        let productImagesColRef = null;     // Vault 5: product_images (item image/photo mapping)
+
         let chatThreadsCollectionRef = null;
         let activeThreadUnsubscribe = null;
         let activeSubscribedThreadId = null;
@@ -125,6 +131,13 @@
                 }
             });
             return Array.from(map.values());
+        }
+
+        function sanitizeMediaUrl(url) {
+            const val = String(url || '').trim();
+            if (!val) return '';
+            if (/^(blob|javascript|vbscript):/i.test(val)) return '';
+            return val;
         }
 
         function buildChatThreadDocId(shopName, guestId) {
@@ -215,8 +228,12 @@
                     try { await signInAnonymously(auth); } catch (_) {}
                 }
 
+                // Initialize Unified 5-Vault Firestore Paths matching mystore.html
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
+                storeMediaCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_media');
+                storeProfilesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_profiles');
+                productImagesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'product_images');
                 chatThreadsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads');
 
                 const refreshStorefrontViews = () => {
@@ -228,6 +245,7 @@
                     }
                 };
 
+                // Vault 1 Applier: cmpos_cloud/global_state
                 const applyCloudPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
                     isApplyingRemote = true;
@@ -288,6 +306,12 @@
                         if (data.storeLogos && typeof data.storeLogos === 'object') {
                             window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, data.storeLogos);
                         }
+                        if (data.storeCovers && typeof data.storeCovers === 'object') {
+                            window.state.storeCovers = mergeStoreRecordMap(window.state.storeCovers, data.storeCovers);
+                        }
+                        if (data.productImages && typeof data.productImages === 'object') {
+                            window.state.productImages = mergeStoreRecordMap(window.state.productImages, data.productImages);
+                        }
                         if (data.portfolios && typeof data.portfolios === 'object') {
                             window.state.portfolios = mergeStoreRecordMap(window.state.portfolios, data.portfolios);
                         }
@@ -308,6 +332,7 @@
                     }
                 };
 
+                // Vault 2 Applier: cmpos_accounts
                 const applyAccountDocsPayload = (remoteAccounts) => {
                     if (!Array.isArray(remoteAccounts) || !remoteAccounts.length || !window.state) return;
                     isApplyingRemote = true;
@@ -323,9 +348,14 @@
                             const bName = String(acc.businessName || acc.workAt || '').trim();
                             if (!bName) return;
 
-                            const accLogo = acc.logoUrl || acc.profilePhoto || acc.storeLogo || acc.photo || '';
+                            const accLogo = sanitizeMediaUrl(acc.logoUrl || acc.profilePhoto || acc.storeLogo || acc.photo || '');
                             if (accLogo) {
                                 window.state.storeLogos[bName] = accLogo;
+                            }
+
+                            const accCover = sanitizeMediaUrl(acc.coverPhoto || acc.bannerUrl || acc.storeCover || '');
+                            if (accCover) {
+                                window.state.storeCovers[bName] = accCover;
                             }
 
                             if (acc.storeProfile && typeof acc.storeProfile === 'object') {
@@ -368,17 +398,169 @@
                     }
                 };
 
-                const pullAllAccountDocs = async () => {
-                    if (!usersCollectionRef || !window.state) return;
+                // Vault 3 Applier: store_media (coverPhoto, profilePhoto, logoUrl)
+                const applyStoreMediaDocsPayload = (mediaDocs) => {
+                    if (!Array.isArray(mediaDocs) || !mediaDocs.length || !window.state) return;
+                    isApplyingRemote = true;
                     try {
-                        const snap = await getDocs(usersCollectionRef);
-                        const remoteAccounts = [];
-                        snap.forEach(d => {
-                            if (d.exists()) remoteAccounts.push(d.data());
+                        mediaDocs.forEach(docData => {
+                            if (!docData || typeof docData !== 'object') return;
+                            const bName = String(docData.businessName || docData.storeName || docData.shopName || docData.id || '').trim();
+                            if (!bName) return;
+
+                            const logo = sanitizeMediaUrl(
+                                docData.profilePhoto || docData.logoUrl || docData.storeLogo || docData.avatar || docData.photo || ''
+                            );
+                            const cover = sanitizeMediaUrl(
+                                docData.coverPhoto || docData.bannerUrl || docData.storeCover || docData.coverUrl || ''
+                            );
+
+                            if (logo) {
+                                window.state.storeLogos[bName] = logo;
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    profilePhoto: logo,
+                                    logoUrl: logo
+                                };
+                            }
+                            if (cover) {
+                                window.state.storeCovers[bName] = cover;
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPhoto: cover,
+                                    bannerUrl: cover
+                                };
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    coverPhoto: cover
+                                };
+                            }
                         });
-                        if (remoteAccounts.length > 0) {
-                            applyAccountDocsPayload(remoteAccounts);
+
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
                         }
+                        refreshStorefrontViews();
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
+                // Vault 4 Applier: store_profiles
+                const applyStoreProfilesDocsPayload = (profileDocs) => {
+                    if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        profileDocs.forEach(pDoc => {
+                            if (!pDoc || typeof pDoc !== 'object') return;
+                            const bName = String(pDoc.businessName || pDoc.storeName || pDoc.shopName || pDoc.id || '').trim();
+                            if (!bName) return;
+
+                            window.state.storeProfiles[bName] = {
+                                ...(window.state.storeProfiles[bName] || {}),
+                                ...pDoc
+                            };
+
+                            const logo = sanitizeMediaUrl(pDoc.profilePhoto || pDoc.logoUrl || pDoc.avatar || pDoc.photo || '');
+                            if (logo) window.state.storeLogos[bName] = logo;
+
+                            const cover = sanitizeMediaUrl(pDoc.coverPhoto || pDoc.bannerUrl || pDoc.storeCover || '');
+                            if (cover) window.state.storeCovers[bName] = cover;
+
+                            if (pDoc.storeDecoration && typeof pDoc.storeDecoration === 'object') {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    ...pDoc.storeDecoration
+                                };
+                            }
+                            if (pDoc.storeSettings && typeof pDoc.storeSettings === 'object') {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    ...pDoc.storeSettings
+                                };
+                            }
+                            if (pDoc.paymentSettings && typeof pDoc.paymentSettings === 'object') {
+                                window.state.paymentSettings[bName] = {
+                                    ...(window.state.paymentSettings[bName] || {}),
+                                    ...pDoc.paymentSettings
+                                };
+                            }
+                        });
+
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                        refreshStorefrontViews();
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
+                // Vault 5 Applier: product_images
+                const applyProductImagesDocsPayload = (imgDocs) => {
+                    if (!Array.isArray(imgDocs) || !imgDocs.length || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        if (!window.state.productImages || typeof window.state.productImages !== 'object') {
+                            window.state.productImages = {};
+                        }
+
+                        imgDocs.forEach(docItem => {
+                            if (!docItem || typeof docItem !== 'object') return;
+                            const imgUrl = sanitizeMediaUrl(
+                                docItem.imageUrl || docItem.image || docItem.photo || docItem.photoUrl || docItem.url || ''
+                            );
+                            if (!imgUrl) return;
+
+                            const prodId = String(docItem.productId || docItem.itemId || docItem.id || '').trim();
+                            const prodName = String(docItem.productName || docItem.name || '').trim().toLowerCase();
+                            const bName = String(docItem.businessName || docItem.storeName || '').trim().toLowerCase();
+
+                            if (prodId) window.state.productImages[prodId] = imgUrl;
+                            if (bName && prodName) window.state.productImages[`${bName}__${prodName}`] = imgUrl;
+                            if (prodName) window.state.productImages[prodName] = imgUrl;
+
+                            // Patch existing menuItems & skuProducts in memory immediately
+                            (window.state.menuItems || []).forEach(m => {
+                                if (!m) return;
+                                const mShop = String(m.businessName || '').trim().toLowerCase();
+                                const mName = String(m.name || '').trim().toLowerCase();
+                                if ((prodId && m.id === prodId) || (prodName && mName === prodName && (!bName || mShop === bName))) {
+                                    m.image = imgUrl;
+                                    m.imageUrl = imgUrl;
+                                }
+                            });
+
+                            (window.state.skuProducts || []).forEach(p => {
+                                if (!p) return;
+                                const pShop = String(p.businessName || '').trim().toLowerCase();
+                                const pName = String(p.name || '').trim().toLowerCase();
+                                if ((prodId && p.id === prodId) || (prodName && pName === prodName && (!bName || pShop === bName))) {
+                                    p.image = imgUrl;
+                                    p.imageUrl = imgUrl;
+                                }
+                            });
+                        });
+
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                        refreshStorefrontViews();
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
+                // Initial getDocs hydration helpers for all 4 collection vaults
+                const pullCollectionVault = async (colRef, applierFn) => {
+                    if (!colRef || !window.state) return;
+                    try {
+                        const snap = await getDocs(colRef);
+                        const items = [];
+                        snap.forEach(d => {
+                            if (d.exists()) items.push({ id: d.id, ...d.data() });
+                        });
+                        if (items.length > 0) applierFn(items);
                     } catch (_) {}
                 };
 
@@ -491,23 +673,46 @@
                 };
 
                 try {
-                    const initialSnap = await getDoc(cloudDocRef);
-                    if (initialSnap.exists()) {
-                        applyCloudPayload(initialSnap.data());
-                    }
-                    await pullAllAccountDocs();
-                    await pullActiveChatThread();
+                    // 1. Initial getDoc / getDocs hydration across all 5 vaults in parallel
+                    await Promise.all([
+                        (async () => {
+                            const initialSnap = await getDoc(cloudDocRef);
+                            if (initialSnap.exists()) applyCloudPayload(initialSnap.data());
+                        })(),
+                        pullCollectionVault(usersCollectionRef, applyAccountDocsPayload),
+                        pullCollectionVault(storeMediaCollectionRef, applyStoreMediaDocsPayload),
+                        pullCollectionVault(storeProfilesColRef, applyStoreProfilesDocsPayload),
+                        pullCollectionVault(productImagesColRef, applyProductImagesDocsPayload),
+                        pullActiveChatThread()
+                    ]);
 
+                    // 2. Live onSnapshot listeners across all 5 vaults
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
                     }, () => {});
 
                     onSnapshot(usersCollectionRef, (qs) => {
                         const accs = [];
-                        qs.forEach(d => { if (d.exists()) accs.push(d.data()); });
-                        if (accs.length > 0) {
-                            applyAccountDocsPayload(accs);
-                        }
+                        qs.forEach(d => { if (d.exists()) accs.push({ id: d.id, ...d.data() }); });
+                        if (accs.length > 0) applyAccountDocsPayload(accs);
+                    }, () => {});
+
+                    onSnapshot(storeMediaCollectionRef, (qs) => {
+                        const mediaList = [];
+                        qs.forEach(d => { if (d.exists()) mediaList.push({ id: d.id, ...d.data() }); });
+                        if (mediaList.length > 0) applyStoreMediaDocsPayload(mediaList);
+                    }, () => {});
+
+                    onSnapshot(storeProfilesColRef, (qs) => {
+                        const profList = [];
+                        qs.forEach(d => { if (d.exists()) profList.push({ id: d.id, ...d.data() }); });
+                        if (profList.length > 0) applyStoreProfilesDocsPayload(profList);
+                    }, () => {});
+
+                    onSnapshot(productImagesColRef, (qs) => {
+                        const imgList = [];
+                        qs.forEach(d => { if (d.exists()) imgList.push({ id: d.id, ...d.data() }); });
+                        if (imgList.length > 0) applyProductImagesDocsPayload(imgList);
                     }, () => {});
 
                     onSnapshot(chatThreadsCollectionRef, (qs) => {
@@ -534,7 +739,7 @@
                         }
                     }, () => {});
                 } catch (fsErr) {
-                    console.warn('Firestore initial sync notice:', fsErr);
+                    console.warn('Firestore initial 5-vault sync notice:', fsErr);
                 }
 
                 window.cmposCloud.ready = true;
@@ -544,12 +749,19 @@
                         if (!auth?.currentUser) {
                             try { await signInAnonymously(auth); } catch (_) {}
                         }
-                        if (cloudDocRef) {
-                            const s = await getDoc(cloudDocRef);
-                            if (s.exists()) applyCloudPayload(s.data());
-                        }
-                        await pullAllAccountDocs();
-                        await pullActiveChatThread();
+                        await Promise.all([
+                            (async () => {
+                                if (cloudDocRef) {
+                                    const s = await getDoc(cloudDocRef);
+                                    if (s.exists()) applyCloudPayload(s.data());
+                                }
+                            })(),
+                            pullCollectionVault(usersCollectionRef, applyAccountDocsPayload),
+                            pullCollectionVault(storeMediaCollectionRef, applyStoreMediaDocsPayload),
+                            pullCollectionVault(storeProfilesColRef, applyStoreProfilesDocsPayload),
+                            pullCollectionVault(productImagesColRef, applyProductImagesDocsPayload),
+                            pullActiveChatThread()
+                        ]);
                     } catch (_) {}
                 };
 
@@ -1071,6 +1283,8 @@
             storeSettings: {},
             paymentSettings: {},
             storeLogos: {},
+            storeCovers: {},
+            productImages: {},
             portfolios: {},
             roleForms: {},
             systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
@@ -1229,12 +1443,15 @@
                             storeSettings: (parsed.storeSettings && typeof parsed.storeSettings === 'object') ? parsed.storeSettings : {},
                             paymentSettings: (parsed.paymentSettings && typeof parsed.paymentSettings === 'object') ? parsed.paymentSettings : {},
                             storeLogos: (parsed.storeLogos && typeof parsed.storeLogos === 'object') ? parsed.storeLogos : {},
+                            storeCovers: (parsed.storeCovers && typeof parsed.storeCovers === 'object') ? parsed.storeCovers : {},
+                            productImages: (parsed.productImages && typeof parsed.productImages === 'object') ? parsed.productImages : {},
                             portfolios: (parsed.portfolios && typeof parsed.portfolios === 'object') ? parsed.portfolios : {},
                             roleForms: (parsed.roleForms && typeof parsed.roleForms === 'object') ? parsed.roleForms : {}
                         };
                     }
                 }
 
+                // Hydrate from mystore.html / portal active account context if available locally
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
@@ -1252,13 +1469,31 @@
                                 deleted: false
                             });
                         }
-                        if (ctx.logoUrl || ctx.profilePhoto) {
-                            window.state.storeLogos[storeName] = ctx.logoUrl || ctx.profilePhoto;
+
+                        const ctxLogo = resolveValidImageSrc(ctx.logoUrl || ctx.profilePhoto || ctx.storeLogo || '');
+                        if (ctxLogo) {
+                            window.state.storeLogos[storeName] = ctxLogo;
                         }
+
+                        const ctxCover = resolveValidImageSrc(ctx.coverPhoto || ctx.bannerUrl || ctx.storeCover || '');
+                        if (ctxCover) {
+                            window.state.storeCovers[storeName] = ctxCover;
+                            window.state.storeDecorations[storeName] = {
+                                ...(window.state.storeDecorations[storeName] || {}),
+                                coverPhoto: ctxCover
+                            };
+                        }
+
                         if (ctx.storeProfile && typeof ctx.storeProfile === 'object') {
                             window.state.storeProfiles[storeName] = {
                                 ...(window.state.storeProfiles[storeName] || {}),
                                 ...ctx.storeProfile
+                            };
+                        }
+                        if (ctx.storeDecoration && typeof ctx.storeDecoration === 'object') {
+                            window.state.storeDecorations[storeName] = {
+                                ...(window.state.storeDecorations[storeName] || {}),
+                                ...ctx.storeDecoration
                             };
                         }
                         if (Array.isArray(ctx.products) && ctx.products.length > 0) {
@@ -1671,7 +1906,8 @@
             if (imgEl) imgEl.src = '';
         }
 
-        function extractItemImageSrc(item) {
+        // Consistent Product Image Resolution checking item fields & Vault 5 productImages
+        function extractItemImageSrc(item, storeName = '') {
             if (!item || typeof item !== 'object') return '';
             const candidates = [
                 item.image,
@@ -1682,11 +1918,60 @@
                 item.thumbnail,
                 Array.isArray(item.images) ? item.images[0] : ''
             ];
+
+            if (window.state && window.state.productImages && typeof window.state.productImages === 'object') {
+                const prodImgs = window.state.productImages;
+                const shopKey = String(storeName || item.businessName || '').trim().toLowerCase();
+                const nameKey = String(item.name || '').trim().toLowerCase();
+                if (item.id && prodImgs[item.id]) candidates.push(prodImgs[item.id]);
+                if (shopKey && nameKey && prodImgs[`${shopKey}__${nameKey}`]) candidates.push(prodImgs[`${shopKey}__${nameKey}`]);
+                if (nameKey && prodImgs[nameKey]) candidates.push(prodImgs[nameKey]);
+            }
+
             for (const c of candidates) {
                 const valid = resolveValidImageSrc(c);
                 if (valid) return valid;
             }
             return '';
+        }
+
+        // Consistent Cover & Logo Resolution matching mystore.html fallback order
+        function resolveStoreCoverAndLogo(storeName, profile, deco, adminObj) {
+            const storedCover = getStoreMapEntry(window.state.storeCovers, storeName);
+            const storedLogo = getStoreMapEntry(window.state.storeLogos, storeName);
+
+            const coverUrl = resolveValidImageSrc(
+                storedCover ||
+                deco.coverPhoto ||
+                deco.bannerUrl ||
+                deco.storeCover ||
+                profile.coverPhoto ||
+                profile.bannerUrl ||
+                profile.storeCover ||
+                adminObj.coverPhoto ||
+                adminObj.bannerUrl ||
+                adminObj.storeCover ||
+                ''
+            );
+
+            const logoUrl = resolveValidImageSrc(
+                storedLogo ||
+                profile.profilePhoto ||
+                profile.logoUrl ||
+                profile.storeLogo ||
+                profile.avatar ||
+                profile.photo ||
+                deco.profilePhoto ||
+                deco.logoUrl ||
+                deco.storeLogo ||
+                adminObj.profilePhoto ||
+                adminObj.logoUrl ||
+                adminObj.storeLogo ||
+                adminObj.photo ||
+                ''
+            );
+
+            return { coverUrl, logoUrl };
         }
 
         window.renderStorefrontPage = function () {
@@ -1734,29 +2019,8 @@
             const deco = getStoreMapEntry(window.state.storeDecorations, storeName) || {};
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
             const payCfg = getStoreMapEntry(window.state.paymentSettings, storeName) || {};
-            const storedLogo = getStoreMapEntry(window.state.storeLogos, storeName);
 
-            const logoUrl = resolveValidImageSrc(
-                storedLogo ||
-                profile.profilePhoto ||
-                profile.logoUrl ||
-                profile.avatar ||
-                profile.photo ||
-                deco.logoUrl ||
-                deco.profilePhoto ||
-                adminObj.logoUrl ||
-                adminObj.profilePhoto ||
-                ''
-            );
-
-            const coverUrl = resolveValidImageSrc(
-                deco.coverPhoto ||
-                deco.bannerUrl ||
-                profile.coverPhoto ||
-                profile.bannerUrl ||
-                adminObj.coverPhoto ||
-                ''
-            );
+            const { coverUrl, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
 
             if (heading) heading.textContent = storeName;
 
@@ -1934,7 +2198,7 @@
                 .filter(m => m && (m.businessName || '').trim().toLowerCase() === storeKey)
                 .map(m => ({
                     ...m,
-                    image: extractItemImageSrc(m)
+                    image: extractItemImageSrc(m, storeName)
                 }));
 
             const skuItems = (window.state.skuProducts || [])
@@ -1947,7 +2211,7 @@
                     category: p.category || 'Products',
                     icon: p.icon || '🛍️',
                     desc: p.shortDesc || (p.barcode ? `Barcode: ${p.barcode}` : 'In stock'),
-                    image: extractItemImageSrc(p)
+                    image: extractItemImageSrc(p, storeName)
                 }));
 
             const combined = [...menuItems];
