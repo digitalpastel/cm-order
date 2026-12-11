@@ -939,19 +939,7 @@
                 adminObj.photo
             );
 
-            const bannerUrl = resolveCleanMediaUrl(
-                profObj.bannerUrl ||
-                profObj.coverPhoto ||
-                profObj.banner ||
-                decoObj.bannerUrl ||
-                decoObj.coverPhoto ||
-                decoObj.banner ||
-                adminObj.storeBanner ||
-                adminObj.bannerUrl ||
-                adminObj.coverPhoto
-            );
-
-            return { logoUrl, bannerUrl, adminObj, profile: profObj };
+            return { logoUrl, adminObj, profile: profObj };
         }
 
         function getOrCreatePortalGuestIdentity() {
@@ -1148,7 +1136,7 @@
             }
 
             grid.innerHTML = merchants.map(storeName => {
-                const { logoUrl, bannerUrl, adminObj } = getResolvedStoreMedia(storeName);
+                const { logoUrl, adminObj } = getResolvedStoreMedia(storeName);
                 const badgeType = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
@@ -1166,12 +1154,6 @@
                 return `
                     <a href="${escapeHtml(targetHref)}" onclick="return selectGuestMerchant('${escapeHtml(storeName)}', event)"
                         class="group overflow-hidden rounded-2xl border-2 border-slate-200 bg-white hover:border-emerald-400 hover:shadow-sm text-left transition-all flex flex-col">
-                        ${bannerUrl ? `
-                            <div class="w-full h-24 bg-slate-100 border-b border-slate-100 overflow-hidden">
-                                <img src="${escapeHtml(bannerUrl)}" alt="${escapeHtml(storeName)} Banner" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                    onerror="this.parentElement.classList.add('hidden');">
-                            </div>
-                        ` : ''}
                         <div class="p-4 flex items-center gap-3.5">
                             ${avatarHtml}
                             <div class="min-w-0 flex-1 space-y-1">
