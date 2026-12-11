@@ -79,6 +79,12 @@
             collection,
             onSnapshot
         } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+        import {
+            getStorage,
+            ref as storageRef,
+            uploadBytes,
+            getDownloadURL
+        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
@@ -91,6 +97,7 @@
 
         let auth = null;
         let db = null;
+        let storage = null;
         let isApplyingRemote = false;
         let cloudDocRef = null;
         let imageVaultDocRef = null;
@@ -98,17 +105,34 @@
         let usersCollectionRef = null;
         let storeProfilesColRef = null;
 
+        /**
+         * Validates and extracts a clean, cross-device compatible image URL or Base64 string.
+         * Rejects local-only blob: URLs, null/undefined placeholders, and non-image strings.
+         */
         function extractValidUrl(val) {
             if (!val) return '';
             if (typeof val === 'string') {
                 const s = val.trim();
-                return (s && s !== '[object Object]' && s !== 'null' && s !== 'undefined') ? s : '';
+                if (!s || s === '[object Object]' || s === 'null' || s === 'undefined') return '';
+                if (s.startsWith('blob:')) return '';
+                if (/^https?:\/\//i.test(s) || /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(s)) {
+                    return s;
+                }
+                return '';
             }
             if (typeof val === 'object') {
-                const candidate = val.url || val.src || val.dataUrl || val.logoUrl || val.profilePhoto || val.image || val.imageUrl || val.bannerUrl || val.coverPhoto || '';
+                const candidate = val.url || val.src || val.dataUrl || val.logoUrl || val.profilePhoto || val.image || val.imageUrl || val.bannerUrl || val.coverPhoto || val.avatar || val.photo || '';
                 return extractValidUrl(candidate);
             }
             return '';
+        }
+
+        function normalizeStoreKey(name) {
+            return String(name || '').trim().toLowerCase();
+        }
+
+        function sanitizeStoreSlug(name) {
+            return normalizeStoreKey(name).replace(/[^a-z0-9_-]/g, '_') || 'default_store';
         }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
@@ -229,11 +253,39 @@
             });
         }
 
+        /**
+         * Compresses an uploaded .jpg, .png, or .webp image file into a lightweight WebP Base64 string
+         * so it never exceeds Firestore's 1 MiB document size limit if Storage is unavailable.
+         */
+        function compressImageFileToBase64(file, maxDimension = 320, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const tempUrl = URL.createObjectURL(file);
+                img.onload = () => {
+                    URL.revokeObjectURL(tempUrl);
+                    const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(img.width * scale));
+                    canvas.height = Math.max(1, Math.round(img.height * scale));
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const webpData = canvas.toDataURL('image/webp', quality);
+                    resolve(webpData);
+                };
+                img.onerror = (err) => {
+                    URL.revokeObjectURL(tempUrl);
+                    reject(err);
+                };
+                img.src = tempUrl;
+            });
+        }
+
         window.cmposCloud = {
             ready: false,
             hasFirebaseConfig: true,
             save: async function () {},
             pull: async function () {},
+            saveStoreImage: async function () { return ''; },
             initPromise: null
         };
 
@@ -253,6 +305,7 @@
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getFirestore(app);
+                try { storage = getStorage(app); } catch (_) { storage = null; }
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     try { await signInWithCustomToken(auth, __initial_auth_token); } catch (_) {}
@@ -421,7 +474,9 @@
                                 isApplyingRemote = false;
                             }
                         }
-                    } catch (_) {}
+                    } catch (err) {
+                        console.warn('Account sync notice:', err);
+                    }
                 };
 
                 const pullAllStoreProfileDocs = async () => {
@@ -439,7 +494,9 @@
                         if (Object.keys(incoming).length > 0) {
                             applyStoreMediaPayload({ storeProfiles: incoming });
                         }
-                    } catch (_) {}
+                    } catch (err) {
+                        console.warn('Store profile sync notice:', err);
+                    }
                 };
 
                 try {
@@ -464,15 +521,15 @@
 
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
-                    }, () => {});
+                    }, (err) => console.warn('Cloud snapshot notice:', err));
 
                     onSnapshot(storeMediaDocRef, (snap) => {
                         if (snap.exists()) applyStoreMediaPayload(snap.data());
-                    }, () => {});
+                    }, (err) => console.warn('Store media snapshot notice:', err));
 
                     onSnapshot(imageVaultDocRef, (snap) => {
                         if (snap.exists()) applyImageVaultPayload(snap.data());
-                    }, () => {});
+                    }, (err) => console.warn('Image vault snapshot notice:', err));
 
                     onSnapshot(storeProfilesColRef, (qs) => {
                         const incoming = {};
@@ -486,7 +543,7 @@
                         if (Object.keys(incoming).length > 0) {
                             applyStoreMediaPayload({ storeProfiles: incoming });
                         }
-                    }, () => {});
+                    }, (err) => console.warn('Store profiles snapshot notice:', err));
 
                     onSnapshot(usersCollectionRef, (qs) => {
                         const accs = [];
@@ -508,7 +565,7 @@
                                 isApplyingRemote = false;
                             }
                         }
-                    }, () => {});
+                    }, (err) => console.warn('Users snapshot notice:', err));
                 } catch (fsErr) {
                     console.warn('Firestore initial sync notice:', fsErr);
                 }
@@ -532,9 +589,15 @@
                             pullAllAccountDocs(),
                             pullAllStoreProfileDocs()
                         ]);
-                    } catch (_) {}
+                    } catch (err) {
+                        console.warn('Cloud pull notice:', err);
+                    }
                 };
 
+                /**
+                 * Persists both operational guest state and store logos/profiles to Firestore
+                 * so any guest or device receives updates in real time.
+                 */
                 window.cmposCloud.save = async function () {
                     if (isApplyingRemote || !window.state) return;
                     try {
@@ -545,11 +608,102 @@
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
                             activeGuests: window.state.activeGuests || [],
+                            storeLogos: window.state.storeLogos || {},
+                            storeProfiles: window.state.storeProfiles || {},
                             updatedAt: Date.now()
                         }, { merge: true });
+
+                        if (storeMediaDocRef) {
+                            await setDoc(storeMediaDocRef, {
+                                storeLogos: window.state.storeLogos || {},
+                                storeProfiles: window.state.storeProfiles || {},
+                                storeDecorations: window.state.storeDecorations || {},
+                                updatedAt: Date.now()
+                            }, { merge: true });
+                        }
                     } catch (saveErr) {
-                        console.warn('Firestore save notice:', saveErr);
+                        console.error('Firestore save error:', saveErr);
                     }
+                };
+
+                /**
+                 * Universal helper to save a store profile photo or banner from either:
+                 * - An uploaded .jpg, .png, or .webp File (uploads to Firebase Storage, falls back to compressed Base64)
+                 * - A pasted https:// or data:image/ URL string
+                 */
+                window.cmposCloud.saveStoreImage = async function (storeName, { file = null, url = '', type = 'logo' } = {}) {
+                    const cleanStore = String(storeName || '').trim();
+                    if (!cleanStore) return '';
+                    const lowerKey = cleanStore.toLowerCase();
+                    const slug = sanitizeStoreSlug(cleanStore);
+
+                    if (!auth?.currentUser) {
+                        try { await signInAnonymously(auth); } catch (_) {}
+                    }
+
+                    let resolvedMediaUrl = '';
+
+                    if (file instanceof File) {
+                        // Try Firebase Storage first (Facebook-style CDN URL), fallback to compressed WebP Base64
+                        if (storage) {
+                            try {
+                                const ext = (file.name.split('.').pop() || 'webp').toLowerCase();
+                                const fileRef = storageRef(storage, `store_media/${slug}/${type}_${Date.now()}.${ext}`);
+                                await uploadBytes(fileRef, file, { contentType: file.type || 'image/webp' });
+                                resolvedMediaUrl = await getDownloadURL(fileRef);
+                            } catch (storageErr) {
+                                console.warn('Storage upload fallback to compressed Base64:', storageErr);
+                            }
+                        }
+                        if (!resolvedMediaUrl) {
+                            const maxDim = type === 'banner' ? 800 : 300;
+                            resolvedMediaUrl = await compressImageFileToBase64(file, maxDim, 0.78);
+                        }
+                    } else if (url) {
+                        resolvedMediaUrl = extractValidUrl(url);
+                    }
+
+                    if (!resolvedMediaUrl) return '';
+
+                    if (!window.state.storeLogos) window.state.storeLogos = {};
+                    if (!window.state.storeProfiles) window.state.storeProfiles = {};
+
+                    const profileUpdate = type === 'banner'
+                        ? { businessName: cleanStore, bannerUrl: resolvedMediaUrl, coverPhoto: resolvedMediaUrl, updatedAt: Date.now() }
+                        : { businessName: cleanStore, profilePhoto: resolvedMediaUrl, logoUrl: resolvedMediaUrl, updatedAt: Date.now() };
+
+                    if (type !== 'banner') {
+                        window.state.storeLogos[cleanStore] = resolvedMediaUrl;
+                        window.state.storeLogos[lowerKey] = resolvedMediaUrl;
+                    }
+
+                    const prevProf = window.state.storeProfiles[cleanStore] || window.state.storeProfiles[lowerKey] || {};
+                    const nextProf = { ...prevProf, ...profileUpdate };
+                    window.state.storeProfiles[cleanStore] = nextProf;
+                    window.state.storeProfiles[lowerKey] = nextProf;
+
+                    if (typeof window.persistLocalCacheOnly === 'function') {
+                        window.persistLocalCacheOnly();
+                    }
+
+                    try {
+                        if (storeMediaDocRef) {
+                            await setDoc(storeMediaDocRef, {
+                                ...(type !== 'banner' ? { storeLogos: { [cleanStore]: resolvedMediaUrl, [lowerKey]: resolvedMediaUrl } } : {}),
+                                storeProfiles: { [cleanStore]: nextProf, [lowerKey]: nextProf },
+                                updatedAt: Date.now()
+                            }, { merge: true });
+                        }
+                        if (db) {
+                            const individualProfileRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_profiles', slug);
+                            await setDoc(individualProfileRef, nextProf, { merge: true });
+                        }
+                    } catch (err) {
+                        console.error('Failed persisting store image to Firestore:', err);
+                    }
+
+                    refreshGuestSelectionAndViews();
+                    return resolvedMediaUrl;
                 };
 
                 // Immediately push active guest presence to Firestore once connected
@@ -727,11 +881,16 @@
             if (!val) return '';
             if (typeof val === 'string') {
                 const s = val.trim();
-                return (s && s !== '[object Object]' && s !== 'null' && s !== 'undefined') ? s : '';
+                if (!s || s === '[object Object]' || s === 'null' || s === 'undefined') return '';
+                if (s.startsWith('blob:')) return '';
+                if (/^https?:\/\//i.test(s) || /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(s)) {
+                    return s;
+                }
+                return '';
             }
             if (typeof val === 'object') {
                 return resolveCleanMediaUrl(
-                    val.url || val.src || val.dataUrl || val.logoUrl || val.profilePhoto || val.image || val.imageUrl || val.bannerUrl || val.coverPhoto || ''
+                    val.url || val.src || val.dataUrl || val.logoUrl || val.profilePhoto || val.image || val.imageUrl || val.bannerUrl || val.coverPhoto || val.avatar || val.photo || ''
                 );
             }
             return '';
@@ -883,7 +1042,9 @@
             try {
                 sanitizeLegacySampleData();
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(window.state));
-            } catch (_) {}
+            } catch (err) {
+                console.warn('Local cache skipped (storage quota):', err);
+            }
         };
 
         function saveState() {
@@ -967,7 +1128,7 @@
 
         window.renderGuestStorefront = function () {};
 
-        function renderGuestMerchantDirectory() {
+        window.renderGuestMerchantDirectory = function renderGuestMerchantDirectory() {
             const grid = document.getElementById('guest-merchant-directory-grid');
             if (!grid) return;
             const merchants = getAllPublicMerchantStores();
@@ -995,9 +1156,10 @@
                 const targetHref = buildGuestStoreHref(storeName);
 
                 const avatarHtml = logoUrl
-                    ? `<div class="w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center">
+                    ? `<div class="w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-emerald-100 text-emerald-700 shrink-0 flex items-center justify-center relative">
                            <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover"
-                               onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\\'fa-solid fa-store text-emerald-700 text-lg\\'></i>';">
+                               onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');">
+                           <i class="fa-solid fa-store text-emerald-700 text-lg hidden"></i>
                        </div>`
                     : `<div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-extrabold shrink-0"><i class="fa-solid fa-store"></i></div>`;
 
@@ -1007,7 +1169,7 @@
                         ${bannerUrl ? `
                             <div class="w-full h-24 bg-slate-100 border-b border-slate-100 overflow-hidden">
                                 <img src="${escapeHtml(bannerUrl)}" alt="${escapeHtml(storeName)} Banner" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                    onerror="this.parentElement.style.display='none';">
+                                    onerror="this.parentElement.classList.add('hidden');">
                             </div>
                         ` : ''}
                         <div class="p-4 flex items-center gap-3.5">
@@ -1023,7 +1185,7 @@
                     </a>
                 `;
             }).join('');
-        }
+        };
 
         function selectGuestMerchant(storeName, event) {
             if (event) event.preventDefault();
@@ -1074,7 +1236,7 @@
             setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
             window.registerCurrentGuestPresence(true);
-            renderGuestMerchantDirectory();
+            window.renderGuestMerchantDirectory();
         });
     </script>
 </body>
