@@ -58,6 +58,16 @@
         .animate-pop-in {
             animation: popIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
+        /* Interactive Cover Dragging Mode */
+        .cover-reposition-active {
+            touch-action: none !important;
+            user-select: none !important;
+            -webkit-user-select: none !important;
+            cursor: grab !important;
+        }
+        .cover-reposition-active.is-dragging {
+            cursor: grabbing !important;
+        }
     </style>
 
     <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with guest/store.html -->
@@ -191,6 +201,7 @@
 
                             const logo = stripBlobUrl(entry.profilePhoto || entry.logoUrl || entry.profilePicture || entry.storeLogo || entry.avatar || entry.photo || '');
                             const cover = stripBlobUrl(entry.coverPhoto || entry.coverImage || entry.bannerUrl || entry.storeCover || '');
+                            const pos = entry.coverPosition || entry.objectPosition || '';
 
                             if (logo) {
                                 window.state.storeLogos[bName] = logo;
@@ -207,12 +218,24 @@
                                     ...(window.state.storeDecorations[bName] || {}),
                                     coverImage: cover,
                                     coverPhoto: cover,
-                                    bannerUrl: cover
+                                    bannerUrl: cover,
+                                    ...(pos ? { coverPosition: pos } : {})
                                 };
                                 window.state.storeProfiles[bName] = {
                                     ...(window.state.storeProfiles[bName] || {}),
                                     coverPhoto: cover,
-                                    bannerUrl: cover
+                                    bannerUrl: cover,
+                                    ...(pos ? { coverPosition: pos } : {})
+                                };
+                                didUpdate = true;
+                            } else if (pos) {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPosition: pos
+                                };
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    coverPosition: pos
                                 };
                                 didUpdate = true;
                             }
@@ -246,6 +269,13 @@
 
                             const cover = stripBlobUrl(pDoc.coverPhoto || pDoc.bannerUrl || pDoc.storeCover || '');
                             if (cover) window.state.storeCovers[bName] = cover;
+
+                            if (pDoc.coverPosition) {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPosition: pDoc.coverPosition
+                                };
+                            }
 
                             if (pDoc.storeDecoration && typeof pDoc.storeDecoration === 'object') {
                                 window.state.storeDecorations[bName] = {
@@ -281,6 +311,7 @@
                             );
                             const logoDataUrl = stripBlobUrl(entry.logoUrl || entry.profilePhoto || entry.profilePicture || '');
                             const coverDataUrl = stripBlobUrl(entry.coverPhoto || entry.coverImage || entry.bannerUrl || '');
+                            const pos = entry.coverPosition || '';
 
                             if (bName) {
                                 if (logoDataUrl || (dataUrl && (mediaType === 'logo' || mediaType === 'profile' || mediaType === 'avatar' || mediaType === 'store_logo'))) {
@@ -298,6 +329,7 @@
                                     if (!window.state.storeDecorations[bName]) window.state.storeDecorations[bName] = {};
                                     window.state.storeDecorations[bName].coverImage = finalCover;
                                     window.state.storeDecorations[bName].coverPhoto = finalCover;
+                                    if (pos) window.state.storeDecorations[bName].coverPosition = pos;
                                     didUpdateMedia = true;
                                 }
                             }
@@ -502,6 +534,13 @@
                             const accCover = stripBlobUrl(acc.coverPhoto || acc.coverImage || acc.bannerUrl || '');
                             if (accCover) window.state.storeCovers[bName] = accCover;
 
+                            if (acc.coverPosition) {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPosition: acc.coverPosition
+                                };
+                            }
+
                             if (acc.storeProfile && typeof acc.storeProfile === 'object') {
                                 window.state.storeProfiles[bName] = {
                                     ...(window.state.storeProfiles[bName] || {}),
@@ -622,18 +661,14 @@
 
                 /**
                  * Unified 5-Vault Cloud Media Sync (cmposCloud.syncStoreMedia):
-                 * Supports both uploaded files (compressed base64 data URLs) and external https:// image URLs.
-                 * Writes simultaneously to:
-                 * 1. store_media
-                 * 2. store_profiles
-                 * 3. product_images
-                 * 4. cmpos_cloud/global_state
-                 * 5. cmpos_accounts
+                 * Supports both uploaded files (compressed base64 data URLs), external https:// image URLs,
+                 * and custom coverPosition (e.g., "50% 35%") across all 5 vaults.
                  */
-                window.cmposCloud.syncStoreMedia = async function ({ storeName, mediaType, dataUrl }) {
+                window.cmposCloud.syncStoreMedia = async function ({ storeName, mediaType, dataUrl, coverPosition }) {
                     const cleanStoreName = String(storeName || '').trim();
                     const portableUrl = stripBlobUrl(dataUrl);
-                    if (!cleanStoreName || !portableUrl) return;
+                    const cleanPos = String(coverPosition || '').trim();
+                    if (!cleanStoreName || (!portableUrl && !cleanPos)) return;
 
                     const normalizedType = String(mediaType || 'logo').toLowerCase();
                     const isCover = normalizedType === 'cover' || normalizedType === 'banner' || normalizedType === 'store_cover';
@@ -654,16 +689,24 @@
                             shopName: cleanStoreName,
                             storeKey: cleanStoreName.toLowerCase(),
                             mediaType: slotKey,
-                            imageUrl: portableUrl,
-                            url: portableUrl,
                             updatedAt: now,
                             serverUpdatedAt: serverTimestamp()
                         };
+                        if (portableUrl) {
+                            mediaVaultPayload.imageUrl = portableUrl;
+                            mediaVaultPayload.url = portableUrl;
+                        }
                         if (isCover) {
-                            mediaVaultPayload.coverPhoto = portableUrl;
-                            mediaVaultPayload.coverImage = portableUrl;
-                            mediaVaultPayload.bannerUrl = portableUrl;
-                        } else {
+                            if (portableUrl) {
+                                mediaVaultPayload.coverPhoto = portableUrl;
+                                mediaVaultPayload.coverImage = portableUrl;
+                                mediaVaultPayload.bannerUrl = portableUrl;
+                            }
+                            if (cleanPos) {
+                                mediaVaultPayload.coverPosition = cleanPos;
+                                mediaVaultPayload.objectPosition = cleanPos;
+                            }
+                        } else if (portableUrl) {
                             mediaVaultPayload.logoUrl = portableUrl;
                             mediaVaultPayload.profilePhoto = portableUrl;
                             mediaVaultPayload.profilePicture = portableUrl;
@@ -676,21 +719,19 @@
                             ? {
                                 businessName: cleanStoreName,
                                 storeName: cleanStoreName,
-                                coverPhoto: portableUrl,
-                                bannerUrl: portableUrl,
+                                ...(portableUrl ? { coverPhoto: portableUrl, bannerUrl: portableUrl } : {}),
+                                ...(cleanPos ? { coverPosition: cleanPos } : {}),
                                 storeDecoration: {
                                     ...(window.state?.storeDecorations?.[cleanStoreName] || {}),
-                                    coverPhoto: portableUrl,
-                                    coverImage: portableUrl,
-                                    bannerUrl: portableUrl
+                                    ...(portableUrl ? { coverPhoto: portableUrl, coverImage: portableUrl, bannerUrl: portableUrl } : {}),
+                                    ...(cleanPos ? { coverPosition: cleanPos } : {})
                                 },
                                 updatedAt: now
                             }
                             : {
                                 businessName: cleanStoreName,
                                 storeName: cleanStoreName,
-                                logoUrl: portableUrl,
-                                profilePhoto: portableUrl,
+                                ...(portableUrl ? { logoUrl: portableUrl, profilePhoto: portableUrl } : {}),
                                 updatedAt: now
                             };
                         await setDoc(storeProfileDocRef, profileVaultPayload, { merge: true });
@@ -703,14 +744,19 @@
                             businessName: cleanStoreName,
                             storeKey: cleanStoreName.toLowerCase(),
                             mediaType: slotKey,
-                            imageDataUrl: portableUrl,
-                            dataUrl: portableUrl,
                             updatedAt: now
                         };
+                        if (portableUrl) {
+                            vaultPayload.imageDataUrl = portableUrl;
+                            vaultPayload.dataUrl = portableUrl;
+                        }
                         if (isCover) {
-                            vaultPayload.coverPhoto = portableUrl;
-                            vaultPayload.coverImage = portableUrl;
-                        } else {
+                            if (portableUrl) {
+                                vaultPayload.coverPhoto = portableUrl;
+                                vaultPayload.coverImage = portableUrl;
+                            }
+                            if (cleanPos) vaultPayload.coverPosition = cleanPos;
+                        } else if (portableUrl) {
                             vaultPayload.logoUrl = portableUrl;
                             vaultPayload.profilePhoto = portableUrl;
                             vaultPayload.profilePicture = portableUrl;
@@ -753,28 +799,28 @@
                             const accUpdate = isCover
                                 ? {
                                     businessName: acc.businessName || cleanStoreName,
-                                    coverPhoto: portableUrl,
-                                    coverImage: portableUrl,
-                                    bannerUrl: portableUrl,
+                                    ...(portableUrl ? { coverPhoto: portableUrl, coverImage: portableUrl, bannerUrl: portableUrl } : {}),
+                                    ...(cleanPos ? { coverPosition: cleanPos } : {}),
                                     storeDecoration: {
                                         ...(acc.storeDecoration || {}),
-                                        coverPhoto: portableUrl,
-                                        coverImage: portableUrl,
-                                        bannerUrl: portableUrl
+                                        ...(portableUrl ? { coverPhoto: portableUrl, coverImage: portableUrl, bannerUrl: portableUrl } : {}),
+                                        ...(cleanPos ? { coverPosition: cleanPos } : {})
                                     },
                                     updatedAt: now
                                 }
                                 : {
                                     businessName: acc.businessName || cleanStoreName,
-                                    logoUrl: portableUrl,
-                                    profilePhoto: portableUrl,
-                                    profilePicture: portableUrl,
-                                    storeLogo: portableUrl,
-                                    storeProfile: {
-                                        ...(acc.storeProfile || {}),
+                                    ...(portableUrl ? {
                                         logoUrl: portableUrl,
-                                        profilePhoto: portableUrl
-                                    },
+                                        profilePhoto: portableUrl,
+                                        profilePicture: portableUrl,
+                                        storeLogo: portableUrl,
+                                        storeProfile: {
+                                            ...(acc.storeProfile || {}),
+                                            logoUrl: portableUrl,
+                                            profilePhoto: portableUrl
+                                        }
+                                    } : {}),
                                     updatedAt: now
                                 };
                             accountWrites.push(setDoc(accDocRef, accUpdate, { merge: true }));
@@ -783,8 +829,17 @@
                         if (accountWrites.length === 0) {
                             const fallbackAccRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts', `store_${storeSlug}`);
                             const fallbackUpdate = isCover
-                                ? { businessName: cleanStoreName, coverPhoto: portableUrl, coverImage: portableUrl, bannerUrl: portableUrl, updatedAt: now }
-                                : { businessName: cleanStoreName, logoUrl: portableUrl, profilePhoto: portableUrl, profilePicture: portableUrl, updatedAt: now };
+                                ? {
+                                    businessName: cleanStoreName,
+                                    ...(portableUrl ? { coverPhoto: portableUrl, coverImage: portableUrl, bannerUrl: portableUrl } : {}),
+                                    ...(cleanPos ? { coverPosition: cleanPos } : {}),
+                                    updatedAt: now
+                                }
+                                : {
+                                    businessName: cleanStoreName,
+                                    ...(portableUrl ? { logoUrl: portableUrl, profilePhoto: portableUrl, profilePicture: portableUrl } : {}),
+                                    updatedAt: now
+                                };
                             accountWrites.push(setDoc(fallbackAccRef, fallbackUpdate, { merge: true }));
                         }
 
@@ -906,7 +961,7 @@
     </header>
 
     <!-- Main Storefront Workspace -->
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5">
         <div id="guest-merchant-directory-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 hidden">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
                 <div>
@@ -925,30 +980,72 @@
             <!-- Left: Merchant Menu / Product Catalog (8 cols) -->
             <div class="lg:col-span-8 space-y-4">
                 <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all" style="background-color: #ffffff; border-color: #e2e8f0;">
-                    <!-- Facebook-style Cover Banner (820x312 ratio on desktop, 16:6 on mobile) -->
-                    <div class="relative w-full aspect-[16/6] sm:aspect-[820/312] bg-gradient-to-r from-emerald-600 via-teal-600 to-slate-800 border-b border-slate-200 overflow-hidden group">
-                        <img id="guest-store-cover-img" src="" alt="Store Cover Photo" class="hidden w-full h-full object-cover object-center">
+                    <!-- Facebook-style Cover Banner with Click/Touch-and-Hold Drag Repositioning -->
+                    <div id="guest-store-cover-container" class="relative w-full aspect-[16/6] sm:aspect-[820/312] bg-gradient-to-r from-emerald-600 via-teal-600 to-slate-800 border-b border-slate-200 overflow-hidden group">
+                        <img id="guest-store-cover-img" src="" alt="Store Cover Photo" draggable="false" style="object-position: 50% 50%;" class="hidden w-full h-full object-cover select-none">
                         <div id="guest-store-cover-banner" class="hidden w-full h-full bg-cover bg-center"></div>
                         <div class="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none"></div>
 
-                        <!-- Cover Photo Upload File + Link Buttons -->
-                        <div id="admin-cover-upload-controls" class="absolute top-3 right-3 z-20 flex flex-wrap items-center justify-end gap-1.5">
-                            <label title="Upload Cover Photo File"
-                                class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-950 text-white text-[11px] font-extrabold backdrop-blur-xs border border-white/20 inline-flex items-center gap-1.5 shadow-md transition">
-                                <i class="fa-solid fa-camera"></i>
-                                <span>Upload Cover</span>
-                                <input type="file" accept="image/*" onchange="handleAdminCoverPhotoUpload(event)" class="hidden">
-                            </label>
-                            <button type="button" onclick="openStoreMediaEditorModal('cover')" title="Paste Cover Photo URL Link"
-                                class="px-3 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-extrabold backdrop-blur-xs border border-white/20 inline-flex items-center gap-1.5 shadow-md transition cursor-pointer">
-                                <i class="fa-solid fa-link"></i>
-                                <span>Cover Link</span>
-                            </button>
+                        <!-- Live Drag Instruction Pill when Reposition Mode is Active -->
+                        <div id="cover-drag-guide-badge" class="hidden absolute inset-0 bg-slate-950/30 pointer-events-none flex items-center justify-center p-2 z-10">
+                            <div class="px-3.5 py-2 rounded-2xl bg-slate-950/85 text-white text-[11px] sm:text-xs font-extrabold border border-white/25 shadow-xl flex items-center gap-2 backdrop-blur-xs text-center">
+                                <i class="fa-solid fa-up-down-left-right text-emerald-400 animate-pulse"></i>
+                                <span>Click &amp; hold mouse (or touch &amp; hold screen) to drag cover photo left, right, up, or down</span>
+                            </div>
+                        </div>
+
+                        <!-- Cover Photo Upload File + Link + Reposition Controls -->
+                        <div id="admin-cover-upload-controls" class="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-wrap items-center justify-end gap-1.5">
+                            <!-- Normal Mode Buttons -->
+                            <div id="cover-normal-actions" class="flex flex-wrap items-center justify-end gap-1.5">
+                                <button type="button" id="btn-start-cover-reposition" onclick="toggleCoverRepositionMode(true)" title="Reposition Cover Photo (Drag Left / Right / Up / Down)"
+                                    class="hidden px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-400/95 hover:bg-amber-300 text-slate-950 text-[10px] sm:text-[11px] font-extrabold backdrop-blur-xs border border-amber-200 inline-flex items-center gap-1.5 shadow-md transition cursor-pointer">
+                                    <i class="fa-solid fa-arrows-up-down-left-right"></i>
+                                    <span>Reposition</span>
+                                </button>
+                                <label title="Upload Cover Photo File"
+                                    class="cursor-pointer px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-950 text-white text-[10px] sm:text-[11px] font-extrabold backdrop-blur-xs border border-white/20 inline-flex items-center gap-1.5 shadow-md transition">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Upload Cover</span>
+                                    <input type="file" accept="image/*" onchange="handleAdminCoverPhotoUpload(event)" class="hidden">
+                                </label>
+                                <button type="button" onclick="openStoreMediaEditorModal('cover')" title="Paste Cover Photo URL Link"
+                                    class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-[10px] sm:text-[11px] font-extrabold backdrop-blur-xs border border-white/20 inline-flex items-center gap-1.5 shadow-md transition cursor-pointer">
+                                    <i class="fa-solid fa-link"></i>
+                                    <span>Cover Link</span>
+                                </button>
+                            </div>
+
+                            <!-- Reposition Active Mode Controls (Directional Nudge + Save + Cancel) -->
+                            <div id="cover-reposition-actions" class="hidden flex flex-wrap items-center justify-end gap-1 bg-slate-950/85 backdrop-blur-xs p-1.5 rounded-2xl border border-white/20 shadow-lg">
+                                <button type="button" onclick="nudgeCoverPosition(-4, 0)" title="Move Left" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center cursor-pointer">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                </button>
+                                <button type="button" onclick="nudgeCoverPosition(4, 0)" title="Move Right" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center cursor-pointer">
+                                    <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                                <button type="button" onclick="nudgeCoverPosition(0, -4)" title="Move Up" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center cursor-pointer">
+                                    <i class="fa-solid fa-arrow-up"></i>
+                                </button>
+                                <button type="button" onclick="nudgeCoverPosition(0, 4)" title="Move Down" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center cursor-pointer">
+                                    <i class="fa-solid fa-arrow-down"></i>
+                                </button>
+                                <button type="button" onclick="resetCoverPosition()" title="Center Reset" class="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[10px] font-bold cursor-pointer">
+                                    Center
+                                </button>
+                                <button type="button" onclick="saveCoverPosition()" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] sm:text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Save Position</span>
+                                </button>
+                                <button type="button" onclick="cancelCoverReposition()" class="px-2 py-1 rounded-lg bg-rose-500/90 hover:bg-rose-500 text-white text-[10px] sm:text-[11px] font-extrabold cursor-pointer">
+                                    Cancel
+                                </button>
+                            </div>
                         </div>
                     </div>
 
                     <!-- Hero Body with Left Admin Profile Picture -->
-                    <div class="p-5 sm:p-6 pt-0 space-y-3">
+                    <div class="p-4 sm:p-6 pt-0 space-y-3">
                         <div class="flex items-start justify-between gap-3 -mt-10 sm:-mt-12 relative z-10">
                             <div class="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                                 <!-- Left Profile Picture -->
@@ -1013,9 +1110,9 @@
                     </div>
                 </div>
 
-                <!-- Product Grid (4 columns on desktop, 3 on tablet, 2 on mobile) + Bottom Pagination -->
+                <!-- Product Grid (4 columns across mobile phone view, tablet, and desktop) + Bottom Pagination -->
                 <div id="guest-catalog-wrap" class="space-y-4">
-                    <div id="guest-catalog-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+                    <div id="guest-catalog-grid" class="grid grid-cols-4 gap-1.5 sm:gap-3"></div>
                     <div id="guest-menu-pagination-wrap" class="hidden flex justify-center pt-1">
                         <nav aria-label="Product Pagination" class="inline-flex items-center gap-3 bg-white/90 px-4 py-2 rounded-full border border-neutral-200/80 shadow-2xs">
                             <button id="prev-page-btn" type="button" onclick="changePage(guestState.currentPage - 1)" aria-label="Previous page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
@@ -1049,7 +1146,7 @@
                             <span>Order Placement Disabled Here</span>
                         </div>
                         <p class="text-[11px] text-amber-900 leading-relaxed">
-                            This page is for editing your store's <strong>Profile Photo</strong> and <strong>Cover Photo</strong> (via file upload or URL link) and previewing your catalog. Only customers on <code class="font-mono bg-white px-1 rounded">guest/store.html</code> can add items and submit orders.
+                            This page is for editing your store's <strong>Profile Photo</strong> and <strong>Cover Photo</strong> (via file upload, URL link, or drag-to-reposition) and previewing your catalog. Only customers on <code class="font-mono bg-white px-1 rounded">guest/store.html</code> can add items and submit orders.
                         </p>
                     </div>
 
@@ -1281,6 +1378,198 @@
         let pendingMediaEditorDataUrl = '';
         let selectedChatGuestId = 'ALL';
         let guestHeartbeatTimer = null;
+
+        // Cover Photo Reposition State (PC Mouse Click-and-Hold + Mobile Touch-and-Hold)
+        let coverRepositionState = {
+            active: false,
+            isDragging: false,
+            posX: 50,
+            posY: 50,
+            savedPosX: 50,
+            savedPosY: 50,
+            startClientX: 0,
+            startClientY: 0,
+            startPosX: 50,
+            startPosY: 50
+        };
+
+        function parseCoverPositionString(posStr) {
+            const raw = String(posStr || '50% 50%').trim();
+            const parts = raw.split(/\s+/);
+            const x = parseFloat(parts[0]);
+            const y = parseFloat(parts[1] ?? parts[0]);
+            return {
+                x: Number.isFinite(x) ? Math.min(100, Math.max(0, x)) : 50,
+                y: Number.isFinite(y) ? Math.min(100, Math.max(0, y)) : 50
+            };
+        }
+
+        function formatCoverPositionString(x, y) {
+            return `${Math.round(x * 10) / 10}% ${Math.round(y * 10) / 10}%`;
+        }
+
+        function applyCoverObjectPosition(x, y) {
+            coverRepositionState.posX = Math.min(100, Math.max(0, x));
+            coverRepositionState.posY = Math.min(100, Math.max(0, y));
+            const coverImg = document.getElementById('guest-store-cover-img');
+            if (coverImg) {
+                coverImg.style.objectPosition = formatCoverPositionString(coverRepositionState.posX, coverRepositionState.posY);
+            }
+        }
+
+        function toggleCoverRepositionMode(enable) {
+            const coverImg = document.getElementById('guest-store-cover-img');
+            const container = document.getElementById('guest-store-cover-container');
+            const normalActions = document.getElementById('cover-normal-actions');
+            const repoActions = document.getElementById('cover-reposition-actions');
+            const dragGuide = document.getElementById('cover-drag-guide-badge');
+
+            if (enable && (!coverImg || coverImg.classList.contains('hidden') || !coverImg.getAttribute('src'))) {
+                showToast('Upload a cover photo first to adjust its position.', 'warning');
+                return;
+            }
+
+            coverRepositionState.active = Boolean(enable);
+            coverRepositionState.isDragging = false;
+
+            if (coverRepositionState.active) {
+                coverRepositionState.savedPosX = coverRepositionState.posX;
+                coverRepositionState.savedPosY = coverRepositionState.posY;
+                container?.classList.add('cover-reposition-active');
+                normalActions?.classList.add('hidden');
+                repoActions?.classList.remove('hidden');
+                dragGuide?.classList.remove('hidden');
+            } else {
+                container?.classList.remove('cover-reposition-active', 'is-dragging');
+                normalActions?.classList.remove('hidden');
+                repoActions?.classList.add('hidden');
+                dragGuide?.classList.add('hidden');
+            }
+        }
+
+        function nudgeCoverPosition(deltaX, deltaY) {
+            if (!coverRepositionState.active) return;
+            applyCoverObjectPosition(coverRepositionState.posX + deltaX, coverRepositionState.posY + deltaY);
+        }
+
+        function resetCoverPosition() {
+            applyCoverObjectPosition(50, 50);
+        }
+
+        function cancelCoverReposition() {
+            applyCoverObjectPosition(coverRepositionState.savedPosX, coverRepositionState.savedPosY);
+            toggleCoverRepositionMode(false);
+        }
+
+        async function saveCoverPosition() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const posStr = formatCoverPositionString(coverRepositionState.posX, coverRepositionState.posY);
+
+            if (!window.state.storeDecorations[storeName]) window.state.storeDecorations[storeName] = {};
+            window.state.storeDecorations[storeName].coverPosition = posStr;
+
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            window.state.storeProfiles[storeName].coverPosition = posStr;
+
+            if (window.state.currentAdmin) {
+                window.state.currentAdmin.coverPosition = posStr;
+            }
+
+            coverRepositionState.savedPosX = coverRepositionState.posX;
+            coverRepositionState.savedPosY = coverRepositionState.posY;
+            toggleCoverRepositionMode(false);
+            window.persistLocalCacheOnly();
+
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreMedia === 'function') {
+                await window.cmposCloud.syncStoreMedia({
+                    storeName,
+                    mediaType: 'cover',
+                    coverPosition: posStr
+                });
+            } else {
+                saveState();
+            }
+            showToast(`Cover photo position (${posStr}) saved & synced!`, 'success');
+        }
+
+        function setupCoverDragListeners() {
+            const container = document.getElementById('guest-store-cover-container');
+            if (!container) return;
+
+            const startDrag = (clientX, clientY) => {
+                if (!coverRepositionState.active) return;
+                coverRepositionState.isDragging = true;
+                coverRepositionState.startClientX = clientX;
+                coverRepositionState.startClientY = clientY;
+                coverRepositionState.startPosX = coverRepositionState.posX;
+                coverRepositionState.startPosY = coverRepositionState.posY;
+                container.classList.add('is-dragging');
+            };
+
+            const moveDrag = (clientX, clientY) => {
+                if (!coverRepositionState.active || !coverRepositionState.isDragging) return;
+                const rect = container.getBoundingClientRect();
+                const width = Math.max(rect.width, 1);
+                const height = Math.max(rect.height, 1);
+                const dx = clientX - coverRepositionState.startClientX;
+                const dy = clientY - coverRepositionState.startClientY;
+
+                // Dragging right/down pulls image content right/down (shifts focal % opposite direction)
+                const nextX = coverRepositionState.startPosX - (dx / width) * 100;
+                const nextY = coverRepositionState.startPosY - (dy / height) * 100;
+                applyCoverObjectPosition(nextX, nextY);
+            };
+
+            const endDrag = () => {
+                if (!coverRepositionState.isDragging) return;
+                coverRepositionState.isDragging = false;
+                container.classList.remove('is-dragging');
+            };
+
+            // Desktop PC Mouse Click-and-Hold Drag
+            container.addEventListener('mousedown', (e) => {
+                if (!coverRepositionState.active) return;
+                if (e.target.closest('#admin-cover-upload-controls')) return;
+                e.preventDefault();
+                startDrag(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!coverRepositionState.isDragging) return;
+                moveDrag(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('mouseup', () => {
+                endDrag();
+            });
+
+            // Mobile Phone Touch-and-Hold Drag
+            container.addEventListener('touchstart', (e) => {
+                if (!coverRepositionState.active) return;
+                if (e.target.closest('#admin-cover-upload-controls')) return;
+                if (e.touches && e.touches.length === 1) {
+                    e.preventDefault();
+                    startDrag(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            container.addEventListener('touchmove', (e) => {
+                if (!coverRepositionState.active || !coverRepositionState.isDragging) return;
+                if (e.touches && e.touches.length === 1) {
+                    e.preventDefault();
+                    moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            container.addEventListener('touchend', () => {
+                endDrag();
+            });
+
+            container.addEventListener('touchcancel', () => {
+                endDrag();
+            });
+        }
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -2018,16 +2307,19 @@
             window.persistLocalCacheOnly();
             window.renderMyStorePage();
 
+            const posStr = formatCoverPositionString(coverRepositionState.posX, coverRepositionState.posY);
+
             if (window.cmposCloud && typeof window.cmposCloud.syncStoreMedia === 'function') {
                 await window.cmposCloud.syncStoreMedia({
                     storeName,
                     mediaType: 'cover',
-                    dataUrl: portableCoverUrl
+                    dataUrl: portableCoverUrl,
+                    coverPosition: posStr
                 });
             } else {
                 saveState();
             }
-            showToast('Cover photo saved & synced to guest/store.html!', 'success');
+            showToast('Cover photo saved! Click "Reposition" to drag & align left/right/up/down.', 'success');
         }
 
         async function applyAndSyncStoreLogo(storeName, portableLogoUrl) {
@@ -2058,20 +2350,33 @@
             showToast('Profile photo saved & synced to guest/store.html!', 'success');
         }
 
-        function applyGuestStoreCoverAndProfile(coverUrl, avatarUrl) {
+        function applyGuestStoreCoverAndProfile(coverUrl, avatarUrl, coverPositionStr) {
             const coverImg = document.getElementById('guest-store-cover-img');
             const coverBanner = document.getElementById('guest-store-cover-banner');
+            const repositionBtn = document.getElementById('btn-start-cover-reposition');
+
             if (coverImg) {
                 if (coverUrl) {
                     coverImg.onerror = () => {
                         coverImg.classList.add('hidden');
+                        repositionBtn?.classList.add('hidden');
                     };
                     coverImg.src = coverUrl;
                     coverImg.classList.remove('hidden');
                     coverBanner?.classList.add('hidden');
+                    repositionBtn?.classList.remove('hidden');
+
+                    if (!coverRepositionState.isDragging && !coverRepositionState.active) {
+                        const parsed = parseCoverPositionString(coverPositionStr);
+                        coverRepositionState.savedPosX = parsed.x;
+                        coverRepositionState.savedPosY = parsed.y;
+                        applyCoverObjectPosition(parsed.x, parsed.y);
+                    }
                 } else {
                     coverImg.removeAttribute('src');
                     coverImg.classList.add('hidden');
+                    repositionBtn?.classList.add('hidden');
+                    if (coverRepositionState.active) toggleCoverRepositionMode(false);
                 }
             }
 
@@ -2141,6 +2446,7 @@
 
         function selectGuestMerchant(storeName) {
             markPortalGuestOffline();
+            if (coverRepositionState.active) toggleCoverRepositionMode(false);
             guestState.selectedShop = storeName;
             guestState.selectedCategory = 'ALL';
             guestState.currentPage = 1;
@@ -2289,6 +2595,7 @@
                 adminObj.coverImage ||
                 ''
             );
+            const coverPos = deco.coverPosition || profile.coverPosition || adminObj.coverPosition || '50% 50%';
             const avatarUrl = resolveValidImageSrc(
                 getStoreMapEntry(window.state.storeLogos, storeName) ||
                 profile.profilePhoto ||
@@ -2303,7 +2610,7 @@
                 adminObj.logoUrl ||
                 ''
             );
-            applyGuestStoreCoverAndProfile(coverUrl, avatarUrl);
+            applyGuestStoreCoverAndProfile(coverUrl, avatarUrl, coverPos);
 
             const badge = document.getElementById('guest-active-merchant-badge');
             const heading = document.getElementById('guest-store-name-heading');
@@ -2338,7 +2645,7 @@
                     `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`
                 ).join('');
             }
-            if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo & Cover Photo above (file upload or URL link). Order submission is reserved for guests on guest/store.html.';
+            if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo & Cover Photo above (file upload, URL link, or drag-to-reposition). Order submission is reserved for guests on guest/store.html.';
             if (catPill) {
                 catPill.textContent = adminObj.businessType || 'Storefront';
                 if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
@@ -2363,7 +2670,7 @@
                     price: Number(p.storePrice ?? p.sellPrice ?? 0),
                     category: p.category || 'Products',
                     icon: p.icon || '🛍️',
-                    desc: p.shortDesc || (p.barcode ? `SKU / Barcode: ${p.barcode}` : 'In stock'),
+                    desc: p.shortDesc || (p.barcode ? `SKU: ${p.barcode}` : 'In stock'),
                     image: extractItemImageSrc(p)
                 }));
 
@@ -2419,42 +2726,43 @@
                     if (prevPageBtn) prevPageBtn.disabled = guestState.currentPage <= 1;
                     if (nextPageBtn) nextPageBtn.disabled = guestState.currentPage >= totalPages;
 
+                    // Compact 4-Column Product Card Layout (Fits 4 columns cleanly on mobile phone screens)
                     catalogGrid.innerHTML = paginatedItems.map(item => `
-                        <article class="group bg-white rounded-2xl p-3 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300">
+                        <article class="group bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300 min-w-0">
                             <div>
-                                <div class="relative w-full aspect-square rounded-xl overflow-hidden bg-neutral-100 mb-3 shadow-2xs">
+                                <div class="relative w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-neutral-100 mb-1.5 sm:mb-2.5 shadow-2xs">
                                     ${item.image
                                         ? `<img
                                             src="${escapeHtml(item.image)}"
                                             alt="${escapeHtml(item.name)}"
-                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-4xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
+                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
                                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         >
                                         <button
                                             type="button"
                                             onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.name)}')"
-                                            class="absolute top-2 right-2 px-2 py-1 rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[10px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
+                                            class="absolute top-1 right-1 sm:top-2 sm:right-2 p-1 sm:px-2 sm:py-1 rounded-md sm:rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[9px] sm:text-[10px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
                                             title="Enlarge image"
                                         >
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <svg class="w-2.5 h-2.5 sm:w-3 sm:h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
                                             </svg>
-                                            <span>Enlarge</span>
+                                            <span class="hidden sm:inline">Enlarge</span>
                                         </button>`
-                                        : `<div class="w-full h-full bg-emerald-50/70 text-4xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
+                                        : `<div class="w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
                                     }
                                 </div>
 
-                                <div>
-                                    <span class="text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
-                                    <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
-                                    <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
+                                <div class="min-w-0">
+                                    <span class="text-[7px] sm:text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
+                                    <h4 class="font-extrabold text-[10px] sm:text-xs text-slate-900 leading-tight mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
+                                    <p class="text-[8px] sm:text-[10px] text-slate-500 line-clamp-1 sm:line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
                                 </div>
                             </div>
 
-                            <div class="flex items-center justify-between gap-1.5 pt-2.5 mt-2.5 border-t border-slate-100">
-                                <span class="font-mono font-extrabold text-xs text-slate-900">RM ${Number(item.price || 0).toFixed(2)}</span>
-                                <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold select-none">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pt-1.5 sm:pt-2 mt-1.5 sm:mt-2 border-t border-slate-100">
+                                <span class="font-mono font-extrabold text-[9px] sm:text-xs text-slate-900 truncate">RM ${Number(item.price || 0).toFixed(2)}</span>
+                                <span class="px-1 sm:px-2 py-0.5 rounded sm:rounded-lg bg-slate-100 text-slate-500 text-[7px] sm:text-[10px] font-bold text-center select-none truncate">
                                     Guest Only
                                 </span>
                             </div>
@@ -2635,6 +2943,7 @@
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
+            setupCoverDragListeners();
             setGuestLanguage(window.state.lang || 'en');
             pingPortalGuestPresence();
             startGuestPresenceHeartbeat();
