@@ -22,7 +22,7 @@
         }
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #f3f4f6;
+            background-color: #f8fafc;
             color: #0f172a;
             overflow-x: hidden;
             -webkit-tap-highlight-color: transparent;
@@ -62,7 +62,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync -->
+    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with mystore.html -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -94,16 +94,37 @@
         let db = null;
         let isApplyingRemote = false;
 
-        // 5-Vault Firestore References
+        // 5-Vault Firestore References matching mystore.html
         let cloudDocRef = null;             // Vault 1: cmpos_cloud/global_state
         let usersCollectionRef = null;      // Vault 2: cmpos_accounts
-        let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, profilePhoto, logoUrl)
-        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding)
-        let productImagesColRef = null;     // Vault 5: product_images (item image/photo mapping)
+        let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
+        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition)
+        let productImagesColRef = null;     // Vault 5: product_images (item & store image mapping)
 
         let chatThreadsCollectionRef = null;
         let activeThreadUnsubscribe = null;
         let activeSubscribedThreadId = null;
+
+        /**
+         * Strips device-only blob:/javascript:/vbscript: URLs so only valid
+         * base64 data URLs or https:// URLs are kept.
+         */
+        function sanitizeMediaUrl(url) {
+            const val = String(url || '').trim();
+            if (!val) return '';
+            if (/^(blob|javascript|vbscript):/i.test(val)) return '';
+            return val;
+        }
+
+        function sanitizeMediaMap(mapObj) {
+            const clean = {};
+            if (!mapObj || typeof mapObj !== 'object') return clean;
+            Object.entries(mapObj).forEach(([k, v]) => {
+                const valid = sanitizeMediaUrl(v);
+                if (valid) clean[k] = valid;
+            });
+            return clean;
+        }
 
         function mergeStoreRecordMap(localMap, remoteMap) {
             const out = { ...(localMap && typeof localMap === 'object' ? localMap : {}) };
@@ -112,7 +133,8 @@
                 if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
                     out[key] = { ...out[key], ...val };
                 } else if (val !== undefined && val !== null && val !== '') {
-                    out[key] = val;
+                    const cleaned = typeof val === 'string' ? sanitizeMediaUrl(val) : val;
+                    if (cleaned !== '') out[key] = cleaned;
                 }
             });
             return out;
@@ -133,32 +155,27 @@
             return Array.from(map.values());
         }
 
-        function sanitizeMediaUrl(url) {
-            const val = String(url || '').trim();
-            if (!val) return '';
-            if (/^(blob|javascript|vbscript):/i.test(val)) return '';
-            return val;
-        }
-
         function buildChatThreadDocId(shopName, guestId) {
             const safeShop = String(shopName || 'store')
                 .trim()
                 .toLowerCase()
                 .replace(/[^a-z0-9_-]+/g, '_')
-                .replace(/^_+|_+$/g, '') || 'store';
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 120) || 'store';
             const safeGuest = String(guestId || 'guest')
                 .trim()
                 .toLowerCase()
                 .replace(/[^a-z0-9_-]+/g, '_')
-                .replace(/^_+|_+$/g, '') || 'guest';
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 120) || 'guest';
             return `${safeShop}__${safeGuest}`;
         }
 
         function applyChatThreadDocument(threadData, fallbackDocId = '') {
             if (!threadData || typeof threadData !== 'object' || !window.state) return;
             const threadShopName = String(threadData.shopName || threadData.businessName || '').trim();
-            const threadGuestId = String(threadData.guestId || '').trim();
-            const threadGuestName = String(threadData.guestName || '').trim();
+            const threadGuestId = String(threadData.guestId || threadData.guestSessionId || '').trim();
+            const threadGuestName = String(threadData.guestName || threadData.guestLabel || '').trim();
             const rawMsgs = Array.isArray(threadData.messages)
                 ? threadData.messages
                 : (Array.isArray(threadData.chatMessages) ? threadData.chatMessages : []);
@@ -171,9 +188,9 @@
                     ...m,
                     id: m.id || `${fallbackDocId || 'thread'}_msg_${m.createdAt || idx}_${idx}`,
                     shopName: String(m.shopName || threadShopName || '').trim(),
-                    guestId: String(m.guestId || threadGuestId || '').trim(),
-                    guestName: String(m.guestName || threadGuestName || '').trim(),
-                    createdAt: Number(m.createdAt || idx)
+                    guestId: String(m.guestId || m.guestSessionId || threadGuestId || '').trim(),
+                    guestName: String(m.guestName || m.guestLabel || threadGuestName || '').trim(),
+                    createdAt: Number(m.createdAt || m.timestamp || idx)
                 }));
 
             if (!normalized.length) return;
@@ -202,6 +219,7 @@
             pull: async function () {},
             syncChatThread: async function () {},
             subscribeChatThread: function () {},
+            markGuestOffline: async function () {},
             initPromise: null
         };
 
@@ -222,11 +240,14 @@
                 auth = getAuth(app);
                 db = getFirestore(app);
 
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    try { await signInWithCustomToken(auth, __initial_auth_token); } catch (_) {}
-                } else if (!auth.currentUser) {
-                    try { await signInAnonymously(auth); } catch (_) {}
-                }
+                const ensureAuthReady = async () => {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token && !auth.currentUser) {
+                        try { await signInWithCustomToken(auth, __initial_auth_token); } catch (_) {}
+                    } else if (!auth.currentUser) {
+                        try { await signInAnonymously(auth); } catch (_) {}
+                    }
+                };
+                await ensureAuthReady();
 
                 // Initialize Unified 5-Vault Firestore Paths matching mystore.html
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
@@ -304,13 +325,13 @@
                             window.state.paymentSettings = mergeStoreRecordMap(window.state.paymentSettings, data.paymentSettings);
                         }
                         if (data.storeLogos && typeof data.storeLogos === 'object') {
-                            window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, data.storeLogos);
+                            window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, sanitizeMediaMap(data.storeLogos));
                         }
                         if (data.storeCovers && typeof data.storeCovers === 'object') {
-                            window.state.storeCovers = mergeStoreRecordMap(window.state.storeCovers, data.storeCovers);
+                            window.state.storeCovers = mergeStoreRecordMap(window.state.storeCovers, sanitizeMediaMap(data.storeCovers));
                         }
                         if (data.productImages && typeof data.productImages === 'object') {
-                            window.state.productImages = mergeStoreRecordMap(window.state.productImages, data.productImages);
+                            window.state.productImages = mergeStoreRecordMap(window.state.productImages, sanitizeMediaMap(data.productImages));
                         }
                         if (data.portfolios && typeof data.portfolios === 'object') {
                             window.state.portfolios = mergeStoreRecordMap(window.state.portfolios, data.portfolios);
@@ -348,14 +369,21 @@
                             const bName = String(acc.businessName || acc.workAt || '').trim();
                             if (!bName) return;
 
-                            const accLogo = sanitizeMediaUrl(acc.logoUrl || acc.profilePhoto || acc.storeLogo || acc.photo || '');
+                            const accLogo = sanitizeMediaUrl(acc.logoUrl || acc.profilePhoto || acc.profilePicture || acc.storeLogo || acc.photo || '');
                             if (accLogo) {
                                 window.state.storeLogos[bName] = accLogo;
                             }
 
-                            const accCover = sanitizeMediaUrl(acc.coverPhoto || acc.bannerUrl || acc.storeCover || '');
+                            const accCover = sanitizeMediaUrl(acc.coverPhoto || acc.coverImage || acc.bannerUrl || acc.storeCover || '');
                             if (accCover) {
                                 window.state.storeCovers[bName] = accCover;
+                            }
+
+                            if (acc.coverPosition) {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPosition: acc.coverPosition
+                                };
                             }
 
                             if (acc.storeProfile && typeof acc.storeProfile === 'object') {
@@ -398,7 +426,7 @@
                     }
                 };
 
-                // Vault 3 Applier: store_media (coverPhoto, profilePhoto, logoUrl)
+                // Vault 3 Applier: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
                 const applyStoreMediaDocsPayload = (mediaDocs) => {
                     if (!Array.isArray(mediaDocs) || !mediaDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -409,11 +437,12 @@
                             if (!bName) return;
 
                             const logo = sanitizeMediaUrl(
-                                docData.profilePhoto || docData.logoUrl || docData.storeLogo || docData.avatar || docData.photo || ''
+                                docData.profilePhoto || docData.logoUrl || docData.profilePicture || docData.storeLogo || docData.avatar || docData.photo || ''
                             );
                             const cover = sanitizeMediaUrl(
-                                docData.coverPhoto || docData.bannerUrl || docData.storeCover || docData.coverUrl || ''
+                                docData.coverPhoto || docData.coverImage || docData.bannerUrl || docData.storeCover || docData.coverUrl || ''
                             );
+                            const coverPos = String(docData.coverPosition || docData.objectPosition || '').trim();
 
                             if (logo) {
                                 window.state.storeLogos[bName] = logo;
@@ -428,11 +457,24 @@
                                 window.state.storeDecorations[bName] = {
                                     ...(window.state.storeDecorations[bName] || {}),
                                     coverPhoto: cover,
-                                    bannerUrl: cover
+                                    coverImage: cover,
+                                    bannerUrl: cover,
+                                    ...(coverPos ? { coverPosition: coverPos } : {})
                                 };
                                 window.state.storeProfiles[bName] = {
                                     ...(window.state.storeProfiles[bName] || {}),
-                                    coverPhoto: cover
+                                    coverPhoto: cover,
+                                    bannerUrl: cover,
+                                    ...(coverPos ? { coverPosition: coverPos } : {})
+                                };
+                            } else if (coverPos) {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPosition: coverPos
+                                };
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    coverPosition: coverPos
                                 };
                             }
                         });
@@ -464,8 +506,15 @@
                             const logo = sanitizeMediaUrl(pDoc.profilePhoto || pDoc.logoUrl || pDoc.avatar || pDoc.photo || '');
                             if (logo) window.state.storeLogos[bName] = logo;
 
-                            const cover = sanitizeMediaUrl(pDoc.coverPhoto || pDoc.bannerUrl || pDoc.storeCover || '');
+                            const cover = sanitizeMediaUrl(pDoc.coverPhoto || pDoc.coverImage || pDoc.bannerUrl || pDoc.storeCover || '');
                             if (cover) window.state.storeCovers[bName] = cover;
+
+                            if (pDoc.coverPosition) {
+                                window.state.storeDecorations[bName] = {
+                                    ...(window.state.storeDecorations[bName] || {}),
+                                    coverPosition: pDoc.coverPosition
+                                };
+                            }
 
                             if (pDoc.storeDecoration && typeof pDoc.storeDecoration === 'object') {
                                 window.state.storeDecorations[bName] = {
@@ -496,7 +545,7 @@
                     }
                 };
 
-                // Vault 5 Applier: product_images
+                // Vault 5 Applier: product_images (handles both product items & mystore.html store media slots)
                 const applyProductImagesDocsPayload = (imgDocs) => {
                     if (!Array.isArray(imgDocs) || !imgDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -507,14 +556,57 @@
 
                         imgDocs.forEach(docItem => {
                             if (!docItem || typeof docItem !== 'object') return;
+                            const bNameRaw = String(docItem.businessName || docItem.storeName || docItem.shopName || '').trim();
+                            const bName = bNameRaw.toLowerCase();
+                            const mediaType = String(docItem.mediaType || docItem.type || docItem.kind || '').toLowerCase();
+                            const pos = String(docItem.coverPosition || '').trim();
+
+                            // Handle Store Cover & Logo slots synced from mystore.html
+                            const logoDataUrl = sanitizeMediaUrl(docItem.logoUrl || docItem.profilePhoto || docItem.profilePicture || '');
+                            const coverDataUrl = sanitizeMediaUrl(docItem.coverPhoto || docItem.coverImage || docItem.bannerUrl || '');
                             const imgUrl = sanitizeMediaUrl(
-                                docItem.imageUrl || docItem.image || docItem.photo || docItem.photoUrl || docItem.url || ''
+                                docItem.imageDataUrl || docItem.dataUrl || docItem.imageUrl || docItem.image || docItem.photo || docItem.photoUrl || docItem.url || ''
                             );
+
+                            if (bNameRaw) {
+                                if (logoDataUrl || (imgUrl && (mediaType === 'logo' || mediaType === 'profile' || mediaType === 'avatar' || mediaType === 'store_logo'))) {
+                                    const finalLogo = logoDataUrl || imgUrl;
+                                    window.state.storeLogos[bNameRaw] = finalLogo;
+                                    window.state.storeProfiles[bNameRaw] = {
+                                        ...(window.state.storeProfiles[bNameRaw] || {}),
+                                        profilePhoto: finalLogo,
+                                        logoUrl: finalLogo
+                                    };
+                                }
+                                if (coverDataUrl || (imgUrl && (mediaType === 'cover' || mediaType === 'banner' || mediaType === 'store_cover'))) {
+                                    const finalCover = coverDataUrl || imgUrl;
+                                    window.state.storeCovers[bNameRaw] = finalCover;
+                                    window.state.storeDecorations[bNameRaw] = {
+                                        ...(window.state.storeDecorations[bNameRaw] || {}),
+                                        coverPhoto: finalCover,
+                                        coverImage: finalCover,
+                                        bannerUrl: finalCover,
+                                        ...(pos ? { coverPosition: pos } : {})
+                                    };
+                                    window.state.storeProfiles[bNameRaw] = {
+                                        ...(window.state.storeProfiles[bNameRaw] || {}),
+                                        coverPhoto: finalCover,
+                                        bannerUrl: finalCover,
+                                        ...(pos ? { coverPosition: pos } : {})
+                                    };
+                                } else if (pos && mediaType === 'cover') {
+                                    window.state.storeDecorations[bNameRaw] = {
+                                        ...(window.state.storeDecorations[bNameRaw] || {}),
+                                        coverPosition: pos
+                                    };
+                                }
+                            }
+
                             if (!imgUrl) return;
+                            if (mediaType === 'logo' || mediaType === 'cover' || mediaType === 'profile' || mediaType === 'banner') return;
 
                             const prodId = String(docItem.productId || docItem.itemId || docItem.id || '').trim();
-                            const prodName = String(docItem.productName || docItem.name || '').trim().toLowerCase();
-                            const bName = String(docItem.businessName || docItem.storeName || '').trim().toLowerCase();
+                            const prodName = String(docItem.productName || docItem.itemName || docItem.name || '').trim().toLowerCase();
 
                             if (prodId) window.state.productImages[prodId] = imgUrl;
                             if (bName && prodName) window.state.productImages[`${bName}__${prodName}`] = imgUrl;
@@ -551,7 +643,6 @@
                     }
                 };
 
-                // Initial getDocs hydration helpers for all 4 collection vaults
                 const pullCollectionVault = async (colRef, applierFn) => {
                     if (!colRef || !window.state) return;
                     try {
@@ -616,9 +707,7 @@
                 window.cmposCloud.syncChatThread = async function (threadPayload) {
                     if (!db || !threadPayload || !threadPayload.shopName || !threadPayload.guestId) return;
                     try {
-                        if (!auth?.currentUser) {
-                            try { await signInAnonymously(auth); } catch (_) {}
-                        }
+                        await ensureAuthReady();
                         const shopName = String(threadPayload.shopName).trim();
                         const guestId = String(threadPayload.guestId).trim();
                         const guestName = String(threadPayload.guestName || 'Guest').trim();
@@ -640,29 +729,32 @@
                                 shopName,
                                 guestId,
                                 guestName: m.guestName || guestName,
-                                createdAt: Number(m.createdAt || Date.now())
+                                createdAt: Number(m.createdAt || m.timestamp || Date.now())
                             }));
 
                         const lastMsg = threadMessages[threadMessages.length - 1] || null;
+                        const now = Date.now();
 
                         await setDoc(threadDocRef, {
                             threadId,
                             shopName,
                             shopKey,
                             guestId,
+                            guestSessionId: guestId,
                             guestName,
                             guestLabel: guestName,
-                            status: 'online',
-                            online: true,
-                            lastSeenAt: Date.now(),
+                            status: threadPayload.status || 'ONLINE',
+                            online: (threadPayload.status || 'ONLINE') === 'ONLINE',
+                            lastSeenAt: now,
                             hiredCodPartners: Array.isArray(threadPayload.hiredCodPartners) ? threadPayload.hiredCodPartners : [],
                             messages: threadMessages,
                             lastMessage: lastMsg ? lastMsg.text : '',
+                            lastMessageTime: lastMsg ? lastMsg.time : '',
                             lastSender: lastMsg ? lastMsg.sender : guestName,
                             lastSenderRole: lastMsg ? (lastMsg.senderRole || 'GUEST') : 'GUEST',
                             lastTime: lastMsg ? lastMsg.time : '',
                             unreadByStore: true,
-                            updatedAt: Date.now(),
+                            updatedAt: now,
                             serverUpdatedAt: serverTimestamp()
                         }, { merge: true });
 
@@ -670,6 +762,20 @@
                     } catch (chatSyncErr) {
                         console.warn('Firestore chat thread sync notice:', chatSyncErr);
                     }
+                };
+
+                window.cmposCloud.markGuestOffline = async function ({ shopName, guestId }) {
+                    if (!db || !shopName || !guestId) return;
+                    try {
+                        await ensureAuthReady();
+                        const threadId = buildChatThreadDocId(shopName, guestId);
+                        const threadDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads', threadId);
+                        await setDoc(threadDocRef, {
+                            status: 'OFFLINE',
+                            online: false,
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    } catch (_) {}
                 };
 
                 try {
@@ -729,7 +835,7 @@
                                 if (!d.exists()) return;
                                 const data = d.data();
                                 const docShopKey = String(data.shopKey || data.shopName || '').trim().toLowerCase();
-                                const docGuestId = String(data.guestId || '').trim();
+                                const docGuestId = String(data.guestId || data.guestSessionId || '').trim();
                                 if (docShopKey === activeShopKey && (!docGuestId || docGuestId === identity.id)) {
                                     applyChatThreadDocument(data, d.id);
                                 }
@@ -746,9 +852,7 @@
 
                 window.cmposCloud.pull = async function () {
                     try {
-                        if (!auth?.currentUser) {
-                            try { await signInAnonymously(auth); } catch (_) {}
-                        }
+                        await ensureAuthReady();
                         await Promise.all([
                             (async () => {
                                 if (cloudDocRef) {
@@ -768,9 +872,7 @@
                 window.cmposCloud.save = async function () {
                     if (isApplyingRemote || !window.state) return;
                     try {
-                        if (!auth?.currentUser) {
-                            try { await signInAnonymously(auth); } catch (_) {}
-                        }
+                        await ensureAuthReady();
                         await setDoc(cloudDocRef, {
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
@@ -864,10 +966,10 @@
                 </div>
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <!-- Language Switcher -->
-                    <div class="inline-flex items-center gap-0.5 sm:gap-1 bg-slate-100 border border-slate-200 rounded-full p-0.5 text-[10px] sm:text-[11px] font-bold">
-                        <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-2 sm:px-2.5 py-1 rounded-full bg-white text-slate-900 shadow-2xs transition-all font-extrabold">EN</button>
-                        <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-2 sm:px-2.5 py-1 rounded-full text-slate-500 hover:text-slate-800 transition-all">BM</button>
-                        <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-2 sm:px-2.5 py-1 rounded-full text-slate-500 hover:text-slate-800 transition-all">中文</button>
+                    <div role="group" aria-label="Language Switcher" class="inline-flex items-center gap-0.5 sm:gap-1 bg-slate-100 border border-slate-200 rounded-xl p-0.5 text-[10px] sm:text-[11px] font-bold shrink-0">
+                        <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-2 sm:px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition-all font-extrabold">EN</button>
+                        <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all">BM</button>
+                        <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all">中文</button>
                     </div>
                     <a href="https://digitalpastel.github.io/cm-order/guest.html" onclick="return goToGuestDirectoryPage(event)" class="px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5" aria-label="All Stores">
                         <i class="fa-solid fa-store"></i> <span data-i18n="allStores" class="hidden md:inline">All Stores</span>
@@ -880,7 +982,7 @@
         </header>
 
         <!-- Main Content -->
-        <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
+        <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5">
             <!-- Empty/Missing Store Fallback -->
             <div id="store-missing-card" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-center space-y-3">
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">
@@ -895,18 +997,24 @@
 
             <!-- Selected Registered Store Storefront & Applied Catalog -->
             <div id="guest-storefront-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pop-in">
-                <!-- Left: Store Profile, Cover Photo, Action Buttons & Active Section (8 cols) -->
+                <!-- Left: Store Profile, Cover Photo (with objectPosition sync), Action Buttons & Active Section (8 cols) -->
                 <div class="lg:col-span-8 space-y-4">
                     <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all" style="background-color: rgb(255, 255, 255); border-color: rgb(226, 232, 240);">
-                        <!-- Cover Photo Banner -->
-                        <div id="guest-store-cover-banner" class="w-full h-40 sm:h-52 bg-gradient-to-r from-slate-800 via-emerald-900 to-slate-900 bg-cover bg-center relative"></div>
+                        <!-- Cover Photo Banner matching mystore.html aspect ratio & coverPosition -->
+                        <div id="guest-store-cover-container" class="relative w-full aspect-[16/6] sm:aspect-[820/312] bg-gradient-to-r from-emerald-600 via-teal-600 to-slate-800 border-b border-slate-200 overflow-hidden">
+                            <img id="guest-store-cover-img" src="" alt="Store Cover Photo" draggable="false" style="object-position: 50% 50%;" class="hidden w-full h-full object-cover select-none">
+                            <div id="guest-store-cover-banner" class="hidden w-full h-full bg-cover bg-center"></div>
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none"></div>
+                        </div>
 
-                        <div class="p-5 sm:p-6 pt-0 space-y-4">
+                        <div class="p-4 sm:p-6 pt-0 space-y-3.5">
                             <!-- Profile Photo, Store Title & Social Media / Website Icons -->
                             <div class="flex items-start justify-between gap-3 -mt-10 sm:-mt-12 relative z-10">
                                 <div class="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
-                                    <div id="guest-store-profile-avatar" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white border-4 border-white shadow-lg overflow-hidden flex items-center justify-center text-3xl font-extrabold text-emerald-700 shrink-0">
-                                        <i class="fa-solid fa-store"></i>
+                                    <div id="guest-store-profile-avatar" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 border border-slate-200 shadow-md overflow-hidden flex items-center justify-center text-2xl sm:text-3xl font-extrabold text-emerald-800 shrink-0">
+                                        <div class="w-full h-full rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                                            <i class="fa-solid fa-store"></i>
+                                        </div>
                                     </div>
                                     <div id="guest-store-title-social-wrap" class="pt-11 sm:pt-13 min-w-0 flex-1 flex flex-col items-start gap-1.5">
                                         <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Loading Store...</h3>
@@ -921,25 +1029,25 @@
                             <!-- Store Bio / About Us & Store Details -->
                             <div class="space-y-2">
                                 <p id="guest-store-about-text" class="text-xs sm:text-sm text-slate-600 leading-relaxed">Browse items applied by this store &amp; place your order instantly.</p>
-                                <div id="guest-store-meta-badges" class="flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600"></div>
+                                <div id="guest-store-meta-badges" class="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] font-semibold text-slate-600"></div>
                             </div>
 
                             <!-- View Menu / View Portfolio / View Form / More Action Buttons -->
                             <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                                 <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')"
-                                    class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all">
                                     <i class="fa-solid fa-utensils"></i> <span>View Menu</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')"
-                                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
                                     <i class="fa-solid fa-images"></i> <span>View Portfolio</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-FORM" onclick="switchGuestStoreSection('FORM')"
-                                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
                                     <i class="fa-solid fa-file-signature"></i> <span>View Form</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-INFO" onclick="switchGuestStoreSection('INFO')"
-                                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
                                     <i class="fa-solid fa-circle-info"></i> <span>More Info</span>
                                 </button>
                             </div>
@@ -948,9 +1056,9 @@
                         </div>
                     </div>
 
-                    <!-- SECTION 1: APPLIED MENU & PRODUCTS CATALOG -->
+                    <!-- SECTION 1: APPLIED MENU & PRODUCTS CATALOG (4-Column Responsive Layout matching mystore.html) -->
                     <div id="guest-section-MENU-WRAP" class="space-y-4">
-                        <div id="guest-section-MENU" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+                        <div id="guest-section-MENU" class="grid grid-cols-4 gap-1.5 sm:gap-3"></div>
                         <div id="guest-menu-pagination-wrap" class="hidden flex justify-center pt-1">
                             <nav aria-label="Product Pagination" class="inline-flex items-center gap-3 bg-white/90 px-4 py-2 rounded-full border border-neutral-200/80 shadow-2xs">
                                 <button id="prev-page-btn" type="button" onclick="changePage(guestState.currentPage - 1)" aria-label="Previous page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
@@ -1018,9 +1126,11 @@
                             <div>
                                 <label for="guest-order-type-select" class="block font-bold text-slate-700 mb-1">Order / Service Mode *</label>
                                 <select id="guest-order-type-select" onchange="handleGuestOrderTypeChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
+                                    <option value="Dine In">Dine In</option>
                                     <option value="Walk In">Walk In</option>
-                                    <option value="Booking">Booking</option>
+                                    <option value="Takeaway">Takeaway</option>
                                     <option value="COD Delivery">COD Delivery</option>
+                                    <option value="Booking">Booking</option>
                                 </select>
                             </div>
 
@@ -1040,6 +1150,7 @@
                                     <option value="Cash (pay at counter)">Cash (pay at counter)</option>
                                     <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
                                     <option value="Online transfer">Online transfer</option>
+                                    <option value="QR bank payment (pay at counter)">QR bank payment (pay at counter)</option>
                                 </select>
                                 <div id="guest-accepted-payments-badges" class="flex flex-wrap gap-1 mt-1.5"></div>
                                 <p id="guest-payment-terms-hint" class="hidden text-[11px] text-slate-600 mt-1.5 bg-amber-50/70 border border-amber-200 rounded-xl px-2.5 py-1.5"></p>
@@ -1181,7 +1292,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- SCOPED LIVE CHAT WIDGET                                               -->
+    <!-- SCOPED LIVE CHAT WIDGET (SYNCED WITH mystore.html THREADS)            -->
     <!-- ===================================================================== -->
     <div id="cmpos-chat-widget" class="hidden fixed bottom-5 right-4 z-[90]">
         <button type="button" onclick="toggleChatWidget()" class="px-4 py-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border border-white/15 flex items-center gap-2 text-xs font-extrabold transition-all">
@@ -1215,7 +1326,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- STOREFRONT JAVASCRIPT LOGIC (PARSES ?{storename} FROM URL)            -->
+    <!-- STOREFRONT JAVASCRIPT LOGIC (CONTROLLED BY mystore.html & 5 VAULTS)   -->
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
@@ -1297,7 +1408,7 @@
             selectedCategory: 'ALL',
             currentPage: 1,
             itemsPerPage: 8,
-            orderType: 'Walk In',
+            orderType: 'Dine In',
             tableOrName: '',
             guestAddress: '',
             codFeeRate: 5.00,
@@ -1331,6 +1442,16 @@
             return val;
         }
 
+        function parseCoverPositionString(posStr) {
+            const raw = String(posStr || '50% 50%').trim();
+            const parts = raw.split(/\s+/);
+            const x = parseFloat(parts[0]);
+            const y = parseFloat(parts[1] ?? parts[0]);
+            const safeX = Number.isFinite(x) ? Math.min(100, Math.max(0, x)) : 50;
+            const safeY = Number.isFinite(y) ? Math.min(100, Math.max(0, y)) : 50;
+            return `${Math.round(safeX * 10) / 10}% ${Math.round(safeY * 10) / 10}%`;
+        }
+
         function extractStoreNameFromUrl() {
             const rawSearch = (window.location.search || '').replace(/^\?/, '').trim();
             if (!rawSearch) return '';
@@ -1349,7 +1470,7 @@
 
             const firstSegment = rawSearch.split('&')[0];
             const firstKey = firstSegment.split('=')[0];
-            if (firstKey && firstKey !== 'guestId' && firstKey !== 'guestName' && firstKey !== 'name') {
+            if (firstKey && firstKey !== 'guestId' && firstKey !== 'guestName' && firstKey !== 'name' && firstKey !== 'guest' && firstKey !== 'role') {
                 try {
                     return decodeURIComponent(firstKey.replace(/\+/g, ' ')).trim();
                 } catch (_) {
@@ -1386,13 +1507,15 @@
             if (!Array.isArray(window.state.activeGuests)) window.state.activeGuests = [];
             const identity = getOrCreatePortalGuestIdentity();
             const shopName = (guestState.selectedShop || '').trim();
+            const now = Date.now();
             const record = {
                 id: identity.id,
                 name: identity.name,
                 shopName,
                 status: 'ONLINE',
+                online: true,
                 joinedAt: identity.joinedAt,
-                lastSeen: Date.now(),
+                lastSeen: now,
                 active: true
             };
             const existingIdx = window.state.activeGuests.findIndex(g => (g.id || g.guestId) === identity.id);
@@ -1403,13 +1526,37 @@
             }
             try { localStorage.setItem(PORTAL_GUEST_SESSION_KEY, JSON.stringify(record)); } catch (_) {}
 
-            if (shopName && window.cmposCloud && typeof window.cmposCloud.subscribeChatThread === 'function') {
-                window.cmposCloud.subscribeChatThread(shopName, identity.id);
+            if (shopName && window.cmposCloud) {
+                if (typeof window.cmposCloud.subscribeChatThread === 'function') {
+                    window.cmposCloud.subscribeChatThread(shopName, identity.id);
+                }
+                if (typeof window.cmposCloud.syncChatThread === 'function') {
+                    window.cmposCloud.syncChatThread({
+                        shopName,
+                        guestId: identity.id,
+                        guestName: identity.name,
+                        status: 'ONLINE',
+                        hiredCodPartners: getHiredCodPartnersForStore(shopName)
+                    });
+                }
             }
 
             if (syncCloud) saveState();
             else window.persistLocalCacheOnly();
         };
+
+        function markPortalGuestOffline() {
+            const identity = getOrCreatePortalGuestIdentity();
+            const shopName = (guestState.selectedShop || '').trim();
+            if (!identity || !shopName) return;
+            if (Array.isArray(window.state.activeGuests)) {
+                window.state.activeGuests = window.state.activeGuests.filter(g => (g.id || g.guestId) !== identity.id);
+                window.persistLocalCacheOnly();
+            }
+            if (window.cmposCloud && typeof window.cmposCloud.markGuestOffline === 'function') {
+                window.cmposCloud.markGuestOffline({ shopName, guestId: identity.id });
+            }
+        }
 
         function isLegacySampleStore(name) {
             return String(name || '').trim().toLowerCase() === REMOVED_LEGACY_SAMPLE_STORE;
@@ -1470,17 +1617,25 @@
                             });
                         }
 
-                        const ctxLogo = resolveValidImageSrc(ctx.logoUrl || ctx.profilePhoto || ctx.storeLogo || '');
+                        const ctxLogo = resolveValidImageSrc(ctx.logoUrl || ctx.profilePhoto || ctx.profilePicture || ctx.storeLogo || '');
                         if (ctxLogo) {
                             window.state.storeLogos[storeName] = ctxLogo;
                         }
 
-                        const ctxCover = resolveValidImageSrc(ctx.coverPhoto || ctx.bannerUrl || ctx.storeCover || '');
+                        const ctxCover = resolveValidImageSrc(ctx.coverPhoto || ctx.coverImage || ctx.bannerUrl || ctx.storeCover || '');
                         if (ctxCover) {
                             window.state.storeCovers[storeName] = ctxCover;
                             window.state.storeDecorations[storeName] = {
                                 ...(window.state.storeDecorations[storeName] || {}),
-                                coverPhoto: ctxCover
+                                coverPhoto: ctxCover,
+                                coverImage: ctxCover
+                            };
+                        }
+
+                        if (ctx.coverPosition) {
+                            window.state.storeDecorations[storeName] = {
+                                ...(window.state.storeDecorations[storeName] || {}),
+                                coverPosition: ctx.coverPosition
                             };
                         }
 
@@ -1541,55 +1696,80 @@
                 .replace(/'/g, '&#39;');
         }
 
-        function normalizeExternalUrl(rawUrl) {
-            const val = String(rawUrl || '').trim();
+        function sanitizeExternalUrl(raw) {
+            const val = String(raw || '').trim();
             if (!val) return '';
             if (/^(javascript|data|vbscript|blob):/i.test(val)) return '';
             if (/^https?:\/\//i.test(val)) return val;
-            if (val.startsWith('@')) return '';
-            if (!val.includes('.')) return '';
-            return `https://${val.replace(/^\/+/, '')}`;
+            if (/^(wa\.me|api\.whatsapp\.com|facebook\.com|www\.facebook\.com|fb\.com|threads\.net|www\.threads\.net|instagram\.com|www\.instagram\.com|tiktok\.com|www\.tiktok\.com|youtube\.com|www\.youtube\.com|youtu\.be|x\.com|twitter\.com|t\.me|telegram\.me|linkedin\.com|www\.linkedin\.com|shopee\.|www\.shopee\.|lazada\.|www\.lazada\.)/i.test(val)) {
+                return 'https://' + val;
+            }
+            if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(val)) {
+                return 'https://' + val;
+            }
+            return '';
+        }
+
+        function normalizeWhatsAppHref(raw) {
+            const val = String(raw || '').trim();
+            if (!val) return '';
+            if (/^https?:\/\//i.test(val)) return val;
+            if (/^(wa\.me|api\.whatsapp\.com)/i.test(val)) return 'https://' + val;
+            const digits = val.replace(/[^\d]/g, '');
+            if (digits.length >= 7) {
+                const normalizedDigits = digits.startsWith('0') ? ('60' + digits.slice(1)) : digits;
+                return `https://wa.me/${normalizedDigits}`;
+            }
+            return '';
         }
 
         function getSocialPlatformMeta(keyHint, url) {
             const combined = `${String(keyHint || '')} ${String(url || '')}`.toLowerCase();
             if (combined.includes('facebook') || combined.includes('fb.com') || combined.includes('fb.me') || combined === 'fb') {
-                return { label: 'Facebook', icon: 'fa-brands fa-facebook-f', bg: 'bg-[#1877F2]/10 hover:bg-[#1877F2] text-[#1877F2] hover:text-white border-[#1877F2]/25' };
+                return { label: 'Facebook', iconHtml: '<i class="fa-brands fa-facebook-f text-[12px]"></i>', btnClass: 'bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2] hover:text-white border-[#1877F2]/25' };
             }
             if (combined.includes('threads') || combined.includes('threads.net')) {
-                return { label: 'Threads', icon: 'fa-brands fa-threads', bg: 'bg-slate-900/10 hover:bg-slate-900 text-slate-900 hover:text-white border-slate-900/20' };
+                return { label: 'Threads', iconHtml: '<i class="fa-brands fa-threads text-[12px]"></i>', btnClass: 'bg-slate-900/10 text-slate-900 hover:bg-slate-900 hover:text-white border-slate-900/20' };
             }
             if (combined.includes('instagram') || combined.includes('instagr.am') || combined === 'ig') {
-                return { label: 'Instagram', icon: 'fa-brands fa-instagram', bg: 'bg-pink-500/10 hover:bg-pink-600 text-pink-600 hover:text-white border-pink-500/25' };
+                return { label: 'Instagram', iconHtml: '<i class="fa-brands fa-instagram text-[13px]"></i>', btnClass: 'bg-[#E4405F]/10 text-[#E4405F] hover:bg-[#E4405F] hover:text-white border-[#E4405F]/25' };
             }
             if (combined.includes('tiktok')) {
-                return { label: 'TikTok', icon: 'fa-brands fa-tiktok', bg: 'bg-slate-900/10 hover:bg-slate-900 text-slate-900 hover:text-white border-slate-900/20' };
+                return { label: 'TikTok', iconHtml: '<i class="fa-brands fa-tiktok text-[12px]"></i>', btnClass: 'bg-slate-950/10 text-slate-950 hover:bg-slate-950 hover:text-white border-slate-950/20' };
             }
             if (combined.includes('whatsapp') || combined.includes('wa.me')) {
-                return { label: 'WhatsApp', icon: 'fa-brands fa-whatsapp', bg: 'bg-emerald-500/10 hover:bg-emerald-600 text-emerald-600 hover:text-white border-emerald-500/25' };
+                return { label: 'WhatsApp', iconHtml: '<i class="fa-brands fa-whatsapp text-[13px]"></i>', btnClass: 'bg-[#25D366]/15 text-[#15803d] hover:bg-[#25D366] hover:text-white border-[#25D366]/30' };
             }
             if (combined.includes('youtube') || combined.includes('youtu.be')) {
-                return { label: 'YouTube', icon: 'fa-brands fa-youtube', bg: 'bg-red-500/10 hover:bg-red-600 text-red-600 hover:text-white border-red-500/25' };
+                return { label: 'YouTube', iconHtml: '<i class="fa-brands fa-youtube text-[12px]"></i>', btnClass: 'bg-[#FF0000]/10 text-[#FF0000] hover:bg-[#FF0000] hover:text-white border-[#FF0000]/25' };
             }
             if (combined.includes('twitter') || combined.includes('x.com') || combined === 'x') {
-                return { label: 'X (Twitter)', icon: 'fa-brands fa-x-twitter', bg: 'bg-slate-900/10 hover:bg-slate-900 text-slate-900 hover:text-white border-slate-900/20' };
+                return { label: 'X', iconHtml: '<i class="fa-brands fa-x-twitter text-[12px]"></i>', btnClass: 'bg-slate-900/10 text-slate-900 hover:bg-slate-900 hover:text-white border-slate-900/20' };
             }
             if (combined.includes('telegram') || combined.includes('t.me')) {
-                return { label: 'Telegram', icon: 'fa-brands fa-telegram', bg: 'bg-sky-500/10 hover:bg-sky-500 text-sky-600 hover:text-white border-sky-500/25' };
+                return { label: 'Telegram', iconHtml: '<i class="fa-brands fa-telegram text-[13px]"></i>', btnClass: 'bg-[#26A5E4]/12 text-[#0284c7] hover:bg-[#26A5E4] hover:text-white border-[#26A5E4]/25' };
             }
             if (combined.includes('linkedin')) {
-                return { label: 'LinkedIn', icon: 'fa-brands fa-linkedin-in', bg: 'bg-blue-600/10 hover:bg-blue-600 text-blue-700 hover:text-white border-blue-600/25' };
+                return { label: 'LinkedIn', iconHtml: '<i class="fa-brands fa-linkedin-in text-[12px]"></i>', btnClass: 'bg-[#0A66C2]/10 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white border-[#0A66C2]/25' };
             }
             if (combined.includes('shopee')) {
-                return { label: 'Shopee', icon: 'fa-solid fa-bag-shopping', bg: 'bg-orange-500/10 hover:bg-orange-500 text-orange-600 hover:text-white border-orange-500/25' };
+                return {
+                    label: 'Shopee',
+                    iconHtml: `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4H5.5A1.5 1.5 0 0 0 4 7.5v12A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5v-12A1.5 1.5 0 0 0 18.5 6H16a4 4 0 0 0-4-4zm0 2a2 2 0 0 1 2 2h-4a2 2 0 0 1 2-2zm.2 6.2c1.7 0 2.9.7 3.4 1.6l-1.4.9c-.4-.6-1-.9-2-.9-1 0-1.6.4-1.6 1 0 .6.6.9 1.9 1.2 2.1.4 3.4 1.2 3.4 3 0 1.9-1.6 3.1-3.9 3.1-2 0-3.4-.8-4-2l1.5-.9c.4.8 1.2 1.2 2.5 1.2 1.2 0 2-.5 2-1.2 0-.7-.6-1-2.1-1.3-2-.4-3.2-1.1-3.2-2.8 0-1.8 1.5-2.9 3.5-2.9z"/></svg>`,
+                    btnClass: 'bg-[#EE4D2D]/12 text-[#EE4D2D] hover:bg-[#EE4D2D] hover:text-white border-[#EE4D2D]/25'
+                };
             }
             if (combined.includes('lazada')) {
-                return { label: 'Lazada', icon: 'fa-solid fa-cart-shopping', bg: 'bg-indigo-500/10 hover:bg-indigo-600 text-indigo-600 hover:text-white border-indigo-500/25' };
+                return {
+                    label: 'Lazada',
+                    iconHtml: `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M12 3.5 3 8.6v6.8l9 5.1 9-5.1V8.6l-9-5.1zm0 2.3 6.2 3.5L12 12.8 5.8 9.3 12 5.8zm-7 5.3 6 3.4v4.7l-6-3.4v-4.7zm8 8.1v-4.7l6-3.4v4.7l-6 3.4z"/></svg>`,
+                    btnClass: 'bg-[#0F146D]/10 text-[#0F146D] hover:bg-[#0F146D] hover:text-white border-[#0F146D]/25'
+                };
             }
-            return { label: 'Website', icon: 'fa-solid fa-globe', bg: 'bg-emerald-500/10 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-500/25' };
+            return { label: 'Website', iconHtml: '<i class="fa-solid fa-globe text-[12px]"></i>', btnClass: 'bg-emerald-600/12 text-emerald-700 hover:bg-emerald-600 hover:text-white border-emerald-600/25' };
         }
 
-        function collectStoreSocialLinks(profile, settings, deco, adminObj) {
+        function buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName) {
             const sources = [
                 profile,
                 profile?.storeProfile,
@@ -1600,16 +1780,17 @@
             ].filter(s => s && typeof s === 'object');
 
             const seenUrls = new Set();
-            const results = [];
+            const activeLinks = [];
 
             const addLink = (keyHint, rawVal) => {
-                const href = normalizeExternalUrl(rawVal);
+                const isWa = String(keyHint || '').toLowerCase().includes('whatsapp') || String(keyHint || '').toLowerCase() === 'wa';
+                const href = isWa ? normalizeWhatsAppHref(rawVal) : sanitizeExternalUrl(rawVal);
                 if (!href) return;
                 const dedupeKey = href.toLowerCase().replace(/\/+$/, '');
                 if (seenUrls.has(dedupeKey)) return;
                 seenUrls.add(dedupeKey);
                 const meta = getSocialPlatformMeta(keyHint, href);
-                results.push({ href, ...meta });
+                activeLinks.push({ href, ...meta });
             };
 
             const knownKeys = [
@@ -1617,9 +1798,9 @@
                 'threads', 'threadsUrl', 'threadsLink', 'thread', 'threadUrl',
                 'instagram', 'instagramUrl', 'instagramLink', 'ig', 'igUrl', 'igLink',
                 'tiktok', 'tiktokUrl', 'tiktokLink',
-                'whatsapp', 'whatsappUrl', 'whatsappLink', 'waUrl',
+                'whatsapp', 'whatsappUrl', 'whatsappLink', 'whatsappNumber', 'waUrl',
                 'youtube', 'youtubeUrl', 'youtubeLink',
-                'twitter', 'twitterUrl', 'xUrl', 'xLink',
+                'twitter', 'twitterUrl', 'xUrl', 'xLink', 'x', 'twitter',
                 'telegram', 'telegramUrl', 'telegramLink',
                 'linkedin', 'linkedinUrl', 'linkedinLink',
                 'shopee', 'shopeeUrl', 'shopeeLink',
@@ -1680,7 +1861,18 @@
                 });
             });
 
-            return results;
+            if (!activeLinks.length) return '';
+
+            return activeLinks.map(item => `
+                <a href="${escapeHtml(item.href)}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   aria-label="${escapeHtml(storeName)} on ${escapeHtml(item.label)}"
+                   title="${escapeHtml(item.label)}"
+                   class="w-7 h-7 rounded-full border inline-flex items-center justify-center transition-all duration-150 shadow-2xs shrink-0 ${item.btnClass}">
+                    ${item.iconHtml}
+                </a>
+            `).join('');
         }
 
         function showToast(message, type = 'info') {
@@ -1731,11 +1923,9 @@
             });
             document.querySelectorAll('[data-lang-btn]').forEach(btn => {
                 const active = btn.getAttribute('data-lang-btn') === lang;
-                btn.classList.toggle('bg-white', active);
-                btn.classList.toggle('text-slate-900', active);
-                btn.classList.toggle('font-extrabold', active);
-                btn.classList.toggle('shadow-2xs', active);
-                btn.classList.toggle('text-slate-500', !active);
+                btn.className = active
+                    ? 'px-2 sm:px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition-all font-extrabold'
+                    : 'px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
             });
             updateStoreScopedChatWidget();
         }
@@ -1839,8 +2029,8 @@
                 const btn = document.getElementById(`guest-tab-btn-${sec}`);
                 if (btn) {
                     btn.className = sec === sectionKey
-                        ? 'px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all'
-                        : 'px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all';
+                        ? 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all'
+                        : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all';
                 }
             });
             const catPills = document.getElementById('guest-category-pills');
@@ -1935,13 +2125,14 @@
             return '';
         }
 
-        // Consistent Cover & Logo Resolution matching mystore.html fallback order
+        // Consistent Cover, Cover Position & Logo Resolution matching mystore.html
         function resolveStoreCoverAndLogo(storeName, profile, deco, adminObj) {
             const storedCover = getStoreMapEntry(window.state.storeCovers, storeName);
             const storedLogo = getStoreMapEntry(window.state.storeLogos, storeName);
 
             const coverUrl = resolveValidImageSrc(
                 storedCover ||
+                deco.coverImage ||
                 deco.coverPhoto ||
                 deco.bannerUrl ||
                 deco.storeCover ||
@@ -1949,9 +2140,18 @@
                 profile.bannerUrl ||
                 profile.storeCover ||
                 adminObj.coverPhoto ||
+                adminObj.coverImage ||
                 adminObj.bannerUrl ||
                 adminObj.storeCover ||
                 ''
+            );
+
+            const coverPos = parseCoverPositionString(
+                deco.coverPosition ||
+                deco.objectPosition ||
+                profile.coverPosition ||
+                adminObj.coverPosition ||
+                '50% 50%'
             );
 
             const logoUrl = resolveValidImageSrc(
@@ -1961,9 +2161,11 @@
                 profile.storeLogo ||
                 profile.avatar ||
                 profile.photo ||
-                deco.profilePhoto ||
+                deco.logoImage ||
                 deco.logoUrl ||
+                deco.profilePhoto ||
                 deco.storeLogo ||
+                adminObj.profilePicture ||
                 adminObj.profilePhoto ||
                 adminObj.logoUrl ||
                 adminObj.storeLogo ||
@@ -1971,7 +2173,7 @@
                 ''
             );
 
-            return { coverUrl, logoUrl };
+            return { coverUrl, coverPos, logoUrl };
         }
 
         window.renderStorefrontPage = function () {
@@ -2001,6 +2203,8 @@
             const about = document.getElementById('guest-store-about-text');
             const catPill = document.getElementById('guest-store-category-pill');
             const heroCard = document.getElementById('guest-store-hero-card');
+            const coverContainer = document.getElementById('guest-store-cover-container');
+            const coverImg = document.getElementById('guest-store-cover-img');
             const coverBanner = document.getElementById('guest-store-cover-banner');
             const profileAvatar = document.getElementById('guest-store-profile-avatar');
             const metaBadges = document.getElementById('guest-store-meta-badges');
@@ -2020,26 +2224,15 @@
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
             const payCfg = getStoreMapEntry(window.state.paymentSettings, storeName) || {};
 
-            const { coverUrl, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
+            const { coverUrl, coverPos, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
 
             if (heading) heading.textContent = storeName;
 
             if (socialIconsEl) {
-                const socialLinks = collectStoreSocialLinks(profile, settings, deco, adminObj);
-                if (socialLinks.length > 0) {
+                const iconsHtml = buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName);
+                if (iconsHtml) {
+                    socialIconsEl.innerHTML = iconsHtml;
                     socialIconsEl.classList.remove('hidden');
-                    socialIconsEl.innerHTML = socialLinks.map(item => `
-                        <a
-                            href="${escapeHtml(item.href)}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label="${escapeHtml(item.label)}"
-                            title="${escapeHtml(item.label)}"
-                            class="w-7 h-7 rounded-full border inline-flex items-center justify-center text-xs transition-all shadow-2xs ${item.bg}"
-                        >
-                            <i class="${item.icon}"></i>
-                        </a>
-                    `).join('');
                 } else {
                     socialIconsEl.innerHTML = '';
                     socialIconsEl.classList.add('hidden');
@@ -2055,28 +2248,42 @@
                 heroCard.style.backgroundColor = deco.cardColor || '#ffffff';
                 heroCard.style.borderColor = deco.storeColor || '#e2e8f0';
             }
-            if (coverBanner) {
+            if (coverContainer) {
+                coverContainer.style.backgroundColor = deco.storeColor || '#0f172a';
+            }
+            if (coverImg) {
                 if (coverUrl) {
-                    coverBanner.style.backgroundImage = `url('${coverUrl.replace(/'/g, "\\'")}')`;
-                    coverBanner.style.backgroundColor = deco.storeColor || '#0f172a';
+                    coverImg.onerror = () => {
+                        coverImg.classList.add('hidden');
+                    };
+                    coverImg.src = coverUrl;
+                    coverImg.style.objectPosition = coverPos;
+                    coverImg.classList.remove('hidden');
+                    coverBanner?.classList.add('hidden');
                 } else {
-                    coverBanner.style.backgroundImage = '';
-                    coverBanner.style.backgroundColor = deco.storeColor || '#0f172a';
+                    coverImg.removeAttribute('src');
+                    coverImg.classList.add('hidden');
                 }
             }
             if (profileAvatar) {
                 if (logoUrl) {
-                    profileAvatar.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-store\\'></i>'" class="w-full h-full object-cover">`;
+                    profileAvatar.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center\\'><i class=\\'fa-solid fa-store\\'></i></div>'" class="w-full h-full object-cover rounded-xl">`;
                 } else {
-                    profileAvatar.innerHTML = `<i class="fa-solid fa-store"></i>`;
+                    profileAvatar.innerHTML = `<div class="w-full h-full rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center"><i class="fa-solid fa-store"></i></div>`;
                 }
             }
             if (metaBadges) {
                 const badges = [];
-                if (adminObj.industryName) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-briefcase mr-1 text-slate-500"></i>${escapeHtml(adminObj.industryName)}</span>`);
-                if (profile.address) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-location-dot mr-1 text-rose-500"></i>${escapeHtml(profile.address)}</span>`);
-                if (profile.phone) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
-                if (profile.operatingHours) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100"><i class="fa-regular fa-clock mr-1 text-amber-600"></i>${escapeHtml(profile.operatingHours)}</span>`);
+                if (adminObj.industryName) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-briefcase mr-1 text-slate-500"></i>${escapeHtml(adminObj.industryName)}</span>`);
+                else if (adminObj.industry) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(adminObj.industry)}</span>`);
+                if (Array.isArray(adminObj.merchantTypes)) {
+                    adminObj.merchantTypes.forEach(t => {
+                        badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`);
+                    });
+                }
+                if (profile.address) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-location-dot mr-1 text-rose-500"></i>${escapeHtml(profile.address)}</span>`);
+                if (profile.phone) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
+                if (profile.operatingHours) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-regular fa-clock mr-1 text-amber-600"></i>${escapeHtml(profile.operatingHours)}</span>`);
                 metaBadges.innerHTML = badges.join('');
             }
 
@@ -2139,7 +2346,7 @@
                 ? settings.serviceModes
                 : (Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes
-                    : ['Walk In', 'Booking', 'COD Delivery']);
+                    : ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking']);
             if (orderModeSelect) {
                 const prevMode = orderModeSelect.value;
                 orderModeSelect.innerHTML = editedModes.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
@@ -2150,13 +2357,15 @@
             const paySelect = document.getElementById('guest-payment-method');
             const qrImgUrl = resolveValidImageSrc(payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '');
             const qrNoteText = payCfg.qrNote || settings.qrNote || profile.qrNote || '';
-            const acceptedMethods = Array.isArray(profile.acceptedPayments) && profile.acceptedPayments.length
-                ? [...profile.acceptedPayments]
-                : (Array.isArray(payCfg.paymentMethods) && payCfg.paymentMethods.length
-                    ? [...payCfg.paymentMethods]
-                    : (Array.isArray(settings.paymentMethods) && settings.paymentMethods.length
-                        ? [...settings.paymentMethods]
-                        : ['Cash (pay at counter)', 'Cash on Delivery (COD)', 'Online transfer']));
+            const acceptedMethods = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
+                ? [...profile.paymentMethods]
+                : (Array.isArray(profile.acceptedPayments) && profile.acceptedPayments.length
+                    ? [...profile.acceptedPayments]
+                    : (Array.isArray(payCfg.paymentMethods) && payCfg.paymentMethods.length
+                        ? [...payCfg.paymentMethods]
+                        : (Array.isArray(settings.paymentMethods) && settings.paymentMethods.length
+                            ? [...settings.paymentMethods]
+                            : ['Cash (pay at counter)', 'Cash on Delivery (COD)', 'Online transfer', 'QR bank payment (pay at counter)'])));
             if (qrImgUrl && !acceptedMethods.some(m => m.toLowerCase().includes('qr'))) {
                 acceptedMethods.push('DuitNow / Merchant QR');
             }
@@ -2177,9 +2386,10 @@
             const paymentTermsText = profile.paymentTerms || payCfg.paymentTerms || '';
             if (paymentTermsHintEl) {
                 if (paymentTermsText) {
-                    paymentTermsHintEl.textContent = paymentTermsText;
+                    paymentTermsHintEl.innerHTML = `<i class="fa-solid fa-circle-info text-amber-600 mr-1"></i><strong>Payment Terms:</strong> ${escapeHtml(paymentTermsText)}`;
                     paymentTermsHintEl.classList.remove('hidden');
                 } else {
+                    paymentTermsHintEl.textContent = '';
                     paymentTermsHintEl.classList.add('hidden');
                 }
             }
@@ -2210,7 +2420,7 @@
                     price: Number(p.storePrice ?? p.sellPrice ?? 0),
                     category: p.category || 'Products',
                     icon: p.icon || '🛍️',
-                    desc: p.shortDesc || (p.barcode ? `Barcode: ${p.barcode}` : 'In stock'),
+                    desc: p.shortDesc || (p.barcode ? `SKU: ${p.barcode}` : 'In stock'),
                     image: extractItemImageSrc(p, storeName)
                 }));
 
@@ -2283,43 +2493,44 @@
                     if (prevPageBtn) prevPageBtn.disabled = guestState.currentPage <= 1;
                     if (nextPageBtn) nextPageBtn.disabled = guestState.currentPage >= totalPages;
 
+                    // 4-Column Responsive Product Card Layout matching mystore.html
                     catalogGrid.innerHTML = paginatedItems.map(item => `
-                        <article class="group bg-white rounded-2xl p-3 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300">
+                        <article class="group bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300 min-w-0">
                             <div>
-                                <div class="relative w-full aspect-square rounded-xl overflow-hidden bg-neutral-100 mb-3 shadow-2xs">
+                                <div class="relative w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-neutral-100 mb-1.5 sm:mb-2.5 shadow-2xs">
                                     ${item.image
                                         ? `<img
                                             src="${escapeHtml(item.image)}"
                                             alt="${escapeHtml(item.name)}"
-                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-4xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
+                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
                                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         >
                                         <button
                                             type="button"
                                             onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.name)}')"
-                                            class="absolute top-2 right-2 px-2 py-1 rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[10px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
+                                            class="absolute top-1 right-1 sm:top-2 sm:right-2 p-1 sm:px-2 sm:py-1 rounded-md sm:rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[9px] sm:text-[10px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
                                             title="Enlarge image"
                                         >
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <svg class="w-2.5 h-2.5 sm:w-3 sm:h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
                                             </svg>
-                                            <span>Enlarge</span>
+                                            <span class="hidden sm:inline">Enlarge</span>
                                         </button>`
-                                        : `<div class="w-full h-full bg-emerald-50/70 text-4xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
+                                        : `<div class="w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
                                     }
                                 </div>
-                                <div>
-                                    <span class="text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
-                                    <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
-                                    <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
+                                <div class="min-w-0">
+                                    <span class="text-[7px] sm:text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
+                                    <h4 class="font-extrabold text-[10px] sm:text-xs text-slate-900 leading-tight mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
+                                    <p class="text-[8px] sm:text-[10px] text-slate-500 line-clamp-1 sm:line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between gap-1.5 pt-2.5 mt-2.5 border-t border-slate-100">
-                                <span class="font-mono font-extrabold text-xs text-slate-900">RM ${Number(item.price || 0).toFixed(2)}</span>
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pt-1.5 sm:pt-2 mt-1.5 sm:mt-2 border-t border-slate-100">
+                                <span class="font-mono font-extrabold text-[9px] sm:text-xs text-slate-900 truncate">RM ${Number(item.price || 0).toFixed(2)}</span>
                                 <button
                                     type="button"
                                     onclick="addItemToGuestCart('${escapeHtml(item.id)}', '${escapeHtml(item.name)}', ${Number(item.price || 0)})"
-                                    class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-extrabold transition-colors cursor-pointer shrink-0"
+                                    class="px-1.5 sm:px-2.5 py-1 rounded-md sm:rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[9px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center shrink-0"
                                 >
                                     + Add
                                 </button>
@@ -2602,7 +2813,7 @@
                 return;
             }
 
-            const orderType = document.getElementById('guest-order-type-select')?.value || 'Walk In';
+            const orderType = document.getElementById('guest-order-type-select')?.value || 'Dine In';
             const tableOrName = (document.getElementById('guest-table-or-name')?.value || '').trim();
             const codAddress = (document.getElementById('guest-cod-address')?.value || '').trim();
             const paymentMethod = document.getElementById('guest-payment-method')?.value || 'Cash (pay at counter)';
@@ -2720,6 +2931,7 @@
             const willOpen = panel.classList.contains('hidden');
             panel.classList.toggle('hidden');
             if (willOpen) {
+                window.registerCurrentGuestPresence(false);
                 renderChatMessages();
                 setTimeout(() => document.getElementById('cmpos-chat-input')?.focus(), 60);
             }
@@ -2748,7 +2960,7 @@
             }
 
             box.innerHTML = msgs.map(m => {
-                const isGuest = m.senderRole === 'GUEST' || m.guestId === identity.id && !m.senderRole;
+                const isGuest = m.senderRole === 'GUEST' || (m.guestId === identity.id && !m.senderRole);
                 const senderLabel = escapeHtml(m.sender || (isGuest ? identity.name : storeName));
                 const timeStr = escapeHtml(m.time || '');
                 if (isGuest) {
@@ -2814,6 +3026,7 @@
                     shopName: storeName,
                     guestId: identity.id,
                     guestName: identity.name,
+                    status: 'ONLINE',
                     hiredCodPartners
                 });
             }
@@ -2855,12 +3068,23 @@
             renderGlobalUpdateBanner();
         }
 
+        window.addEventListener('beforeunload', () => {
+            markPortalGuestOffline();
+        });
+
+        window.addEventListener('storage', (e) => {
+            if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context') {
+                loadSavedState();
+                window.renderStorefrontPage();
+            }
+        });
+
         // Keep guest online presence & chat thread heartbeat fresh while viewing storefront
         setInterval(() => {
             if (guestState.selectedShop) {
                 window.registerCurrentGuestPresence(false);
             }
-        }, 30000);
+        }, 25000);
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
