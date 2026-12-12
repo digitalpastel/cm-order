@@ -1833,11 +1833,12 @@
                                     <i class="fa-solid fa-store"></i>
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex items-center gap-2 flex-wrap">
                                         <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700" data-i18n="selectedMerchant">Selected Merchant</span>
                                         <span id="guest-qr-scanned-pill" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold">
                                             <i class="fa-solid fa-qrcode mr-0.5"></i> Scanned Store QR
                                         </span>
+                                        <span id="guest-store-halal-badge" class="hidden"></span>
                                     </div>
                                     <h3 id="guest-store-name-heading" class="text-xl font-extrabold text-slate-900 break-words">Kopi &amp; Nasi Lemak Heritage</h3>
                                     <div id="guest-store-social-links-bar" class="hidden flex flex-wrap items-center gap-1.5 mt-1.5"></div>
@@ -2492,7 +2493,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- EDIT STORE PROFILE MODAL (WITH BUSINESS HOURS, MAP & 7 SERVICE MODES) -->
+    <!-- EDIT STORE PROFILE MODAL                                              -->
     <!-- ===================================================================== -->
     <div id="modal-edit-store" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
@@ -2553,6 +2554,71 @@
                 </div>
 
                 <div id="es-admin-business-fields" class="space-y-3">
+                    <!-- OPTIONAL SSM NO., REGISTRATION NO. & SKILL CERTIFICATE UPLOAD (ABOVE INDUSTRY) -->
+                    <div class="bg-blue-50/60 border border-blue-200 rounded-2xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-shield text-blue-600"></i>
+                                <span>SSM No. / Registration No. &amp; Skill Certificate (Optional)</span>
+                            </span>
+                            <span class="text-[10px] font-semibold text-blue-700">Shown in Store More Info</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label for="es-ssm-no" class="block text-[11px] font-bold text-slate-700 mb-1">SSM No. (Optional)</label>
+                                <input type="text" id="es-ssm-no" placeholder="e.g., 202401012345 (1234567-X)"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label for="es-reg-no" class="block text-[11px] font-bold text-slate-700 mb-1">Registration / License No. (Optional)</label>
+                                <input type="text" id="es-reg-no" placeholder="e.g., PBT / MOF / JAKIM / License No."
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Skill Certificate / Business Document Upload (Optional)</label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label for="es-skill-cert-file"
+                                    class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 shadow-2xs">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                                    <span>Upload Certificate (Image / PDF)</span>
+                                </label>
+                                <input type="file" id="es-skill-cert-file" accept="image/*,.pdf" onchange="handleEditStoreSkillCertUpload(event)" class="hidden">
+                                <span id="es-skill-cert-filename" class="text-[11px] font-semibold text-slate-600 truncate max-w-[220px]">No file uploaded</span>
+                                <button type="button" id="es-skill-cert-clear-btn" onclick="clearEditStoreSkillCert()"
+                                    class="hidden px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-extrabold">
+                                    Remove
+                                </button>
+                            </div>
+                            <div id="es-skill-cert-preview-wrap" class="hidden mt-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- HALAL & NON-HALAL TOGGLE BUTTONS (SHOWN AT GUEST.HTML & STORE.HTML) -->
+                    <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+                                <i class="fa-solid fa-certificate text-emerald-600"></i>
+                                <span>Dietary / Store Status (Shown on Guest Storefront)</span>
+                            </span>
+                            <span id="es-halal-status-label" class="text-[10px] font-extrabold text-slate-500">Not Selected</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button type="button" id="es-btn-halal" onclick="toggleEditStoreHalalStatus('HALAL')"
+                                class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                                <span>Halal</span>
+                            </button>
+                            <button type="button" id="es-btn-non-halal" onclick="toggleEditStoreHalalStatus('NON_HALAL')"
+                                class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-ban text-rose-600"></i>
+                                <span>Non-Halal</span>
+                            </button>
+                        </div>
+                    </div>
+
                     <div>
                         <label for="es-industry" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Industry *</label>
                         <select id="es-industry" onchange="if(typeof handleEditStoreIndustryChange==='function') handleEditStoreIndustryChange(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
@@ -2656,7 +2722,7 @@
                         </div>
                     </div>
 
-                    <!-- UPDATED 7-OPTION CUSTOMER ORDER / SERVICE MODES -->
+                    <!-- 7-OPTION CUSTOMER ORDER / SERVICE MODES -->
                     <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
                         <span class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-950">
                             Customer Order / Service Modes (Select All That Apply) *
@@ -2717,14 +2783,16 @@
                         </div>
                     </div>
 
-                    <!-- BUSINESS ADDRESS & INTERACTIVE LEAFLET MAP PIN -->
+                    <!-- BUSINESS ADDRESS, REGION & CROSS-DEVICE MARK MY LOCATION PIN -->
                     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                                 <i class="fa-solid fa-location-dot text-rose-500"></i> Business Address &amp; Location Pin
                             </span>
-                            <button type="button" onclick="useCurrentGpsForEditStoreLocation()" class="text-[11px] font-extrabold text-emerald-700 hover:text-emerald-600 flex items-center gap-1">
-                                <i class="fa-solid fa-crosshairs"></i> Use My GPS
+                            <button type="button" id="es-mark-location-btn" onclick="markMyLocationCrossPlatform()"
+                                class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-xs transition-all">
+                                <i class="fa-solid fa-location-dot"></i>
+                                <span>Mark My Location</span>
                             </button>
                         </div>
 
@@ -2734,7 +2802,7 @@
                                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
                                 <label for="es-business-city" class="block text-[11px] font-bold text-slate-600 mb-1">City</label>
                                 <input type="text" id="es-business-city" placeholder="e.g., Kuala Lumpur"
@@ -2742,7 +2810,12 @@
                             </div>
                             <div>
                                 <label for="es-business-state" class="block text-[11px] font-bold text-slate-600 mb-1">State</label>
-                                <input type="text" id="es-business-state" placeholder="e.g., Wilayah Persekutuan"
+                                <input type="text" id="es-business-state" placeholder="e.g., Wilayah Persekutuan / Selangor"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                            </div>
+                            <div>
+                                <label for="es-business-region" class="block text-[11px] font-bold text-slate-600 mb-1">Region / Country</label>
+                                <input type="text" id="es-business-region" placeholder="e.g., Malaysia / Klang Valley / Southeast Asia"
                                     class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
                             </div>
                             <div>
@@ -2823,11 +2896,12 @@
                         <textarea id="es-payment-terms" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-sky-500 outline-none"></textarea>
                     </div>
 
+                    <!-- WEBSITE LINKS (1+ LINKS) & SOCIAL MEDIA -->
                     <div class="bg-violet-50/70 border border-violet-200 rounded-2xl p-3.5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-[10px] font-extrabold uppercase tracking-wider text-violet-950 flex items-center gap-1.5">
                                 <i class="fa-solid fa-globe text-violet-600"></i>
-                                <span>Website Links (5+ Links) &amp; Social Media</span>
+                                <span>Website Links (1+ Links) &amp; Social Media</span>
                             </span>
                             <label class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-violet-200 cursor-pointer text-[11px] font-bold text-slate-800">
                                 <input type="checkbox" id="es-show-links-guest" checked class="accent-violet-600">
@@ -2838,7 +2912,7 @@
                         <div class="space-y-1.5">
                             <div class="flex items-center justify-between">
                                 <span class="text-[10px] font-bold uppercase text-slate-600 flex items-center gap-1">
-                                    <i class="fa-solid fa-globe text-sky-600"></i> Website Links (Add 5 or more)
+                                    <i class="fa-solid fa-globe text-sky-600"></i> Website Links (1+ Links)
                                 </span>
                                 <button type="button" onclick="addDynamicWebsiteLinkRow('es-website-links-list')"
                                     class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold">
@@ -3230,6 +3304,8 @@
         let activeReceiptOrderNumber = null;
         let signupSelectedAccessLevel = 'ADMIN';
         let editStoreSelectedAccessLevel = 'ADMIN';
+        let editStoreHalalStatus = '';
+        let editStoreSkillCertData = null;
         let pendingVerificationAccount = null;
         let pendingRestoreAccount = null;
         let createReceiptItems = [];
@@ -3904,11 +3980,11 @@
             showToast(`Switched active store to ${storeName}`, 'success');
         }
 
+        /* Show 1 fill-in website input by default ("1+ Links") */
         function renderWebsiteLinksList(containerId, linksArray) {
             const container = document.getElementById(containerId);
             if (!container) return;
-            const list = Array.isArray(linksArray) && linksArray.length ? [...linksArray] : [];
-            while (list.length < 5) list.push('');
+            const list = Array.isArray(linksArray) && linksArray.length ? [...linksArray] : [''];
             container.innerHTML = '';
             list.forEach(url => addDynamicWebsiteLinkRow(containerId, url));
         }
@@ -4247,12 +4323,20 @@
         function renderGuestMerchantDirectory() {
             const grid = document.getElementById('guest-merchant-directory-grid');
             if (!grid) return;
-            grid.innerHTML = getAllPublicMerchantStores().map(storeName => `
-                <button type="button" onclick="selectGuestMerchant('${escapeHtml(storeName)}')"
-                    class="p-4 rounded-2xl border-2 text-left transition-all ${storeName === guestState.selectedShop ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 bg-white'}">
-                    <div class="font-extrabold text-sm text-slate-900">${escapeHtml(storeName)}</div>
-                </button>
-            `).join('');
+            grid.innerHTML = getAllPublicMerchantStores().map(storeName => {
+                const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+                const halalBadge = profile.halalStatus === 'HALAL'
+                    ? '<span class="ml-1.5 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Halal</span>'
+                    : (profile.halalStatus === 'NON_HALAL'
+                        ? '<span class="ml-1.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">Non-Halal</span>'
+                        : '');
+                return `
+                    <button type="button" onclick="selectGuestMerchant('${escapeHtml(storeName)}')"
+                        class="p-4 rounded-2xl border-2 text-left transition-all ${storeName === guestState.selectedShop ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 bg-white'}">
+                        <div class="font-extrabold text-sm text-slate-900 flex items-center flex-wrap">${escapeHtml(storeName)}${halalBadge}</div>
+                    </button>
+                `;
+            }).join('');
         }
 
         function selectGuestMerchant(storeName) {
@@ -4269,13 +4353,27 @@
             const heading = document.getElementById('guest-store-name-heading');
             const about = document.getElementById('guest-store-about-text');
             const locHoursBar = document.getElementById('guest-store-location-hours-bar');
+            const halalBadgeEl = document.getElementById('guest-store-halal-badge');
 
             if (heading) heading.textContent = storeName;
             if (about) about.textContent = profile.aboutUs || 'Browse items, add to cart & place your order instantly.';
 
+            if (halalBadgeEl) {
+                if (profile.halalStatus === 'HALAL') {
+                    halalBadgeEl.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1';
+                    halalBadgeEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> Halal';
+                } else if (profile.halalStatus === 'NON_HALAL') {
+                    halalBadgeEl.className = 'px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1';
+                    halalBadgeEl.innerHTML = '<i class="fa-solid fa-ban"></i> Non-Halal';
+                } else {
+                    halalBadgeEl.className = 'hidden';
+                    halalBadgeEl.innerHTML = '';
+                }
+            }
+
             if (locHoursBar) {
                 const badges = [];
-                const fullAddr = [profile.businessAddress, profile.businessCity, profile.businessState, profile.businessPostal].filter(Boolean).join(', ');
+                const fullAddr = [profile.businessAddress, profile.businessCity, profile.businessState, profile.businessRegion, profile.businessPostal].filter(Boolean).join(', ');
                 if (fullAddr) {
                     const gmapsHref = profile.businessCoords
                         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(profile.businessCoords)}`
@@ -4608,7 +4706,117 @@
         }
 
         /* ===================================================================== */
-        /* BUSINESS HOURS & INTERACTIVE LEAFLET MAP HELPERS FOR EDIT STORE MODAL */
+        /* HALAL / NON-HALAL TOGGLE & SKILL CERTIFICATE UPLOAD HELPERS            */
+        /* ===================================================================== */
+        function toggleEditStoreHalalStatus(status) {
+            /* Clicking the already-selected button toggles it off; otherwise selects the clicked button */
+            editStoreHalalStatus = (editStoreHalalStatus === status) ? '' : status;
+            updateEditStoreHalalButtonsUI();
+        }
+
+        function updateEditStoreHalalButtonsUI() {
+            const btnHalal = document.getElementById('es-btn-halal');
+            const btnNonHalal = document.getElementById('es-btn-non-halal');
+            const statusLabel = document.getElementById('es-halal-status-label');
+
+            if (btnHalal) {
+                btnHalal.className = editStoreHalalStatus === 'HALAL'
+                    ? 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-600 text-xs font-extrabold text-white shadow-xs transition-all flex items-center justify-center gap-2'
+                    : 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2';
+                const icon = btnHalal.querySelector('i');
+                if (icon) icon.className = editStoreHalalStatus === 'HALAL' ? 'fa-solid fa-circle-check text-white' : 'fa-solid fa-circle-check text-emerald-600';
+            }
+
+            if (btnNonHalal) {
+                btnNonHalal.className = editStoreHalalStatus === 'NON_HALAL'
+                    ? 'py-2.5 px-3 rounded-xl border-2 border-rose-600 bg-rose-600 text-xs font-extrabold text-white shadow-xs transition-all flex items-center justify-center gap-2'
+                    : 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2';
+                const icon = btnNonHalal.querySelector('i');
+                if (icon) icon.className = editStoreHalalStatus === 'NON_HALAL' ? 'fa-solid fa-ban text-white' : 'fa-solid fa-ban text-rose-600';
+            }
+
+            if (statusLabel) {
+                if (editStoreHalalStatus === 'HALAL') {
+                    statusLabel.textContent = 'Selected: Halal';
+                    statusLabel.className = 'text-[10px] font-extrabold text-emerald-700';
+                } else if (editStoreHalalStatus === 'NON_HALAL') {
+                    statusLabel.textContent = 'Selected: Non-Halal';
+                    statusLabel.className = 'text-[10px] font-extrabold text-rose-700';
+                } else {
+                    statusLabel.textContent = 'Not Selected (Optional)';
+                    statusLabel.className = 'text-[10px] font-bold text-slate-500';
+                }
+            }
+        }
+
+        function handleEditStoreSkillCertUpload(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            if (file.size > 3 * 1024 * 1024) {
+                showToast('Please select a certificate file smaller than 3 MB.', 'warning');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                editStoreSkillCertData = {
+                    name: file.name,
+                    type: file.type || 'application/octet-stream',
+                    dataUrl: String(reader.result || ''),
+                    uploadedAt: new Date().toISOString()
+                };
+                renderEditStoreSkillCertPreview();
+                showToast(`Certificate "${file.name}" attached!`, 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearEditStoreSkillCert() {
+            editStoreSkillCertData = null;
+            const fileInput = document.getElementById('es-skill-cert-file');
+            if (fileInput) fileInput.value = '';
+            renderEditStoreSkillCertPreview();
+        }
+
+        function renderEditStoreSkillCertPreview() {
+            const nameEl = document.getElementById('es-skill-cert-filename');
+            const clearBtn = document.getElementById('es-skill-cert-clear-btn');
+            const previewWrap = document.getElementById('es-skill-cert-preview-wrap');
+            if (!nameEl || !previewWrap) return;
+
+            if (!editStoreSkillCertData || !editStoreSkillCertData.dataUrl) {
+                nameEl.textContent = 'No file uploaded';
+                clearBtn?.classList.add('hidden');
+                previewWrap.classList.add('hidden');
+                previewWrap.innerHTML = '';
+                return;
+            }
+
+            nameEl.textContent = editStoreSkillCertData.name || 'Certificate Attached';
+            clearBtn?.classList.remove('hidden');
+            previewWrap.classList.remove('hidden');
+
+            if (String(editStoreSkillCertData.type || '').startsWith('image/') || /^data:image\//i.test(editStoreSkillCertData.dataUrl)) {
+                previewWrap.innerHTML = `
+                    <div class="inline-flex items-center gap-2.5 p-2 rounded-xl bg-white border border-blue-200">
+                        <img src="${escapeHtml(editStoreSkillCertData.dataUrl)}" alt="Skill Certificate" class="w-14 h-14 object-cover rounded-lg border border-slate-200">
+                        <div class="text-[11px]">
+                            <div class="font-extrabold text-slate-800">${escapeHtml(editStoreSkillCertData.name)}</div>
+                            <div class="text-emerald-700 font-bold">Ready for Store More Info</div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                previewWrap.innerHTML = `
+                    <div class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-blue-200 text-[11px] font-bold text-slate-800">
+                        <i class="fa-solid fa-file-pdf text-rose-600 text-base"></i>
+                        <span>${escapeHtml(editStoreSkillCertData.name)}</span>
+                    </div>
+                `;
+            }
+        }
+
+        /* ===================================================================== */
+        /* BUSINESS HOURS & CROSS-DEVICE MARK MY LOCATION MAP HELPERS            */
         /* ===================================================================== */
         function renderEditStoreBusinessHours(savedHours) {
             const container = document.getElementById('es-business-hours-list');
@@ -4755,22 +4963,88 @@
             }
         }
 
-        function useCurrentGpsForEditStoreLocation() {
-            if (!navigator.geolocation) {
-                showToast('GPS is not supported in this browser.', 'error');
+        /* Cross-device Geolocation ("Mark My Location") supporting iOS Safari, Android, Mobile WebViews & Desktop */
+        async function reverseGeocodeAndFillFields(lat, lng) {
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const addr = data?.address || {};
+                const cityInp = document.getElementById('es-business-city');
+                const stateInp = document.getElementById('es-business-state');
+                const regionInp = document.getElementById('es-business-region');
+                const postalInp = document.getElementById('es-business-postal');
+                const addressInp = document.getElementById('es-business-address');
+
+                if (addressInp && !addressInp.value.trim() && data.display_name) {
+                    const shortRoad = [addr.house_number, addr.road, addr.suburb || addr.neighbourhood].filter(Boolean).join(', ');
+                    if (shortRoad) addressInp.value = shortRoad;
+                }
+                if (cityInp && !cityInp.value.trim()) {
+                    cityInp.value = addr.city || addr.town || addr.village || addr.municipality || '';
+                }
+                if (stateInp && !stateInp.value.trim()) {
+                    stateInp.value = addr.state || addr.province || '';
+                }
+                if (regionInp && !regionInp.value.trim()) {
+                    regionInp.value = addr.country || addr.region || '';
+                }
+                if (postalInp && !postalInp.value.trim()) {
+                    postalInp.value = addr.postcode || '';
+                }
+            } catch (_) {}
+        }
+
+        function markMyLocationCrossPlatform() {
+            const btn = document.getElementById('es-mark-location-btn');
+            const applyPositionSuccess = (pos) => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                setEditStoreMapPin(lat, lng, 17);
+                reverseGeocodeAndFillFields(lat, lng);
+                if (btn) btn.disabled = false;
+                showToast('Location marked on map!', 'success');
+            };
+
+            if (navigator.geolocation) {
+                if (btn) btn.disabled = true;
+                showToast('Marking your device location...', 'info');
+
+                /* First try high-accuracy GPS (works on iOS Safari, Android Chrome, Desktop); fallback to network/coarse location if timeout */
+                navigator.geolocation.getCurrentPosition(
+                    applyPositionSuccess,
+                    (err) => {
+                        if (err && (err.code === 3 || err.code === 2)) {
+                            navigator.geolocation.getCurrentPosition(
+                                applyPositionSuccess,
+                                () => {
+                                    if (btn) btn.disabled = false;
+                                    showToast('Please enable Location Services in your device/browser settings, or tap directly on the map.', 'warning');
+                                },
+                                { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+                            );
+                        } else {
+                            if (btn) btn.disabled = false;
+                            showToast('Location permission denied. Please allow Location access or tap the map to drop a pin.', 'warning');
+                        }
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
                 return;
             }
-            showToast('Detecting your current GPS location...', 'info');
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    setEditStoreMapPin(pos.coords.latitude, pos.coords.longitude, 17);
-                    showToast('Store pin locked to your current GPS location!', 'success');
-                },
-                () => {
-                    showToast('Unable to retrieve GPS location. Please allow location permission.', 'warning');
-                },
-                { enableHighAccuracy: true, timeout: 10000 }
-            );
+
+            /* Fallback for environments without HTML5 Geolocation API */
+            if (editStoreLeafletMap) {
+                editStoreLeafletMap.locate({ setView: true, maxZoom: 16 });
+                editStoreLeafletMap.once('locationfound', (e) => {
+                    setEditStoreMapPin(e.latlng.lat, e.latlng.lng, 16);
+                    reverseGeocodeAndFillFields(e.latlng.lat, e.latlng.lng);
+                    showToast('Location marked on map!', 'success');
+                });
+                editStoreLeafletMap.once('locationerror', () => {
+                    showToast('Tap anywhere on the map to mark your store location.', 'info');
+                });
+            }
         }
 
         async function searchAddressOnEditStoreMap() {
@@ -4778,11 +5052,12 @@
                 document.getElementById('es-business-address')?.value.trim(),
                 document.getElementById('es-business-city')?.value.trim(),
                 document.getElementById('es-business-state')?.value.trim(),
+                document.getElementById('es-business-region')?.value.trim(),
                 document.getElementById('es-business-postal')?.value.trim()
             ].filter(Boolean);
 
             if (!parts.length) {
-                showToast('Enter a business address, city, or postal code first.', 'warning');
+                showToast('Enter a business address, city, state, region, or postal code first.', 'warning');
                 return;
             }
             const queryStr = parts.join(', ');
@@ -4855,6 +5130,16 @@
                 document.getElementById('es-cod-company').value = storeAdminRec.codCompanyName || storeName;
                 document.getElementById('es-cod-rate').value = Number(storeAdminRec.codRate ?? 8.00).toFixed(2);
             } else if (accessLevel === 'ADMIN') {
+                /* Populate Optional SSM No., Registration No. & Skill Certificate */
+                document.getElementById('es-ssm-no').value = profile.ssmNo || storeAdminRec.ssmNo || '';
+                document.getElementById('es-reg-no').value = profile.registrationNo || storeAdminRec.registrationNo || '';
+                editStoreSkillCertData = profile.skillCertificate || storeAdminRec.skillCertificate || null;
+                renderEditStoreSkillCertPreview();
+
+                /* Populate Halal / Non-Halal Toggle State */
+                editStoreHalalStatus = profile.halalStatus || storeAdminRec.halalStatus || '';
+                updateEditStoreHalalButtonsUI();
+
                 const industrySel = document.getElementById('es-industry');
                 if (industrySel && storeAdminRec.industry) {
                     industrySel.value = storeAdminRec.industry;
@@ -4911,12 +5196,13 @@
                     if (customInput) customInput.value = '';
                 }
 
-                /* Populate Business Hours & Location Address / Map */
+                /* Populate Business Hours & Location Address / Region / Map */
                 renderEditStoreBusinessHours(profile.businessHours || storeAdminRec.businessHours);
                 document.getElementById('es-business-hours-note').value = profile.businessHoursNote || '';
                 document.getElementById('es-business-address').value = profile.businessAddress || storeAdminRec.businessAddress || '';
                 document.getElementById('es-business-city').value = profile.businessCity || storeAdminRec.businessCity || '';
                 document.getElementById('es-business-state').value = profile.businessState || storeAdminRec.businessState || '';
+                document.getElementById('es-business-region').value = profile.businessRegion || storeAdminRec.businessRegion || '';
                 document.getElementById('es-business-postal').value = profile.businessPostal || storeAdminRec.businessPostal || '';
                 const savedCoords = profile.businessCoords || storeAdminRec.businessCoords || '3.147800, 101.711300';
                 document.getElementById('es-business-coords').value = savedCoords;
@@ -4962,11 +5248,16 @@
                 accessLevel
             };
 
+            let ssmNo = '';
+            let registrationNo = '';
+            let skillCertificate = null;
+            let halalStatus = '';
             let businessHours = null;
             let businessHoursNote = '';
             let businessAddress = '';
             let businessCity = '';
             let businessState = '';
+            let businessRegion = '';
             let businessPostal = '';
             let businessCoords = '';
 
@@ -4981,6 +5272,11 @@
                 updatedFields.workAt = workAt;
                 updatedFields.businessName = workAt;
             } else {
+                ssmNo = document.getElementById('es-ssm-no')?.value.trim() || '';
+                registrationNo = document.getElementById('es-reg-no')?.value.trim() || '';
+                skillCertificate = editStoreSkillCertData || null;
+                halalStatus = editStoreHalalStatus || '';
+
                 const industry = document.getElementById('es-industry')?.value || 'Business & Information';
                 const industryName = document.getElementById('es-industry-name')?.value.trim() || '';
                 const roleVal = document.getElementById('es-job-role')?.value || 'Ownership';
@@ -5008,9 +5304,14 @@
                 businessAddress = document.getElementById('es-business-address')?.value.trim() || '';
                 businessCity = document.getElementById('es-business-city')?.value.trim() || '';
                 businessState = document.getElementById('es-business-state')?.value.trim() || '';
+                businessRegion = document.getElementById('es-business-region')?.value.trim() || '';
                 businessPostal = document.getElementById('es-business-postal')?.value.trim() || '';
                 businessCoords = document.getElementById('es-business-coords')?.value.trim() || '';
 
+                updatedFields.ssmNo = ssmNo;
+                updatedFields.registrationNo = registrationNo;
+                updatedFields.skillCertificate = skillCertificate;
+                updatedFields.halalStatus = halalStatus;
                 updatedFields.industry = industry;
                 updatedFields.industryName = industryName;
                 updatedFields.jobRole = (roleVal === 'Other' && customRole) ? customRole : roleVal;
@@ -5018,9 +5319,11 @@
                 updatedFields.merchantTypes = merchantTypes.length ? merchantTypes : ['Physical Merchant'];
                 updatedFields.serviceModes = serviceModes.length ? serviceModes : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
                 updatedFields.businessHours = businessHours;
+                updatedFields.businessHoursNote = businessHoursNote;
                 updatedFields.businessAddress = businessAddress;
                 updatedFields.businessCity = businessCity;
                 updatedFields.businessState = businessState;
+                updatedFields.businessRegion = businessRegion;
                 updatedFields.businessPostal = businessPostal;
                 updatedFields.businessCoords = businessCoords;
             }
@@ -5041,6 +5344,10 @@
             const prevProfile = getStoreMapEntry(window.state.storeProfiles, oldStore) || {};
             window.state.storeProfiles[finalStoreName] = {
                 ...prevProfile,
+                ssmNo,
+                registrationNo,
+                skillCertificate,
+                halalStatus,
                 aboutUs: document.getElementById('es-about-us').value.trim(),
                 paymentMethods: finalPaymentMethods,
                 paymentMethod: finalPaymentMethods[0],
@@ -5053,6 +5360,7 @@
                 businessAddress,
                 businessCity,
                 businessState,
+                businessRegion,
                 businessPostal,
                 businessCoords
             };
@@ -5078,7 +5386,7 @@
             closeEditStoreModal();
             window.ensureActiveChatSubscription(true);
             renderAdminDashboard();
-            showToast('Store settings, business hours & map pin updated!', 'success');
+            showToast('Store profile, compliance info, business hours & map location saved!', 'success');
         }
 
         function openStoreDecorationModal() {
