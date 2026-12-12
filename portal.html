@@ -14,9 +14,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Google Fonts: Inter & JetBrains Mono -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-    <!-- Leaflet CSS & JS for Interactive Map Pinning + Google Maps Sync -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         html, body {
             min-height: 100%;
@@ -91,10 +88,6 @@
         @keyframes squareFloat {
             0% { transform: translateY(0) rotate(0deg); opacity: 1; }
             100% { transform: translateY(-1100px) rotate(600deg); opacity: 0; }
-        }
-        /* Leaflet Z-index safety inside modal/form */
-        .leaflet-pane, .leaflet-top, .leaflet-bottom {
-            z-index: 20 !important;
         }
     </style>
 
@@ -837,16 +830,13 @@
                     </div>
 
                     <!-- ========================================================= -->
-                    <!-- BUSINESS ADDRESS, CITY, STATE, POSTAL CODE & MAP PIN      -->
+                    <!-- BUSINESS ADDRESS, CITY, STATE & POSTAL CODE               -->
                     <!-- ========================================================= -->
                     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
                         <div class="flex items-center justify-between">
                             <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                                <i class="fa-solid fa-location-dot text-rose-500"></i> Business Address &amp; Location Pin
+                                <i class="fa-solid fa-location-dot text-rose-500"></i> Business Address
                             </span>
-                            <button type="button" onclick="useCurrentGpsForBusinessLocation()" class="text-[11px] font-extrabold text-emerald-700 hover:text-emerald-600 flex items-center gap-1">
-                                <i class="fa-solid fa-crosshairs"></i> Use My GPS
-                            </button>
                         </div>
 
                         <div>
@@ -866,33 +856,6 @@
                             <div>
                                 <label for="signup-business-postal" class="block text-[11px] font-bold text-slate-600 mb-1">Postal Code</label>
                                 <input type="text" id="signup-business-postal" placeholder="e.g., 55100" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
-                            </div>
-                        </div>
-
-                        <div class="space-y-2 pt-1 border-t border-slate-200/80">
-                            <div class="flex flex-wrap items-center justify-between gap-1">
-                                <label for="signup-business-coords" class="block text-[11px] font-bold text-slate-600">
-                                    Business Location Coordinates / Google Map Pin
-                                </label>
-                                <div class="flex items-center gap-2">
-                                    <button type="button" onclick="searchAddressOnSignupMap()" class="text-[11px] font-bold text-indigo-700 hover:underline flex items-center gap-1">
-                                        <i class="fa-solid fa-magnifying-glass-location"></i> Locate Address
-                                    </button>
-                                    <a id="signup-open-gmaps-link" href="https://www.google.com/maps/search/?api=1&query=3.1478,101.7113" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1">
-                                        <i class="fa-brands fa-google"></i> Open Google Maps
-                                    </a>
-                                </div>
-                            </div>
-
-                            <input type="text" id="signup-business-coords" onchange="handleManualCoordsOrGmapsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or paste Google Maps link" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
-
-                            <!-- Interactive Map Pin Box -->
-                            <div class="rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-100">
-                                <div id="signup-location-map" class="w-full h-44"></div>
-                                <div class="px-3 py-1.5 bg-white border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
-                                    <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Tap map or drag pin to mark exact storefront</span>
-                                    <span id="signup-map-coord-badge" class="font-mono font-bold text-slate-700">3.147800, 101.711300</span>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -1253,134 +1216,6 @@
         let pendingVerificationAccount = null;
         let pendingRestoreAccount = null;
 
-        // Map state for Business Location Pinning (Defaults to Kuala Lumpur)
-        let signupMap = null;
-        let signupMapMarker = null;
-        let signupPinnedLat = 3.147800;
-        let signupPinnedLng = 101.711300;
-
-        function initSignupLocationMap() {
-            const mapEl = document.getElementById('signup-location-map');
-            if (!mapEl || typeof L === 'undefined') return;
-
-            if (!signupMap) {
-                signupMap = L.map(mapEl, {
-                    center: [signupPinnedLat, signupPinnedLng],
-                    zoom: 15,
-                    zoomControl: true
-                });
-
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    attribution: '&copy; OpenStreetMap'
-                }).addTo(signupMap);
-
-                signupMapMarker = L.marker([signupPinnedLat, signupPinnedLng], { draggable: true }).addTo(signupMap);
-
-                signupMapMarker.on('dragend', () => {
-                    const pos = signupMapMarker.getLatLng();
-                    updateSignupLocationCoordinates(pos.lat, pos.lng, false);
-                });
-
-                signupMap.on('click', (e) => {
-                    updateSignupLocationCoordinates(e.latlng.lat, e.latlng.lng, false);
-                });
-
-                updateSignupLocationCoordinates(signupPinnedLat, signupPinnedLng, false);
-            }
-
-            setTimeout(() => {
-                if (signupMap) signupMap.invalidateSize();
-            }, 180);
-        }
-
-        function updateSignupLocationCoordinates(lat, lng, panMap = true) {
-            const parsedLat = parseFloat(lat);
-            const parsedLng = parseFloat(lng);
-            if (isNaN(parsedLat) || isNaN(parsedLng)) return;
-
-            signupPinnedLat = parsedLat;
-            signupPinnedLng = parsedLng;
-
-            const coordStr = `${signupPinnedLat.toFixed(6)}, ${signupPinnedLng.toFixed(6)}`;
-            const inputEl = document.getElementById('signup-business-coords');
-            const badgeEl = document.getElementById('signup-map-coord-badge');
-            const gmapLink = document.getElementById('signup-open-gmaps-link');
-
-            if (inputEl) inputEl.value = coordStr;
-            if (badgeEl) badgeEl.textContent = coordStr;
-            if (gmapLink) {
-                gmapLink.href = `https://www.google.com/maps/search/?api=1&query=${signupPinnedLat.toFixed(6)},${signupPinnedLng.toFixed(6)}`;
-            }
-
-            if (signupMapMarker) {
-                signupMapMarker.setLatLng([signupPinnedLat, signupPinnedLng]);
-            }
-            if (signupMap && panMap) {
-                signupMap.setView([signupPinnedLat, signupPinnedLng], 16);
-            }
-        }
-
-        function handleManualCoordsOrGmapsInput(rawVal) {
-            if (!rawVal) return;
-            const trimmed = rawVal.trim();
-            // Match standard "lat, lng" or "@lat,lng" or "q=lat,lng" from Google Maps URLs
-            const coordMatch = trimmed.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-            if (coordMatch) {
-                const lat = parseFloat(coordMatch[1]);
-                const lng = parseFloat(coordMatch[2]);
-                if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-                    updateSignupLocationCoordinates(lat, lng, true);
-                    showToast('Map pin updated from coordinates!', 'success');
-                }
-            }
-        }
-
-        function useCurrentGpsForBusinessLocation() {
-            if (!navigator.geolocation) {
-                showToast('Geolocation is not supported on this device.', 'warning');
-                return;
-            }
-            showToast('Detecting your current GPS location...', 'info');
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    updateSignupLocationCoordinates(pos.coords.latitude, pos.coords.longitude, true);
-                    showToast('GPS coordinates pinned on map!', 'success');
-                },
-                () => {
-                    showToast('Could not access GPS. Please drag the pin on the map.', 'warning');
-                },
-                { enableHighAccuracy: true, timeout: 8000 }
-            );
-        }
-
-        async function searchAddressOnSignupMap() {
-            const addr = document.getElementById('signup-business-address')?.value.trim() || '';
-            const city = document.getElementById('signup-business-city')?.value.trim() || '';
-            const state = document.getElementById('signup-business-state')?.value.trim() || '';
-            const postal = document.getElementById('signup-business-postal')?.value.trim() || '';
-
-            const queryParts = [addr, postal, city, state].filter(Boolean);
-            if (queryParts.length === 0) {
-                showToast('Enter address, city, state, or postal code first.', 'warning');
-                return;
-            }
-
-            try {
-                showToast('Locating address on map...', 'info');
-                const q = encodeURIComponent(queryParts.join(', '));
-                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
-                const data = await res.json();
-                if (Array.isArray(data) && data.length > 0) {
-                    updateSignupLocationCoordinates(parseFloat(data[0].lat), parseFloat(data[0].lon), true);
-                    showToast('Address found and pinned on map!', 'success');
-                } else {
-                    showToast('Exact address not found — drag the map pin manually.', 'warning');
-                }
-            } catch (_) {
-                showToast('Map search unavailable — drag the pin manually.', 'warning');
-            }
-        }
-
         function toggleSignupOtherServiceModeInput(checked) {
             const wrap = document.getElementById('signup-other-service-mode-wrap');
             if (wrap) {
@@ -1607,9 +1442,7 @@
             document.getElementById('signup-admin-business-fields')?.classList.toggle('hidden', level !== 'ADMIN');
             document.getElementById('signup-staff-workat-field')?.classList.toggle('hidden', level !== 'STAFF');
 
-            if (level === 'ADMIN') {
-                initSignupLocationMap();
-            } else if (level === 'STAFF') {
+            if (level === 'STAFF') {
                 const sel = document.getElementById('signup-work-at-select');
                 const merchants = getAllPublicMerchantStores();
                 if (sel) {
@@ -1635,10 +1468,6 @@
                 tabSignUp.className = !isSignIn
                     ? 'py-3.5 text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 bg-white transition-colors'
                     : 'py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-colors';
-            }
-
-            if (!isSignIn && signupSelectedAccessLevel === 'ADMIN') {
-                initSignupLocationMap();
             }
         }
 
@@ -1701,13 +1530,11 @@
                 newAccount.businessName = workAt;
                 newAccount.workAt = workAt;
             } else {
-                // Collect Business Address, City, State, Postal Code & Coordinates
+                // Collect Business Address, City, State & Postal Code
                 const businessAddress = document.getElementById('signup-business-address')?.value.trim() || '';
                 const businessCity = document.getElementById('signup-business-city')?.value.trim() || '';
                 const businessState = document.getElementById('signup-business-state')?.value.trim() || '';
                 const businessPostal = document.getElementById('signup-business-postal')?.value.trim() || '';
-                const businessCoords = document.getElementById('signup-business-coords')?.value.trim() || `${signupPinnedLat.toFixed(6)}, ${signupPinnedLng.toFixed(6)}`;
-                const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${signupPinnedLat.toFixed(6)},${signupPinnedLng.toFixed(6)}`;
 
                 const fullFormattedAddress = [businessAddress, businessPostal, businessCity, businessState]
                     .filter(Boolean)
@@ -1763,10 +1590,6 @@
                     businessCity,
                     businessState,
                     businessPostal,
-                    businessCoords,
-                    businessLat: signupPinnedLat,
-                    businessLng: signupPinnedLng,
-                    googleMapsUrl,
                     industry,
                     industryName,
                     jobRole: roleVal === 'Other' && customRole ? customRole : roleVal,
@@ -1783,10 +1606,6 @@
                         city: businessCity,
                         state: businessState,
                         postalCode: businessPostal,
-                        coordinates: businessCoords,
-                        lat: signupPinnedLat,
-                        lng: signupPinnedLng,
-                        googleMapsUrl,
                         contact: email,
                         website: '',
                         instagram: '',
