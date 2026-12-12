@@ -98,7 +98,7 @@
         let cloudDocRef = null;             // Vault 1: cmpos_cloud/global_state
         let usersCollectionRef = null;      // Vault 2: cmpos_accounts
         let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
-        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition)
+        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition, isOpen)
         let productImagesColRef = null;     // Vault 5: product_images (item & store image mapping)
 
         let chatThreadsCollectionRef = null;
@@ -321,6 +321,17 @@
                         if (data.storeSettings && typeof data.storeSettings === 'object') {
                             window.state.storeSettings = mergeStoreRecordMap(window.state.storeSettings, data.storeSettings);
                         }
+                        if (data.storeStatus && typeof data.storeStatus === 'object') {
+                            Object.entries(data.storeStatus).forEach(([sKey, sVal]) => {
+                                const parsedOpen = parseExplicitOpenValue(sVal);
+                                if (parsedOpen !== null) {
+                                    window.state.storeSettings[sKey] = {
+                                        ...(window.state.storeSettings[sKey] || {}),
+                                        isOpen: parsedOpen
+                                    };
+                                }
+                            });
+                        }
                         if (data.paymentSettings && typeof data.paymentSettings === 'object') {
                             window.state.paymentSettings = mergeStoreRecordMap(window.state.paymentSettings, data.paymentSettings);
                         }
@@ -386,6 +397,21 @@
                                 };
                             }
 
+                            const accOpenVal = extractExplicitOpenStateFromObj(acc);
+                            if (accOpenVal !== null) {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    isOpen: accOpenVal
+                                };
+                            }
+
+                            if (acc.storeSettings && typeof acc.storeSettings === 'object') {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    ...acc.storeSettings
+                                };
+                            }
+
                             if (acc.storeProfile && typeof acc.storeProfile === 'object') {
                                 window.state.storeProfiles[bName] = {
                                     ...(window.state.storeProfiles[bName] || {}),
@@ -443,6 +469,14 @@
                                 docData.coverPhoto || docData.coverImage || docData.bannerUrl || docData.storeCover || docData.coverUrl || ''
                             );
                             const coverPos = String(docData.coverPosition || docData.objectPosition || '').trim();
+                            const mediaOpenVal = extractExplicitOpenStateFromObj(docData);
+
+                            if (mediaOpenVal !== null) {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    isOpen: mediaOpenVal
+                                };
+                            }
 
                             if (logo) {
                                 window.state.storeLogos[bName] = logo;
@@ -488,7 +522,7 @@
                     }
                 };
 
-                // Vault 4 Applier: store_profiles
+                // Vault 4 Applier: store_profiles (includes isOpen status sync)
                 const applyStoreProfilesDocsPayload = (profileDocs) => {
                     if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -502,6 +536,14 @@
                                 ...(window.state.storeProfiles[bName] || {}),
                                 ...pDoc
                             };
+
+                            const profOpenVal = extractExplicitOpenStateFromObj(pDoc);
+                            if (profOpenVal !== null) {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    isOpen: profOpenVal
+                                };
+                            }
 
                             const logo = sanitizeMediaUrl(pDoc.profilePhoto || pDoc.logoUrl || pDoc.avatar || pDoc.photo || '');
                             if (logo) window.state.storeLogos[bName] = logo;
@@ -960,7 +1002,14 @@
                         <i class="fa-solid fa-arrow-left"></i>
                     </a>
                     <div class="min-w-0">
-                        <h1 id="header-store-title" class="font-extrabold text-sm sm:text-lg text-slate-900 leading-none truncate">My Business cmPOS</h1>
+                        <div class="flex items-center gap-2 min-w-0">
+                            <h1 id="header-store-title" class="font-extrabold text-sm sm:text-lg text-slate-900 leading-none truncate">My Business cmPOS</h1>
+                            <!-- Live Open / Close Status Pill in Top Header -->
+                            <span id="header-store-status-badge" class="hidden px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span id="header-store-status-text">OPEN</span>
+                            </span>
+                        </div>
                         <p id="guest-header-mode-subtitle" data-i18n="guestMode" class="text-[10px] sm:text-[11px] font-bold text-emerald-700 mt-0.5 truncate">Guest Storefront</p>
                     </div>
                 </div>
@@ -1005,6 +1054,12 @@
                             <img id="guest-store-cover-img" src="" alt="Store Cover Photo" draggable="false" style="object-position: 50% 50%;" class="hidden w-full h-full object-cover select-none">
                             <div id="guest-store-cover-banner" class="hidden w-full h-full bg-cover bg-center"></div>
                             <div class="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none"></div>
+
+                            <!-- Prominent OPEN / CLOSED Pill Overlay on Cover Top-Right -->
+                            <div id="guest-store-cover-status-badge" class="absolute top-3 right-3 z-10 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-md backdrop-blur-xs bg-emerald-500/95 text-white border border-white/30">
+                                <span id="guest-store-cover-status-dot" class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                                <span id="guest-store-cover-status-text">OPEN NOW</span>
+                            </div>
                         </div>
 
                         <div class="p-4 sm:p-6 pt-0 space-y-3.5">
@@ -1017,12 +1072,28 @@
                                         </div>
                                     </div>
                                     <div id="guest-store-title-social-wrap" class="pt-11 sm:pt-13 min-w-0 flex-1 flex flex-col items-start gap-1.5">
-                                        <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Loading Store...</h3>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Loading Store...</h3>
+                                            <!-- Inline OPEN / CLOSED Badge beside Store Name -->
+                                            <span id="guest-store-inline-status-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                                <span id="guest-store-inline-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                                                <span id="guest-store-inline-status-text">OPEN</span>
+                                            </span>
+                                        </div>
                                         <div id="guest-store-social-icons" class="hidden flex items-center flex-wrap gap-1.5"></div>
                                     </div>
                                 </div>
                                 <div class="pt-11 sm:pt-13 shrink-0">
                                     <span id="guest-store-category-pill" class="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-2xs whitespace-nowrap">Storefront</span>
+                                </div>
+                            </div>
+
+                            <!-- Closed Store Notice Banner (Shown only when store status is CLOSED) -->
+                            <div id="guest-store-closed-notice" class="hidden rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-rose-800">
+                                <i class="fa-solid fa-door-closed text-rose-600 text-sm shrink-0"></i>
+                                <div>
+                                    <span id="guest-store-closed-title" class="font-extrabold">This store is currently CLOSED.</span>
+                                    <span id="guest-store-closed-desc" class="text-rose-700 ml-1">You can still browse the catalog or leave a message in Live Chat.</span>
                                 </div>
                             </div>
 
@@ -1348,7 +1419,12 @@
                 updateAvailable: 'New System Update Available!',
                 btnUpdate: 'Update',
                 updatingLabel: 'Updating...',
-                btnRestart: 'Restart'
+                btnRestart: 'Restart',
+                statusOpen: 'OPEN',
+                statusOpenNow: 'OPEN NOW',
+                statusClosed: 'CLOSED',
+                closedNoticeTitle: 'This store is currently CLOSED.',
+                closedNoticeDesc: 'You can still browse the catalog or leave a message in Live Chat.'
             },
             ms: {
                 guestMode: 'Etalase Tetamu',
@@ -1362,7 +1438,12 @@
                 updateAvailable: 'Kemas Kini Sistem Baharu Tersedia!',
                 btnUpdate: 'Kemas Kini',
                 updatingLabel: 'Mengemas kini...',
-                btnRestart: 'Mula Semula'
+                btnRestart: 'Mula Semula',
+                statusOpen: 'BUKA',
+                statusOpenNow: 'SEDANG BUKA',
+                statusClosed: 'TUTUP',
+                closedNoticeTitle: 'Kedai ini sedang TUTUP buat masa ini.',
+                closedNoticeDesc: 'Anda masih boleh melihat katalog atau tinggalkan mesej di Live Chat.'
             },
             zh: {
                 guestMode: '店铺主页',
@@ -1376,7 +1457,12 @@
                 updateAvailable: '发现新系统版本！',
                 btnUpdate: '立即更新',
                 updatingLabel: '正在更新...',
-                btnRestart: '立即重启'
+                btnRestart: '立即重启',
+                statusOpen: '营业中',
+                statusOpenNow: '正在营业',
+                statusClosed: '已打烊',
+                closedNoticeTitle: '本店目前已打烊 (CLOSED)。',
+                closedNoticeDesc: '您仍可浏览商品目录或在实时聊天中留言。'
             }
         };
 
@@ -1415,6 +1501,7 @@
             codPartnerLabel: 'COD Delivery Fee',
             taxRate: 0,
             sstRate: 0,
+            isOpen: true,
             cart: []
         };
 
@@ -1422,12 +1509,12 @@
 
         function getStoreMapEntry(mapObj, storeName) {
             if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
-            if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName]) {
+            if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName] !== undefined && mapObj[storeName] !== null) {
                 return mapObj[storeName];
             }
             const targetKey = String(storeName).trim().toLowerCase();
             for (const [k, v] of Object.entries(mapObj)) {
-                if (String(k).trim().toLowerCase() === targetKey && v) {
+                if (String(k).trim().toLowerCase() === targetKey && v !== undefined && v !== null) {
                     return v;
                 }
             }
@@ -1617,6 +1704,21 @@
                             });
                         }
 
+                        const ctxOpenVal = extractExplicitOpenStateFromObj(ctx);
+                        if (ctxOpenVal !== null) {
+                            window.state.storeSettings[storeName] = {
+                                ...(window.state.storeSettings[storeName] || {}),
+                                isOpen: ctxOpenVal
+                            };
+                        }
+
+                        if (ctx.storeSettings && typeof ctx.storeSettings === 'object') {
+                            window.state.storeSettings[storeName] = {
+                                ...(window.state.storeSettings[storeName] || {}),
+                                ...ctx.storeSettings
+                            };
+                        }
+
                         const ctxLogo = resolveValidImageSrc(ctx.logoUrl || ctx.profilePhoto || ctx.profilePicture || ctx.storeLogo || '');
                         if (ctxLogo) {
                             window.state.storeLogos[storeName] = ctxLogo;
@@ -1694,6 +1796,160 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        /**
+         * Parses boolean or string Open/Close values saved by mystore.html's toggle button.
+         */
+        function parseExplicitOpenValue(val) {
+            if (typeof val === 'boolean') return val;
+            if (typeof val === 'number') return val !== 0;
+            if (typeof val === 'string') {
+                const s = val.trim().toUpperCase();
+                if (['OPEN', 'TRUE', '1', 'YES', 'ONLINE', 'ACTIVE', 'OPENED'].includes(s)) return true;
+                if (['CLOSED', 'CLOSE', 'FALSE', '0', 'NO', 'OFFLINE', 'INACTIVE'].includes(s)) return false;
+            }
+            return null;
+        }
+
+        function extractExplicitOpenStateFromObj(src) {
+            if (!src || typeof src !== 'object') return null;
+
+            const directTrueKeys = [
+                'isOpen', 'storeOpen', 'isStoreOpen', 'open', 'shopOpen', 'businessOpen',
+                'is_open', 'store_open', 'openNow'
+            ];
+            for (const k of directTrueKeys) {
+                if (Object.prototype.hasOwnProperty.call(src, k)) {
+                    const parsed = parseExplicitOpenValue(src[k]);
+                    if (parsed !== null) return parsed;
+                }
+            }
+
+            const directClosedKeys = ['isClosed', 'storeClosed', 'closed', 'is_closed', 'forceClosed'];
+            for (const k of directClosedKeys) {
+                if (Object.prototype.hasOwnProperty.call(src, k)) {
+                    const parsed = parseExplicitOpenValue(src[k]);
+                    if (parsed !== null) return !parsed;
+                }
+            }
+
+            const statusStrKeys = ['openStatus', 'storeStatus', 'shopStatus', 'operatingStatus', 'availability', 'status'];
+            for (const k of statusStrKeys) {
+                if (Object.prototype.hasOwnProperty.call(src, k)) {
+                    const parsed = parseExplicitOpenValue(src[k]);
+                    if (parsed !== null) return parsed;
+                }
+            }
+
+            const nestedKeys = ['storeSettings', 'storeProfile', 'storeDecoration', 'settings'];
+            for (const nk of nestedKeys) {
+                if (src[nk] && typeof src[nk] === 'object') {
+                    const nestedRes = extractExplicitOpenStateFromObj(src[nk]);
+                    if (nestedRes !== null) return nestedRes;
+                }
+            }
+
+            return null;
+        }
+
+        /**
+         * Resolves whether the selected store is OPEN (true) or CLOSED (false),
+         * prioritizing the Admin/Staff toggle state from mystore.html across all synced vaults.
+         */
+        function resolveStoreOpenStatus(storeName, settings, profile, deco, adminObj) {
+            // Check latest timestamped source first if updatedAt is present
+            const timestampedCandidates = [settings, profile, deco, adminObj]
+                .filter(s => s && typeof s === 'object' && extractExplicitOpenStateFromObj(s) !== null)
+                .map(s => ({
+                    isOpen: extractExplicitOpenStateFromObj(s),
+                    updatedAt: Number(s.statusUpdatedAt || s.updatedAt || 0)
+                }));
+
+            if (timestampedCandidates.length > 0) {
+                timestampedCandidates.sort((a, b) => b.updatedAt - a.updatedAt);
+                if (timestampedCandidates[0].updatedAt > 0) {
+                    return timestampedCandidates[0].isOpen;
+                }
+                return timestampedCandidates[0].isOpen;
+            }
+
+            // Fallback: check localStorage active account context if matching this store
+            try {
+                const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                if (ctxRaw) {
+                    const ctx = JSON.parse(ctxRaw);
+                    if (ctx && String(ctx.activeStoreName || '').trim().toLowerCase() === String(storeName || '').trim().toLowerCase()) {
+                        const ctxRes = extractExplicitOpenStateFromObj(ctx);
+                        if (ctxRes !== null) return ctxRes;
+                    }
+                }
+            } catch (_) {}
+
+            return true;
+        }
+
+        function renderStoreOpenCloseIndicators(isOpen) {
+            const dict = I18N_DICTIONARY[window.state.lang || 'en'] || I18N_DICTIONARY.en;
+            const openText = dict.statusOpen || 'OPEN';
+            const openNowText = dict.statusOpenNow || 'OPEN NOW';
+            const closedText = dict.statusClosed || 'CLOSED';
+
+            // 1. Header Status Pill
+            const headerBadge = document.getElementById('header-store-status-badge');
+            const headerText = document.getElementById('header-store-status-text');
+            if (headerBadge && headerText) {
+                headerBadge.classList.remove('hidden');
+                if (isOpen) {
+                    headerBadge.className = 'px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 bg-emerald-100 text-emerald-800 border border-emerald-200';
+                    headerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span id="header-store-status-text">${escapeHtml(openText)}</span>`;
+                } else {
+                    headerBadge.className = 'px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 bg-rose-100 text-rose-800 border border-rose-200';
+                    headerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span id="header-store-status-text">${escapeHtml(closedText)}</span>`;
+                }
+            }
+
+            // 2. Cover Photo Top-Right Overlay Badge
+            const coverBadge = document.getElementById('guest-store-cover-status-badge');
+            if (coverBadge) {
+                if (isOpen) {
+                    coverBadge.className = 'absolute top-3 right-3 z-10 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-md backdrop-blur-xs bg-emerald-600/95 text-white border border-white/30';
+                    coverBadge.innerHTML = `<span id="guest-store-cover-status-dot" class="w-2 h-2 rounded-full bg-white animate-pulse"></span><span id="guest-store-cover-status-text">${escapeHtml(openNowText)}</span>`;
+                } else {
+                    coverBadge.className = 'absolute top-3 right-3 z-10 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-md backdrop-blur-xs bg-rose-600/95 text-white border border-white/30';
+                    coverBadge.innerHTML = `<span id="guest-store-cover-status-dot" class="w-2 h-2 rounded-full bg-white"></span><span id="guest-store-cover-status-text">${escapeHtml(closedText)}</span>`;
+                }
+            }
+
+            // 3. Inline Badge next to Store Title
+            const inlineBadge = document.getElementById('guest-store-inline-status-badge');
+            if (inlineBadge) {
+                if (isOpen) {
+                    inlineBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-200';
+                    inlineBadge.innerHTML = `<span id="guest-store-inline-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span><span id="guest-store-inline-status-text">${escapeHtml(openText)}</span>`;
+                } else {
+                    inlineBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide inline-flex items-center gap-1.5 bg-rose-100 text-rose-800 border border-rose-200';
+                    inlineBadge.innerHTML = `<span id="guest-store-inline-status-dot" class="w-1.5 h-1.5 rounded-full bg-rose-600"></span><span id="guest-store-inline-status-text">${escapeHtml(closedText)}</span>`;
+                }
+            }
+
+            // 4. Closed Store Notice Banner
+            const closedNotice = document.getElementById('guest-store-closed-notice');
+            const closedTitle = document.getElementById('guest-store-closed-title');
+            const closedDesc = document.getElementById('guest-store-closed-desc');
+            if (closedNotice) {
+                closedNotice.classList.toggle('hidden', isOpen);
+                if (closedTitle) closedTitle.textContent = dict.closedNoticeTitle || 'This store is currently CLOSED.';
+                if (closedDesc) closedDesc.textContent = dict.closedNoticeDesc || 'You can still browse the catalog or leave a message in Live Chat.';
+            }
+
+            // 5. Checkout Submit Button State when Closed
+            const submitBtn = document.getElementById('guest-place-order-submit-btn');
+            const submitText = document.getElementById('guest-place-order-btn-text');
+            if (submitBtn && submitText && !isOpen) {
+                submitBtn.style.backgroundColor = '#e11d48';
+                submitText.textContent = `${closedText} — Orders Paused`;
+            }
         }
 
         function sanitizeExternalUrl(raw) {
@@ -1927,6 +2183,7 @@
                     ? 'px-2 sm:px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition-all font-extrabold'
                     : 'px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
             });
+            renderStoreOpenCloseIndicators(guestState.isOpen);
             updateStoreScopedChatWidget();
         }
 
@@ -2184,11 +2441,13 @@
             const missingCard = document.getElementById('store-missing-card');
             const workspace = document.getElementById('guest-storefront-workspace');
             const headerTitle = document.getElementById('header-store-title');
+            const headerStatusBadge = document.getElementById('header-store-status-badge');
 
             if (!storeName) {
                 if (missingCard) missingCard.classList.remove('hidden');
                 if (workspace) workspace.classList.add('hidden');
                 if (headerTitle) headerTitle.textContent = 'My Business cmPOS';
+                if (headerStatusBadge) headerStatusBadge.classList.add('hidden');
                 updateStoreScopedChatWidget();
                 return;
             }
@@ -2225,6 +2484,8 @@
             const payCfg = getStoreMapEntry(window.state.paymentSettings, storeName) || {};
 
             const { coverUrl, coverPos, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
+            const isOpen = resolveStoreOpenStatus(storeName, settings, profile, deco, adminObj);
+            guestState.isOpen = isOpen;
 
             if (heading) heading.textContent = storeName;
 
@@ -2317,6 +2578,9 @@
             if (placeOrderBtnText) {
                 placeOrderBtnText.textContent = settings.orderButtonText || profile.orderButtonText || 'Place Order & Get Receipt';
             }
+
+            // Apply OPEN / CLOSED visual badges & checkout state across the storefront
+            renderStoreOpenCloseIndicators(isOpen);
 
             if (customerFieldLabel && customerFieldInput) {
                 if (settings.customerInputLabel || profile.customerInputLabel) {
@@ -2542,7 +2806,7 @@
 
             renderGuestPortfolioSection(storeName);
             renderGuestRoleFormSection(storeName);
-            renderGuestMoreInfoSection(storeName, adminObj, profile);
+            renderGuestMoreInfoSection(storeName, adminObj, profile, isOpen);
             switchGuestStoreSection(guestState.activeSection || 'MENU');
             renderGuestCart();
             updateStoreScopedChatWidget();
@@ -2636,10 +2900,17 @@
             showToast(`Form submitted to ${guestState.selectedShop}!`, 'success');
         }
 
-        function renderGuestMoreInfoSection(storeName, adminObj, profile) {
+        function renderGuestMoreInfoSection(storeName, adminObj, profile, isOpen = true) {
             const box = document.getElementById('guest-store-more-info-content');
             if (!box) return;
             box.innerHTML = `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                    <span class="font-extrabold text-slate-900">Current Store Status</span>
+                    ${isOpen
+                        ? `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>OPEN</span>`
+                        : `<span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-600"></span>CLOSED</span>`
+                    }
+                </div>
                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
                     <div class="font-extrabold text-slate-900">About ${escapeHtml(storeName)}</div>
                     <p class="text-slate-600">${escapeHtml(profile.aboutUs || 'Registered merchant on My Business cmPOS.')}</p>
@@ -2806,6 +3077,10 @@
             const storeName = (guestState.selectedShop || '').trim();
             if (!storeName) {
                 showToast('Please select a registered store first.', 'warning');
+                return;
+            }
+            if (!guestState.isOpen) {
+                showToast(`${storeName} is currently CLOSED. Please message the store in Live Chat.`, 'error');
                 return;
             }
             if (!guestState.cart.length) {
