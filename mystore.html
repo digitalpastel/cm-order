@@ -70,7 +70,7 @@
         }
     </style>
 
-    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with guest/store.html -->
+    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with home.html & guest.html -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -88,10 +88,6 @@
         const ACTIVE_GUEST_TTL_MS = 90 * 1000;
         let isApplyingRemote = false;
 
-        /**
-         * Strips device-only blob:/javascript:/vbscript: URLs so only portable
-         * base64 data URLs or https:// URLs sync across devices and guest/store.html.
-         */
         function stripBlobUrl(raw) {
             const val = String(raw || '').trim();
             if (!val) return '';
@@ -151,6 +147,7 @@
             ready: false,
             save: async function () {},
             syncStoreMedia: async function () {},
+            syncStoreStatusAndProfile: async function () {},
             saveChatThread: async function () {},
             markGuestOffline: async function () {}
         };
@@ -174,7 +171,6 @@
                     try { await signInAnonymously(auth); } catch (_) {}
                 }
 
-                // Unified 5-Vault Firestore References matching guest/store.html
                 const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 const usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
                 const storeMediaCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_media');
@@ -188,7 +184,6 @@
                     }
                 };
 
-                // Vault 3 Applier: store_media
                 const applyStoreMediaVaultPayload = (mediaDocs) => {
                     if (!Array.isArray(mediaDocs) || !mediaDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -249,7 +244,6 @@
                     }
                 };
 
-                // Vault 4 Applier: store_profiles
                 const applyStoreProfilesVaultPayload = (profileDocs) => {
                     if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -263,6 +257,14 @@
                                 ...(window.state.storeProfiles[bName] || {}),
                                 ...pDoc
                             };
+
+                            if (typeof pDoc.isStoreOpen === 'boolean') {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    isStoreOpen: pDoc.isStoreOpen,
+                                    holidayNote: pDoc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
+                                };
+                            }
 
                             const logo = stripBlobUrl(pDoc.profilePhoto || pDoc.logoUrl || pDoc.avatar || pDoc.photo || '');
                             if (logo) window.state.storeLogos[bName] = logo;
@@ -291,7 +293,6 @@
                     }
                 };
 
-                // Vault 5 Applier: product_images
                 const applyProductImagesVaultPayload = (vaultDocs) => {
                     if (!Array.isArray(vaultDocs) || !vaultDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -369,7 +370,6 @@
                     }
                 };
 
-                // Vault 1 Applier: global_state
                 const applyCloudPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
                     isApplyingRemote = true;
@@ -512,7 +512,6 @@
                     }
                 };
 
-                // Vault 2 Applier: cmpos_accounts
                 const applyAccountDocsPayload = (remoteAccounts) => {
                     if (!Array.isArray(remoteAccounts) || !remoteAccounts.length || !window.state) return;
                     isApplyingRemote = true;
@@ -545,6 +544,14 @@
                                 window.state.storeProfiles[bName] = {
                                     ...(window.state.storeProfiles[bName] || {}),
                                     ...acc.storeProfile
+                                };
+                            }
+
+                            if (typeof acc.isStoreOpen === 'boolean') {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    isStoreOpen: acc.isStoreOpen,
+                                    holidayNote: acc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
                                 };
                             }
 
@@ -603,7 +610,6 @@
                     pullCollectionVault(chatThreadsCollectionRef, applyChatThreadsPayload)
                 ]);
 
-                // Live onSnapshot listeners across all 5 vaults
                 onSnapshot(cloudDocRef, (snap) => {
                     if (snap.exists()) applyCloudPayload(snap.data());
                 }, () => {});
@@ -644,6 +650,7 @@
                     try {
                         await ensureAuthReady();
                         await setDoc(cloudDocRef, {
+                            admins: window.state.admins || [],
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
                             activeGuests: window.state.activeGuests || [],
@@ -660,10 +667,42 @@
                 };
 
                 /**
-                 * Unified 5-Vault Cloud Media Sync (cmposCloud.syncStoreMedia):
-                 * Supports both uploaded files (compressed base64 data URLs), external https:// image URLs,
-                 * and custom coverPosition (e.g., "50% 35%") across all 5 vaults.
+                 * Syncs Store Open/Closed (Holiday) Status + Store Profile to Firestore
+                 * so guest.html & guest/store.html immediately see Open or Closed status.
                  */
+                window.cmposCloud.syncStoreStatusAndProfile = async function (storeName) {
+                    const cleanStoreName = String(storeName || '').trim();
+                    if (!cleanStoreName) return;
+                    const storeSlug = sanitizeThreadDocId(cleanStoreName);
+                    const now = Date.now();
+                    const profileObj = window.state?.storeProfiles?.[cleanStoreName] || {};
+                    const settingsObj = window.state?.storeSettings?.[cleanStoreName] || {};
+                    const isOpen = settingsObj.isStoreOpen !== false && profileObj.isStoreOpen !== false;
+                    const holidayNote = settingsObj.holidayNote || profileObj.holidayNote || '';
+
+                    try {
+                        await ensureAuthReady();
+                        const storeProfileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_profiles', `store_${storeSlug}`);
+                        await setDoc(storeProfileDocRef, {
+                            ...profileObj,
+                            businessName: cleanStoreName,
+                            storeName: cleanStoreName,
+                            isStoreOpen: isOpen,
+                            holidayNote,
+                            updatedAt: now
+                        }, { merge: true });
+
+                        await setDoc(cloudDocRef, {
+                            storeProfiles: window.state?.storeProfiles || {},
+                            storeSettings: window.state?.storeSettings || {},
+                            admins: window.state?.admins || [],
+                            updatedAt: now
+                        }, { merge: true });
+                    } catch (err) {
+                        console.warn('Store status sync notice:', err);
+                    }
+                };
+
                 window.cmposCloud.syncStoreMedia = async function ({ storeName, mediaType, dataUrl, coverPosition }) {
                     const cleanStoreName = String(storeName || '').trim();
                     const portableUrl = stripBlobUrl(dataUrl);
@@ -680,7 +719,6 @@
                     try {
                         await ensureAuthReady();
 
-                        // 1. Write to `store_media` vault
                         const storeMediaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_media', vaultDocId);
                         const mediaVaultPayload = {
                             id: vaultDocId,
@@ -713,7 +751,6 @@
                         }
                         await setDoc(storeMediaDocRef, mediaVaultPayload, { merge: true });
 
-                        // 2. Write to `store_profiles` vault
                         const storeProfileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_profiles', `store_${storeSlug}`);
                         const profileVaultPayload = isCover
                             ? {
@@ -736,7 +773,6 @@
                             };
                         await setDoc(storeProfileDocRef, profileVaultPayload, { merge: true });
 
-                        // 3. Write to `product_images` vault
                         const vaultDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'product_images', vaultDocId);
                         const vaultPayload = {
                             vaultId: vaultDocId,
@@ -763,7 +799,6 @@
                         }
                         await setDoc(vaultDocRef, vaultPayload, { merge: true });
 
-                        // 4. Write to `global_state`
                         await setDoc(cloudDocRef, {
                             storeLogos: sanitizeMediaMap(window.state?.storeLogos),
                             storeCovers: sanitizeMediaMap(window.state?.storeCovers),
@@ -772,7 +807,6 @@
                             updatedAt: now
                         }, { merge: true });
 
-                        // 5. Write to matching `cmpos_accounts` document(s)
                         const storeLower = cleanStoreName.toLowerCase();
                         const matchingAdmins = (window.state?.admins || []).filter(a =>
                             a && !a.deleted &&
@@ -1016,7 +1050,7 @@
                                 </button>
                             </div>
 
-                            <!-- Reposition Active Mode Controls (Directional Nudge + Save + Cancel) -->
+                            <!-- Reposition Active Mode Controls -->
                             <div id="cover-reposition-actions" class="hidden flex flex-wrap items-center justify-end gap-1 bg-slate-950/85 backdrop-blur-xs p-1.5 rounded-2xl border border-white/20 shadow-lg">
                                 <button type="button" onclick="nudgeCoverPosition(-4, 0)" title="Move Left" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center cursor-pointer">
                                     <i class="fa-solid fa-arrow-left"></i>
@@ -1072,7 +1106,13 @@
                                 <!-- Store Name & Icon-Only Social / Website Links -->
                                 <div class="pt-11 sm:pt-13 min-w-0 flex-1">
                                     <div id="guest-store-title-row" class="flex flex-col items-start gap-1.5">
-                                        <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Storefront</h3>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <h3 id="guest-store-name-heading" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug break-words">Storefront</h3>
+                                            <span id="mystore-live-status-pill" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                <span>OPEN NOW</span>
+                                            </span>
+                                        </div>
                                         <div id="guest-store-social-icons" class="hidden flex flex-wrap items-center gap-1.5"></div>
                                     </div>
                                     <div id="guest-store-meta-badges" class="flex flex-wrap items-center gap-1.5 mt-1.5"></div>
@@ -1084,11 +1124,62 @@
                             </div>
                         </div>
 
+                        <!-- =============================================================== -->
+                        <!-- ADMIN STORE OPEN / CLOSE (HOLIDAY MODE) LIVE TOGGLE CONTROL      -->
+                        <!-- =============================================================== -->
+                        <div id="admin-store-open-close-card" class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3.5 transition-all space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div id="store-status-icon-box" class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base shrink-0 shadow-2xs">
+                                        <i class="fa-solid fa-door-open"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                            <span>Store Status (Shown Live to Guests)</span>
+                                        </div>
+                                        <p id="store-status-subtext" class="text-[11px] text-slate-600">
+                                            Currently <strong class="text-emerald-700">OPEN</strong> — Guests on <code class="font-mono bg-white px-1 rounded">guest.html</code> can browse &amp; order.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Admin Clickable Open / Close Segmented Toggle -->
+                                <div role="group" aria-label="Store Open or Closed Toggle" class="inline-flex items-center p-1 rounded-2xl bg-white border border-slate-200 shadow-xs shrink-0">
+                                    <button type="button" id="btn-toggle-store-open" onclick="setAdminStoreOpenStatus(true)"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs cursor-pointer">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        <span>Open</span>
+                                    </button>
+                                    <button type="button" id="btn-toggle-store-close" onclick="setAdminStoreOpenStatus(false)"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-rose-700 cursor-pointer">
+                                        <i class="fa-solid fa-plane-departure"></i>
+                                        <span>Close (Holiday)</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Optional Holiday / Closure Message shown to Guests when Closed -->
+                            <div id="store-holiday-note-wrap" class="hidden pt-2 border-t border-rose-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
+                                <div class="relative flex-1">
+                                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-rose-500">
+                                        <i class="fa-solid fa-umbrella-beach"></i>
+                                    </span>
+                                    <input type="text" id="store-holiday-note-input"
+                                        placeholder="Optional holiday notice for guests (e.g., Closed for holiday until Monday)"
+                                        class="w-full pl-9 pr-3 py-2 rounded-xl border border-rose-300 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-rose-500">
+                                </div>
+                                <button type="button" onclick="saveStoreHolidayNote()"
+                                    class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] shrink-0 cursor-pointer">
+                                    Save Holiday Notice
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Quick Media Bar: Upload File or Paste URL Link for Profile Photo & Cover Photo -->
                         <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div class="flex items-center gap-2 text-slate-700 font-bold">
                                 <i class="fa-solid fa-images text-emerald-600"></i>
-                                <span>Store Media Syncs Live to <code class="font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200">guest/store.html</code></span>
+                                <span>Store Media Syncs Live to <code class="font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200">guest.html</code></span>
                             </div>
                             <div class="flex flex-wrap items-center gap-2">
                                 <button type="button" onclick="openStoreMediaEditorModal('logo')"
@@ -1104,7 +1195,33 @@
                             </div>
                         </div>
 
-                        <p id="guest-store-about-text" class="text-xs text-slate-500">Browse items &amp; preview how guests see your storefront. Only guests can place orders.</p>
+                        <p id="guest-store-about-text" class="text-xs text-slate-500">Edit your Profile Photo &amp; Cover Photo above (file upload, URL link, or drag-to-reposition). Order submission is reserved for guests on guest/store.html.</p>
+
+                        <!-- Synced Location Address, Google Maps Pin & Business Hours Card (from Edit Store in home.html) -->
+                        <div id="mystore-location-hours-card" class="hidden bg-slate-50/90 border border-slate-200 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                            <div id="mystore-address-row" class="hidden flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-start gap-2 text-slate-700 min-w-0 flex-1">
+                                    <i class="fa-solid fa-location-dot text-rose-500 mt-0.5 shrink-0"></i>
+                                    <span id="mystore-full-address-text" class="font-semibold break-words"></span>
+                                </div>
+                                <a id="mystore-google-maps-btn" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer"
+                                    class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-extrabold text-[11px] inline-flex items-center gap-1.5 shrink-0">
+                                    <i class="fa-brands fa-google"></i>
+                                    <span>View Map Pin</span>
+                                </a>
+                            </div>
+
+                            <div id="mystore-hours-row" class="hidden pt-2 border-t border-slate-200/80 space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-clock text-amber-600"></i> Business Operating Hours
+                                    </span>
+                                    <span id="mystore-today-hours-badge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold"></span>
+                                </div>
+                                <div id="mystore-weekly-hours-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]"></div>
+                                <p id="mystore-hours-special-note" class="hidden text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5 font-medium"></p>
+                            </div>
+                        </div>
 
                         <div id="guest-category-pills" class="flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
                     </div>
@@ -1146,25 +1263,27 @@
                             <span>Order Placement Disabled Here</span>
                         </div>
                         <p class="text-[11px] text-amber-900 leading-relaxed">
-                            This page is for editing your store's <strong>Profile Photo</strong> and <strong>Cover Photo</strong> (via file upload, URL link, or drag-to-reposition) and previewing your catalog. Only customers on <code class="font-mono bg-white px-1 rounded">guest/store.html</code> can add items and submit orders.
+                            This page is for managing your store's <strong>Open / Closed (Holiday)</strong> status, <strong>Profile Photo</strong>, and <strong>Cover Photo</strong>, and previewing your catalog. Only customers on <code class="font-mono bg-white px-1 rounded">guest.html</code> can add items and submit orders.
                         </p>
                     </div>
 
                     <form onsubmit="submitGuestOrder(event)" class="space-y-3 pt-1 text-xs opacity-75">
                         <div>
-                            <label for="guest-order-type-select" class="block font-bold text-slate-700 mb-1">Order / Service Mode</label>
+                            <label for="guest-order-type-select" class="block font-bold text-slate-700 mb-1">Order / Service Mode (Synced from Edit Store)</label>
                             <select id="guest-order-type-select" disabled class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-100 font-bold text-slate-500 cursor-not-allowed">
-                                <option value="Dine In">Dine In</option>
-                                <option value="Walk In">Walk In</option>
-                                <option value="Takeaway">Takeaway</option>
-                                <option value="COD Delivery">COD Delivery</option>
-                                <option value="Booking">Booking</option>
+                                <option value="Dine In">1. Dine In</option>
+                                <option value="Take Away">2. Take Away</option>
+                                <option value="COD Delivery">3. COD Delivery</option>
+                                <option value="Shipping">4. Shipping</option>
+                                <option value="Online Ordering">5. Online Ordering</option>
+                                <option value="Event Hosting">6. Event Hosting</option>
                             </select>
+                            <div id="guest-service-modes-badges" class="flex flex-wrap gap-1 mt-1.5"></div>
                         </div>
 
                         <div>
                             <label for="guest-table-or-name" class="block font-bold text-slate-700 mb-1">Table No. or Guest Name</label>
-                            <input type="text" id="guest-table-or-name" disabled placeholder="Guests enter name/table on guest/store.html" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-100 font-semibold text-slate-500 cursor-not-allowed">
+                            <input type="text" id="guest-table-or-name" disabled placeholder="Guests enter name/table on guest.html" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-100 font-semibold text-slate-500 cursor-not-allowed">
                         </div>
 
                         <div>
@@ -1211,7 +1330,6 @@
             </div>
 
             <div class="p-5 space-y-4 text-xs">
-                <!-- Live Preview Box -->
                 <div class="space-y-1.5">
                     <div class="font-bold text-slate-700">Live Preview</div>
                     <div id="media-editor-preview-frame" class="w-full h-36 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center relative">
@@ -1223,7 +1341,6 @@
                     </div>
                 </div>
 
-                <!-- Option 1: Upload Image File -->
                 <div class="space-y-1.5">
                     <label class="block font-bold text-slate-700">Option 1: Upload Photo from Device</label>
                     <label class="w-full py-2.5 px-4 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-900 font-extrabold flex items-center justify-center gap-2 cursor-pointer transition">
@@ -1233,7 +1350,6 @@
                     </label>
                 </div>
 
-                <!-- Option 2: Paste Image URL Link -->
                 <div class="space-y-1.5">
                     <label for="media-editor-url-input" class="block font-bold text-slate-700">Option 2: Paste Image URL Link (https://...)</label>
                     <div class="flex items-center gap-2">
@@ -1317,6 +1433,7 @@
         const STORAGE_KEY = 'my_business_cmpos_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const ACTIVE_GUEST_WINDOW_MS = 90 * 1000;
+        const WEEKDAYS_LIST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
         const I18N_DICTIONARY = {
             en: {
@@ -1374,12 +1491,11 @@
             cart: []
         };
 
-        let activeMediaEditorType = 'logo'; // 'logo' | 'cover'
+        let activeMediaEditorType = 'logo';
         let pendingMediaEditorDataUrl = '';
         let selectedChatGuestId = 'ALL';
         let guestHeartbeatTimer = null;
 
-        // Cover Photo Reposition State (PC Mouse Click-and-Hold + Mobile Touch-and-Hold)
         let coverRepositionState = {
             active: false,
             isDragging: false,
@@ -1392,6 +1508,164 @@
             startPosX: 50,
             startPosY: 50
         };
+
+        /* ===================================================================== */
+        /* STORE OPEN / CLOSE (HOLIDAY MODE) ADMIN TOGGLE LOGIC                  */
+        /* ===================================================================== */
+        function getStoreOpenStatus(storeName) {
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const adminObj = (window.state.admins || []).find(a =>
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === String(storeName || '').trim().toLowerCase()
+            ) || {};
+
+            if (typeof settings.isStoreOpen === 'boolean') return settings.isStoreOpen;
+            if (typeof profile.isStoreOpen === 'boolean') return profile.isStoreOpen;
+            if (typeof adminObj.isStoreOpen === 'boolean') return adminObj.isStoreOpen;
+            return true; // Default Open
+        }
+
+        function getStoreHolidayNote(storeName) {
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            return String(settings.holidayNote || profile.holidayNote || '').trim();
+        }
+
+        function renderStoreOpenCloseToggleUI(storeName) {
+            const isOpen = getStoreOpenStatus(storeName);
+            const holidayNote = getStoreHolidayNote(storeName);
+
+            const card = document.getElementById('admin-store-open-close-card');
+            const iconBox = document.getElementById('store-status-icon-box');
+            const subtext = document.getElementById('store-status-subtext');
+            const btnOpen = document.getElementById('btn-toggle-store-open');
+            const btnClose = document.getElementById('btn-toggle-store-close');
+            const livePill = document.getElementById('mystore-live-status-pill');
+            const noteWrap = document.getElementById('store-holiday-note-wrap');
+            const noteInput = document.getElementById('store-holiday-note-input');
+
+            if (isOpen) {
+                if (card) card.className = 'rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3.5 transition-all space-y-2.5';
+                if (iconBox) {
+                    iconBox.className = 'w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base shrink-0 shadow-2xs';
+                    iconBox.innerHTML = '<i class="fa-solid fa-door-open"></i>';
+                }
+                if (subtext) {
+                    subtext.innerHTML = 'Currently <strong class="text-emerald-700">OPEN</strong> — Guests on <code class="font-mono bg-white px-1 rounded">guest.html</code> can browse &amp; order.';
+                }
+                if (btnOpen) {
+                    btnOpen.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs cursor-pointer';
+                }
+                if (btnClose) {
+                    btnClose.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-rose-700 cursor-pointer';
+                }
+                if (livePill) {
+                    livePill.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1';
+                    livePill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>OPEN NOW</span>';
+                }
+                noteWrap?.classList.add('hidden');
+            } else {
+                if (card) card.className = 'rounded-2xl border-2 border-rose-200 bg-rose-50/70 p-3.5 transition-all space-y-2.5';
+                if (iconBox) {
+                    iconBox.className = 'w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center text-base shrink-0 shadow-2xs';
+                    iconBox.innerHTML = '<i class="fa-solid fa-plane-departure"></i>';
+                }
+                if (subtext) {
+                    subtext.innerHTML = 'Currently <strong class="text-rose-700">CLOSED (HOLIDAY)</strong> — Shown as Closed to guests on <code class="font-mono bg-white px-1 rounded">guest.html</code>.';
+                }
+                if (btnOpen) {
+                    btnOpen.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 cursor-pointer';
+                }
+                if (btnClose) {
+                    btnClose.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 bg-rose-600 text-white shadow-xs cursor-pointer';
+                }
+                if (livePill) {
+                    livePill.className = 'px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1';
+                    livePill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>CLOSED (HOLIDAY)</span>';
+                }
+                noteWrap?.classList.remove('hidden');
+                if (noteInput && document.activeElement !== noteInput) {
+                    noteInput.value = holidayNote;
+                }
+            }
+        }
+
+        async function setAdminStoreOpenStatus(isOpen) {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+
+            const holidayNote = document.getElementById('store-holiday-note-input')?.value.trim() || getStoreHolidayNote(storeName);
+
+            if (!window.state.storeSettings) window.state.storeSettings = {};
+            window.state.storeSettings[storeName] = {
+                ...(window.state.storeSettings[storeName] || {}),
+                isStoreOpen: Boolean(isOpen),
+                holidayNote
+            };
+
+            if (!window.state.storeProfiles) window.state.storeProfiles = {};
+            window.state.storeProfiles[storeName] = {
+                ...(window.state.storeProfiles[storeName] || {}),
+                isStoreOpen: Boolean(isOpen),
+                holidayNote
+            };
+
+            const storeLower = storeName.trim().toLowerCase();
+            (window.state.admins || []).forEach(a => {
+                if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === storeLower) {
+                    a.isStoreOpen = Boolean(isOpen);
+                    a.holidayNote = holidayNote;
+                }
+            });
+            if (window.state.currentAdmin && (window.state.currentAdmin.businessName || '').trim().toLowerCase() === storeLower) {
+                window.state.currentAdmin.isStoreOpen = Boolean(isOpen);
+                window.state.currentAdmin.holidayNote = holidayNote;
+            }
+
+            window.persistLocalCacheOnly();
+            renderStoreOpenCloseToggleUI(storeName);
+
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+
+            showToast(
+                isOpen
+                    ? `${storeName} is now OPEN for guests!`
+                    : `${storeName} is now marked CLOSED (Holiday) on guest.html!`,
+                isOpen ? 'success' : 'warning'
+            );
+        }
+
+        async function saveStoreHolidayNote() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const note = document.getElementById('store-holiday-note-input')?.value.trim() || '';
+
+            if (!window.state.storeSettings) window.state.storeSettings = {};
+            window.state.storeSettings[storeName] = {
+                ...(window.state.storeSettings[storeName] || {}),
+                isStoreOpen: getStoreOpenStatus(storeName),
+                holidayNote: note
+            };
+
+            if (!window.state.storeProfiles) window.state.storeProfiles = {};
+            window.state.storeProfiles[storeName] = {
+                ...(window.state.storeProfiles[storeName] || {}),
+                isStoreOpen: getStoreOpenStatus(storeName),
+                holidayNote: note
+            };
+
+            window.persistLocalCacheOnly();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Holiday notice saved & synced to guest storefront!', 'success');
+        }
 
         function parseCoverPositionString(posStr) {
             const raw = String(posStr || '50% 50%').trim();
@@ -1515,7 +1789,6 @@
                 const dx = clientX - coverRepositionState.startClientX;
                 const dy = clientY - coverRepositionState.startClientY;
 
-                // Dragging right/down pulls image content right/down (shifts focal % opposite direction)
                 const nextX = coverRepositionState.startPosX - (dx / width) * 100;
                 const nextY = coverRepositionState.startPosY - (dy / height) * 100;
                 applyCoverObjectPosition(nextX, nextY);
@@ -1527,7 +1800,6 @@
                 container.classList.remove('is-dragging');
             };
 
-            // Desktop PC Mouse Click-and-Hold Drag
             container.addEventListener('mousedown', (e) => {
                 if (!coverRepositionState.active) return;
                 if (e.target.closest('#admin-cover-upload-controls')) return;
@@ -1544,7 +1816,6 @@
                 endDrag();
             });
 
-            // Mobile Phone Touch-and-Hold Drag
             container.addEventListener('touchstart', (e) => {
                 if (!coverRepositionState.active) return;
                 if (e.target.closest('#admin-cover-upload-controls')) return;
@@ -1688,20 +1959,6 @@
             if (combined.includes('linkedin')) {
                 return { label: 'LinkedIn', iconHtml: '<i class="fa-brands fa-linkedin-in text-[12px]"></i>', btnClass: 'bg-[#0A66C2]/10 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white border-[#0A66C2]/25' };
             }
-            if (combined.includes('shopee')) {
-                return {
-                    label: 'Shopee',
-                    iconHtml: `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4H5.5A1.5 1.5 0 0 0 4 7.5v12A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5v-12A1.5 1.5 0 0 0 18.5 6H16a4 4 0 0 0-4-4zm0 2a2 2 0 0 1 2 2h-4a2 2 0 0 1 2-2zm.2 6.2c1.7 0 2.9.7 3.4 1.6l-1.4.9c-.4-.6-1-.9-2-.9-1 0-1.6.4-1.6 1 0 .6.6.9 1.9 1.2 2.1.4 3.4 1.2 3.4 3 0 1.9-1.6 3.1-3.9 3.1-2 0-3.4-.8-4-2l1.5-.9c.4.8 1.2 1.2 2.5 1.2 1.2 0 2-.5 2-1.2 0-.7-.6-1-2.1-1.3-2-.4-3.2-1.1-3.2-2.8 0-1.8 1.5-2.9 3.5-2.9z"/></svg>`,
-                    btnClass: 'bg-[#EE4D2D]/12 text-[#EE4D2D] hover:bg-[#EE4D2D] hover:text-white border-[#EE4D2D]/25'
-                };
-            }
-            if (combined.includes('lazada')) {
-                return {
-                    label: 'Lazada',
-                    iconHtml: `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current" aria-hidden="true"><path d="M12 3.5 3 8.6v6.8l9 5.1 9-5.1V8.6l-9-5.1zm0 2.3 6.2 3.5L12 12.8 5.8 9.3 12 5.8zm-7 5.3 6 3.4v4.7l-6-3.4v-4.7zm8 8.1v-4.7l6-3.4v4.7l-6 3.4z"/></svg>`,
-                    btnClass: 'bg-[#0F146D]/10 text-[#0F146D] hover:bg-[#0F146D] hover:text-white border-[#0F146D]/25'
-                };
-            }
             return { label: 'Website', iconHtml: '<i class="fa-solid fa-globe text-[12px]"></i>', btnClass: 'bg-emerald-600/12 text-emerald-700 hover:bg-emerald-600 hover:text-white border-emerald-600/25' };
         }
 
@@ -1739,37 +1996,15 @@
                 'twitter', 'twitterUrl', 'xUrl', 'xLink', 'x', 'twitter',
                 'telegram', 'telegramUrl', 'telegramLink',
                 'linkedin', 'linkedinUrl', 'linkedinLink',
-                'shopee', 'shopeeUrl', 'shopeeLink',
-                'lazada', 'lazadaUrl', 'lazadaLink',
                 'website', 'websiteUrl', 'websiteLink', 'web', 'webUrl', 'storeUrl', 'storeWebsite', 'officialWebsite', 'link', 'url'
             ];
 
-            const containerKeys = ['socialLinks', 'socials', 'socialMedia', 'links', 'customLinks'];
+            const containerKeys = ['socialLinks', 'socials', 'socialMedia', 'links', 'customLinks', 'websiteLinks'];
 
             sources.forEach(src => {
                 knownKeys.forEach(k => {
                     if (typeof src[k] === 'string' && src[k].trim()) {
                         addLink(k, src[k]);
-                    }
-                });
-
-                Object.entries(src).forEach(([k, v]) => {
-                    if (typeof v !== 'string' || !v.trim()) return;
-                    const kl = k.toLowerCase();
-                    if (
-                        kl.includes('social') ||
-                        kl.includes('website') ||
-                        kl.includes('facebook') ||
-                        kl.includes('instagram') ||
-                        kl.includes('tiktok') ||
-                        kl.includes('threads') ||
-                        kl.includes('youtube') ||
-                        kl.includes('telegram') ||
-                        kl.includes('whatsapp') ||
-                        kl.includes('shopee') ||
-                        kl.includes('lazada')
-                    ) {
-                        addLink(k, v);
                     }
                 });
 
@@ -2048,6 +2283,17 @@
             window.renderChatMessages();
         }
 
+        function resolveShopNameFromQuery() {
+            const rawSearch = window.location.search || '';
+            if (!rawSearch || rawSearch.length <= 1) return '';
+            const params = new URLSearchParams(rawSearch);
+            const explicit = params.get('shop') || params.get('store') || params.get('s');
+            if (explicit) return explicit.trim();
+            const bare = decodeURIComponent(rawSearch.slice(1)).trim();
+            if (bare && !bare.includes('=')) return bare;
+            return '';
+        }
+
         function loadSavedState() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
@@ -2107,8 +2353,7 @@
                 }
             } catch (_) {}
 
-            const urlParams = new URLSearchParams(window.location.search);
-            const shopParam = urlParams.get('shop');
+            const shopParam = resolveShopNameFromQuery();
             if (shopParam) {
                 guestState.selectedShop = shopParam;
             } else {
@@ -2172,9 +2417,6 @@
             if (imgEl) imgEl.src = '';
         }
 
-        /* ===================================================================== */
-        /* STORE MEDIA MODAL (UPLOAD FILE OR PASTE IMAGE URL LINK)               */
-        /* ===================================================================== */
         function openStoreMediaEditorModal(mediaType) {
             const storeName = guestState.selectedShop;
             if (!storeName) {
@@ -2347,7 +2589,7 @@
             } else {
                 saveState();
             }
-            showToast('Profile photo saved & synced to guest/store.html!', 'success');
+            showToast('Profile photo saved & synced to guest.html!', 'success');
         }
 
         function applyGuestStoreCoverAndProfile(coverUrl, avatarUrl, coverPositionStr) {
@@ -2459,14 +2701,21 @@
 
         function syncStoreServiceModesAndPayment(storeName, adminObj, profile) {
             const modeSelect = document.getElementById('guest-order-type-select');
+            const modesBadgesWrap = document.getElementById('guest-service-modes-badges');
+            const defaultModes = ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
+            const configuredModes = Array.isArray(adminObj?.serviceModes) && adminObj.serviceModes.length
+                ? adminObj.serviceModes
+                : (Array.isArray(profile?.serviceModes) && profile.serviceModes.length ? profile.serviceModes : defaultModes);
+
             if (modeSelect) {
-                const defaultModes = ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking'];
-                const configuredModes = Array.isArray(adminObj?.serviceModes) && adminObj.serviceModes.length
-                    ? adminObj.serviceModes
-                    : defaultModes;
                 modeSelect.innerHTML = configuredModes
                     .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
                     .join('');
+            }
+            if (modesBadgesWrap) {
+                modesBadgesWrap.innerHTML = configuredModes.map(m =>
+                    `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">${escapeHtml(m)}</span>`
+                ).join('');
             }
 
             const paySelect = document.getElementById('guest-payment-method');
@@ -2506,6 +2755,79 @@
                     termsHint.classList.add('hidden');
                 }
             }
+        }
+
+        function renderSyncedLocationAndBusinessHours(profile, adminObj) {
+            const card = document.getElementById('mystore-location-hours-card');
+            const addrRow = document.getElementById('mystore-address-row');
+            const addrText = document.getElementById('mystore-full-address-text');
+            const mapsBtn = document.getElementById('mystore-google-maps-btn');
+            const hoursRow = document.getElementById('mystore-hours-row');
+            const todayBadge = document.getElementById('mystore-today-hours-badge');
+            const hoursGrid = document.getElementById('mystore-weekly-hours-grid');
+            const noteEl = document.getElementById('mystore-hours-special-note');
+            if (!card) return;
+
+            const address = profile.businessAddress || adminObj.businessAddress || '';
+            const city = profile.businessCity || adminObj.businessCity || '';
+            const state = profile.businessState || adminObj.businessState || '';
+            const postal = profile.businessPostal || adminObj.businessPostal || '';
+            const coords = profile.businessCoords || adminObj.businessCoords || '';
+            const fullAddr = [address, city, state, postal].filter(Boolean).join(', ');
+
+            const hasAddress = Boolean(fullAddr || coords);
+            if (hasAddress && addrRow && addrText && mapsBtn) {
+                addrText.textContent = fullAddr || `Pinned Coordinates: ${coords}`;
+                const queryTarget = coords || fullAddr;
+                mapsBtn.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryTarget)}`;
+                addrRow.classList.remove('hidden');
+            } else {
+                addrRow?.classList.add('hidden');
+            }
+
+            const hoursObj = profile.businessHours || adminObj.businessHours || null;
+            const hoursNote = (profile.businessHoursNote || '').trim();
+            if (hoursObj && typeof hoursObj === 'object' && hoursRow && hoursGrid) {
+                const todayName = WEEKDAYS_LIST[(new Date().getDay() + 6) % 7];
+                const todayInfo = hoursObj[todayName];
+                if (todayBadge && todayInfo) {
+                    if (todayInfo.open !== false) {
+                        todayBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold';
+                        todayBadge.textContent = `Today (${todayName.slice(0, 3)}): ${todayInfo.start || '09:00'} - ${todayInfo.end || '22:00'}`;
+                    } else {
+                        todayBadge.className = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold';
+                        todayBadge.textContent = `Today (${todayName.slice(0, 3)}): Closed`;
+                    }
+                }
+
+                hoursGrid.innerHTML = WEEKDAYS_LIST.map(day => {
+                    const d = hoursObj[day] || { open: true, start: '09:00', end: '22:00' };
+                    const isToday = day === todayName;
+                    const isOpenDay = d.open !== false;
+                    return `
+                        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-xl border ${isToday ? 'bg-emerald-50/70 border-emerald-300 font-extrabold' : 'bg-white border-slate-200/80'}">
+                            <span class="text-slate-700">${day}</span>
+                            <span class="font-mono ${isOpenDay ? 'text-slate-900' : 'text-rose-600 font-bold'}">
+                                ${isOpenDay ? `${escapeHtml(d.start || '09:00')} – ${escapeHtml(d.end || '22:00')}` : 'Closed'}
+                            </span>
+                        </div>
+                    `;
+                }).join('');
+
+                if (noteEl) {
+                    if (hoursNote) {
+                        noteEl.textContent = hoursNote;
+                        noteEl.classList.remove('hidden');
+                    } else {
+                        noteEl.classList.add('hidden');
+                    }
+                }
+                hoursRow.classList.remove('hidden');
+            } else {
+                hoursRow?.classList.add('hidden');
+            }
+
+            card.classList.toggle('hidden', !hasAddress && !(hoursObj && typeof hoursObj === 'object'));
         }
 
         function extractItemImageSrc(item) {
@@ -2565,7 +2887,6 @@
             guestState.selectedShop = storeName;
             const storeKey = String(storeName || '').trim().toLowerCase();
 
-            // Update "Open Live Guest Store" link with ?{storeName}
             const liveGuestLink = document.getElementById('open-live-guest-store-link');
             if (liveGuestLink && storeName) {
                 liveGuestLink.href = `https://digitalpastel.github.io/cm-order/guest/store.html?${encodeURIComponent(storeName)}`;
@@ -2582,7 +2903,9 @@
             const deco = getStoreMapEntry(window.state.storeDecorations, storeName) || {};
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
 
+            renderStoreOpenCloseToggleUI(storeName);
             syncStoreServiceModesAndPayment(storeName, adminObj, profile);
+            renderSyncedLocationAndBusinessHours(profile, adminObj);
 
             const coverUrl = resolveValidImageSrc(
                 getStoreMapEntry(window.state.storeCovers, storeName) ||
@@ -2624,7 +2947,8 @@
             if (heading) heading.textContent = storeName;
 
             if (socialIconsWrap) {
-                const iconsHtml = buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName);
+                const showLinks = profile.showLinksToGuests !== false;
+                const iconsHtml = showLinks ? buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName) : '';
                 if (iconsHtml) {
                     socialIconsWrap.innerHTML = iconsHtml;
                     socialIconsWrap.classList.remove('hidden');
@@ -2645,7 +2969,7 @@
                     `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`
                 ).join('');
             }
-            if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo & Cover Photo above (file upload, URL link, or drag-to-reposition). Order submission is reserved for guests on guest/store.html.';
+            if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo & Cover Photo above (file upload, URL link, or drag-to-reposition). Order submission is reserved for guests on guest.html.';
             if (catPill) {
                 catPill.textContent = adminObj.businessType || 'Storefront';
                 if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
@@ -2726,7 +3050,6 @@
                     if (prevPageBtn) prevPageBtn.disabled = guestState.currentPage <= 1;
                     if (nextPageBtn) nextPageBtn.disabled = guestState.currentPage >= totalPages;
 
-                    // Compact 4-Column Product Card Layout (Fits 4 columns cleanly on mobile phone screens)
                     catalogGrid.innerHTML = paginatedItems.map(item => `
                         <article class="group bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300 min-w-0">
                             <div>
@@ -2789,7 +3112,7 @@
 
         function submitGuestOrder(e) {
             e.preventDefault();
-            showToast('Order submission is disabled on My Store. Only guests on guest/store.html can place orders.', 'warning');
+            showToast('Order submission is disabled on My Store. Only guests on guest.html can place orders.', 'warning');
         }
 
         window.renderChatMessages = function () {
