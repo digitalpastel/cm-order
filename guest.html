@@ -150,6 +150,30 @@
             return Array.from(map.values());
         }
 
+        /**
+         * Merges incoming store status / settings records (storeStatuses, storeSettings, storeStatusRegistry)
+         * preserving isStoreOpen, isOpen, holidayNote, updatedAt, etc.
+         */
+        function mergeStoreStatusObjects(targetObj, incomingObj) {
+            if (!incomingObj || typeof incomingObj !== 'object') return;
+            Object.entries(incomingObj).forEach(([rawKey, rawVal]) => {
+                const cleanKey = String(rawKey || '').trim();
+                if (!cleanKey || rawVal === undefined || rawVal === null) return;
+                const lowerKey = cleanKey.toLowerCase();
+
+                if (typeof rawVal === 'boolean' || typeof rawVal === 'string') {
+                    targetObj[cleanKey] = rawVal;
+                    targetObj[lowerKey] = rawVal;
+                } else if (typeof rawVal === 'object') {
+                    const prevExact = (targetObj[cleanKey] && typeof targetObj[cleanKey] === 'object') ? targetObj[cleanKey] : {};
+                    const prevLower = (targetObj[lowerKey] && typeof targetObj[lowerKey] === 'object') ? targetObj[lowerKey] : {};
+                    const merged = { ...prevLower, ...prevExact, ...rawVal };
+                    targetObj[cleanKey] = merged;
+                    targetObj[lowerKey] = merged;
+                }
+            });
+        }
+
         function mergeStoreMediaObjects(targetObj, incomingObj) {
             if (!incomingObj || typeof incomingObj !== 'object') return;
             Object.entries(incomingObj).forEach(([rawKey, rawVal]) => {
@@ -195,6 +219,8 @@
             if (!window.state.storeLogos || typeof window.state.storeLogos !== 'object') window.state.storeLogos = {};
             if (!window.state.storeProfiles || typeof window.state.storeProfiles !== 'object') window.state.storeProfiles = {};
             if (!window.state.storeStatuses || typeof window.state.storeStatuses !== 'object') window.state.storeStatuses = {};
+            if (!window.state.storeSettings || typeof window.state.storeSettings !== 'object') window.state.storeSettings = {};
+            if (!window.state.storeStatusRegistry || typeof window.state.storeStatusRegistry !== 'object') window.state.storeStatusRegistry = {};
 
             // 1. Extract uploaded store logos / photos & open/close flags directly from registered admin/staff accounts
             (window.state.admins || []).forEach(acc => {
@@ -212,6 +238,18 @@
                     acc.ownedStores.forEach(s => { if (s) storeNames.add(String(s).trim()); });
                 }
 
+                // Extract any status fields saved directly on the account document
+                const accHasStatus = (
+                    typeof acc.isStoreOpen === 'boolean' ||
+                    typeof acc.isOpen === 'boolean' ||
+                    typeof acc.storeOpen === 'boolean' ||
+                    typeof acc.closed === 'boolean' ||
+                    typeof acc.isClosed === 'boolean' ||
+                    acc.storeStatus !== undefined ||
+                    acc.status !== undefined ||
+                    acc.holidayNote !== undefined
+                );
+
                 storeNames.forEach(sName => {
                     if (!sName) return;
                     const sLower = sName.toLowerCase();
@@ -219,12 +257,15 @@
                         window.state.storeLogos[sName] = logoCandidate;
                         window.state.storeLogos[sLower] = logoCandidate;
                     }
-                    if (logoCandidate || bannerCandidate) {
+                    if (logoCandidate || bannerCandidate || accHasStatus) {
                         const prevProf = window.state.storeProfiles[sName] || window.state.storeProfiles[sLower] || {};
                         const nextProf = {
                             ...prevProf,
                             ...(logoCandidate ? { profilePhoto: logoCandidate, logoUrl: logoCandidate } : {}),
-                            ...(bannerCandidate ? { bannerUrl: bannerCandidate, coverPhoto: bannerCandidate } : {})
+                            ...(bannerCandidate ? { bannerUrl: bannerCandidate, coverPhoto: bannerCandidate } : {}),
+                            ...(typeof acc.isStoreOpen === 'boolean' && prevProf.isStoreOpen === undefined ? { isStoreOpen: acc.isStoreOpen } : {}),
+                            ...(typeof acc.isOpen === 'boolean' && prevProf.isOpen === undefined ? { isOpen: acc.isOpen } : {}),
+                            ...(acc.holidayNote && !prevProf.holidayNote ? { holidayNote: acc.holidayNote } : {})
                         };
                         window.state.storeProfiles[sName] = nextProf;
                         window.state.storeProfiles[sLower] = nextProf;
@@ -380,7 +421,16 @@
                             mergeStoreMediaObjects(window.state.storeLogos, data.storeLogos);
                         }
                         if (data.storeStatuses && typeof data.storeStatuses === 'object') {
-                            window.state.storeStatuses = { ...(window.state.storeStatuses || {}), ...data.storeStatuses };
+                            mergeStoreStatusObjects(window.state.storeStatuses, data.storeStatuses);
+                        }
+                        if (data.storeSettings && typeof data.storeSettings === 'object') {
+                            mergeStoreStatusObjects(window.state.storeSettings, data.storeSettings);
+                        }
+                        if (data.cmpos_store_status_registry_v1 && typeof data.cmpos_store_status_registry_v1 === 'object') {
+                            mergeStoreStatusObjects(window.state.storeStatusRegistry, data.cmpos_store_status_registry_v1);
+                        }
+                        if (data.storeStatusRegistry && typeof data.storeStatusRegistry === 'object') {
+                            mergeStoreStatusObjects(window.state.storeStatusRegistry, data.storeStatusRegistry);
                         }
                         if (data.portfolios && typeof data.portfolios === 'object') {
                             window.state.portfolios = { ...window.state.portfolios, ...data.portfolios };
@@ -419,7 +469,16 @@
                             mergeStoreMediaObjects(window.state.storeDecorations, mediaData.storeDecorations);
                         }
                         if (mediaData.storeStatuses && typeof mediaData.storeStatuses === 'object') {
-                            window.state.storeStatuses = { ...(window.state.storeStatuses || {}), ...mediaData.storeStatuses };
+                            mergeStoreStatusObjects(window.state.storeStatuses, mediaData.storeStatuses);
+                        }
+                        if (mediaData.storeSettings && typeof mediaData.storeSettings === 'object') {
+                            mergeStoreStatusObjects(window.state.storeSettings, mediaData.storeSettings);
+                        }
+                        if (mediaData.cmpos_store_status_registry_v1 && typeof mediaData.cmpos_store_status_registry_v1 === 'object') {
+                            mergeStoreStatusObjects(window.state.storeStatusRegistry, mediaData.cmpos_store_status_registry_v1);
+                        }
+                        if (mediaData.storeStatusRegistry && typeof mediaData.storeStatusRegistry === 'object') {
+                            mergeStoreStatusObjects(window.state.storeStatusRegistry, mediaData.storeStatusRegistry);
                         }
                         if (mediaData.items && typeof mediaData.items === 'object') {
                             mergeStoreMediaObjects(window.state.storeProfiles, mediaData.items);
@@ -820,6 +879,7 @@
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
+        const STORE_STATUS_REGISTRY_KEY = 'cmpos_store_status_registry_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
@@ -833,6 +893,7 @@
                 selectMerchantSub: 'Click an underlined registered store name below to browse their applied menu & place an order',
                 storeOpen: 'OPEN',
                 storeClose: 'CLOSE',
+                storeCloseHoliday: 'CLOSE (Holiday)',
                 updateAvailable: 'New System Update Available!',
                 btnUpdate: 'Update',
                 updatingLabel: 'Updating...',
@@ -845,6 +906,7 @@
                 selectMerchantSub: 'Klik nama kedai berdaftar di bawah untuk melihat menu yang ditetapkan & buat pesanan',
                 storeOpen: 'BUKA',
                 storeClose: 'TUTUP',
+                storeCloseHoliday: 'TUTUP (Cuti)',
                 updateAvailable: 'Kemas Kini Sistem Baharu Tersedia!',
                 btnUpdate: 'Kemas Kini',
                 updatingLabel: 'Mengemas kini...',
@@ -857,6 +919,7 @@
                 selectMerchantSub: '点击下方带下划线的已注册店铺名称浏览该店铺已发布的菜单并下单',
                 storeOpen: '营业中',
                 storeClose: '已打烊',
+                storeCloseHoliday: '已打烊 (休假中)',
                 updateAvailable: '发现新系统版本！',
                 btnUpdate: '立即更新',
                 updatingLabel: '正在更新...',
@@ -877,6 +940,8 @@
             storeProfiles: {},
             storeLogos: {},
             storeStatuses: {},
+            storeSettings: {},
+            storeStatusRegistry: {},
             portfolios: {},
             roleForms: {},
             systemUpdate: { available: false, version: 'v1.0.2', notes: '' },
@@ -908,74 +973,122 @@
             return '';
         }
 
+        function findCaseInsensitiveEntry(obj, cleanName, lowerName) {
+            if (!obj || typeof obj !== 'object') return undefined;
+            if (obj[cleanName] !== undefined) return obj[cleanName];
+            if (obj[lowerName] !== undefined) return obj[lowerName];
+            const slugName = lowerName.replace(/[^a-z0-9_-]/g, '_');
+            if (obj[slugName] !== undefined) return obj[slugName];
+            const foundKey = Object.keys(obj).find(k => {
+                const kl = k.trim().toLowerCase();
+                return kl === lowerName || kl.replace(/[^a-z0-9_-]/g, '_') === slugName;
+            });
+            return foundKey ? obj[foundKey] : undefined;
+        }
+
         /**
-         * Resolves whether a registered store is OPEN or CLOSED as configured by the Admin in mystore.html.
-         * Checks storeStatuses, storeProfiles, storeDecorations, and admin account properties.
-         * Defaults to OPEN (true) if the admin has not explicitly set it to closed.
+         * Reads the dedicated `cmpos_store_status_registry_v1` from localStorage and merges
+         * with in-memory `window.state.storeStatusRegistry`.
+         */
+        function getDedicatedStoreStatusRegistry() {
+            const combined = {};
+            try {
+                const rawReg = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
+                if (rawReg) {
+                    const parsedReg = JSON.parse(rawReg);
+                    if (parsedReg && typeof parsedReg === 'object') {
+                        Object.assign(combined, parsedReg);
+                    }
+                }
+            } catch (_) {}
+            if (window.state?.storeStatusRegistry && typeof window.state.storeStatusRegistry === 'object') {
+                Object.assign(combined, window.state.storeStatusRegistry);
+            }
+            return combined;
+        }
+
+        /**
+         * Resolves whether a registered store is OPEN or CLOSED (including holidayNote)
+         * as saved by the Admin in mystore.html across:
+         * - cmpos_store_status_registry_v1 (local & Firestore)
+         * - storeStatuses & storeSettings
+         * - storeProfiles & storeDecorations
+         * - cmpos_accounts (adminObj)
+         * Picks the most recently updated entry when timestamps are available, and defaults to OPEN.
          */
         function resolveStoreOpenStatus(storeName, { adminObj = {}, profile = {}, decoObj = {} } = {}) {
             const cleanName = String(storeName || '').trim();
             const lowerName = cleanName.toLowerCase();
-            const statuses = window.state?.storeStatuses || {};
 
-            const findCaseInsensitive = (obj) => {
-                if (!obj || typeof obj !== 'object') return undefined;
-                if (obj[cleanName] !== undefined) return obj[cleanName];
-                if (obj[lowerName] !== undefined) return obj[lowerName];
-                const foundKey = Object.keys(obj).find(k => k.trim().toLowerCase() === lowerName);
-                return foundKey ? obj[foundKey] : undefined;
-            };
+            const registryEntry = findCaseInsensitiveEntry(getDedicatedStoreStatusRegistry(), cleanName, lowerName);
+            const statusEntry = findCaseInsensitiveEntry(window.state?.storeStatuses, cleanName, lowerName);
+            const settingEntry = findCaseInsensitiveEntry(window.state?.storeSettings, cleanName, lowerName);
 
-            const parseStatusCandidate = (val) => {
+            const parseCandidateRecord = (val, sourcePriority = 0) => {
                 if (val === null || val === undefined || val === '') return null;
-                if (typeof val === 'boolean') return val;
+                if (typeof val === 'boolean') {
+                    return { isOpen: val, holidayNote: '', updatedAt: 0, priority: sourcePriority };
+                }
                 if (typeof val === 'string') {
                     const normalized = val.trim().toUpperCase();
-                    if (['OPEN', 'OPENED', 'ACTIVE', 'ONLINE', 'TRUE', '1', 'YES'].includes(normalized)) return true;
-                    if (['CLOSE', 'CLOSED', 'INACTIVE', 'OFFLINE', 'FALSE', '0', 'NO'].includes(normalized)) return false;
+                    if (['OPEN', 'OPENED', 'ACTIVE', 'ONLINE', 'TRUE', '1', 'YES'].includes(normalized)) {
+                        return { isOpen: true, holidayNote: '', updatedAt: 0, priority: sourcePriority };
+                    }
+                    if (['CLOSE', 'CLOSED', 'HOLIDAY', 'INACTIVE', 'OFFLINE', 'FALSE', '0', 'NO'].includes(normalized)) {
+                        return { isOpen: false, holidayNote: '', updatedAt: 0, priority: sourcePriority };
+                    }
+                    return null;
                 }
                 if (typeof val === 'object') {
-                    if (typeof val.isOpen === 'boolean') return val.isOpen;
-                    if (typeof val.storeOpen === 'boolean') return val.storeOpen;
-                    if (typeof val.open === 'boolean') return val.open;
-                    if (typeof val.closed === 'boolean') return !val.closed;
-                    if (typeof val.isClosed === 'boolean') return !val.isClosed;
-                    if (val.status !== undefined) return parseStatusCandidate(val.status);
-                    if (val.storeStatus !== undefined) return parseStatusCandidate(val.storeStatus);
+                    let parsedBool = null;
+                    if (typeof val.isStoreOpen === 'boolean') parsedBool = val.isStoreOpen;
+                    else if (typeof val.isOpen === 'boolean') parsedBool = val.isOpen;
+                    else if (typeof val.storeOpen === 'boolean') parsedBool = val.storeOpen;
+                    else if (typeof val.open === 'boolean') parsedBool = val.open;
+                    else if (typeof val.closed === 'boolean') parsedBool = !val.closed;
+                    else if (typeof val.isClosed === 'boolean') parsedBool = !val.isClosed;
+                    else if (val.storeStatus !== undefined) {
+                        const sub = parseCandidateRecord(val.storeStatus, sourcePriority);
+                        if (sub) parsedBool = sub.isOpen;
+                    } else if (val.status !== undefined) {
+                        const sub = parseCandidateRecord(val.status, sourcePriority);
+                        if (sub) parsedBool = sub.isOpen;
+                    }
+
+                    const note = String(val.holidayNote || val.closeReason || val.closedNote || '').trim();
+                    const ts = Number(val.statusUpdatedAt || val.updatedAt || 0) || 0;
+
+                    if (parsedBool !== null) {
+                        return { isOpen: parsedBool, holidayNote: note, updatedAt: ts, priority: sourcePriority };
+                    }
                 }
                 return null;
             };
 
-            const candidates = [
-                findCaseInsensitive(statuses),
-                profile?.isOpen,
-                profile?.storeOpen,
-                profile?.open,
-                typeof profile?.closed === 'boolean' ? !profile.closed : undefined,
-                typeof profile?.isClosed === 'boolean' ? !profile.isClosed : undefined,
-                profile?.storeStatus,
-                profile?.status,
-                decoObj?.isOpen,
-                decoObj?.storeOpen,
-                decoObj?.storeStatus,
-                decoObj?.status,
-                adminObj?.isOpen,
-                adminObj?.storeOpen,
-                adminObj?.open,
-                typeof adminObj?.closed === 'boolean' ? !adminObj.closed : undefined,
-                typeof adminObj?.isClosed === 'boolean' ? !adminObj.isClosed : undefined,
-                adminObj?.storeStatus,
-                adminObj?.shopStatus,
-                adminObj?.operationalStatus
-            ];
+            // Collect all structured sources with priority order (dedicated registry & storeSettings highest)
+            const records = [
+                parseCandidateRecord(registryEntry, 50),
+                parseCandidateRecord(settingEntry, 45),
+                parseCandidateRecord(statusEntry, 40),
+                parseCandidateRecord(profile, 30),
+                parseCandidateRecord(decoObj, 20),
+                parseCandidateRecord(adminObj, 10)
+            ].filter(Boolean);
 
-            for (const candidate of candidates) {
-                const parsed = parseStatusCandidate(candidate);
-                if (parsed !== null) return parsed;
+            if (records.length > 0) {
+                // Sort by most recent timestamp first, then by source priority
+                records.sort((a, b) => {
+                    if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+                    return b.priority - a.priority;
+                });
+                const winner = records[0];
+                // Find any non-empty holidayNote across records if winner has none
+                const holidayNote = winner.holidayNote || (records.find(r => r.holidayNote)?.holidayNote || '');
+                return { isOpen: winner.isOpen, holidayNote };
             }
 
             // Default to OPEN when not explicitly marked closed by Admin
-            return true;
+            return { isOpen: true, holidayNote: '' };
         }
 
         function getResolvedStoreMedia(storeName) {
@@ -985,17 +1098,9 @@
             const logos = window.state?.storeLogos || {};
             const decos = window.state?.storeDecorations || {};
 
-            const findCaseInsensitive = (obj) => {
-                if (!obj || typeof obj !== 'object') return null;
-                if (obj[cleanName] !== undefined) return obj[cleanName];
-                if (obj[lowerName] !== undefined) return obj[lowerName];
-                const foundKey = Object.keys(obj).find(k => k.trim().toLowerCase() === lowerName);
-                return foundKey ? obj[foundKey] : null;
-            };
-
-            const profObj = findCaseInsensitive(profiles) || {};
-            const decoObj = findCaseInsensitive(decos) || {};
-            const rawLogo = findCaseInsensitive(logos);
+            const profObj = findCaseInsensitiveEntry(profiles, cleanName, lowerName) || {};
+            const decoObj = findCaseInsensitiveEntry(decos, cleanName, lowerName) || {};
+            const rawLogo = findCaseInsensitiveEntry(logos, cleanName, lowerName);
 
             // Prefer ADMIN account for authoritative businessType and open/close state, fallback to STAFF
             const matchingAccounts = (window.state?.admins || []).filter(a =>
@@ -1023,9 +1128,9 @@
                 adminObj.photo
             );
 
-            const isOpen = resolveStoreOpenStatus(cleanName, { adminObj, profile: profObj, decoObj });
+            const { isOpen, holidayNote } = resolveStoreOpenStatus(cleanName, { adminObj, profile: profObj, decoObj });
 
-            return { logoUrl, adminObj, profile: profObj, isOpen };
+            return { logoUrl, adminObj, profile: profObj, isOpen, holidayNote };
         }
 
         function getOrCreatePortalGuestIdentity() {
@@ -1103,7 +1208,20 @@
                             storeDecorations: (parsed.storeDecorations && typeof parsed.storeDecorations === 'object') ? parsed.storeDecorations : {},
                             storeProfiles: (parsed.storeProfiles && typeof parsed.storeProfiles === 'object') ? parsed.storeProfiles : {},
                             storeLogos: (parsed.storeLogos && typeof parsed.storeLogos === 'object') ? parsed.storeLogos : {},
-                            storeStatuses: (parsed.storeStatuses && typeof parsed.storeStatuses === 'object') ? parsed.storeStatuses : {}
+                            storeStatuses: (parsed.storeStatuses && typeof parsed.storeStatuses === 'object') ? parsed.storeStatuses : {},
+                            storeSettings: (parsed.storeSettings && typeof parsed.storeSettings === 'object') ? parsed.storeSettings : {},
+                            storeStatusRegistry: (parsed.storeStatusRegistry && typeof parsed.storeStatusRegistry === 'object') ? parsed.storeStatusRegistry : {}
+                        };
+                    }
+                }
+                // Also pull latest cmpos_store_status_registry_v1 saved by mystore.html
+                const rawRegistry = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
+                if (rawRegistry) {
+                    const parsedRegistry = JSON.parse(rawRegistry);
+                    if (parsedRegistry && typeof parsedRegistry === 'object') {
+                        window.state.storeStatusRegistry = {
+                            ...(window.state.storeStatusRegistry || {}),
+                            ...parsedRegistry
                         };
                     }
                 }
@@ -1228,39 +1346,48 @@
             }
 
             grid.innerHTML = merchants.map(storeName => {
-                const { logoUrl, adminObj, isOpen } = getResolvedStoreMedia(storeName);
+                const { logoUrl, adminObj, isOpen, holidayNote } = getResolvedStoreMedia(storeName);
                 const badgeType = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
                     : 'Dine In • Walk In • Takeaway';
                 const targetHref = buildGuestStoreHref(storeName);
 
+                const closedLabel = dict.storeCloseHoliday || dict.storeClose || 'CLOSE (Holiday)';
                 const statusPillHtml = isOpen
                     ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${escapeHtml(dict.storeOpen || 'OPEN')}</span>`
-                    : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>${escapeHtml(dict.storeClose || 'CLOSE')}</span>`;
+                    : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>${escapeHtml(closedLabel)}</span>`;
+
+                const holidayBannerHtml = (!isOpen && holidayNote)
+                    ? `<div class="mt-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200/80 text-[11px] font-medium text-rose-700 flex items-center gap-1.5 truncate">
+                           <i class="fa-solid fa-calendar-xmark text-rose-500 shrink-0"></i>
+                           <span class="truncate">${escapeHtml(holidayNote)}</span>
+                       </div>`
+                    : '';
 
                 const avatarHtml = logoUrl
-                    ? `<div class="w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-emerald-100 text-emerald-700 shrink-0 flex items-center justify-center relative">
+                    ? `<div class="w-12 h-12 rounded-2xl overflow-hidden border border-slate-200 bg-emerald-100 text-emerald-700 shrink-0 flex items-center justify-center relative ${isOpen ? '' : 'grayscale opacity-80'}">
                            <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(storeName)}" class="w-full h-full object-cover"
                                onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');">
                            <i class="fa-solid fa-store text-emerald-700 text-lg hidden"></i>
                        </div>`
-                    : `<div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-extrabold shrink-0"><i class="fa-solid fa-store"></i></div>`;
+                    : `<div class="w-12 h-12 rounded-2xl ${isOpen ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'} flex items-center justify-center text-lg font-extrabold shrink-0"><i class="fa-solid fa-store"></i></div>`;
 
                 return `
                     <a href="${escapeHtml(targetHref)}" onclick="return selectGuestMerchant('${escapeHtml(storeName)}', event)"
-                        class="group overflow-hidden rounded-2xl border-2 ${isOpen ? 'border-slate-200 bg-white hover:border-emerald-400' : 'border-slate-200 bg-slate-50/80 hover:border-rose-300'} hover:shadow-sm text-left transition-all flex flex-col">
+                        class="group overflow-hidden rounded-2xl border-2 ${isOpen ? 'border-slate-200 bg-white hover:border-emerald-400' : 'border-rose-200/90 bg-rose-50/30 hover:border-rose-400'} hover:shadow-sm text-left transition-all flex flex-col">
                         <div class="p-4 flex items-center gap-3.5">
                             ${avatarHtml}
                             <div class="min-w-0 flex-1 space-y-1">
                                 <div class="flex items-start justify-between gap-2">
-                                    <span class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 underline-offset-4 truncate">${escapeHtml(storeName)}</span>
+                                    <span class="font-extrabold text-sm text-slate-900 underline ${isOpen ? 'decoration-emerald-500' : 'decoration-rose-500'} underline-offset-4 truncate">${escapeHtml(storeName)}</span>
                                     <div class="flex items-center gap-1.5 shrink-0">
                                         <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(badgeType)}</span>
                                         ${statusPillHtml}
                                     </div>
                                 </div>
                                 <div class="text-[11px] text-slate-500 truncate">${escapeHtml(modes)}</div>
+                                ${holidayBannerHtml}
                             </div>
                         </div>
                     </a>
@@ -1312,9 +1439,9 @@
             renderGlobalUpdateBanner();
         }
 
-        // Listen for cross-tab localStorage updates from mystore.html in real time
+        // Listen for cross-tab localStorage updates from mystore.html (both main state & dedicated status registry)
         window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY) {
+            if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY) {
                 loadSavedState();
                 window.renderGuestMerchantDirectory();
             }
