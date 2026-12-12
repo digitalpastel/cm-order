@@ -70,7 +70,7 @@
         }
     </style>
 
-    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with home.html & guest.html -->
+    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with home.html, guest.html & guest/store.html -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -110,7 +110,14 @@
             if (!remoteMap || typeof remoteMap !== 'object') return out;
             Object.entries(remoteMap).forEach(([key, val]) => {
                 if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
-                    out[key] = { ...out[key], ...val };
+                    const localTs = Number(out[key].statusUpdatedAt || out[key].updatedAt || 0);
+                    const remoteTs = Number(val.statusUpdatedAt || val.updatedAt || 0);
+                    // Preserve newer local status if user just toggled Open/Closed locally
+                    if (localTs > 0 && remoteTs > 0 && localTs > remoteTs) {
+                        out[key] = { ...val, ...out[key] };
+                    } else {
+                        out[key] = { ...out[key], ...val };
+                    }
                 } else if (val !== undefined && val !== null && val !== '') {
                     const cleaned = typeof val === 'string' ? stripBlobUrl(val) : val;
                     if (cleaned !== '') out[key] = cleaned;
@@ -128,7 +135,13 @@
                 if (item) {
                     const k = keyFn(item);
                     const prev = map.get(k);
-                    map.set(k, prev ? { ...prev, ...item } : item);
+                    if (prev) {
+                        const prevTs = Number(prev.statusUpdatedAt || prev.updatedAt || 0);
+                        const nextTs = Number(item.statusUpdatedAt || item.updatedAt || 0);
+                        map.set(k, prevTs > nextTs ? { ...item, ...prev } : { ...prev, ...item });
+                    } else {
+                        map.set(k, item);
+                    }
                 }
             });
             return Array.from(map.values());
@@ -253,16 +266,27 @@
                             const bName = String(pDoc.businessName || pDoc.storeName || pDoc.shopName || pDoc.id || '').trim();
                             if (!bName) return;
 
+                            const existingSetting = window.state.storeSettings[bName] || {};
+                            const localTs = Number(existingSetting.statusUpdatedAt || 0);
+                            const remoteTs = Number(pDoc.statusUpdatedAt || pDoc.updatedAt || 0);
+                            const allowStatusOverwrite = localTs === 0 || remoteTs >= localTs;
+
                             window.state.storeProfiles[bName] = {
                                 ...(window.state.storeProfiles[bName] || {}),
-                                ...pDoc
+                                ...pDoc,
+                                ...(allowStatusOverwrite ? {} : {
+                                    isStoreOpen: existingSetting.isStoreOpen,
+                                    holidayNote: existingSetting.holidayNote,
+                                    statusUpdatedAt: localTs
+                                })
                             };
 
-                            if (typeof pDoc.isStoreOpen === 'boolean') {
+                            if (typeof pDoc.isStoreOpen === 'boolean' && allowStatusOverwrite) {
                                 window.state.storeSettings[bName] = {
-                                    ...(window.state.storeSettings[bName] || {}),
+                                    ...existingSetting,
                                     isStoreOpen: pDoc.isStoreOpen,
-                                    holidayNote: pDoc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
+                                    holidayNote: pDoc.holidayNote ?? (existingSetting.holidayNote || ''),
+                                    statusUpdatedAt: remoteTs || Date.now()
                                 };
                             }
 
@@ -540,18 +564,29 @@
                                 };
                             }
 
+                            const existingSetting = window.state.storeSettings[bName] || {};
+                            const localTs = Number(existingSetting.statusUpdatedAt || 0);
+                            const remoteTs = Number(acc.statusUpdatedAt || acc.updatedAt || 0);
+                            const allowStatusOverwrite = localTs === 0 || remoteTs >= localTs;
+
                             if (acc.storeProfile && typeof acc.storeProfile === 'object') {
                                 window.state.storeProfiles[bName] = {
                                     ...(window.state.storeProfiles[bName] || {}),
-                                    ...acc.storeProfile
+                                    ...acc.storeProfile,
+                                    ...(allowStatusOverwrite ? {} : {
+                                        isStoreOpen: existingSetting.isStoreOpen,
+                                        holidayNote: existingSetting.holidayNote,
+                                        statusUpdatedAt: localTs
+                                    })
                                 };
                             }
 
-                            if (typeof acc.isStoreOpen === 'boolean') {
+                            if (typeof acc.isStoreOpen === 'boolean' && allowStatusOverwrite) {
                                 window.state.storeSettings[bName] = {
-                                    ...(window.state.storeSettings[bName] || {}),
+                                    ...existingSetting,
                                     isStoreOpen: acc.isStoreOpen,
-                                    holidayNote: acc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
+                                    holidayNote: acc.holidayNote ?? (existingSetting.holidayNote || ''),
+                                    statusUpdatedAt: remoteTs || Date.now()
                                 };
                             }
 
@@ -667,8 +702,9 @@
                 };
 
                 /**
-                 * Syncs Store Open/Closed (Holiday) Status + Store Profile to Firestore
-                 * so guest.html & guest/store.html immediately see Open or Closed status.
+                 * Syncs Store Open/Closed (Holiday) Status + Store Profile across ALL Firestore vaults
+                 * (store_profiles, cmpos_cloud/global_state, and cmpos_accounts) so guest.html,
+                 * guest/store.html, and home.html permanently persist the exact Open or Closed state.
                  */
                 window.cmposCloud.syncStoreStatusAndProfile = async function (storeName) {
                     const cleanStoreName = String(storeName || '').trim();
@@ -682,22 +718,80 @@
 
                     try {
                         await ensureAuthReady();
+
+                        const writes = [];
+
+                        // 1. Write to store_profiles/store_{slug}
                         const storeProfileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_profiles', `store_${storeSlug}`);
-                        await setDoc(storeProfileDocRef, {
+                        writes.push(setDoc(storeProfileDocRef, {
                             ...profileObj,
                             businessName: cleanStoreName,
                             storeName: cleanStoreName,
+                            shopName: cleanStoreName,
                             isStoreOpen: isOpen,
+                            storeStatus: isOpen ? 'OPEN' : 'CLOSED',
                             holidayNote,
+                            statusUpdatedAt: now,
                             updatedAt: now
-                        }, { merge: true });
+                        }, { merge: true }));
 
-                        await setDoc(cloudDocRef, {
+                        // 2. Write to global_state
+                        writes.push(setDoc(cloudDocRef, {
                             storeProfiles: window.state?.storeProfiles || {},
                             storeSettings: window.state?.storeSettings || {},
                             admins: window.state?.admins || [],
                             updatedAt: now
-                        }, { merge: true });
+                        }, { merge: true }));
+
+                        // 3. Write to matching cmpos_accounts docs so account-level hydration never resets it to Open
+                        const storeLower = cleanStoreName.toLowerCase();
+                        const matchingAdmins = (window.state?.admins || []).filter(a =>
+                            a && !a.deleted &&
+                            ((a.businessName || '').trim().toLowerCase() === storeLower ||
+                             (a.workAt || '').trim().toLowerCase() === storeLower ||
+                             (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeLower)))
+                        );
+
+                        if (window.state?.currentAdmin && !matchingAdmins.includes(window.state.currentAdmin)) {
+                            matchingAdmins.push(window.state.currentAdmin);
+                        }
+
+                        const writtenAccIds = new Set();
+                        matchingAdmins.forEach(acc => {
+                            const rawId = acc.id || acc.docId || acc.uid || acc.username || acc.email;
+                            if (!rawId) return;
+                            const accDocId = sanitizeThreadDocId(rawId);
+                            if (writtenAccIds.has(accDocId)) return;
+                            writtenAccIds.add(accDocId);
+
+                            const accDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts', accDocId);
+                            writes.push(setDoc(accDocRef, {
+                                businessName: acc.businessName || cleanStoreName,
+                                isStoreOpen: isOpen,
+                                holidayNote,
+                                statusUpdatedAt: now,
+                                storeProfile: {
+                                    ...(acc.storeProfile || {}),
+                                    isStoreOpen: isOpen,
+                                    holidayNote,
+                                    statusUpdatedAt: now
+                                },
+                                updatedAt: now
+                            }, { merge: true }));
+                        });
+
+                        if (writtenAccIds.size === 0) {
+                            const fallbackAccRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts', `store_${storeSlug}`);
+                            writes.push(setDoc(fallbackAccRef, {
+                                businessName: cleanStoreName,
+                                isStoreOpen: isOpen,
+                                holidayNote,
+                                statusUpdatedAt: now,
+                                updatedAt: now
+                            }, { merge: true }));
+                        }
+
+                        await Promise.all(writes);
                     } catch (err) {
                         console.warn('Store status sync notice:', err);
                     }
@@ -1125,7 +1219,7 @@
                         </div>
 
                         <!-- =============================================================== -->
-                        <!-- ADMIN STORE OPEN / CLOSE (HOLIDAY MODE) LIVE TOGGLE CONTROL      -->
+                        <!-- ADMIN STORE OPEN / CLOSE (HOLIDAY MODE) LIVE TOGGLE & SAVE      -->
                         <!-- =============================================================== -->
                         <div id="admin-store-open-close-card" class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3.5 transition-all space-y-2.5">
                             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1135,7 +1229,7 @@
                                     </div>
                                     <div>
                                         <div class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                                            <span>Store Status (Shown Live to Guests)</span>
+                                            <span>Store Status (Saved Live to guest.html &amp; store.html)</span>
                                         </div>
                                         <p id="store-status-subtext" class="text-[11px] text-slate-600">
                                             Currently <strong class="text-emerald-700">OPEN</strong> — Guests on <code class="font-mono bg-white px-1 rounded">guest.html</code> can browse &amp; order.
@@ -1145,12 +1239,12 @@
 
                                 <!-- Admin Clickable Open / Close Segmented Toggle -->
                                 <div role="group" aria-label="Store Open or Closed Toggle" class="inline-flex items-center p-1 rounded-2xl bg-white border border-slate-200 shadow-xs shrink-0">
-                                    <button type="button" id="btn-toggle-store-open" onclick="setAdminStoreOpenStatus(true)"
+                                    <button type="button" id="btn-toggle-store-open" onclick="selectPendingStoreStatus(true)"
                                         class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs cursor-pointer">
                                         <i class="fa-solid fa-circle-check"></i>
                                         <span>Open</span>
                                     </button>
-                                    <button type="button" id="btn-toggle-store-close" onclick="setAdminStoreOpenStatus(false)"
+                                    <button type="button" id="btn-toggle-store-close" onclick="selectPendingStoreStatus(false)"
                                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-rose-700 cursor-pointer">
                                         <i class="fa-solid fa-plane-departure"></i>
                                         <span>Close (Holiday)</span>
@@ -1158,9 +1252,9 @@
                                 </div>
                             </div>
 
-                            <!-- Optional Holiday / Closure Message shown to Guests when Closed -->
-                            <div id="store-holiday-note-wrap" class="hidden pt-2 border-t border-rose-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
-                                <div class="relative flex-1">
+                            <!-- Holiday Notice Input & Explicit Save Status Button -->
+                            <div class="pt-2 border-t border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
+                                <div id="store-holiday-note-wrap" class="hidden relative flex-1">
                                     <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-rose-500">
                                         <i class="fa-solid fa-umbrella-beach"></i>
                                     </span>
@@ -1168,9 +1262,14 @@
                                         placeholder="Optional holiday notice for guests (e.g., Closed for holiday until Monday)"
                                         class="w-full pl-9 pr-3 py-2 rounded-xl border border-rose-300 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-rose-500">
                                 </div>
-                                <button type="button" onclick="saveStoreHolidayNote()"
-                                    class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] shrink-0 cursor-pointer">
-                                    Save Holiday Notice
+                                <div id="store-status-sync-indicator" class="flex-1 text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-cloud-check text-emerald-600"></i>
+                                    <span>Click <strong>Save Store Status</strong> to lock in Open or Closed across all pages.</span>
+                                </div>
+                                <button type="button" id="btn-save-store-status" onclick="saveAndPersistStoreStatus()"
+                                    class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer transition">
+                                    <i class="fa-solid fa-floppy-disk"></i>
+                                    <span>Save Store Status</span>
                                 </button>
                             </div>
                         </div>
@@ -1431,6 +1530,7 @@
 
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
+        const STORE_STATUS_REGISTRY_KEY = 'cmpos_store_status_registry_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const ACTIVE_GUEST_WINDOW_MS = 90 * 1000;
         const WEEKDAYS_LIST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -1491,6 +1591,7 @@
             cart: []
         };
 
+        let pendingStoreOpenState = null; // Tracks unsaved selection before clicking Save Store Status
         let activeMediaEditorType = 'logo';
         let pendingMediaEditorDataUrl = '';
         let selectedChatGuestId = 'ALL';
@@ -1510,30 +1611,91 @@
         };
 
         /* ===================================================================== */
-        /* STORE OPEN / CLOSE (HOLIDAY MODE) ADMIN TOGGLE LOGIC                  */
+        /* DEDICATED STORE STATUS REGISTRY (SURVIVES PAGE NAVIGATION & RELOADS)  */
         /* ===================================================================== */
-        function getStoreOpenStatus(storeName) {
+        function readStoreStatusRegistry() {
+            try {
+                const raw = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch (_) {
+                return {};
+            }
+        }
+
+        function writeStoreStatusRegistry(storeName, isOpen, holidayNote, updatedAt) {
+            if (!storeName) return;
+            try {
+                const reg = readStoreStatusRegistry();
+                const key = String(storeName).trim().toLowerCase();
+                reg[key] = {
+                    storeName: String(storeName).trim(),
+                    isStoreOpen: Boolean(isOpen),
+                    holidayNote: String(holidayNote || '').trim(),
+                    statusUpdatedAt: Number(updatedAt || Date.now())
+                };
+                localStorage.setItem(STORE_STATUS_REGISTRY_KEY, JSON.stringify(reg));
+            } catch (_) {}
+        }
+
+        /* ===================================================================== */
+        /* STORE OPEN / CLOSE (HOLIDAY MODE) ADMIN TOGGLE & SAVE LOGIC           */
+        /* ===================================================================== */
+        function getSavedStoreOpenStatus(storeName) {
+            const key = String(storeName || '').trim().toLowerCase();
+            const reg = readStoreStatusRegistry();
+            const regEntry = reg[key];
+
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
             const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const adminObj = (window.state.admins || []).find(a =>
-                !a.deleted && (a.businessName || '').trim().toLowerCase() === String(storeName || '').trim().toLowerCase()
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === key
             ) || {};
 
-            if (typeof settings.isStoreOpen === 'boolean') return settings.isStoreOpen;
-            if (typeof profile.isStoreOpen === 'boolean') return profile.isStoreOpen;
-            if (typeof adminObj.isStoreOpen === 'boolean') return adminObj.isStoreOpen;
-            return true; // Default Open
+            // Pick whichever source has the newest timestamp so saved status never reverts to default
+            const candidates = [];
+            if (regEntry && typeof regEntry.isStoreOpen === 'boolean') {
+                candidates.push({ val: regEntry.isStoreOpen, ts: Number(regEntry.statusUpdatedAt || 1) });
+            }
+            if (typeof settings.isStoreOpen === 'boolean') {
+                candidates.push({ val: settings.isStoreOpen, ts: Number(settings.statusUpdatedAt || settings.updatedAt || 1) });
+            }
+            if (typeof profile.isStoreOpen === 'boolean') {
+                candidates.push({ val: profile.isStoreOpen, ts: Number(profile.statusUpdatedAt || profile.updatedAt || 1) });
+            }
+            if (typeof adminObj.isStoreOpen === 'boolean') {
+                candidates.push({ val: adminObj.isStoreOpen, ts: Number(adminObj.statusUpdatedAt || adminObj.updatedAt || 1) });
+            }
+
+            if (candidates.length > 0) {
+                candidates.sort((a, b) => b.ts - a.ts);
+                return candidates[0].val;
+            }
+            return true; // Default Open only when never configured
         }
 
-        function getStoreHolidayNote(storeName) {
+        function getSavedStoreHolidayNote(storeName) {
+            const key = String(storeName || '').trim().toLowerCase();
+            const reg = readStoreStatusRegistry();
+            const regEntry = reg[key];
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
             const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
-            return String(settings.holidayNote || profile.holidayNote || '').trim();
+            return String(
+                (regEntry && regEntry.holidayNote) ||
+                settings.holidayNote ||
+                profile.holidayNote ||
+                ''
+            ).trim();
         }
 
-        function renderStoreOpenCloseToggleUI(storeName) {
-            const isOpen = getStoreOpenStatus(storeName);
-            const holidayNote = getStoreHolidayNote(storeName);
+        function selectPendingStoreStatus(isOpen) {
+            pendingStoreOpenState = Boolean(isOpen);
+            renderStoreOpenCloseToggleUI(guestState.selectedShop, true);
+        }
+
+        function renderStoreOpenCloseToggleUI(storeName, isUnsavedPreview = false) {
+            const savedOpen = getSavedStoreOpenStatus(storeName);
+            const activeDisplayOpen = (pendingStoreOpenState !== null) ? pendingStoreOpenState : savedOpen;
+            const holidayNote = getSavedStoreHolidayNote(storeName);
 
             const card = document.getElementById('admin-store-open-close-card');
             const iconBox = document.getElementById('store-status-icon-box');
@@ -1543,15 +1705,17 @@
             const livePill = document.getElementById('mystore-live-status-pill');
             const noteWrap = document.getElementById('store-holiday-note-wrap');
             const noteInput = document.getElementById('store-holiday-note-input');
+            const syncIndicator = document.getElementById('store-status-sync-indicator');
+            const saveBtn = document.getElementById('btn-save-store-status');
 
-            if (isOpen) {
+            if (activeDisplayOpen) {
                 if (card) card.className = 'rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3.5 transition-all space-y-2.5';
                 if (iconBox) {
                     iconBox.className = 'w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base shrink-0 shadow-2xs';
                     iconBox.innerHTML = '<i class="fa-solid fa-door-open"></i>';
                 }
                 if (subtext) {
-                    subtext.innerHTML = 'Currently <strong class="text-emerald-700">OPEN</strong> — Guests on <code class="font-mono bg-white px-1 rounded">guest.html</code> can browse &amp; order.';
+                    subtext.innerHTML = 'Status: <strong class="text-emerald-700">OPEN</strong> — Guests on <code class="font-mono bg-white px-1 rounded">guest.html</code> &amp; <code class="font-mono bg-white px-1 rounded">store.html</code> can browse &amp; order.';
                 }
                 if (btnOpen) {
                     btnOpen.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow-xs cursor-pointer';
@@ -1564,6 +1728,7 @@
                     livePill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>OPEN NOW</span>';
                 }
                 noteWrap?.classList.add('hidden');
+                syncIndicator?.classList.remove('hidden');
             } else {
                 if (card) card.className = 'rounded-2xl border-2 border-rose-200 bg-rose-50/70 p-3.5 transition-all space-y-2.5';
                 if (iconBox) {
@@ -1571,7 +1736,7 @@
                     iconBox.innerHTML = '<i class="fa-solid fa-plane-departure"></i>';
                 }
                 if (subtext) {
-                    subtext.innerHTML = 'Currently <strong class="text-rose-700">CLOSED (HOLIDAY)</strong> — Shown as Closed to guests on <code class="font-mono bg-white px-1 rounded">guest.html</code>.';
+                    subtext.innerHTML = 'Status: <strong class="text-rose-700">CLOSED (HOLIDAY)</strong> — Shown as Closed to guests on <code class="font-mono bg-white px-1 rounded">guest.html</code> &amp; <code class="font-mono bg-white px-1 rounded">store.html</code>.';
                 }
                 if (btnOpen) {
                     btnOpen.className = 'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 cursor-pointer';
@@ -1584,87 +1749,117 @@
                     livePill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>CLOSED (HOLIDAY)</span>';
                 }
                 noteWrap?.classList.remove('hidden');
+                syncIndicator?.classList.add('hidden');
                 if (noteInput && document.activeElement !== noteInput) {
                     noteInput.value = holidayNote;
                 }
             }
+
+            const hasUnsavedChange = pendingStoreOpenState !== null && pendingStoreOpenState !== savedOpen;
+            if (saveBtn) {
+                saveBtn.className = hasUnsavedChange
+                    ? 'px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 shadow-sm shrink-0 cursor-pointer animate-pulse'
+                    : 'px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 shadow-xs shrink-0 cursor-pointer transition';
+            }
+            if (syncIndicator) {
+                syncIndicator.innerHTML = hasUnsavedChange
+                    ? '<i class="fa-solid fa-triangle-exclamation text-amber-600"></i><span class="text-amber-800 font-bold">Unsaved change — click <strong>Save Store Status</strong> now!</span>'
+                    : `<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Saved &amp; active: <strong>${savedOpen ? 'OPEN' : 'CLOSED (Holiday)'}</strong> across guest.html &amp; store.html</span>`;
+            }
         }
 
-        async function setAdminStoreOpenStatus(isOpen) {
+        async function saveAndPersistStoreStatus() {
             const storeName = guestState.selectedShop;
             if (!storeName) return;
 
-            const holidayNote = document.getElementById('store-holiday-note-input')?.value.trim() || getStoreHolidayNote(storeName);
+            const finalIsOpen = (pendingStoreOpenState !== null)
+                ? Boolean(pendingStoreOpenState)
+                : getSavedStoreOpenStatus(storeName);
 
+            const holidayNote = document.getElementById('store-holiday-note-input')?.value.trim() || '';
+            const now = Date.now();
+            const storeLower = storeName.trim().toLowerCase();
+
+            // 1. Write to dedicated status registry (never overwritten by partial state updates)
+            writeStoreStatusRegistry(storeName, finalIsOpen, holidayNote, now);
+
+            // 2. Update window.state.storeSettings
             if (!window.state.storeSettings) window.state.storeSettings = {};
             window.state.storeSettings[storeName] = {
                 ...(window.state.storeSettings[storeName] || {}),
-                isStoreOpen: Boolean(isOpen),
-                holidayNote
+                isStoreOpen: finalIsOpen,
+                holidayNote,
+                statusUpdatedAt: now
             };
 
+            // 3. Update window.state.storeProfiles
             if (!window.state.storeProfiles) window.state.storeProfiles = {};
             window.state.storeProfiles[storeName] = {
                 ...(window.state.storeProfiles[storeName] || {}),
-                isStoreOpen: Boolean(isOpen),
-                holidayNote
+                isStoreOpen: finalIsOpen,
+                holidayNote,
+                statusUpdatedAt: now
             };
 
-            const storeLower = storeName.trim().toLowerCase();
+            // 4. Update matching admins and currentAdmin
             (window.state.admins || []).forEach(a => {
                 if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === storeLower) {
-                    a.isStoreOpen = Boolean(isOpen);
+                    a.isStoreOpen = finalIsOpen;
                     a.holidayNote = holidayNote;
+                    a.statusUpdatedAt = now;
                 }
             });
             if (window.state.currentAdmin && (window.state.currentAdmin.businessName || '').trim().toLowerCase() === storeLower) {
-                window.state.currentAdmin.isStoreOpen = Boolean(isOpen);
+                window.state.currentAdmin.isStoreOpen = finalIsOpen;
                 window.state.currentAdmin.holidayNote = holidayNote;
+                window.state.currentAdmin.statusUpdatedAt = now;
             }
 
+            // 5. Also update cmpos_active_account_context in localStorage so switching pages keeps it immediately
+            try {
+                const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                const ctx = ctxRaw ? JSON.parse(ctxRaw) : {};
+                if (ctx && typeof ctx === 'object') {
+                    ctx.isStoreOpen = finalIsOpen;
+                    ctx.holidayNote = holidayNote;
+                    ctx.statusUpdatedAt = now;
+                    if (ctx.storeProfile && typeof ctx.storeProfile === 'object') {
+                        ctx.storeProfile.isStoreOpen = finalIsOpen;
+                        ctx.storeProfile.holidayNote = holidayNote;
+                    }
+                    localStorage.setItem('cmpos_active_account_context', JSON.stringify(ctx));
+                }
+            } catch (_) {}
+
+            pendingStoreOpenState = null;
             window.persistLocalCacheOnly();
             renderStoreOpenCloseToggleUI(storeName);
 
-            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
-                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
-            } else {
-                saveState();
+            const saveBtn = document.getElementById('btn-save-store-status');
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Saving...</span>';
+            }
+
+            try {
+                if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                    await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+                } else {
+                    saveState();
+                }
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i><span>Save Store Status</span>';
+                }
             }
 
             showToast(
-                isOpen
-                    ? `${storeName} is now OPEN for guests!`
-                    : `${storeName} is now marked CLOSED (Holiday) on guest.html!`,
-                isOpen ? 'success' : 'warning'
+                finalIsOpen
+                    ? `Saved! ${storeName} is now OPEN on guest.html & store.html.`
+                    : `Saved! ${storeName} is now CLOSED (Holiday) on guest.html & store.html.`,
+                finalIsOpen ? 'success' : 'warning'
             );
-        }
-
-        async function saveStoreHolidayNote() {
-            const storeName = guestState.selectedShop;
-            if (!storeName) return;
-            const note = document.getElementById('store-holiday-note-input')?.value.trim() || '';
-
-            if (!window.state.storeSettings) window.state.storeSettings = {};
-            window.state.storeSettings[storeName] = {
-                ...(window.state.storeSettings[storeName] || {}),
-                isStoreOpen: getStoreOpenStatus(storeName),
-                holidayNote: note
-            };
-
-            if (!window.state.storeProfiles) window.state.storeProfiles = {};
-            window.state.storeProfiles[storeName] = {
-                ...(window.state.storeProfiles[storeName] || {}),
-                isStoreOpen: getStoreOpenStatus(storeName),
-                holidayNote: note
-            };
-
-            window.persistLocalCacheOnly();
-            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
-                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
-            } else {
-                saveState();
-            }
-            showToast('Holiday notice saved & synced to guest storefront!', 'success');
         }
 
         function parseCoverPositionString(posStr) {
@@ -2353,6 +2548,32 @@
                 }
             } catch (_) {}
 
+            // Hydrate from dedicated Store Status Registry so saved Open/Closed state is never lost
+            try {
+                const reg = readStoreStatusRegistry();
+                Object.values(reg).forEach(entry => {
+                    if (!entry || !entry.storeName) return;
+                    const sName = entry.storeName;
+                    const existing = window.state.storeSettings[sName] || {};
+                    const existingTs = Number(existing.statusUpdatedAt || 0);
+                    const regTs = Number(entry.statusUpdatedAt || 0);
+                    if (regTs >= existingTs) {
+                        window.state.storeSettings[sName] = {
+                            ...existing,
+                            isStoreOpen: Boolean(entry.isStoreOpen),
+                            holidayNote: entry.holidayNote || '',
+                            statusUpdatedAt: regTs
+                        };
+                        window.state.storeProfiles[sName] = {
+                            ...(window.state.storeProfiles[sName] || {}),
+                            isStoreOpen: Boolean(entry.isStoreOpen),
+                            holidayNote: entry.holidayNote || '',
+                            statusUpdatedAt: regTs
+                        };
+                    }
+                });
+            } catch (_) {}
+
             const shopParam = resolveShopNameFromQuery();
             if (shopParam) {
                 guestState.selectedShop = shopParam;
@@ -2689,6 +2910,7 @@
         function selectGuestMerchant(storeName) {
             markPortalGuestOffline();
             if (coverRepositionState.active) toggleCoverRepositionMode(false);
+            pendingStoreOpenState = null;
             guestState.selectedShop = storeName;
             guestState.selectedCategory = 'ALL';
             guestState.currentPage = 1;
@@ -3256,7 +3478,7 @@
         }, 15000);
 
         window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context' || e.key === PORTAL_GUEST_SESSION_KEY) {
+            if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY || e.key === 'cmpos_active_account_context' || e.key === PORTAL_GUEST_SESSION_KEY) {
                 loadSavedState();
                 window.renderMyStorePage();
                 window.refreshActiveGuestDropdown();
