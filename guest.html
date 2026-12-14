@@ -12,6 +12,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Leaflet CSS & JS for Interactive Map Pin -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <!-- Google Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -85,7 +88,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Logo, Status, Halal Status & Profile Sync -->
+    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Logo, Status, Halal Status, Riders & Profile Sync -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -128,9 +131,6 @@
         let usersCollectionRef = null;
         let storeProfilesColRef = null;
 
-        /**
-         * Validates and extracts a clean, cross-device compatible image URL or Base64 string.
-         */
         function extractValidUrl(val) {
             if (!val) return '';
             if (typeof val === 'string') {
@@ -149,12 +149,8 @@
             return '';
         }
 
-        function normalizeStoreKey(name) {
-            return String(name || '').trim().toLowerCase();
-        }
-
         function sanitizeStoreSlug(name) {
-            return normalizeStoreKey(name).replace(/[^a-z0-9_-]/g, '_') || 'default_store';
+            return String(name || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_') || 'default_store';
         }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
@@ -287,7 +283,9 @@
                             ...(typeof acc.isStoreOpen === 'boolean' && prevProf.isStoreOpen === undefined ? { isStoreOpen: acc.isStoreOpen } : {}),
                             ...(typeof acc.isOpen === 'boolean' && prevProf.isOpen === undefined ? { isOpen: acc.isOpen } : {}),
                             ...(acc.holidayNote && !prevProf.holidayNote ? { holidayNote: acc.holidayNote } : {}),
-                            ...(accHalal !== undefined && prevProf.halalStatus === undefined ? { halalStatus: accHalal } : {})
+                            ...(accHalal !== undefined && prevProf.halalStatus === undefined ? { halalStatus: accHalal } : {}),
+                            ...(acc.businessCity && !prevProf.businessCity ? { businessCity: acc.businessCity } : {}),
+                            ...(acc.businessAddress && !prevProf.businessAddress ? { businessAddress: acc.businessAddress } : {})
                         };
                         window.state.storeProfiles[sName] = nextProf;
                         window.state.storeProfiles[sLower] = nextProf;
@@ -328,8 +326,7 @@
                     canvas.height = Math.max(1, Math.round(img.height * scale));
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    const webpData = canvas.toDataURL('image/webp', quality);
-                    resolve(webpData);
+                    resolve(canvas.toDataURL('image/webp', quality));
                 };
                 img.onerror = (err) => {
                     URL.revokeObjectURL(tempUrl);
@@ -383,11 +380,17 @@
                     if (typeof window.ensureValidGuestSelectedShop === 'function') {
                         window.ensureValidGuestSelectedShop();
                     }
+                    if (typeof window.populatePartnerStoreSelects === 'function') {
+                        window.populatePartnerStoreSelects();
+                    }
                     if (typeof window.renderGuestMerchantDirectory === 'function') {
                         window.renderGuestMerchantDirectory();
                     }
-                    if (typeof window.renderGuestStorefront === 'function') {
-                        window.renderGuestStorefront();
+                    if (typeof window.renderCustomerHub === 'function') {
+                        window.renderCustomerHub();
+                    }
+                    if (typeof window.renderRiderHub === 'function') {
+                        window.renderRiderHub();
                     }
                 };
 
@@ -428,6 +431,20 @@
                         if (data.hiredCodPartners && typeof data.hiredCodPartners === 'object') {
                             window.state.hiredCodPartners = { ...window.state.hiredCodPartners, ...data.hiredCodPartners };
                         }
+                        if (Array.isArray(data.registeredRiders)) {
+                            window.state.registeredRiders = mergeByKey(
+                                window.state.registeredRiders,
+                                data.registeredRiders,
+                                r => (r.email || r.username || '').toLowerCase()
+                            );
+                        }
+                        if (Array.isArray(data.registeredCustomers)) {
+                            window.state.registeredCustomers = mergeByKey(
+                                window.state.registeredCustomers,
+                                data.registeredCustomers,
+                                c => (c.email || c.username || '').toLowerCase()
+                            );
+                        }
                         if (data.storeDecorations && typeof data.storeDecorations === 'object') {
                             mergeStoreMediaObjects(window.state.storeDecorations, data.storeDecorations);
                         }
@@ -465,7 +482,6 @@
                         if (typeof window.persistLocalCacheOnly === 'function') {
                             window.persistLocalCacheOnly();
                         }
-                        if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
                         refreshGuestSelectionAndViews();
                     } finally {
                         isApplyingRemote = false;
@@ -588,19 +604,10 @@
                         getDoc(storeMediaDocRef).catch(() => null),
                         getDoc(imageVaultDocRef).catch(() => null)
                     ]);
-                    if (initialSnap && initialSnap.exists()) {
-                        applyCloudPayload(initialSnap.data());
-                    }
-                    if (mediaSnap && mediaSnap.exists()) {
-                        applyStoreMediaPayload(mediaSnap.data());
-                    }
-                    if (vaultSnap && vaultSnap.exists()) {
-                        applyImageVaultPayload(vaultSnap.data());
-                    }
-                    await Promise.all([
-                        pullAllAccountDocs(),
-                        pullAllStoreProfileDocs()
-                    ]);
+                    if (initialSnap && initialSnap.exists()) applyCloudPayload(initialSnap.data());
+                    if (mediaSnap && mediaSnap.exists()) applyStoreMediaPayload(mediaSnap.data());
+                    if (vaultSnap && vaultSnap.exists()) applyImageVaultPayload(vaultSnap.data());
+                    await Promise.all([pullAllAccountDocs(), pullAllStoreProfileDocs()]);
 
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
@@ -668,10 +675,7 @@
                             const ms = await getDoc(storeMediaDocRef);
                             if (ms.exists()) applyStoreMediaPayload(ms.data());
                         }
-                        await Promise.all([
-                            pullAllAccountDocs(),
-                            pullAllStoreProfileDocs()
-                        ]);
+                        await Promise.all([pullAllAccountDocs(), pullAllStoreProfileDocs()]);
                     } catch (err) {
                         console.warn('Cloud pull notice:', err);
                     }
@@ -687,6 +691,9 @@
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
                             activeGuests: window.state.activeGuests || [],
+                            hiredCodPartners: window.state.hiredCodPartners || {},
+                            registeredRiders: window.state.registeredRiders || [],
+                            registeredCustomers: window.state.registeredCustomers || [],
                             storeLogos: window.state.storeLogos || {},
                             storeProfiles: window.state.storeProfiles || {},
                             updatedAt: Date.now()
@@ -716,7 +723,6 @@
                     }
 
                     let resolvedMediaUrl = '';
-
                     if (file instanceof File) {
                         if (storage) {
                             try {
@@ -837,7 +843,196 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- GUEST STOREFRONT & MERCHANT DIRECTORY VIEW                            -->
+    <!-- SIGN UP AS RIDER / CUSTOMER MODAL (WITH PASSWORD EYE ICON)            -->
+    <!-- ===================================================================== -->
+    <div id="auth-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-brandDark/50 backdrop-blur-xs">
+        <div class="bg-white rounded-[32px] max-w-md w-full overflow-hidden shadow-2xl animate-view">
+            <!-- Yellow Top Banner -->
+            <div class="bg-brandYellow p-6 relative">
+                <button type="button" onclick="closeAuthModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/50 hover:bg-white flex items-center justify-center text-brandDark text-xs transition-all">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <div class="inline-flex items-center gap-1.5 bg-brandDark text-white text-[10px] font-bold px-3 py-1 rounded-full mb-2">
+                    <i class="fa-solid fa-motorcycle text-brandYellow"></i>
+                    <span>DELIVERY &amp; CUSTOMER SIGN UP</span>
+                </div>
+                <h2 class="text-2xl font-extrabold text-brandDark">Join My Business cmPOS</h2>
+                <p class="text-xs text-brandDark/80 mt-1">Sign up with your username, email, and password to deliver or order meals.</p>
+            </div>
+
+            <div class="p-6">
+                <!-- Role Selector -->
+                <div class="grid grid-cols-2 gap-2 p-1.5 bg-brandSurface rounded-2xl mb-4 border border-gray-100">
+                    <button type="button" id="modal-role-delivery" onclick="selectModalRole('Delivery Partner')" class="py-2.5 rounded-xl bg-brandGreen text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all">
+                        <i class="fa-solid fa-motorcycle"></i> Delivery Rider
+                    </button>
+                    <button type="button" id="modal-role-customer" onclick="selectModalRole('Customer')" class="py-2.5 rounded-xl text-gray-500 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all">
+                        <i class="fa-solid fa-bag-shopping"></i> Customer
+                    </button>
+                </div>
+
+                <form onsubmit="handleDesktopSignUp(event)" class="space-y-3.5">
+                    <input type="hidden" id="modal-signup-role" value="Delivery Partner">
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1">Username</label>
+                        <input id="modal-username" type="text" required placeholder="e.g. daniel_rider" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1">Email Address</label>
+                        <input id="modal-email" type="email" required placeholder="rider@cmposhub.com" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1">Password</label>
+                        <div class="relative">
+                            <input id="modal-password" type="password" required minlength="6" placeholder="Minimum 6 characters" class="w-full pl-4 pr-11 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
+                            <button type="button" onclick="togglePasswordVisibility('modal-password', 'modal-password-eye')" aria-label="Toggle Password Visibility" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-brandDark p-1 transition-colors">
+                                <i id="modal-password-eye" class="fa-solid fa-eye text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-full bg-brandDark hover:bg-black text-white font-bold text-sm shadow-lg transition-all">
+                        Create Account &amp; Continue
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- RIDER ONBOARDING & LOCATION PIN SETUP MODAL (AFTER RIDER SIGN UP)     -->
+    <!-- ===================================================================== -->
+    <div id="rider-setup-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-brandDark/60 backdrop-blur-xs overflow-y-auto">
+        <div class="bg-white rounded-[32px] max-w-2xl w-full overflow-hidden shadow-2xl animate-view my-auto max-h-[92vh] flex flex-col">
+            <!-- Header -->
+            <div class="bg-brandDark text-white px-6 py-5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-2xl bg-brandGreen text-brandDark flex items-center justify-center text-lg font-black">
+                        <i class="fa-solid fa-motorcycle"></i>
+                    </span>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black">Complete COD Rider &amp; Store Partner Setup</h3>
+                        <p class="text-[11px] text-gray-300">Pin your location to auto-match with nearby registered stores in your city</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeRiderSetupModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white text-xs">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Scrollable Form Body -->
+            <form onsubmit="saveRiderOnboardingSetup(event)" class="p-6 overflow-y-auto space-y-5 flex-1">
+                <!-- COD Delivery Partner Settings -->
+                <div id="es-cod-partner-fields" class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+                    <div class="text-xs font-extrabold text-amber-950 flex items-center justify-between">
+                        <span><i class="fa-solid fa-motorcycle mr-1"></i> Registered COD Delivery Partner Settings</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-200/80 text-amber-950 text-[10px]">RM Currency</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="es-cod-company" class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Rider / Courier Company Name *</label>
+                            <input type="text" id="es-cod-company" required placeholder="e.g. Kilat Express Rider (KL/Selangor)" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs font-bold outline-none focus:border-brandGreen">
+                        </div>
+                        <div>
+                            <label for="es-cod-rate" class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Your COD Delivery Rate (RM) — Controlled Only By You *</label>
+                            <input type="number" step="0.50" min="0" id="es-cod-rate" required value="8.00" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-extrabold text-emerald-700 outline-none focus:border-brandGreen">
+                        </div>
+                    </div>
+
+                    <!-- Partner with Registered Store + Optional Commission/Tips -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-200/70">
+                        <div>
+                            <label for="es-partner-store" class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Partner With Registered Store *</label>
+                            <select id="es-partner-store" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs font-bold text-brandDark outline-none focus:border-brandGreen">
+                                <option value="">-- Select Registered Store --</option>
+                            </select>
+                            <p id="es-nearby-store-hint" class="text-[10px] text-amber-800 mt-1 font-medium">Use "Mark My Location" below to auto-match stores in your city.</p>
+                        </div>
+                        <div>
+                            <label for="es-optional-commission" class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Commission / Tips (Customer or Store) <span class="text-amber-700 font-normal">(Optional)</span></label>
+                            <input type="text" id="es-optional-commission" placeholder="e.g. Optional customer tips or 5% store bonus" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs font-semibold outline-none focus:border-brandGreen">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Business Address & Location Pin Section -->
+                <div id="es-location-pin-section" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                            <i class="fa-solid fa-location-dot text-rose-500"></i> Rider Base Address &amp; Location Pin
+                        </span>
+                        <button type="button" id="es-mark-location-btn" onclick="markMyLocationCrossPlatform()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                            <i class="fa-solid fa-location-dot"></i>
+                            <span>Mark My Location</span>
+                        </button>
+                    </div>
+
+                    <div>
+                        <label for="es-business-address" class="block text-[11px] font-bold text-slate-600 mb-1">Base / Pickup Address</label>
+                        <input type="text" id="es-business-address" placeholder="e.g., No. 12, Jalan Bukit Bintang" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label for="es-business-city" class="block text-[11px] font-bold text-slate-600 mb-1">City (Auto-matches Nearby Stores)</label>
+                            <input type="text" id="es-business-city" oninput="autoMatchStoresByCity(this.value)" placeholder="e.g., Kuala Lumpur" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                        </div>
+                        <div>
+                            <label for="es-business-state" class="block text-[11px] font-bold text-slate-600 mb-1">State</label>
+                            <input type="text" id="es-business-state" placeholder="e.g., Wilayah Persekutuan / Selangor" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                        </div>
+                        <div>
+                            <label for="es-business-region" class="block text-[11px] font-bold text-slate-600 mb-1">Region / Country</label>
+                            <input type="text" id="es-business-region" placeholder="e.g., Malaysia / Klang Valley / Southeast Asia" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                        </div>
+                        <div>
+                            <label for="es-business-postal" class="block text-[11px] font-bold text-slate-600 mb-1">Postal Code</label>
+                            <input type="text" id="es-business-postal" placeholder="e.g., 55100" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 pt-1 border-t border-slate-200/80">
+                        <div class="flex flex-wrap items-center justify-between gap-1">
+                            <label for="es-business-coords" class="block text-[11px] font-bold text-slate-600">
+                                Location Coordinates / Google Map Pin
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="searchAddressOnEditStoreMap()" class="text-[11px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Address
+                                </button>
+                                <a id="es-open-gmaps-link" href="https://www.google.com/maps/search/?api=1&amp;query=3.147800%2C%20101.711300" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1">
+                                    <i class="fa-brands fa-google"></i> Open Google Maps
+                                </a>
+                            </div>
+                        </div>
+
+                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or paste Google Maps link" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
+
+                        <!-- Interactive Leaflet Map Pin Box -->
+                        <div class="rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-100">
+                            <div id="es-location-map" class="w-full h-48 z-0"></div>
+                            <div class="px-3 py-1.5 bg-white border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
+                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Tap map or drag pin to mark exact location</span>
+                                <span id="es-map-coord-badge" class="font-mono font-bold text-slate-700">3.147800, 101.711300</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" onclick="closeRiderSetupModal()" class="px-5 py-3 rounded-full bg-brandSurface hover:bg-gray-200 text-brandDark font-bold text-xs transition-all">
+                        Skip for Now
+                    </button>
+                    <button type="submit" class="px-7 py-3 rounded-full bg-brandGreen hover:bg-brandGreenDark text-brandDark font-extrabold text-xs shadow-lg transition-all flex items-center gap-2">
+                        <i class="fa-solid fa-check-circle"></i>
+                        <span>Save Rider Profile &amp; Go Online</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN APPLICATION CONTAINER                                            -->
     <!-- ===================================================================== -->
     <div id="view-guest" class="flex-1 flex flex-col bg-brandSurface">
         <!-- Guest Top Desktop Navigation Bar -->
@@ -848,7 +1043,7 @@
                     <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalPage(event)" class="w-10 h-10 rounded-full bg-brandSurface hover:bg-gray-200 border border-gray-200 text-brandDark flex items-center justify-center transition-all" aria-label="Back to Portal">
                         <i class="fa-solid fa-arrow-left text-xs"></i>
                     </a>
-                    <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-3 cursor-pointer" onclick="switchGuestTab('stores')">
                         <div class="w-11 h-11 rounded-2xl bg-brandOrange text-white font-black text-lg flex items-center justify-center shadow-sm">
                             <i class="fa-solid fa-store"></i>
                         </div>
@@ -886,8 +1081,10 @@
             </div>
         </header>
 
-        <!-- Guest Merchant Directory Content -->
-        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-view">
+        <!-- ================================================================= -->
+        <!-- TAB 1: GUEST MERCHANT DIRECTORY VIEW                              -->
+        <!-- ================================================================= -->
+        <main id="tab-content-stores" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-view">
             <!-- Signature Hero & Highlight Cards -->
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Emerald Green Hero Banner -->
@@ -903,18 +1100,19 @@
                             Click a registered store card below to browse their applied menu, check live opening status, and place your order seamlessly.
                         </p>
                         <div class="pt-1 flex flex-wrap items-center gap-2.5">
-                            <span class="px-4 py-2 rounded-full bg-brandDark text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-sm">
+                            <span class="px-5 py-2.5 rounded-full bg-brandDark text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm">
                                 <i class="fa-solid fa-store text-brandYellow"></i>
                                 <span id="guest-active-merchant-badge">Select a Store Below</span>
                             </span>
-                            <span class="px-4 py-2 rounded-full bg-white text-brandDark text-xs font-bold shadow-xs">
-                                Dine In • Walk In • Takeaway
-                            </span>
+                            <button type="button" onclick="openAuthModal()" class="px-5 py-2.5 rounded-full bg-white text-brandDark font-bold text-xs shadow-sm hover:bg-gray-50 transition-all inline-flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-motorcycle text-brandOrange"></i>
+                                <span>Sign Up as Rider/Customer</span>
+                            </button>
+                            <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-2.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all inline-flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-gauge-high"></i>
+                                <span id="hero-open-hub-label">Open My Hub</span>
+                            </button>
                         </div>
-                    </div>
-
-                    <div class="hidden sm:flex w-28 h-28 rounded-[28px] bg-white/30 backdrop-blur-xs border-2 border-white/50 items-center justify-center text-brandDark text-4xl shadow-lg shrink-0 z-10">
-                        <i class="fa-solid fa-utensils"></i>
                     </div>
                 </div>
 
@@ -928,9 +1126,6 @@
                             <h3 data-i18n="liveStatusCardTitle" class="text-lg font-black text-brandDark leading-snug">Real-Time Open &amp; Halal Info</h3>
                             <p data-i18n="liveStatusCardSub" class="text-xs font-semibold text-brandDark/80">Updated directly by each merchant</p>
                         </div>
-                        <div class="w-12 h-12 rounded-2xl bg-white text-brandDark flex items-center justify-center text-lg shadow-xs shrink-0">
-                            <i class="fa-solid fa-circle-check text-brandGreenDark"></i>
-                        </div>
                     </div>
                 </div>
             </section>
@@ -942,9 +1137,8 @@
                         <h2 data-i18n="selectMerchantHeading" class="text-2xl font-black text-brandDark tracking-tight">Select a Registered Store</h2>
                         <p data-i18n="selectMerchantSub" class="text-xs text-gray-500 mt-0.5">Click an underlined registered store name below to browse their applied menu &amp; place an order</p>
                     </div>
-
-                    <!-- Filter Pills (All / Open Only / Halal) + Mobile Search -->
-                    <div class="flex flex-wrap items-center gap-2">
+                    <!-- Filter Pills (All / Open Now + Dynamic Categories from Edit/Add Product & Edit/Add Menu in mystore.html) + Mobile Search -->
+                    <div id="guest-directory-filter-bar" class="flex flex-wrap items-center gap-2">
                         <div class="md:hidden relative w-full sm:w-56">
                             <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
                             <input
@@ -960,15 +1154,195 @@
                         <button type="button" onclick="setStoreFilter('OPEN')" data-filter-btn="OPEN" class="px-4 py-2 rounded-full bg-white text-brandDark border border-gray-200 hover:border-brandGreen text-xs font-bold transition-all">
                             <span data-i18n="filterOpen">Open Now</span>
                         </button>
-                        <button type="button" onclick="setStoreFilter('HALAL')" data-filter-btn="HALAL" class="px-4 py-2 rounded-full bg-white text-brandDark border border-gray-200 hover:border-brandGreen text-xs font-bold transition-all">
-                            <span data-i18n="halalLabel">Halal</span>
+                        <div id="guest-dynamic-category-pills" class="flex flex-wrap items-center gap-2"></div>
+                    </div>
+                </div>
+
+                <!-- 3-Column Clean Store Grid -->
+                <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </section>
+        </main>
+
+        <!-- ================================================================= -->
+        <!-- TAB 2: RIDER HUB (SHOWN AFTER RIDER SIGN UP / SIGN IN)            -->
+        <!-- ================================================================= -->
+        <main id="tab-content-rider" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-view">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="switchGuestTab('stores')" class="px-4 py-2 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs">
+                        <i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Stores
+                    </button>
+                    <div>
+                        <h1 class="text-2xl font-black text-brandDark">COD Delivery Rider Hub</h1>
+                        <p class="text-xs text-gray-500">Manage duty status, partnered store assignments, and RM delivery earnings</p>
+                    </div>
+                </div>
+                <button type="button" onclick="openRiderSetupModal()" class="px-5 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-location-dot text-brandGreen"></i> Edit Location Pin &amp; Store Partner
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Left 6 Cols: Rider Profile, Duty Status & Earnings -->
+                <div class="lg:col-span-6 space-y-6">
+                    <div class="bg-brandGreen rounded-[32px] p-8 text-white shadow-card">
+                        <div class="flex items-center gap-4">
+                            <div id="rider-avatar-initials" class="w-16 h-16 rounded-2xl bg-brandDark text-brandYellow flex items-center justify-center text-2xl font-black uppercase">
+                                DR
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <span id="rider-role-badge" class="px-3 py-1 rounded-full bg-brandDark/20 text-[11px] font-bold uppercase tracking-wider">
+                                    Delivery Partner
+                                </span>
+                                <h2 id="rider-display-username" class="text-2xl font-black mt-1 truncate">@daniel_rider</h2>
+                                <p id="rider-display-email" class="text-xs text-white/90 truncate">rider@cmposhub.com</p>
+                            </div>
+                        </div>
+
+                        <!-- Partner Store & Location Summary -->
+                        <div class="mt-5 p-4 rounded-2xl bg-brandDark/15 space-y-1.5 text-xs">
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Courier Company:</span>
+                                <span id="rider-company-display" class="font-extrabold text-right">Kilat Express Rider</span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Partnered Store:</span>
+                                <span id="rider-partner-store-display" class="font-extrabold text-brandYellow text-right">All Nearby Stores</span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Base City / Pin:</span>
+                                <span id="rider-city-display" class="font-bold text-right">Kuala Lumpur (3.1478, 101.7113)</span>
+                            </div>
+                            <div id="rider-commission-row" class="hidden flex justify-between gap-2">
+                                <span class="text-white/80">Commission / Tips:</span>
+                                <span id="rider-commission-display" class="font-bold text-right"></span>
+                            </div>
+                        </div>
+
+                        <div class="mt-6 pt-5 border-t border-white/25 flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-extrabold">Delivery Duty Status</p>
+                                <p id="rider-duty-subtext" class="text-xs text-white/85">Online &amp; accepting nearby orders</p>
+                            </div>
+                            <button type="button" id="rider-status-toggle-btn" onclick="toggleRiderStatus()" class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-brandDark text-brandGreen transition-all shadow-sm">
+                                ONLINE
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="p-5 rounded-3xl bg-brandYellow/25 border border-brandYellow/40">
+                            <p class="text-[11px] font-bold text-brandDark/70">Today's Deliveries</p>
+                            <p id="rider-trips-count" class="text-2xl sm:text-3xl font-black text-brandDark mt-1">14 Trips</p>
+                        </div>
+                        <div class="p-5 rounded-3xl bg-brandOrange/15 border border-brandOrange/30">
+                            <p class="text-[11px] font-bold text-brandDark/70">Rider Earnings</p>
+                            <p id="rider-earnings-amount" class="text-2xl sm:text-3xl font-black text-brandDark mt-1">RM 84.50</p>
+                        </div>
+                        <div class="p-5 rounded-3xl bg-emerald-50 border border-emerald-200">
+                            <p class="text-[11px] font-bold text-emerald-900/70">Your COD Rate</p>
+                            <p id="rider-cod-rate-display" class="text-2xl sm:text-3xl font-black text-emerald-700 mt-1">RM 8.00</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right 6 Cols: Register Delivery Partner or Customer Form (No Duplication) -->
+                <div class="lg:col-span-6 bg-white rounded-[32px] p-8 border border-gray-100 shadow-card">
+                    <h2 class="text-xl font-black text-brandDark">Register Delivery Partner or Customer</h2>
+                    <p class="text-xs text-gray-500 mt-1 mb-5">Create or switch an account using username, email, and password (prevents duplicate accounts).</p>
+
+                    <form onsubmit="handleInlineRiderSignUp(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-brandDark mb-1.5">Account Role</label>
+                            <select id="inline-role" onchange="toggleInlineRiderFields(this.value)" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                                <option value="Delivery Partner">Delivery Partner (Courier Rider)</option>
+                                <option value="Customer">Customer</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-brandDark mb-1.5">Username</label>
+                            <input id="inline-username" type="text" required placeholder="e.g. alex_courier" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-brandDark mb-1.5">Email Address</label>
+                            <input id="inline-email" type="email" required placeholder="alex@cmposhub.com" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-brandDark mb-1.5">Password</label>
+                            <div class="relative">
+                                <input id="inline-password" type="password" required minlength="6" placeholder="Minimum 6 characters" class="w-full pl-4 pr-11 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen">
+                                <button type="button" onclick="togglePasswordVisibility('inline-password', 'inline-password-eye')" aria-label="Toggle Password Visibility" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-brandDark p-1 transition-colors">
+                                    <i id="inline-password-eye" class="fa-solid fa-eye text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Quick Store Partner Select inside Inline Registration when Delivery Partner is chosen -->
+                        <div id="inline-rider-extra-box" class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-amber-950 mb-1">Partner Registered Store</label>
+                                    <select id="inline-partner-store" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                                        <option value="">-- Any Registered Store --</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-amber-950 mb-1">Commission / Tips <span class="font-normal text-amber-800">(Optional)</span></label>
+                                    <input id="inline-commission" type="text" placeholder="e.g. Customer tips / Store bonus" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-medium focus:outline-none focus:border-brandGreen">
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full py-4 rounded-full bg-brandDark hover:bg-black text-white font-bold text-sm shadow-lg transition-all">
+                            Save &amp; Sign In
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </main>
+
+        <!-- ================================================================= -->
+        <!-- TAB 3: CUSTOMER HUB (SHOWN AFTER CUSTOMER SIGN UP / SIGN IN)      -->
+        <!-- ================================================================= -->
+        <main id="tab-content-customer" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-view">
+            <div class="max-w-5xl mx-auto space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <button type="button" onclick="switchGuestTab('stores')" class="px-4 py-2 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs shrink-0">
+                            <i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Stores
+                        </button>
+                        <div>
+                            <h1 class="text-2xl font-black text-brandDark">Your Orders &amp; Live Tracking</h1>
+                            <p class="text-xs text-gray-500">Select any order to inspect live COD courier status &amp; store category items</p>
+                        </div>
+                    </div>
+
+                    <!-- Filter Tracked Orders by Store & Admin Store Categories -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="customer-store-filter" onchange="renderCustomerHub()" class="px-3.5 py-2 rounded-full bg-white border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                            <option value="ALL">All Registered Stores</option>
+                        </select>
+                        <button type="button" onclick="openNewCodRequestModal()" class="px-4 py-2 rounded-full bg-brandGreen hover:bg-brandGreenDark text-brandDark text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-all">
+                            <i class="fa-solid fa-motorcycle"></i> Request COD Delivery
                         </button>
                     </div>
                 </div>
 
-                <!-- 3-Column Clean Store Grid (No Wishlist Heart Icons, No Ratings, No USD) -->
-                <div id="guest-merchant-directory-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
-            </section>
+                <!-- Dynamic Category Pills from Admin's mystore.html -->
+                <div id="customer-category-pills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Left 7 Cols: Order List -->
+                    <div id="customer-orders-list" class="lg:col-span-7 space-y-3"></div>
+
+                    <!-- Right 5 Cols: Active Order Detail Panel -->
+                    <div class="lg:col-span-5">
+                        <div id="customer-active-order-panel" class="bg-white rounded-3xl p-6 border border-gray-100 shadow-card space-y-5 sticky top-28">
+                            <!-- Populated dynamically by renderCustomerHub() -->
+                        </div>
+                    </div>
+                </div>
+            </div>
         </main>
 
         <!-- Clean Desktop Footer -->
@@ -991,13 +1365,55 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- GUEST DIRECTORY JAVASCRIPT LOGIC (REDIRECTS TO guest/store.html?{storename}) -->
+    <!-- REQUEST COD RIDER DELIVERY MODAL (FOR CUSTOMERS)                      -->
+    <!-- ===================================================================== -->
+    <div id="cod-request-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-brandDark/50 backdrop-blur-xs">
+        <div class="bg-white rounded-[32px] max-w-md w-full overflow-hidden shadow-2xl animate-view">
+            <div class="bg-brandGreen p-6 relative">
+                <button type="button" onclick="closeNewCodRequestModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/50 hover:bg-white flex items-center justify-center text-brandDark text-xs">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <span class="inline-flex items-center gap-1.5 bg-brandDark text-white text-[10px] font-bold px-3 py-1 rounded-full mb-2">
+                    <i class="fa-solid fa-motorcycle text-brandYellow"></i> COD RIDER DISPATCH
+                </span>
+                <h2 class="text-xl font-black text-brandDark">Request COD Rider Delivery</h2>
+                <p class="text-xs text-brandDark/85 mt-1">Select a store &amp; item category set by the store admin.</p>
+            </div>
+            <form onsubmit="submitCustomerCodOrder(event)" class="p-6 space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1">Select Registered Store *</label>
+                    <select id="cod-order-store" required onchange="syncCodOrderModalItems()" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1">Select Item (Synced from Store Menu) *</label>
+                    <select id="cod-order-item" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1">Delivery Destination Address *</label>
+                    <input id="cod-order-destination" type="text" required placeholder="e.g. 23th Street, Bukit Bintang, Kuala Lumpur" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-semibold focus:outline-none focus:border-brandGreen">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1">Optional Rider Tips (RM) <span class="font-normal text-gray-400">(Optional)</span></label>
+                    <input id="cod-order-tip" type="number" min="0" step="0.50" placeholder="0.00" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold focus:outline-none focus:border-brandGreen">
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-full bg-brandDark hover:bg-black text-white font-bold text-xs shadow-lg transition-all">
+                    Place COD Order &amp; Track Live
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- COMPLETE APPLICATION JAVASCRIPT LOGIC                                 -->
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
         const STORE_STATUS_REGISTRY_KEY = 'cmpos_store_status_registry_v1';
         const STORE_PROFILES_REGISTRY_KEY = 'cmpos_store_profiles_registry_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
+        const CURRENT_ROLE_SESSION_KEY = 'cmpos_guest_rider_customer_session_v1';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
@@ -1077,6 +1493,8 @@
             chatMessages: [],
             activeGuests: [],
             hiredCodPartners: {},
+            registeredRiders: [],
+            registeredCustomers: [],
             storeDecorations: {},
             storeProfiles: {},
             storeLogos: {},
@@ -1092,11 +1510,975 @@
         let guestState = {
             selectedShop: '',
             searchQuery: '',
-            filterMode: 'ALL' // ALL | OPEN | HALAL
+            filterMode: 'ALL',
+            activeTab: 'stores',
+            selectedOrderIdx: 1,
+            selectedCategoryFilter: 'ALL'
         };
 
-        let currentGuestIdentity = null;
+        let currentUserSession = {
+            role: '',
+            username: '',
+            email: '',
+            isSignedIn: false,
+            isOnline: true,
+            trips: 14,
+            earnings: 84.50,
+            codCompany: 'Kilat Express Rider (KL/Selangor)',
+            codRate: 8.00,
+            partnerStore: '',
+            commissionNote: '',
+            address: '23th Street, Bukit Bintang',
+            city: 'Kuala Lumpur',
+            state: 'Wilayah Persekutuan',
+            region: 'Malaysia',
+            postal: '55100',
+            lat: 3.147800,
+            lng: 101.711300
+        };
 
+        // Default Tracked Orders aligned with store categories & RM pricing
+        let trackedOrdersList = [
+            {
+                orderNumber: 'ORD-882',
+                itemName: 'Crispy Cheese Burger',
+                category: 'Burgers',
+                storeName: 'My Business cmPOS',
+                status: 'Ready for pickup',
+                etaText: 'Ready for pickup • Merchant Hub',
+                price: 12.50,
+                image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=300&q=80',
+                riderUsername: '@daniel_rider',
+                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
+                paymentMethod: 'COD (Cash on Delivery)'
+            },
+            {
+                orderNumber: 'ORD-883',
+                itemName: 'Sauce Hot Dogs',
+                category: 'Snacks & Sides',
+                storeName: 'My Business cmPOS',
+                status: 'On the Way',
+                etaText: 'Out for delivery • 12 mins away',
+                price: 9.00,
+                image: 'https://images.unsplash.com/photo-1619740455993-9e612b1af08a?auto=format&fit=crop&w=300&q=80',
+                riderUsername: '@daniel_rider',
+                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
+                paymentMethod: 'COD (Cash on Delivery)'
+            },
+            {
+                orderNumber: 'ORD-884',
+                itemName: 'Crispy Skewered Nuggets',
+                category: 'Snacks & Sides',
+                storeName: 'My Business cmPOS',
+                status: 'Delivered',
+                etaText: 'Delivered • Yesterday',
+                price: 8.50,
+                image: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=300&q=80',
+                riderUsername: '@daniel_rider',
+                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
+                paymentMethod: 'COD (Cash on Delivery)'
+            },
+            {
+                orderNumber: 'ORD-885',
+                itemName: 'Gourmet Club Sandwich',
+                category: 'Sandwiches',
+                storeName: 'My Business cmPOS',
+                status: 'Delivered',
+                etaText: 'Delivered • 2 days ago',
+                price: 11.20,
+                image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=300&q=80',
+                riderUsername: '@daniel_rider',
+                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
+                paymentMethod: 'COD (Cash on Delivery)'
+            },
+            {
+                orderNumber: 'ORD-886',
+                itemName: 'Lotus Sushi 6 Piece',
+                category: 'Japanese',
+                storeName: 'My Business cmPOS',
+                status: 'Delivered',
+                etaText: 'Delivered • Dec 10',
+                price: 16.00,
+                image: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=300&q=80',
+                riderUsername: '@daniel_rider',
+                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
+                paymentMethod: 'COD (Cash on Delivery)'
+            }
+        ];
+
+        let currentGuestIdentity = null;
+        let esMapInstance = null;
+        let esMapMarker = null;
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-brandOrange text-white' : 'bg-brandDark text-white';
+            const iconClass = type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check text-brandGreen';
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2.5 animate-view ${bgClass}`;
+            toast.innerHTML = `<i class="fa-solid ${iconClass}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        function togglePasswordVisibility(inputId, iconId) {
+            const input = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
+            if (!input || !icon) return;
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.remove('fa-eye');
+                icon.classList.add('fa-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.remove('fa-eye-slash');
+                icon.classList.add('fa-eye');
+            }
+        }
+
+        function switchGuestTab(tabName) {
+            // Only allow Rider Hub or Customer Hub if signed up / signed in
+            if ((tabName === 'rider' || tabName === 'customer') && !currentUserSession.isSignedIn) {
+                openAuthModal(tabName === 'rider' ? 'Delivery Partner' : 'Customer');
+                return;
+            }
+            guestState.activeTab = tabName;
+            ['stores', 'rider', 'customer'].forEach(t => {
+                const contentEl = document.getElementById(`tab-content-${t}`);
+                if (contentEl) contentEl.classList.toggle('hidden', t !== tabName);
+            });
+
+            if (tabName === 'rider') window.renderRiderHub();
+            if (tabName === 'customer') window.renderCustomerHub();
+            if (tabName === 'stores') window.renderGuestMerchantDirectory();
+        }
+
+        function openAuthModal(defaultRole = 'Delivery Partner') {
+            const modal = document.getElementById('auth-modal');
+            if (!modal) return;
+            selectModalRole(defaultRole);
+            modal.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function selectModalRole(role) {
+            const hiddenInput = document.getElementById('modal-signup-role');
+            const riderBtn = document.getElementById('modal-role-delivery');
+            const custBtn = document.getElementById('modal-role-customer');
+            if (hiddenInput) hiddenInput.value = role;
+
+            if (riderBtn && custBtn) {
+                if (role === 'Delivery Partner') {
+                    riderBtn.className = 'py-2.5 rounded-xl bg-brandGreen text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all';
+                    custBtn.className = 'py-2.5 rounded-xl text-gray-500 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all';
+                } else {
+                    custBtn.className = 'py-2.5 rounded-xl bg-brandGreen text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all';
+                    riderBtn.className = 'py-2.5 rounded-xl text-gray-500 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all';
+                }
+            }
+        }
+
+        function upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore = '', commissionNote = '' }) {
+            const cleanUsername = String(username || '').trim().replace(/^@+/, '');
+            const cleanEmail = String(email || '').trim().toLowerCase();
+
+            if (!Array.isArray(window.state.registeredRiders)) window.state.registeredRiders = [];
+            if (!Array.isArray(window.state.registeredCustomers)) window.state.registeredCustomers = [];
+
+            const targetList = role === 'Delivery Partner'
+                ? window.state.registeredRiders
+                : window.state.registeredCustomers;
+
+            const record = {
+                role,
+                username: cleanUsername,
+                email: cleanEmail,
+                password: String(password || ''),
+                partnerStore,
+                commissionNote,
+                updatedAt: Date.now()
+            };
+
+            const existingIdx = targetList.findIndex(acc =>
+                (acc.email && acc.email.toLowerCase() === cleanEmail) ||
+                (acc.username && acc.username.toLowerCase() === cleanUsername.toLowerCase())
+            );
+
+            if (existingIdx >= 0) {
+                targetList[existingIdx] = { ...targetList[existingIdx], ...record };
+            } else {
+                targetList.push(record);
+            }
+
+            currentUserSession = {
+                ...currentUserSession,
+                role,
+                username: cleanUsername,
+                email: cleanEmail,
+                isSignedIn: true,
+                ...(partnerStore ? { partnerStore } : {}),
+                ...(commissionNote ? { commissionNote } : {})
+            };
+
+            try {
+                localStorage.setItem(CURRENT_ROLE_SESSION_KEY, JSON.stringify(currentUserSession));
+            } catch (_) {}
+
+            updateHeaderSessionUI();
+            saveState();
+            return record;
+        }
+
+        function handleDesktopSignUp(event) {
+            event.preventDefault();
+            const role = document.getElementById('modal-signup-role')?.value || 'Delivery Partner';
+            const username = document.getElementById('modal-username')?.value || '';
+            const email = document.getElementById('modal-email')?.value || '';
+            const password = document.getElementById('modal-password')?.value || '';
+
+            upsertAccountWithoutDuplicates({ role, username, email, password });
+            closeAuthModal();
+
+            if (role === 'Delivery Partner') {
+                showToast(`Welcome @${username.replace(/^@+/, '')}! Complete your COD Rider & Location Pin setup.`);
+                switchGuestTab('rider');
+                openRiderSetupModal();
+            } else {
+                showToast(`Welcome @${username.replace(/^@+/, '')}! Signed in as Customer.`);
+                switchGuestTab('customer');
+            }
+        }
+
+        function openSignedInRoleHub() {
+            if (!currentUserSession.isSignedIn) {
+                openAuthModal();
+                return;
+            }
+            if (currentUserSession.role === 'Delivery Partner') {
+                switchGuestTab('rider');
+            } else {
+                switchGuestTab('customer');
+            }
+        }
+
+        function toggleInlineRiderFields(roleVal) {
+            const box = document.getElementById('inline-rider-extra-box');
+            if (box) box.classList.toggle('hidden', roleVal !== 'Delivery Partner');
+        }
+
+        function handleInlineRiderSignUp(event) {
+            event.preventDefault();
+            const role = document.getElementById('inline-role')?.value || 'Delivery Partner';
+            const username = document.getElementById('inline-username')?.value || '';
+            const email = document.getElementById('inline-email')?.value || '';
+            const password = document.getElementById('inline-password')?.value || '';
+            const partnerStore = document.getElementById('inline-partner-store')?.value || '';
+            const commissionNote = document.getElementById('inline-commission')?.value || '';
+
+            upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore, commissionNote });
+
+            if (role === 'Delivery Partner') {
+                showToast(`Rider account @${username} saved & signed in!`);
+                window.renderRiderHub();
+                openRiderSetupModal();
+            } else {
+                showToast(`Customer account @${username} saved & signed in!`);
+                switchGuestTab('customer');
+            }
+        }
+
+        function updateHeaderSessionUI() {
+            const btnText = document.getElementById('header-auth-btn-text');
+            const quickLabel = document.getElementById('quick-session-label');
+            const quickSub = document.getElementById('quick-session-sub');
+
+            if (currentUserSession && currentUserSession.username) {
+                if (btnText) btnText.textContent = `@${currentUserSession.username} (${currentUserSession.role === 'Delivery Partner' ? 'Rider' : 'Customer'})`;
+                if (quickLabel) quickLabel.textContent = `Signed in as @${currentUserSession.username}`;
+                if (quickSub) quickSub.textContent = `Role: ${currentUserSession.role} • Click to switch or edit`;
+            }
+        }
+
+        // =====================================================================
+        // RIDER LOCATION PIN & LEAFLET INTERACTIVE MAP LOGIC
+        // =====================================================================
+        function openRiderSetupModal() {
+            const modal = document.getElementById('rider-setup-modal');
+            if (!modal) return;
+            window.populatePartnerStoreSelects();
+
+            // Pre-fill existing session values
+            const compEl = document.getElementById('es-cod-company');
+            const rateEl = document.getElementById('es-cod-rate');
+            const storeEl = document.getElementById('es-partner-store');
+            const commEl = document.getElementById('es-optional-commission');
+            const addrEl = document.getElementById('es-business-address');
+            const cityEl = document.getElementById('es-business-city');
+            const stateEl = document.getElementById('es-business-state');
+            const regionEl = document.getElementById('es-business-region');
+            const postalEl = document.getElementById('es-business-postal');
+            const coordsEl = document.getElementById('es-business-coords');
+
+            if (compEl) compEl.value = currentUserSession.codCompany || '';
+            if (rateEl) rateEl.value = Number(currentUserSession.codRate ?? 8.00).toFixed(2);
+            if (storeEl && currentUserSession.partnerStore) storeEl.value = currentUserSession.partnerStore;
+            if (commEl) commEl.value = currentUserSession.commissionNote || '';
+            if (addrEl) addrEl.value = currentUserSession.address || '';
+            if (cityEl) cityEl.value = currentUserSession.city || '';
+            if (stateEl) stateEl.value = currentUserSession.state || '';
+            if (regionEl) regionEl.value = currentUserSession.region || '';
+            if (postalEl) postalEl.value = currentUserSession.postal || '';
+
+            const lat = Number(currentUserSession.lat) || 3.147800;
+            const lng = Number(currentUserSession.lng) || 101.711300;
+            if (coordsEl) coordsEl.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+
+            modal.classList.remove('hidden');
+            setTimeout(() => initEditStoreLeafletMap(lat, lng), 120);
+        }
+
+        function closeRiderSetupModal() {
+            const modal = document.getElementById('rider-setup-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function initEditStoreLeafletMap(lat = 3.147800, lng = 101.711300) {
+            const mapContainer = document.getElementById('es-location-map');
+            if (!mapContainer || typeof L === 'undefined') return;
+
+            if (!esMapInstance) {
+                esMapInstance = L.map('es-location-map').setView([lat, lng], 15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(esMapInstance);
+
+                esMapMarker = L.marker([lat, lng], { draggable: true }).addTo(esMapInstance);
+
+                esMapMarker.on('dragend', () => {
+                    const pos = esMapMarker.getLatLng();
+                    updateMapCoordinatesUI(pos.lat, pos.lng, true);
+                });
+
+                esMapInstance.on('click', (e) => {
+                    esMapMarker.setLatLng(e.latlng);
+                    updateMapCoordinatesUI(e.latlng.lat, e.latlng.lng, true);
+                });
+            } else {
+                esMapInstance.invalidateSize();
+                esMapInstance.setView([lat, lng], 15);
+                if (esMapMarker) esMapMarker.setLatLng([lat, lng]);
+            }
+            updateMapCoordinatesUI(lat, lng, false);
+        }
+
+        async function updateMapCoordinatesUI(lat, lng, reverseGeocode = false) {
+            const formatted = `${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`;
+            const coordsInput = document.getElementById('es-business-coords');
+            const badge = document.getElementById('es-map-coord-badge');
+            const gmapsLink = document.getElementById('es-open-gmaps-link');
+
+            if (coordsInput) coordsInput.value = formatted;
+            if (badge) badge.textContent = formatted;
+            if (gmapsLink) {
+                gmapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatted)}`;
+            }
+
+            if (reverseGeocode) {
+                try {
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        const addr = data.address || {};
+                        const road = [addr.house_number, addr.road, addr.suburb || addr.neighbourhood].filter(Boolean).join(', ');
+                        const city = addr.city || addr.town || addr.village || addr.county || '';
+                        const state = addr.state || '';
+                        const country = addr.country || 'Malaysia';
+                        const postcode = addr.postcode || '';
+
+                        if (road && document.getElementById('es-business-address')) {
+                            document.getElementById('es-business-address').value = road;
+                        }
+                        if (city && document.getElementById('es-business-city')) {
+                            document.getElementById('es-business-city').value = city;
+                            autoMatchStoresByCity(city);
+                        }
+                        if (state && document.getElementById('es-business-state')) {
+                            document.getElementById('es-business-state').value = state;
+                        }
+                        if (country && document.getElementById('es-business-region')) {
+                            document.getElementById('es-business-region').value = country;
+                        }
+                        if (postcode && document.getElementById('es-business-postal')) {
+                            document.getElementById('es-business-postal').value = postcode;
+                        }
+                    }
+                } catch (_) {}
+            }
+        }
+
+        function markMyLocationCrossPlatform() {
+            const btn = document.getElementById('es-mark-location-btn');
+            if (!navigator.geolocation) {
+                showToast('Geolocation is not supported by your browser.', 'error');
+                return;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Locating...</span>`;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const { latitude, longitude } = position.coords;
+                    initEditStoreLeafletMap(latitude, longitude);
+                    updateMapCoordinatesUI(latitude, longitude, true);
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fa-solid fa-location-dot"></i><span>Mark My Location</span>`;
+                    }
+                    showToast('Location pinned! Matching stores in your city.');
+                },
+                () => {
+                    // Fallback to Kuala Lumpur center if permission denied on desktop
+                    initEditStoreLeafletMap(3.147800, 101.711300);
+                    updateMapCoordinatesUI(3.147800, 101.711300, true);
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fa-solid fa-location-dot"></i><span>Mark My Location</span>`;
+                    }
+                    showToast('Pinned default Kuala Lumpur hub coordinates.');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        async function searchAddressOnEditStoreMap() {
+            const addr = document.getElementById('es-business-address')?.value || '';
+            const city = document.getElementById('es-business-city')?.value || '';
+            const state = document.getElementById('es-business-state')?.value || '';
+            const query = [addr, city, state].filter(Boolean).join(', ');
+            if (!query) {
+                showToast('Enter an address or city first.', 'error');
+                return;
+            }
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&limit=1`);
+                if (res.ok) {
+                    const results = await res.json();
+                    if (results && results.length > 0) {
+                        const lat = parseFloat(results[0].lat);
+                        const lon = parseFloat(results[0].lon);
+                        initEditStoreLeafletMap(lat, lon);
+                        updateMapCoordinatesUI(lat, lon, false);
+                        if (city) autoMatchStoresByCity(city);
+                        showToast('Address located on map!');
+                        return;
+                    }
+                }
+                showToast('Could not locate exact address. Try dragging the map pin.', 'error');
+            } catch (_) {
+                showToast('Map search temporarily unavailable.', 'error');
+            }
+        }
+
+        function handleEditStoreManualCoordsInput(val) {
+            const raw = String(val || '').trim();
+            const match = raw.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            if (match) {
+                const lat = parseFloat(match[1]);
+                const lng = parseFloat(match[2]);
+                if (!isNaN(lat) && !isNaN(lng)) {
+                    initEditStoreLeafletMap(lat, lng);
+                    updateMapCoordinatesUI(lat, lng, true);
+                }
+            }
+        }
+
+        function autoMatchStoresByCity(cityInput) {
+            const cleanCity = String(cityInput || '').trim().toLowerCase();
+            const selectEl = document.getElementById('es-partner-store');
+            const hintEl = document.getElementById('es-nearby-store-hint');
+            if (!selectEl) return;
+
+            const allStores = getAllPublicMerchantStores();
+            if (!allStores.length) return;
+
+            // Find store whose profile or address matches the rider's city
+            const matchedStore = allStores.find(sName => {
+                const { adminObj, profile } = getResolvedStoreMedia(sName);
+                const storeCity = String(profile.businessCity || adminObj.businessCity || profile.businessAddress || adminObj.businessAddress || '').toLowerCase();
+                return cleanCity && storeCity.includes(cleanCity);
+            });
+
+            if (matchedStore) {
+                selectEl.value = matchedStore;
+                if (hintEl) {
+                    hintEl.innerHTML = `<span class="text-emerald-700 font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Auto-matched nearby store in ${escapeHtml(cityInput)}: ${escapeHtml(matchedStore)}</span>`;
+                }
+            } else if (hintEl && cleanCity) {
+                hintEl.textContent = `Showing all ${allStores.length} registered stores near ${cityInput}.`;
+            }
+        }
+
+        window.populatePartnerStoreSelects = function () {
+            const stores = getAllPublicMerchantStores();
+            const selectIds = ['es-partner-store', 'inline-partner-store', 'cod-order-store', 'customer-store-filter'];
+
+            selectIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const prevVal = el.value;
+                let defaultOpt = '<option value="">-- Select Registered Store --</option>';
+                if (id === 'customer-store-filter') defaultOpt = '<option value="ALL">All Registered Stores</option>';
+
+                el.innerHTML = defaultOpt + stores.map(s => {
+                    const { profile, adminObj } = getResolvedStoreMedia(s);
+                    const cityTag = profile.businessCity || adminObj.businessCity ? ` (${profile.businessCity || adminObj.businessCity})` : '';
+                    return `<option value="${escapeHtml(s)}">${escapeHtml(s)}${escapeHtml(cityTag)}</option>`;
+                }).join('');
+
+                if (prevVal && Array.from(el.options).some(o => o.value === prevVal)) {
+                    el.value = prevVal;
+                }
+            });
+        };
+
+        function saveRiderOnboardingSetup(event) {
+            event.preventDefault();
+            const codCompany = document.getElementById('es-cod-company')?.value.trim() || 'Independent COD Rider';
+            const codRate = parseFloat(document.getElementById('es-cod-rate')?.value || '8.00') || 8.00;
+            const partnerStore = document.getElementById('es-partner-store')?.value || '';
+            const commissionNote = document.getElementById('es-optional-commission')?.value.trim() || '';
+            const address = document.getElementById('es-business-address')?.value.trim() || '';
+            const city = document.getElementById('es-business-city')?.value.trim() || 'Kuala Lumpur';
+            const state = document.getElementById('es-business-state')?.value.trim() || '';
+            const region = document.getElementById('es-business-region')?.value.trim() || 'Malaysia';
+            const postal = document.getElementById('es-business-postal')?.value.trim() || '';
+            const coordsStr = document.getElementById('es-business-coords')?.value || '3.147800, 101.711300';
+            const coordMatch = coordsStr.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            const lat = coordMatch ? parseFloat(coordMatch[1]) : 3.147800;
+            const lng = coordMatch ? parseFloat(coordMatch[2]) : 101.711300;
+
+            currentUserSession = {
+                ...currentUserSession,
+                role: 'Delivery Partner',
+                isSignedIn: true,
+                codCompany,
+                codRate,
+                partnerStore,
+                commissionNote,
+                address,
+                city,
+                state,
+                region,
+                postal,
+                lat,
+                lng
+            };
+
+            if (!Array.isArray(window.state.registeredRiders)) window.state.registeredRiders = [];
+            const riderIdx = window.state.registeredRiders.findIndex(r =>
+                (r.email && r.email.toLowerCase() === (currentUserSession.email || '').toLowerCase()) ||
+                (r.username && r.username.toLowerCase() === (currentUserSession.username || '').toLowerCase())
+            );
+            const updatedRiderRecord = {
+                username: currentUserSession.username,
+                email: currentUserSession.email,
+                role: 'Delivery Partner',
+                codCompany,
+                codRate,
+                partnerStore,
+                commissionNote,
+                address,
+                city,
+                state,
+                region,
+                postal,
+                lat,
+                lng,
+                updatedAt: Date.now()
+            };
+            if (riderIdx >= 0) {
+                window.state.registeredRiders[riderIdx] = { ...window.state.registeredRiders[riderIdx], ...updatedRiderRecord };
+            } else if (currentUserSession.username) {
+                window.state.registeredRiders.push(updatedRiderRecord);
+            }
+
+            if (partnerStore) {
+                if (!window.state.hiredCodPartners || typeof window.state.hiredCodPartners !== 'object') {
+                    window.state.hiredCodPartners = {};
+                }
+                const list = Array.isArray(window.state.hiredCodPartners[partnerStore])
+                    ? window.state.hiredCodPartners[partnerStore]
+                    : [];
+                const riderEntry = {
+                    username: currentUserSession.username,
+                    email: currentUserSession.email,
+                    companyName: codCompany,
+                    codRate,
+                    city,
+                    commissionNote,
+                    active: true,
+                    updatedAt: Date.now()
+                };
+                const idx = list.findIndex(r => (r.email || r.username) === (riderEntry.email || riderEntry.username));
+                if (idx >= 0) list[idx] = riderEntry;
+                else list.push(riderEntry);
+                window.state.hiredCodPartners[partnerStore] = list;
+            }
+
+            try {
+                localStorage.setItem(CURRENT_ROLE_SESSION_KEY, JSON.stringify(currentUserSession));
+            } catch (_) {}
+
+            updateHeaderSessionUI();
+            saveState();
+            closeRiderSetupModal();
+            window.renderRiderHub();
+            showToast(`COD Rider profile saved${partnerStore ? ' & partnered with ' + partnerStore : ''}!`);
+        }
+
+        function toggleRiderStatus() {
+            currentUserSession.isOnline = !currentUserSession.isOnline;
+            try {
+                localStorage.setItem(CURRENT_ROLE_SESSION_KEY, JSON.stringify(currentUserSession));
+            } catch (_) {}
+            window.renderRiderHub();
+            showToast(currentUserSession.isOnline ? 'You are now ONLINE for COD deliveries!' : 'Duty status set to OFFLINE.');
+        }
+
+        window.renderRiderHub = function () {
+            const initialsEl = document.getElementById('rider-avatar-initials');
+            const userEl = document.getElementById('rider-display-username');
+            const emailEl = document.getElementById('rider-display-email');
+            const compEl = document.getElementById('rider-company-display');
+            const storeEl = document.getElementById('rider-partner-store-display');
+            const cityEl = document.getElementById('rider-city-display');
+            const commRow = document.getElementById('rider-commission-row');
+            const commEl = document.getElementById('rider-commission-display');
+            const statusBtn = document.getElementById('rider-status-toggle-btn');
+            const dutySub = document.getElementById('rider-duty-subtext');
+            const tripsEl = document.getElementById('rider-trips-count');
+            const earnEl = document.getElementById('rider-earnings-amount');
+            const rateEl = document.getElementById('rider-cod-rate-display');
+
+            const uName = currentUserSession.username || 'daniel_rider';
+            if (initialsEl) initialsEl.textContent = uName.slice(0, 2).toUpperCase();
+            if (userEl) userEl.textContent = `@${uName}`;
+            if (emailEl) emailEl.textContent = currentUserSession.email || 'rider@cmposhub.com';
+            if (compEl) compEl.textContent = currentUserSession.codCompany || 'Kilat Express Rider';
+            if (storeEl) storeEl.textContent = currentUserSession.partnerStore || 'All Nearby Registered Stores';
+            if (cityEl) cityEl.textContent = `${currentUserSession.city || 'Kuala Lumpur'} (${Number(currentUserSession.lat || 3.1478).toFixed(4)}, ${Number(currentUserSession.lng || 101.7113).toFixed(4)})`;
+
+            if (currentUserSession.commissionNote && commRow && commEl) {
+                commRow.classList.remove('hidden');
+                commEl.textContent = currentUserSession.commissionNote;
+            } else if (commRow) {
+                commRow.classList.add('hidden');
+            }
+
+            if (statusBtn && dutySub) {
+                if (currentUserSession.isOnline) {
+                    statusBtn.textContent = 'ONLINE';
+                    statusBtn.className = 'px-5 py-2.5 rounded-full text-xs font-extrabold bg-brandDark text-brandGreen transition-all shadow-sm';
+                    dutySub.textContent = 'Online & accepting nearby orders';
+                } else {
+                    statusBtn.textContent = 'OFFLINE';
+                    statusBtn.className = 'px-5 py-2.5 rounded-full text-xs font-extrabold bg-white/25 text-white transition-all';
+                    dutySub.textContent = 'Offline • Not receiving dispatch alerts';
+                }
+            }
+
+            if (tripsEl) tripsEl.textContent = `${currentUserSession.trips || 14} Trips`;
+            if (earnEl) earnEl.textContent = `RM ${Number(currentUserSession.earnings ?? 84.50).toFixed(2)}`;
+            if (rateEl) rateEl.textContent = `RM ${Number(currentUserSession.codRate ?? 8.00).toFixed(2)}`;
+        };
+
+        // =====================================================================
+        // CUSTOMER HUB & ADMIN STORE CATEGORY SYNCED ORDER TRACKING
+        // =====================================================================
+        function getAdminStoreCategories(selectedStoreFilter = 'ALL') {
+            const catSet = new Set();
+            const items = Array.isArray(window.state.menuItems) ? window.state.menuItems : [];
+            const skus = Array.isArray(window.state.skuProducts) ? window.state.skuProducts : [];
+
+            items.forEach(m => {
+                if (!m || !m.category) return;
+                if (selectedStoreFilter !== 'ALL' && (m.businessName || '').trim() !== selectedStoreFilter) return;
+                catSet.add(String(m.category).trim());
+            });
+            skus.forEach(p => {
+                if (!p || !p.category) return;
+                if (selectedStoreFilter !== 'ALL' && (p.businessName || '').trim() !== selectedStoreFilter) return;
+                catSet.add(String(p.category).trim());
+            });
+
+            // Also include categories from existing orders
+            getCombinedCustomerOrders().forEach(o => {
+                if (o.category) catSet.add(String(o.category).trim());
+            });
+
+            return Array.from(catSet);
+        }
+
+        function getCombinedCustomerOrders() {
+            // Merge live orders from state.orders (if any) with trackedOrdersList
+            const stateOrders = (Array.isArray(window.state.orders) ? window.state.orders : []).map(o => ({
+                orderNumber: o.orderNumber || `ORD-${String(Date.now()).slice(-3)}`,
+                itemName: Array.isArray(o.items) && o.items[0] ? o.items[0].name : (o.itemName || 'Store Order'),
+                category: Array.isArray(o.items) && o.items[0] ? (o.items[0].category || 'Main Menu') : (o.category || 'Main Menu'),
+                storeName: o.businessName || o.shopName || 'My Business cmPOS',
+                status: o.status || 'On the Way',
+                etaText: o.etaText || `${o.status || 'On the Way'} • ${o.businessName || 'Merchant Hub'}`,
+                price: Number(o.total || o.price || 10.00),
+                image: (Array.isArray(o.items) && o.items[0]?.image) || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=300&q=80',
+                riderUsername: o.riderUsername || `@${currentUserSession.username || 'daniel_rider'}`,
+                destination: o.destination || currentUserSession.address || '23th Street, Bukit Bintang, Kuala Lumpur',
+                paymentMethod: o.paymentMethod || 'COD (Cash on Delivery)'
+            }));
+
+            return [...stateOrders, ...trackedOrdersList];
+        }
+
+        function setCustomerCategoryFilter(cat) {
+            guestState.selectedCategoryFilter = cat;
+            window.renderCustomerHub();
+        }
+
+        function setActiveOrder(idx) {
+            guestState.selectedOrderIdx = idx;
+            window.renderCustomerHub();
+        }
+
+        window.renderCustomerHub = function () {
+            const listEl = document.getElementById('customer-orders-list');
+            const detailEl = document.getElementById('customer-active-order-panel');
+            const pillsEl = document.getElementById('customer-category-pills');
+            const storeFilterEl = document.getElementById('customer-store-filter');
+            if (!listEl || !detailEl) return;
+
+            const selectedStore = storeFilterEl ? storeFilterEl.value : 'ALL';
+            const categories = getAdminStoreCategories(selectedStore);
+
+            if (pillsEl) {
+                const allBtns = ['ALL', ...categories];
+                pillsEl.innerHTML = allBtns.map(cat => {
+                    const active = guestState.selectedCategoryFilter === cat;
+                    return `<button type="button" onclick="setCustomerCategoryFilter('${escapeHtml(cat)}')"
+                        class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition-all ${active ? 'bg-brandDark text-white shadow-xs' : 'bg-white border border-gray-200 text-gray-600 hover:border-brandGreen'}">
+                        ${cat === 'ALL' ? 'All Store Categories' : escapeHtml(cat)}
+                    </button>`;
+                }).join('');
+            }
+
+            const allOrders = getCombinedCustomerOrders().filter(o => {
+                if (selectedStore !== 'ALL' && o.storeName !== selectedStore) return false;
+                if (guestState.selectedCategoryFilter !== 'ALL' && o.category !== guestState.selectedCategoryFilter) return false;
+                return true;
+            });
+
+            if (!allOrders.length) {
+                listEl.innerHTML = `
+                    <div class="bg-white rounded-[24px] p-8 border border-gray-100 text-center space-y-2">
+                        <p class="text-sm font-extrabold text-brandDark">No orders found in this category</p>
+                        <p class="text-xs text-gray-500">Click "Request COD Delivery" above to place a new tracked order.</p>
+                    </div>
+                `;
+                detailEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-8">Select an order on the left to view live tracking.</p>`;
+                return;
+            }
+
+            if (guestState.selectedOrderIdx >= allOrders.length) {
+                guestState.selectedOrderIdx = 0;
+            }
+
+            listEl.innerHTML = allOrders.map((ord, idx) => {
+                const isSelected = idx === guestState.selectedOrderIdx;
+                if (isSelected) {
+                    return `
+                        <div onclick="setActiveOrder(${idx})" class="rounded-[24px] bg-brandYellow p-3 pr-0 flex items-center justify-between shadow-soft overflow-hidden cursor-pointer transition-all">
+                            <div class="flex items-center gap-4 min-w-0">
+                                <img src="${escapeHtml(ord.image)}" alt="${escapeHtml(ord.itemName)}" class="w-14 h-14 rounded-2xl object-cover bg-white shrink-0">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[10px] font-black uppercase tracking-wider text-brandDark/70">${escapeHtml(ord.orderNumber)}</span>
+                                        <span class="px-2 py-0.5 rounded-full bg-brandDark/10 text-[9px] font-extrabold text-brandDark">${escapeHtml(ord.category)}</span>
+                                    </div>
+                                    <h3 class="text-sm font-extrabold text-brandDark truncate">${escapeHtml(ord.itemName)}</h3>
+                                    <p class="text-xs font-semibold text-brandDark/80 truncate">${escapeHtml(ord.status)} • ${escapeHtml(ord.storeName)}</p>
+                                </div>
+                            </div>
+                            <div class="w-12 h-16 bg-brandGreen text-white flex items-center justify-center rounded-l-2xl shrink-0">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </div>
+                        </div>
+                    `;
+                }
+                return `
+                    <div onclick="setActiveOrder(${idx})" class="rounded-[24px] bg-white border border-gray-100 p-3 pr-5 flex items-center justify-between hover:shadow-soft cursor-pointer transition-all">
+                        <div class="flex items-center gap-4 min-w-0">
+                            <img src="${escapeHtml(ord.image)}" alt="${escapeHtml(ord.itemName)}" class="w-14 h-14 rounded-2xl object-cover bg-brandSurface shrink-0">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] font-bold text-gray-400">${escapeHtml(ord.orderNumber)}</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-brandSurface text-[9px] font-bold text-gray-500">${escapeHtml(ord.category)}</span>
+                                </div>
+                                <h3 class="text-sm font-extrabold text-brandDark truncate">${escapeHtml(ord.itemName)}</h3>
+                                <p class="text-xs text-gray-400 truncate">${escapeHtml(ord.etaText)}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-4 shrink-0">
+                            <span class="text-xs font-extrabold text-brandDark">RM ${Number(ord.price).toFixed(2)}</span>
+                            <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const activeOrd = allOrders[guestState.selectedOrderIdx] || allOrders[0];
+            detailEl.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="px-3 py-1 rounded-full bg-brandGreen/15 text-brandGreenDark text-xs font-extrabold">${escapeHtml(activeOrd.status)}</span>
+                    <span class="text-xs font-bold text-gray-400">${escapeHtml(activeOrd.orderNumber)}</span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <img src="${escapeHtml(activeOrd.image)}" alt="${escapeHtml(activeOrd.itemName)}" class="w-20 h-20 rounded-2xl object-cover shrink-0">
+                    <div class="min-w-0">
+                        <span class="px-2.5 py-0.5 rounded-full bg-brandYellow/30 text-brandDark text-[10px] font-extrabold">${escapeHtml(activeOrd.category)}</span>
+                        <h3 class="text-lg font-extrabold text-brandDark mt-1 truncate">${escapeHtml(activeOrd.itemName)}</h3>
+                        <p class="text-xs text-gray-500 mt-0.5 truncate">${escapeHtml(activeOrd.etaText)}</p>
+                        <p class="text-base font-black text-brandOrange mt-1">RM ${Number(activeOrd.price).toFixed(2)}</p>
+                    </div>
+                </div>
+                <div class="p-4 rounded-2xl bg-brandSurface space-y-2 text-xs">
+                    <div class="flex justify-between gap-2">
+                        <span class="text-gray-500">Registered Store</span>
+                        <span class="font-bold text-brandDark text-right">${escapeHtml(activeOrd.storeName)}</span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-gray-500">Courier Partner</span>
+                        <span class="font-bold text-brandDark text-right">${escapeHtml(activeOrd.riderUsername)} (4.9 ★)</span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-gray-500">Payment Mode</span>
+                        <span class="font-bold text-brandGreenDark text-right">${escapeHtml(activeOrd.paymentMethod || 'COD')}</span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-gray-500">Destination</span>
+                        <span class="font-bold text-brandDark truncate max-w-[185px] text-right">${escapeHtml(activeOrd.destination)}</span>
+                    </div>
+                </div>
+                <button type="button" onclick="switchGuestTab('stores')" class="w-full py-3.5 rounded-full bg-brandDark hover:bg-black text-white font-bold text-xs transition-all">
+                    Order More Food
+                </button>
+            `;
+        };
+
+        function openNewCodRequestModal() {
+            window.populatePartnerStoreSelects();
+            syncCodOrderModalItems();
+            const destEl = document.getElementById('cod-order-destination');
+            if (destEl && !destEl.value) destEl.value = '23th Street, Bukit Bintang, Kuala Lumpur';
+            document.getElementById('cod-request-modal')?.classList.remove('hidden');
+        }
+
+        function closeNewCodRequestModal() {
+            document.getElementById('cod-request-modal')?.classList.add('hidden');
+        }
+
+        function syncCodOrderModalItems() {
+            const storeName = document.getElementById('cod-order-store')?.value || '';
+            const itemSelect = document.getElementById('cod-order-item');
+            if (!itemSelect) return;
+
+            const storeMenu = (window.state.menuItems || []).filter(m =>
+                !storeName || (m.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
+            );
+            const storeSkus = (window.state.skuProducts || []).filter(p =>
+                !storeName || (p.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
+            );
+
+            const combined = [
+                ...storeMenu.map(m => ({ name: m.name, category: m.category || 'Menu', price: Number(m.price || 10) })),
+                ...storeSkus.map(p => ({ name: p.name, category: p.category || 'Products', price: Number(p.price || 10) }))
+            ];
+
+            if (!combined.length) {
+                combined.push(
+                    { name: 'Crispy Cheese Burger', category: 'Burgers', price: 12.50 },
+                    { name: 'Sauce Hot Dogs', category: 'Snacks & Sides', price: 9.00 },
+                    { name: 'Lotus Sushi 6 Piece', category: 'Japanese', price: 16.00 }
+                );
+            }
+
+            itemSelect.innerHTML = combined.map(item => {
+                const val = `${item.name}||${item.category}||${item.price.toFixed(2)}`;
+                return `<option value="${escapeHtml(val)}">${escapeHtml(item.name)} [${escapeHtml(item.category)}] — RM ${item.price.toFixed(2)}</option>`;
+            }).join('');
+        }
+
+        function updateHeaderSessionUI() {
+            const openHubBtn = document.getElementById('hero-open-hub-btn');
+            const openHubLabel = document.getElementById('hero-open-hub-label');
+
+            if (currentUserSession && currentUserSession.isSignedIn && currentUserSession.username) {
+                if (openHubBtn) openHubBtn.classList.remove('hidden');
+                if (openHubLabel) {
+                    openHubLabel.textContent = currentUserSession.role === 'Delivery Partner'
+                        ? `Rider Hub (@${currentUserSession.username})`
+                        : `Customer Hub (@${currentUserSession.username})`;
+                }
+            } else if (openHubBtn) {
+                openHubBtn.classList.add('hidden');
+            }
+        }
+
+        function submitCustomerCodOrder(event) {
+            event.preventDefault();
+            const storeName = document.getElementById('cod-order-store')?.value || 'My Business cmPOS';
+            const rawItem = document.getElementById('cod-order-item')?.value || 'Crispy Cheese Burger||Burgers||12.50';
+            const destination = document.getElementById('cod-order-destination')?.value.trim() || '23th Street, Bukit Bintang, Kuala Lumpur';
+            const tip = parseFloat(document.getElementById('cod-order-tip')?.value || '0') || 0;
+
+            const [itemName, category, basePriceStr] = rawItem.split('||');
+            const totalPrice = (parseFloat(basePriceStr) || 12.50) + tip;
+            const orderNum = `ORD-${Math.floor(887 + Math.random() * 110)}`;
+
+            const newOrder = {
+                orderNumber: orderNum,
+                itemName: itemName || 'Crispy Cheese Burger',
+                category: category || 'Burgers',
+                storeName,
+                status: 'On the Way',
+                etaText: `COD Rider Dispatched • ${storeName}`,
+                price: totalPrice,
+                image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=300&q=80',
+                riderUsername: `@${currentUserSession.username || 'daniel_rider'}`,
+                destination,
+                paymentMethod: tip > 0 ? `COD + RM ${tip.toFixed(2)} Tip` : 'COD (Cash on Delivery)'
+            };
+
+            trackedOrdersList.unshift(newOrder);
+            guestState.selectedOrderIdx = 0;
+            guestState.selectedCategoryFilter = 'ALL';
+            closeNewCodRequestModal();
+            window.renderCustomerHub();
+            showToast(`COD Order ${orderNum} created & assigned to rider!`);
+        }
+
+        // =====================================================================
+        // STOREFRONT RESOLUTION, CLOUD SYNC & DIRECTORY RENDERING
+        // =====================================================================
         function resolveCleanMediaUrl(val) {
             if (!val) return '';
             if (typeof val === 'string') {
@@ -1369,12 +2751,25 @@
                             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
                             chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
                             activeGuests: Array.isArray(parsed.activeGuests) ? parsed.activeGuests : [],
+                            registeredRiders: Array.isArray(parsed.registeredRiders) ? parsed.registeredRiders : [],
+                            registeredCustomers: Array.isArray(parsed.registeredCustomers) ? parsed.registeredCustomers : [],
                             storeDecorations: (parsed.storeDecorations && typeof parsed.storeDecorations === 'object') ? parsed.storeDecorations : {},
                             storeProfiles: (parsed.storeProfiles && typeof parsed.storeProfiles === 'object') ? parsed.storeProfiles : {},
                             storeLogos: (parsed.storeLogos && typeof parsed.storeLogos === 'object') ? parsed.storeLogos : {},
                             storeStatuses: (parsed.storeStatuses && typeof parsed.storeStatuses === 'object') ? parsed.storeStatuses : {},
                             storeSettings: (parsed.storeSettings && typeof parsed.storeSettings === 'object') ? parsed.storeSettings : {},
                             storeStatusRegistry: (parsed.storeStatusRegistry && typeof parsed.storeStatusRegistry === 'object') ? parsed.storeStatusRegistry : {}
+                        };
+                    }
+                }
+                const rawRoleSession = localStorage.getItem(CURRENT_ROLE_SESSION_KEY);
+                if (rawRoleSession) {
+                    const parsedSession = JSON.parse(rawRoleSession);
+                    if (parsedSession && typeof parsedSession === 'object') {
+                        currentUserSession = {
+                            ...currentUserSession,
+                            ...parsedSession,
+                            isSignedIn: Boolean(parsedSession.isSignedIn && parsedSession.username)
                         };
                     }
                 }
@@ -1464,15 +2859,102 @@
 
         function setStoreFilter(mode) {
             guestState.filterMode = mode;
-            document.querySelectorAll('[data-filter-btn]').forEach(btn => {
-                const active = btn.getAttribute('data-filter-btn') === mode;
-                if (active) {
-                    btn.className = 'px-4 py-2 rounded-full bg-brandGreen text-white text-xs font-bold shadow-xs transition-all';
-                } else {
-                    btn.className = 'px-4 py-2 rounded-full bg-white text-brandDark border border-gray-200 hover:border-brandGreen text-xs font-bold transition-all';
+            renderGuestDirectoryCategoryPills();
+            window.renderGuestMerchantDirectory();
+        }
+
+        function getSyncedStoreCategoriesFromMyStore() {
+            const categoryMap = new Map();
+            const addCat = (rawCat) => {
+                const clean = String(rawCat || '').trim();
+                if (!clean || clean.toLowerCase() === 'all' || clean.toLowerCase() === 'uncategorized') return;
+                const key = clean.toLowerCase();
+                if (!categoryMap.has(key)) categoryMap.set(key, clean);
+            };
+
+            // 1. Categories from Edit/Add Menu (mystore.html -> menuItems)
+            (Array.isArray(window.state.menuItems) ? window.state.menuItems : []).forEach(item => {
+                if (!item || isLegacySampleStore(item.businessName)) return;
+                addCat(item.category || item.menuCategory);
+            });
+
+            // 2. Categories from Edit/Add Product (mystore.html -> skuProducts)
+            (Array.isArray(window.state.skuProducts) ? window.state.skuProducts : []).forEach(prod => {
+                if (!prod || isLegacySampleStore(prod.businessName)) return;
+                addCat(prod.category || prod.productCategory);
+            });
+
+            // 3. Any explicit custom category lists saved on storeProfiles / storeSettings from mystore.html
+            Object.values(window.state.storeProfiles || {}).forEach(prof => {
+                if (prof && Array.isArray(prof.categories)) {
+                    prof.categories.forEach(addCat);
                 }
             });
-            window.renderGuestMerchantDirectory();
+            Object.values(window.state.storeSettings || {}).forEach(setting => {
+                if (setting && Array.isArray(setting.categories)) {
+                    setting.categories.forEach(addCat);
+                }
+            });
+
+            return Array.from(categoryMap.values());
+        }
+
+        function storeHasSyncedCategory(storeName, targetCategory) {
+            const targetLower = String(targetCategory || '').trim().toLowerCase();
+            if (!targetLower) return true;
+            const storeLower = String(storeName || '').trim().toLowerCase();
+
+            const hasMenuCat = (Array.isArray(window.state.menuItems) ? window.state.menuItems : []).some(m =>
+                m &&
+                (m.businessName || '').trim().toLowerCase() === storeLower &&
+                String(m.category || m.menuCategory || '').trim().toLowerCase() === targetLower
+            );
+            if (hasMenuCat) return true;
+
+            const hasSkuCat = (Array.isArray(window.state.skuProducts) ? window.state.skuProducts : []).some(p =>
+                p &&
+                (p.businessName || '').trim().toLowerCase() === storeLower &&
+                String(p.category || p.productCategory || '').trim().toLowerCase() === targetLower
+            );
+            if (hasSkuCat) return true;
+
+            const { profile } = getResolvedStoreMedia(storeName);
+            if (Array.isArray(profile.categories) && profile.categories.some(c => String(c || '').trim().toLowerCase() === targetLower)) {
+                return true;
+            }
+
+            return false;
+        }
+
+        function renderGuestDirectoryCategoryPills() {
+            const container = document.getElementById('guest-dynamic-category-pills');
+            const categories = getSyncedStoreCategoriesFromMyStore();
+
+            // Reset filter to ALL if previously selected category was removed by admin in mystore.html
+            if (
+                guestState.filterMode !== 'ALL' &&
+                guestState.filterMode !== 'OPEN' &&
+                !categories.some(c => c.toLowerCase() === String(guestState.filterMode).toLowerCase())
+            ) {
+                guestState.filterMode = 'ALL';
+            }
+
+            // Update static All Stores & Open Now active styles
+            document.querySelectorAll('[data-filter-btn]').forEach(btn => {
+                const active = btn.getAttribute('data-filter-btn') === guestState.filterMode;
+                btn.className = active
+                    ? 'px-4 py-2 rounded-full bg-brandGreen text-white text-xs font-bold shadow-xs transition-all'
+                    : 'px-4 py-2 rounded-full bg-white text-brandDark border border-gray-200 hover:border-brandGreen text-xs font-bold transition-all';
+            });
+
+            if (!container) return;
+            container.innerHTML = categories.map(cat => {
+                const isActive = String(guestState.filterMode).toLowerCase() === cat.toLowerCase();
+                const cls = isActive
+                    ? 'px-4 py-2 rounded-full bg-brandGreen text-white text-xs font-bold shadow-xs transition-all'
+                    : 'px-4 py-2 rounded-full bg-white text-brandDark border border-gray-200 hover:border-brandGreen text-xs font-bold transition-all';
+                return `<button type="button" onclick="setStoreFilter('${escapeHtml(cat)}')" class="${cls}">${escapeHtml(cat)}</button>`;
+            }).join('');
         }
 
         function getAllPublicMerchantStores() {
@@ -1512,9 +2994,8 @@
             guestState.selectedShop = '';
         };
 
-        window.renderGuestStorefront = function () {};
-
         window.renderGuestMerchantDirectory = function renderGuestMerchantDirectory() {
+            renderGuestDirectoryCategoryPills();
             const grid = document.getElementById('guest-merchant-directory-grid');
             if (!grid) return;
             const allMerchants = getAllPublicMerchantStores();
@@ -1529,9 +3010,11 @@
                 if (guestState.searchQuery && !storeName.toLowerCase().includes(guestState.searchQuery)) {
                     return false;
                 }
-                const { isOpen, halalStatus } = getResolvedStoreMedia(storeName);
+                const { isOpen } = getResolvedStoreMedia(storeName);
                 if (guestState.filterMode === 'OPEN' && !isOpen) return false;
-                if (guestState.filterMode === 'HALAL' && halalStatus !== 'HALAL') return false;
+                if (guestState.filterMode !== 'ALL' && guestState.filterMode !== 'OPEN') {
+                    if (!storeHasSyncedCategory(storeName, guestState.filterMode)) return false;
+                }
                 return true;
             });
 
@@ -1551,9 +3034,8 @@
             }
 
             grid.innerHTML = filteredMerchants.map(storeName => {
-                const { logoUrl, adminObj, isOpen, holidayNote, halalStatus } = getResolvedStoreMedia(storeName);
+                const { logoUrl, adminObj, profile, isOpen, holidayNote, halalStatus } = getResolvedStoreMedia(storeName);
 
-                // Halal or Non-Halal pill when selected; hidden completely if Not Selected ('')
                 let dietaryPillHtml = '';
                 if (halalStatus === 'HALAL') {
                     dietaryPillHtml = `<span class="px-2.5 py-0.5 rounded-full bg-brandGreen text-white text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-circle-check text-[9px]"></i>${escapeHtml(dict.halalLabel || 'Halal')}</span>`;
@@ -1561,9 +3043,10 @@
                     dietaryPillHtml = `<span class="px-2.5 py-0.5 rounded-full bg-brandOrange text-white text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-ban text-[9px]"></i>${escapeHtml(dict.nonHalalLabel || 'Non-Halal')}</span>`;
                 }
 
+                const cityLabel = profile.businessCity || adminObj.businessCity || '';
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
-                    : 'Dine In • Walk In • Takeaway';
+                    : 'Dine In • Walk In • Takeaway • COD';
                 const targetHref = buildGuestStoreHref(storeName);
 
                 const closedLabel = dict.storeCloseHoliday || dict.storeClose || 'CLOSE (Holiday)';
@@ -1597,7 +3080,7 @@
                                     ${dietaryPillHtml}
                                 </div>
                                 <h3 class="font-extrabold text-base text-brandDark underline ${isOpen ? 'decoration-brandGreen' : 'decoration-brandOrange'} underline-offset-4 truncate">${escapeHtml(storeName)}</h3>
-                                <p class="text-xs text-gray-500 truncate">${escapeHtml(modes)}</p>
+                                <p class="text-xs text-gray-500 truncate">${escapeHtml(modes)}${cityLabel ? ' • ' + escapeHtml(cityLabel) : ''}</p>
                                 ${holidayBannerHtml}
                             </div>
                         </div>
@@ -1662,7 +3145,10 @@
         window.addEventListener('storage', (e) => {
             if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY || e.key === STORE_PROFILES_REGISTRY_KEY) {
                 loadSavedState();
+                window.populatePartnerStoreSelects();
                 window.renderGuestMerchantDirectory();
+                window.renderCustomerHub();
+                window.renderRiderHub();
             }
         });
 
@@ -1670,8 +3156,12 @@
             loadSavedState();
             setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
+            updateHeaderSessionUI();
+            window.populatePartnerStoreSelects();
             window.registerCurrentGuestPresence(true);
             window.renderGuestMerchantDirectory();
+            window.renderRiderHub();
+            window.renderCustomerHub();
         });
     </script>
 </body>
