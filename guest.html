@@ -62,7 +62,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Logo, Status, Profile & Product Image Sync -->
+    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Logo, Status, Halal Status & Profile Sync -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -107,7 +107,6 @@
 
         /**
          * Validates and extracts a clean, cross-device compatible image URL or Base64 string.
-         * Rejects local-only blob: URLs, null/undefined placeholders, and non-image strings.
          */
         function extractValidUrl(val) {
             if (!val) return '';
@@ -150,10 +149,6 @@
             return Array.from(map.values());
         }
 
-        /**
-         * Merges incoming store status / settings records (storeStatuses, storeSettings, storeStatusRegistry)
-         * preserving isStoreOpen, isOpen, holidayNote, updatedAt, etc.
-         */
         function mergeStoreStatusObjects(targetObj, incomingObj) {
             if (!incomingObj || typeof incomingObj !== 'object') return;
             Object.entries(incomingObj).forEach(([rawKey, rawVal]) => {
@@ -222,7 +217,6 @@
             if (!window.state.storeSettings || typeof window.state.storeSettings !== 'object') window.state.storeSettings = {};
             if (!window.state.storeStatusRegistry || typeof window.state.storeStatusRegistry !== 'object') window.state.storeStatusRegistry = {};
 
-            // 1. Extract uploaded store logos / photos & open/close flags directly from registered admin/staff accounts
             (window.state.admins || []).forEach(acc => {
                 if (!acc || acc.deleted) return;
                 const logoCandidate = extractValidUrl(
@@ -238,7 +232,6 @@
                     acc.ownedStores.forEach(s => { if (s) storeNames.add(String(s).trim()); });
                 }
 
-                // Extract any status fields saved directly on the account document
                 const accHasStatus = (
                     typeof acc.isStoreOpen === 'boolean' ||
                     typeof acc.isOpen === 'boolean' ||
@@ -247,7 +240,9 @@
                     typeof acc.isClosed === 'boolean' ||
                     acc.storeStatus !== undefined ||
                     acc.status !== undefined ||
-                    acc.holidayNote !== undefined
+                    acc.holidayNote !== undefined ||
+                    acc.halalStatus !== undefined ||
+                    (acc.storeProfile && acc.storeProfile.halalStatus !== undefined)
                 );
 
                 storeNames.forEach(sName => {
@@ -259,13 +254,17 @@
                     }
                     if (logoCandidate || bannerCandidate || accHasStatus) {
                         const prevProf = window.state.storeProfiles[sName] || window.state.storeProfiles[sLower] || {};
+                        const accHalal = acc.halalStatus !== undefined
+                            ? acc.halalStatus
+                            : (acc.storeProfile && acc.storeProfile.halalStatus !== undefined ? acc.storeProfile.halalStatus : undefined);
                         const nextProf = {
                             ...prevProf,
                             ...(logoCandidate ? { profilePhoto: logoCandidate, logoUrl: logoCandidate } : {}),
                             ...(bannerCandidate ? { bannerUrl: bannerCandidate, coverPhoto: bannerCandidate } : {}),
                             ...(typeof acc.isStoreOpen === 'boolean' && prevProf.isStoreOpen === undefined ? { isStoreOpen: acc.isStoreOpen } : {}),
                             ...(typeof acc.isOpen === 'boolean' && prevProf.isOpen === undefined ? { isOpen: acc.isOpen } : {}),
-                            ...(acc.holidayNote && !prevProf.holidayNote ? { holidayNote: acc.holidayNote } : {})
+                            ...(acc.holidayNote && !prevProf.holidayNote ? { holidayNote: acc.holidayNote } : {}),
+                            ...(accHalal !== undefined && prevProf.halalStatus === undefined ? { halalStatus: accHalal } : {})
                         };
                         window.state.storeProfiles[sName] = nextProf;
                         window.state.storeProfiles[sLower] = nextProf;
@@ -273,7 +272,6 @@
                 });
             });
 
-            // 2. Sync storeProfiles <-> storeLogos bidirectionally
             Object.entries(window.state.storeProfiles).forEach(([k, prof]) => {
                 if (!prof || typeof prof !== 'object') return;
                 const url = extractValidUrl(prof.profilePhoto || prof.logoUrl || prof.logo || prof.image || prof.imageUrl);
@@ -295,10 +293,6 @@
             });
         }
 
-        /**
-         * Compresses an uploaded .jpg, .png, or .webp image file into a lightweight WebP Base64 string
-         * so it never exceeds Firestore's 1 MiB document size limit if Storage is unavailable.
-         */
         function compressImageFileToBase64(file, maxDimension = 320, quality = 0.78) {
             return new Promise((resolve, reject) => {
                 const img = new Image();
@@ -660,10 +654,6 @@
                     }
                 };
 
-                /**
-                 * Persists both operational guest state and store logos/profiles to Firestore
-                 * so any guest or device receives updates in real time.
-                 */
                 window.cmposCloud.save = async function () {
                     if (isApplyingRemote || !window.state) return;
                     try {
@@ -692,11 +682,6 @@
                     }
                 };
 
-                /**
-                 * Universal helper to save a store profile photo or banner from either:
-                 * - An uploaded .jpg, .png, or .webp File (uploads to Firebase Storage, falls back to compressed Base64)
-                 * - A pasted https:// or data:image/ URL string
-                 */
                 window.cmposCloud.saveStoreImage = async function (storeName, { file = null, url = '', type = 'logo' } = {}) {
                     const cleanStore = String(storeName || '').trim();
                     if (!cleanStore) return '';
@@ -880,6 +865,7 @@
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
         const STORE_STATUS_REGISTRY_KEY = 'cmpos_store_status_registry_v1';
+        const STORE_PROFILES_REGISTRY_KEY = 'cmpos_store_profiles_registry_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
@@ -894,6 +880,8 @@
                 storeOpen: 'OPEN',
                 storeClose: 'CLOSE',
                 storeCloseHoliday: 'CLOSE (Holiday)',
+                halalLabel: 'Halal',
+                nonHalalLabel: 'Non-Halal',
                 updateAvailable: 'New System Update Available!',
                 btnUpdate: 'Update',
                 updatingLabel: 'Updating...',
@@ -907,6 +895,8 @@
                 storeOpen: 'BUKA',
                 storeClose: 'TUTUP',
                 storeCloseHoliday: 'TUTUP (Cuti)',
+                halalLabel: 'Halal',
+                nonHalalLabel: 'Bukan Halal',
                 updateAvailable: 'Kemas Kini Sistem Baharu Tersedia!',
                 btnUpdate: 'Kemas Kini',
                 updatingLabel: 'Mengemas kini...',
@@ -920,6 +910,8 @@
                 storeOpen: '营业中',
                 storeClose: '已打烊',
                 storeCloseHoliday: '已打烊 (休假中)',
+                halalLabel: '清真 Halal',
+                nonHalalLabel: '非清真 Non-Halal',
                 updateAvailable: '发现新系统版本！',
                 btnUpdate: '立即更新',
                 updatingLabel: '正在更新...',
@@ -986,10 +978,6 @@
             return foundKey ? obj[foundKey] : undefined;
         }
 
-        /**
-         * Reads the dedicated `cmpos_store_status_registry_v1` from localStorage and merges
-         * with in-memory `window.state.storeStatusRegistry`.
-         */
         function getDedicatedStoreStatusRegistry() {
             const combined = {};
             try {
@@ -1007,15 +995,20 @@
             return combined;
         }
 
-        /**
-         * Resolves whether a registered store is OPEN or CLOSED (including holidayNote)
-         * as saved by the Admin in mystore.html across:
-         * - cmpos_store_status_registry_v1 (local & Firestore)
-         * - storeStatuses & storeSettings
-         * - storeProfiles & storeDecorations
-         * - cmpos_accounts (adminObj)
-         * Picks the most recently updated entry when timestamps are available, and defaults to OPEN.
-         */
+        function getDedicatedStoreProfilesRegistry() {
+            const combined = {};
+            try {
+                const rawReg = localStorage.getItem(STORE_PROFILES_REGISTRY_KEY);
+                if (rawReg) {
+                    const parsedReg = JSON.parse(rawReg);
+                    if (parsedReg && typeof parsedReg === 'object') {
+                        Object.assign(combined, parsedReg);
+                    }
+                }
+            } catch (_) {}
+            return combined;
+        }
+
         function resolveStoreOpenStatus(storeName, { adminObj = {}, profile = {}, decoObj = {} } = {}) {
             const cleanName = String(storeName || '').trim();
             const lowerName = cleanName.toLowerCase();
@@ -1065,7 +1058,6 @@
                 return null;
             };
 
-            // Collect all structured sources with priority order (dedicated registry & storeSettings highest)
             const records = [
                 parseCandidateRecord(registryEntry, 50),
                 parseCandidateRecord(settingEntry, 45),
@@ -1076,33 +1068,57 @@
             ].filter(Boolean);
 
             if (records.length > 0) {
-                // Sort by most recent timestamp first, then by source priority
                 records.sort((a, b) => {
                     if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
                     return b.priority - a.priority;
                 });
                 const winner = records[0];
-                // Find any non-empty holidayNote across records if winner has none
                 const holidayNote = winner.holidayNote || (records.find(r => r.holidayNote)?.holidayNote || '');
                 return { isOpen: winner.isOpen, holidayNote };
             }
 
-            // Default to OPEN when not explicitly marked closed by Admin
             return { isOpen: true, holidayNote: '' };
+        }
+
+        /**
+         * Resolves whether the store selected 'HALAL', 'NON_HALAL', or '' (Not Selected).
+         * Checks dedicated profiles registry, storeProfiles, storeSettings, and admin accounts.
+         */
+        function resolveStoreHalalStatus(storeName, { adminObj = {}, profile = {} } = {}) {
+            const cleanName = String(storeName || '').trim();
+            const lowerName = cleanName.toLowerCase();
+            const regProfEntry = findCaseInsensitiveEntry(getDedicatedStoreProfilesRegistry(), cleanName, lowerName) || {};
+            const settingEntry = findCaseInsensitiveEntry(window.state?.storeSettings, cleanName, lowerName) || {};
+
+            const candidates = [
+                { val: regProfEntry.halalStatus, ts: Number(regProfEntry.updatedAt || 0) },
+                { val: profile.halalStatus, ts: Number(profile.updatedAt || 0) },
+                { val: settingEntry.halalStatus, ts: Number(settingEntry.updatedAt || 0) },
+                { val: adminObj.halalStatus, ts: Number(adminObj.syncedAt || adminObj.updatedAt || 0) },
+                { val: adminObj.storeProfile?.halalStatus, ts: Number(adminObj.storeProfile?.updatedAt || 0) }
+            ].filter(c => c.val !== undefined && c.val !== null);
+
+            if (!candidates.length) return '';
+            candidates.sort((a, b) => b.ts - a.ts);
+            const raw = String(candidates[0].val || '').trim().toUpperCase();
+            return (raw === 'HALAL' || raw === 'NON_HALAL') ? raw : '';
         }
 
         function getResolvedStoreMedia(storeName) {
             const cleanName = String(storeName || '').trim();
             const lowerName = cleanName.toLowerCase();
             const profiles = window.state?.storeProfiles || {};
+            const regProfiles = getDedicatedStoreProfilesRegistry();
             const logos = window.state?.storeLogos || {};
             const decos = window.state?.storeDecorations || {};
 
-            const profObj = findCaseInsensitiveEntry(profiles, cleanName, lowerName) || {};
+            const profObj = {
+                ...(findCaseInsensitiveEntry(profiles, cleanName, lowerName) || {}),
+                ...(findCaseInsensitiveEntry(regProfiles, cleanName, lowerName) || {})
+            };
             const decoObj = findCaseInsensitiveEntry(decos, cleanName, lowerName) || {};
             const rawLogo = findCaseInsensitiveEntry(logos, cleanName, lowerName);
 
-            // Prefer ADMIN account for authoritative businessType and open/close state, fallback to STAFF
             const matchingAccounts = (window.state?.admins || []).filter(a =>
                 a && !a.deleted &&
                 ((a.businessName || '').trim().toLowerCase() === lowerName ||
@@ -1129,8 +1145,9 @@
             );
 
             const { isOpen, holidayNote } = resolveStoreOpenStatus(cleanName, { adminObj, profile: profObj, decoObj });
+            const halalStatus = resolveStoreHalalStatus(cleanName, { adminObj, profile: profObj });
 
-            return { logoUrl, adminObj, profile: profObj, isOpen, holidayNote };
+            return { logoUrl, adminObj, profile: profObj, isOpen, holidayNote, halalStatus };
         }
 
         function getOrCreatePortalGuestIdentity() {
@@ -1214,7 +1231,6 @@
                         };
                     }
                 }
-                // Also pull latest cmpos_store_status_registry_v1 saved by mystore.html
                 const rawRegistry = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
                 if (rawRegistry) {
                     const parsedRegistry = JSON.parse(rawRegistry);
@@ -1222,6 +1238,16 @@
                         window.state.storeStatusRegistry = {
                             ...(window.state.storeStatusRegistry || {}),
                             ...parsedRegistry
+                        };
+                    }
+                }
+                const rawProfilesReg = localStorage.getItem(STORE_PROFILES_REGISTRY_KEY);
+                if (rawProfilesReg) {
+                    const parsedProfilesReg = JSON.parse(rawProfilesReg);
+                    if (parsedProfilesReg && typeof parsedProfilesReg === 'object') {
+                        window.state.storeProfiles = {
+                            ...(window.state.storeProfiles || {}),
+                            ...parsedProfilesReg
                         };
                     }
                 }
@@ -1346,8 +1372,16 @@
             }
 
             grid.innerHTML = merchants.map(storeName => {
-                const { logoUrl, adminObj, isOpen, holidayNote } = getResolvedStoreMedia(storeName);
-                const badgeType = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
+                const { logoUrl, adminObj, isOpen, holidayNote, halalStatus } = getResolvedStoreMedia(storeName);
+
+                // Replace the old F&B / Non F&B pill with Halal or Non-Halal when selected; hide completely if Not Selected ('')
+                let dietaryPillHtml = '';
+                if (halalStatus === 'HALAL') {
+                    dietaryPillHtml = `<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0 shadow-2xs"><i class="fa-solid fa-circle-check text-[9px]"></i>${escapeHtml(dict.halalLabel || 'Halal')}</span>`;
+                } else if (halalStatus === 'NON_HALAL') {
+                    dietaryPillHtml = `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0 shadow-2xs"><i class="fa-solid fa-ban text-[9px]"></i>${escapeHtml(dict.nonHalalLabel || 'Non-Halal')}</span>`;
+                }
+
                 const modes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                     ? adminObj.serviceModes.slice(0, 3).join(' • ')
                     : 'Dine In • Walk In • Takeaway';
@@ -1382,7 +1416,7 @@
                                 <div class="flex items-start justify-between gap-2">
                                     <span class="font-extrabold text-sm text-slate-900 underline ${isOpen ? 'decoration-emerald-500' : 'decoration-rose-500'} underline-offset-4 truncate">${escapeHtml(storeName)}</span>
                                     <div class="flex items-center gap-1.5 shrink-0">
-                                        <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(badgeType)}</span>
+                                        ${dietaryPillHtml}
                                         ${statusPillHtml}
                                     </div>
                                 </div>
@@ -1420,8 +1454,6 @@
             document.getElementById('upd-stage-prompt')?.classList.add('hidden');
             document.getElementById('upd-stage-installing')?.classList.remove('hidden');
             let pct = 0;
-            const bar = document.getElementById('upd-progress-bar');
-            const pctLabel = document.getElementById('upd-progress-pct');
             const timer = setInterval(() => {
                 pct += 25;
                 if (bar) bar.style.width = `${Math.min(pct, 100)}%`;
@@ -1439,9 +1471,9 @@
             renderGlobalUpdateBanner();
         }
 
-        // Listen for cross-tab localStorage updates from mystore.html (both main state & dedicated status registry)
+        // Listen for cross-tab localStorage updates from home.html & mystore.html
         window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY) {
+            if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY || e.key === STORE_PROFILES_REGISTRY_KEY) {
                 loadSavedState();
                 window.renderGuestMerchantDirectory();
             }
