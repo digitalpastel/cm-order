@@ -518,7 +518,7 @@
                     }
                 };
 
-                // Vault 4 Applier: store_profiles (includes isOpen, SSM, Reg No, Certificates, Hours, Location)
+                // Vault 4 Applier: store_profiles (includes isOpen, catalogDisplayMode, SSM, Reg No, Certificates, Hours, Location)
                 const applyStoreProfilesDocsPayload = (profileDocs) => {
                     if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -539,6 +539,13 @@
                                     ...(window.state.storeSettings[bName] || {}),
                                     isOpen: profOpenVal,
                                     holidayNote: pDoc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
+                                };
+                            }
+
+                            if (pDoc.catalogDisplayMode) {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    catalogDisplayMode: pDoc.catalogDisplayMode
                                 };
                             }
 
@@ -944,6 +951,23 @@
     <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- ===================================================================== -->
+    <!-- ADMIN / STAFF ONLY: RETURN TO MYSTORE.HTML PREVIEW BAR                -->
+    <!-- Hidden for guests who arrive via guest.html or "Continue as Guest"    -->
+    <!-- ===================================================================== -->
+    <div id="admin-staff-mystore-bar" class="hidden bg-amber-400 text-slate-950 px-4 py-2.5 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-user-shield text-sm"></i>
+            <span data-i18n="adminStorePreviewBar">Admin / Staff Live Storefront View</span>
+            <span id="admin-staff-role-pill" class="px-2 py-0.5 rounded-full bg-slate-950/15 text-slate-950 text-[10px] font-extrabold uppercase">ADMIN</span>
+        </div>
+        <a id="btn-back-to-mystore-banner" href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="return goToMyStoreEditorPage(event)"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-white shadow-2xs inline-flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span data-i18n="backToMyStore">Back to My Store (Edit)</span>
+        </a>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- GLOBAL 3-STAGE CACHE-BUSTING SYSTEM UPDATE BANNER                     -->
     <!-- ===================================================================== -->
     <div id="global-system-update-banner" class="hidden sticky top-0 z-[95] bg-gradient-to-r from-indigo-950 via-slate-900 to-emerald-950 text-white border-b border-emerald-400/40 px-4 py-2.5 shadow-lg">
@@ -991,7 +1015,7 @@
         <header id="guest-standard-header" class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
             <div class="max-w-6xl mx-auto px-3 sm:px-4 py-3 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-3">
                 <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                    <a href="https://digitalpastel.github.io/cm-order/guest.html" onclick="return goToGuestDirectoryPage(event)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0" aria-label="Back to Registered Stores">
+                    <a id="header-back-arrow-link" href="https://digitalpastel.github.io/cm-order/guest.html" onclick="return goToGuestDirectoryPage(event)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0" aria-label="Back">
                         <i class="fa-solid fa-arrow-left"></i>
                     </a>
                     <div class="min-w-0">
@@ -1013,6 +1037,12 @@
                         <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all">BM</button>
                         <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all">中文</button>
                     </div>
+                    <!-- Admin / Staff Only: Go Back to My Store Button -->
+                    <a id="header-back-to-mystore-btn" href="https://digitalpastel.github.io/cm-order/mystore.html" onclick="return goToMyStoreEditorPage(event)"
+                        class="hidden px-2.5 sm:px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-500/40 text-xs font-extrabold shadow-xs inline-flex items-center gap-1.5 shrink-0">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span data-i18n="myStoreBtn">My Store</span>
+                    </a>
                     <a href="https://digitalpastel.github.io/cm-order/guest.html" onclick="return goToGuestDirectoryPage(event)" class="px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5" aria-label="All Stores">
                         <i class="fa-solid fa-store"></i> <span data-i18n="allStores" class="hidden md:inline">All Stores</span>
                     </a>
@@ -1100,7 +1130,7 @@
                             <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                                 <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')"
                                     class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
-                                    <i class="fa-solid fa-utensils"></i> <span>View Menu</span>
+                                    <i class="fa-solid fa-utensils"></i> <span id="guest-tab-label-MENU">View Menu</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')"
                                     class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
@@ -1403,6 +1433,7 @@
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_DIRECTORY_URL = 'https://digitalpastel.github.io/cm-order/guest.html';
+        const MYSTORE_EDITOR_URL = 'https://digitalpastel.github.io/cm-order/mystore.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
         const WEEKDAYS_LIST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -1411,6 +1442,9 @@
                 guestMode: 'Guest Storefront',
                 adminLogin: 'Admin Login',
                 allStores: 'All Stores',
+                myStoreBtn: 'My Store',
+                adminStorePreviewBar: 'Admin / Staff Live Storefront View',
+                backToMyStore: 'Back to My Store (Edit)',
                 selectedMerchant: 'Selected Registered Store',
                 yourOrderDetails: 'Your Order Details',
                 orderAccepted: 'Order Accepted!',
@@ -1430,6 +1464,9 @@
                 guestMode: 'Etalase Tetamu',
                 adminLogin: 'Log Masuk Admin',
                 allStores: 'Semua Kedai',
+                myStoreBtn: 'Kedai Saya',
+                adminStorePreviewBar: 'Paparan Kedai Langsung Admin / Staf',
+                backToMyStore: 'Kembali ke Kedai Saya (Sunting)',
                 selectedMerchant: 'Kedai Berdaftar Dipilih',
                 yourOrderDetails: 'Butiran Pesanan Anda',
                 orderAccepted: 'Pesanan Diterima!',
@@ -1449,6 +1486,9 @@
                 guestMode: '店铺主页',
                 adminLogin: '管理员登录',
                 allStores: '所有店铺',
+                myStoreBtn: '我的店铺',
+                adminStorePreviewBar: '管理员 / 员工店铺实时预览',
+                backToMyStore: '返回我的店铺（编辑）',
                 selectedMerchant: '当前已注册店铺',
                 yourOrderDetails: '您的订单详情',
                 orderAccepted: '订单已接受！',
@@ -1469,6 +1509,8 @@
         window.state = {
             lang: 'en',
             admins: [],
+            currentAdmin: null,
+            activeStoreName: '',
             menuItems: [],
             skuProducts: [],
             orders: [],
@@ -1506,6 +1548,91 @@
         };
 
         let currentGuestIdentity = null;
+
+        /* ===================================================================== */
+        /* ADMIN / STAFF ROLE CHECK FOR "BACK TO MYSTORE.HTML" BUTTON            */
+        /* - Appears ONLY if logged in as ADMIN or STAFF (e.g. from mystore.html) */
+        /* - Completely hidden if user continued as Guest or came from guest.html */
+        /* ===================================================================== */
+        function isAuthenticatedAdminOrStaffSession() {
+            const urlParams = new URLSearchParams(window.location.search);
+            // If URL explicitly flags guest mode (?guest=1 or ?role=guest), never show admin bar
+            if (urlParams.get('guest') === '1' || urlParams.get('role') === 'guest') {
+                return false;
+            }
+
+            // Check active logged-in account in window.state.currentAdmin
+            const cur = window.state?.currentAdmin;
+            if (cur && !cur.deleted && (cur.username || cur.email)) {
+                const lvl = String(cur.accessLevel || '').toUpperCase();
+                if (lvl === 'ADMIN' || lvl === 'STAFF') {
+                    return true;
+                }
+            }
+
+            // Also check active account context saved by portal.html / home.html / mystore.html
+            try {
+                const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                if (ctxRaw) {
+                    const ctx = JSON.parse(ctxRaw);
+                    if (ctx && (ctx.username || ctx.email) && !ctx.isGuest) {
+                        const ctxLvl = String(ctx.accessLevel || '').toUpperCase();
+                        if (ctxLvl === 'ADMIN' || ctxLvl === 'STAFF') {
+                            return true;
+                        }
+                    }
+                }
+            } catch (_) {}
+
+            return false;
+        }
+
+        function updateAdminStaffMyStoreNavigation() {
+            const isAdminOrStaff = isAuthenticatedAdminOrStaffSession();
+            const topBar = document.getElementById('admin-staff-mystore-bar');
+            const headerBtn = document.getElementById('header-back-to-mystore-btn');
+            const rolePill = document.getElementById('admin-staff-role-pill');
+            const backBannerLink = document.getElementById('btn-back-to-mystore-banner');
+
+            if (topBar) topBar.classList.toggle('hidden', !isAdminOrStaff);
+            if (headerBtn) headerBtn.classList.toggle('hidden', !isAdminOrStaff);
+
+            if (isAdminOrStaff) {
+                let roleText = String(window.state?.currentAdmin?.accessLevel || '').toUpperCase();
+                if (!roleText) {
+                    try {
+                        const ctx = JSON.parse(localStorage.getItem('cmpos_active_account_context') || '{}');
+                        roleText = String(ctx.accessLevel || 'ADMIN').toUpperCase();
+                    } catch (_) {
+                        roleText = 'ADMIN';
+                    }
+                }
+                if (rolePill) rolePill.textContent = roleText === 'STAFF' ? 'STAFF' : 'ADMIN';
+
+                const storeName = (guestState.selectedShop || '').trim();
+                const targetUrl = storeName
+                    ? `${MYSTORE_EDITOR_URL}?${encodeURIComponent(storeName)}`
+                    : MYSTORE_EDITOR_URL;
+                if (backBannerLink) backBannerLink.href = targetUrl;
+                if (headerBtn) headerBtn.href = targetUrl;
+            }
+        }
+
+        function goToMyStoreEditorPage(event) {
+            if (event) event.preventDefault();
+            if (!isAuthenticatedAdminOrStaffSession()) {
+                return false;
+            }
+            const storeName = (guestState.selectedShop || '').trim();
+            if (window.state && storeName) {
+                window.state.activeStoreName = storeName;
+                window.persistLocalCacheOnly();
+            }
+            window.location.href = storeName
+                ? `${MYSTORE_EDITOR_URL}?${encodeURIComponent(storeName)}`
+                : MYSTORE_EDITOR_URL;
+            return false;
+        }
 
         function getStoreMapEntry(mapObj, storeName) {
             if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
@@ -1591,6 +1718,9 @@
 
         window.registerCurrentGuestPresence = function (syncCloud = false) {
             if (!window.state) return;
+            // Do not register Admin/Staff previewers as active guests
+            if (isAuthenticatedAdminOrStaffSession()) return;
+
             if (!Array.isArray(window.state.activeGuests)) window.state.activeGuests = [];
             const identity = getOrCreatePortalGuestIdentity();
             const shopName = (guestState.selectedShop || '').trim();
@@ -1633,6 +1763,7 @@
         };
 
         function markPortalGuestOffline() {
+            if (isAuthenticatedAdminOrStaffSession()) return;
             const identity = getOrCreatePortalGuestIdentity();
             const shopName = (guestState.selectedShop || '').trim();
             if (!identity || !shopName) return;
@@ -1901,6 +2032,16 @@
             } catch (_) {}
 
             return true;
+        }
+
+        function resolveCatalogDisplayMode(storeName, settings, profile, adminObj) {
+            const rawMode = String(
+                profile?.catalogDisplayMode ||
+                settings?.catalogDisplayMode ||
+                adminObj?.catalogDisplayMode ||
+                'BOTH'
+            ).toUpperCase();
+            return ['MENU_ONLY', 'PRODUCT_ONLY', 'BOTH'].includes(rawMode) ? rawMode : 'BOTH';
         }
 
         function renderStoreOpenCloseIndicators(isOpen, holidayNote = '') {
@@ -2449,6 +2590,8 @@
 
         window.renderStorefrontPage = function () {
             window.resolveSelectedStoreFromUrl();
+            updateAdminStaffMyStoreNavigation();
+
             const storeName = guestState.selectedShop || '';
             const storeKey = storeName.trim().toLowerCase();
 
@@ -2499,8 +2642,16 @@
 
             const { coverUrl, coverPos, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
             const isOpen = resolveStoreOpenStatus(storeName, settings, profile, deco, adminObj);
+            const displayMode = resolveCatalogDisplayMode(storeName, settings, profile, adminObj);
             const holidayNote = String(settings.holidayNote || profile.holidayNote || adminObj.holidayNote || '').trim();
             guestState.isOpen = isOpen;
+
+            const menuTabLabel = document.getElementById('guest-tab-label-MENU');
+            if (menuTabLabel) {
+                if (displayMode === 'PRODUCT_ONLY') menuTabLabel.textContent = 'View Products';
+                else if (displayMode === 'MENU_ONLY') menuTabLabel.textContent = 'View Menu';
+                else menuTabLabel.textContent = 'View Menu & Products';
+            }
 
             if (heading) heading.textContent = storeName;
 
@@ -2724,15 +2875,22 @@
                     image: extractItemImageSrc(p, storeName)
                 }));
 
-            const combined = [...menuItems];
-            skuItems.forEach(s => {
-                const matchIdx = combined.findIndex(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase());
-                if (matchIdx === -1) {
-                    combined.push(s);
-                } else if (!combined[matchIdx].image && s.image) {
-                    combined[matchIdx].image = s.image;
-                }
-            });
+            let combined = [];
+            if (displayMode === 'MENU_ONLY') {
+                combined = [...menuItems];
+            } else if (displayMode === 'PRODUCT_ONLY') {
+                combined = [...skuItems];
+            } else {
+                combined = [...menuItems];
+                skuItems.forEach(s => {
+                    const matchIdx = combined.findIndex(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase());
+                    if (matchIdx === -1) {
+                        combined.push(s);
+                    } else if (!combined[matchIdx].image && s.image) {
+                        combined[matchIdx].image = s.image;
+                    }
+                });
+            }
 
             if (catContainer) {
                 if (!combined.length || guestState.activeSection !== 'MENU') {
@@ -2770,9 +2928,9 @@
                             <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
                                 <i class="fa-solid fa-store-slash"></i>
                             </div>
-                            <h4 class="font-extrabold text-sm text-slate-800">No Menu Applied Yet</h4>
+                            <h4 class="font-extrabold text-sm text-slate-800">No Items Applied Yet</h4>
                             <p class="text-xs text-slate-500 max-w-md mx-auto">
-                                <strong>${escapeHtml(storeName)}</strong> has not applied any menu items or products to their storefront yet.
+                                <strong>${escapeHtml(storeName)}</strong> has not applied any items to their storefront yet.
                             </p>
                         </div>
                     `;
@@ -2943,7 +3101,6 @@
             const box = document.getElementById('guest-store-more-info-content');
             if (!box) return;
 
-            // Merge profile & adminObj values seamlessly from mystore.html
             const ssmNo = String(profile.ssmNo || adminObj.ssmNo || '').trim();
             const regNo = String(profile.regNo || adminObj.regNo || '').trim();
             const skillCerts = Array.isArray(profile.skillCertificates) && profile.skillCertificates.length
@@ -2986,7 +3143,6 @@
                 ? profile.websiteLinks.filter(Boolean)
                 : (profile.website ? [profile.website] : []);
 
-            // 1. Current Store Status
             const statusCardHtml = `
                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
@@ -3003,7 +3159,6 @@
                 </div>
             `;
 
-            // 2. About Store & Classification Badges
             const classificationBadges = [];
             if (halalStatus === 'HALAL') {
                 classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Halal</span>`);
@@ -3028,7 +3183,6 @@
                 </div>
             `;
 
-            // 3. Payment Methods & Terms
             const paymentCardHtml = `
                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                     <div class="font-extrabold text-slate-900">Payment Methods &amp; Terms</div>
@@ -3041,7 +3195,6 @@
                 </div>
             `;
 
-            // 4. Available Service Modes
             const serviceModesCardHtml = serviceModes.length ? `
                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                     <div class="font-extrabold text-slate-900">Available Service Modes</div>
@@ -3054,7 +3207,6 @@
                 </div>
             ` : '';
 
-            // 5. Location & Google Maps Pin (Below Available Service Modes)
             const mapQuery = encodeURIComponent(coords || fullAddress);
             const locationCardHtml = `
                 <div class="p-3.5 rounded-2xl bg-rose-50/40 border border-rose-200/80 space-y-2.5">
@@ -3080,7 +3232,6 @@
                 </div>
             `;
 
-            // 6. SSM No. & Business Registration / License No.
             const ssmRegCardHtml = `
                 <div class="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-200/80 space-y-2.5">
                     <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
@@ -3102,7 +3253,6 @@
                 </div>
             `;
 
-            // 7. Certificate of Skills (Image Preview + PDF Download)
             const certsCardHtml = `
                 <div class="p-3.5 rounded-2xl bg-indigo-50/40 border border-indigo-200/80 space-y-2.5">
                     <div class="flex items-center justify-between">
@@ -3161,7 +3311,6 @@
                 </div>
             `;
 
-            // 8. Weekly Business Operating Hours & Special Hours Note
             let hoursGridHtml = '';
             if (hoursObj && typeof hoursObj === 'object') {
                 const todayInfo = hoursObj[todayName];
@@ -3216,7 +3365,6 @@
                 `;
             }
 
-            // 9. Official Websites & Social Media Links (and More)
             const linksCardHtml = (showLinks && (websiteLinks.length || socialIconsHtml)) ? `
                 <div class="p-3.5 rounded-2xl bg-violet-50/40 border border-violet-200/80 space-y-2.5">
                     <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
