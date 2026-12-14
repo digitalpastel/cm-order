@@ -506,7 +506,7 @@
                                     ...(window.state.storeProfiles[bName] || {}),
                                     coverPhoto: cover,
                                     bannerUrl: cover,
-                                    ...(coverPos ? { coverPosition: pos } : {})
+                                    ...(coverPos ? { coverPosition: coverPos } : {})
                                 };
                             } else if (coverPos) {
                                 window.state.storeDecorations[bName] = {
@@ -1167,8 +1167,6 @@
                                     <i class="fa-solid fa-circle-info pointer-events-none"></i> <span class="pointer-events-none">More Info</span>
                                 </button>
                             </div>
-
-                            <div id="guest-category-pills" class="hidden flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
                         </div>
                     </div>
 
@@ -1602,7 +1600,6 @@
         let guestState = {
             selectedShop: '',
             activeSection: 'MENU',
-            selectedCategory: 'ALL',
             currentPage: 1,
             itemsPerPage: 8,
             orderType: 'Dine In',
@@ -2508,7 +2505,6 @@
             guestState.activeSection = targetSection;
 
             if (prevSection !== targetSection) {
-                guestState.selectedCategory = 'ALL';
                 guestState.currentPage = 1;
             }
 
@@ -2536,9 +2532,6 @@
 
             if (isCatalogTab) {
                 renderStoreCatalogItems();
-            } else {
-                const catPills = document.getElementById('guest-category-pills');
-                if (catPills) catPills.classList.add('hidden');
             }
         }
         window.switchGuestStoreSection = switchGuestStoreSection;
@@ -3018,7 +3011,6 @@
         function renderStoreCatalogItems() {
             const storeName = guestState.selectedShop || '';
             const storeKey = storeName.trim().toLowerCase();
-            const catContainer = document.getElementById('guest-category-pills');
             const catalogPanel = document.getElementById('guest-section-MENU-WRAP');
             const catalogGrid = document.getElementById('guest-section-MENU');
             if (!storeName || !catalogGrid) return;
@@ -3075,37 +3067,14 @@
                     image: extractItemImageSrc(p, storeName)
                 }));
 
-            const combined = isProductView ? skuItems : menuItems;
-
-            if (catContainer) {
-                if (!combined.length) {
-                    catContainer.innerHTML = '';
-                    catContainer.classList.add('hidden');
-                } else {
-                    catContainer.classList.remove('hidden');
-                    const categories = ['ALL', ...Array.from(new Set(combined.map(i => i.category || 'General')))];
-                    catContainer.innerHTML = categories.map(cat => {
-                        const active = guestState.selectedCategory === cat;
-                        return `
-                            <button type="button" onclick="filterGuestCatalogCategory('${escapeHtml(cat)}')"
-                                class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                                ${cat === 'ALL' ? (isProductView ? 'All Products' : 'All Menu') : escapeHtml(cat)}
-                            </button>
-                        `;
-                    }).join('');
-                }
-            }
-
-            const visibleItems = guestState.selectedCategory === 'ALL'
-                ? combined
-                : combined.filter(i => (i.category || 'General') === guestState.selectedCategory);
+            const visibleItems = isProductView ? skuItems : menuItems;
 
             const paginationWrap = document.getElementById('guest-menu-pagination-wrap');
             const prevPageBtn = document.getElementById('prev-page-btn');
             const nextPageBtn = document.getElementById('next-page-btn');
             const pageIndicator = document.getElementById('page-indicator');
 
-            if (!combined.length) {
+            if (!visibleItems.length) {
                 if (paginationWrap) paginationWrap.classList.add('hidden');
                 catalogGrid.innerHTML = `
                     <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
@@ -3118,12 +3087,6 @@
                         </p>
                     </div>
                 `;
-                return;
-            }
-
-            if (!visibleItems.length) {
-                if (paginationWrap) paginationWrap.classList.add('hidden');
-                catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No ${isProductView ? 'products' : 'menu items'} found in this category for ${escapeHtml(storeName)}.</div>`;
                 return;
             }
 
@@ -3166,7 +3129,6 @@
                             }
                         </div>
                         <div class="min-w-0">
-                            <span class="text-[7px] sm:text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
                             <h4 class="font-extrabold text-[10px] sm:text-xs text-slate-900 leading-tight mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
                             <p class="text-[8px] sm:text-[10px] text-slate-500 line-clamp-1 sm:line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
                         </div>
@@ -3619,12 +3581,6 @@
                 hoursGridHtml,
                 linksCardHtml
             ].filter(Boolean).join('');
-        }
-
-        function filterGuestCatalogCategory(cat) {
-            guestState.selectedCategory = cat;
-            guestState.currentPage = 1;
-            renderStoreCatalogItems();
         }
 
         function changePage(newPage) {
