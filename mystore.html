@@ -10,6 +10,9 @@
     <title>My Store — My Business cmPOS</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QRCode.js & JsBarcode for Real Scannable Product Barcodes & QR Codes -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.12.3/JsBarcode.all.min.js"></script>
     <!-- Font Awesome for Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Google Fonts: Inter & JetBrains Mono -->
@@ -1217,10 +1220,6 @@
                                     <div id="guest-store-meta-badges" class="flex flex-wrap items-center gap-1.5 mt-1.5"></div>
                                 </div>
                             </div>
-
-                            <div class="pt-11 sm:pt-13 shrink-0">
-                                <span id="guest-store-category-pill" class="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-2xs whitespace-nowrap">Store</span>
-                            </div>
                         </div>
 
                         <!-- =============================================================== -->
@@ -1428,7 +1427,7 @@
                             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <div>
                                     <label for="pm-sku-input" data-i18n="lblSku" class="block font-bold text-slate-700 mb-1">SKU</label>
-                                    <input type="text" id="pm-sku-input" placeholder="SKU (auto-generates if empty)" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-semibold outline-none focus:border-emerald-500">
+                                    <input type="text" id="pm-sku-input" data-i18n-placeholder="placeholderSku" placeholder="SKU (auto-generates if empty)" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-semibold outline-none focus:border-emerald-500">
                                     <div class="mt-1.5">
                                         <button type="button" onclick="generateSubPageProductSku()" class="px-3 py-1.5 rounded-lg border border-indigo-500 text-indigo-700 hover:bg-indigo-50 font-bold inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
                                             <i class="fa-solid fa-hashtag"></i> <span data-i18n="btnGenerateSku">Generate SKU</span>
@@ -1459,22 +1458,22 @@
 
                                 <div>
                                     <label for="pm-qr-input" data-i18n="lblQrCode" class="block font-bold text-slate-700 mb-1">QR Code (SVG — Price &amp; Info)</label>
-                                    <input type="text" id="pm-qr-input" placeholder="Leave blank if no QR code" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-xs font-semibold outline-none focus:border-emerald-500">
-                                    <div id="pe-qr-preview-area" class="hidden mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1.5">
+                                    <input type="text" id="pm-qr-input" data-i18n-placeholder="placeholderQr" placeholder="Leave blank if no QR code" oninput="renderProductQrPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-xs font-semibold outline-none focus:border-emerald-500">
+                                    <div id="pe-qr-preview-area" class="mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center space-y-1.5 hidden">
                                         <div id="product-qr-box" class="inline-flex items-center justify-center bg-white p-1.5 rounded-lg border border-slate-200"></div>
-                                        <div class="text-[10px] font-bold text-emerald-700">SVG QR — Scan with phone to view price &amp; SKU</div>
+                                        <div data-i18n="qrPreviewHint" class="text-[10px] font-bold text-emerald-700">SVG QR — Scan with phone to view price &amp; SKU</div>
                                         <div class="flex items-center justify-center gap-3">
                                             <button type="button" onclick="downloadSubPageQrSvg()" class="text-emerald-700 hover:underline font-bold inline-flex items-center gap-1 text-[11px] cursor-pointer">
-                                                <i class="fa-solid fa-download"></i> <span>Download SVG</span>
+                                                <i class="fa-solid fa-download"></i> <span data-i18n="btnDownloadQr">Download SVG</span>
                                             </button>
                                             <button type="button" onclick="clearSubPageProductQr()" class="text-rose-600 hover:underline font-bold inline-flex items-center gap-1 text-[11px] cursor-pointer">
-                                                <i class="fa-solid fa-trash-can"></i> <span>Remove</span>
+                                                <i class="fa-solid fa-trash-can"></i> <span data-i18n="btnRemove">Remove</span>
                                             </button>
                                         </div>
                                     </div>
                                     <div id="generate-qr-area" class="mt-1.5">
                                         <button type="button" onclick="generateSubPageProductQr()" class="px-3 py-1.5 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
-                                            <i class="fa-solid fa-qrcode"></i> <span>Generate QR Code</span>
+                                            <i class="fa-solid fa-qrcode"></i> <span data-i18n="btnGenerateQr">Generate QR Code</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1541,7 +1540,7 @@
 
                                 <div>
                                     <label for="pm-store-price" class="block font-bold text-slate-700 mb-1">Store Price (RM) *</label>
-                                    <input type="number" step="0.000001" id="pm-store-price" required placeholder="Amount" oninput="this.dataset.manuallyEdited = '1'" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-sky-700 outline-none focus:border-emerald-500">
+                                    <input type="number" step="0.000001" id="pm-store-price" required placeholder="Amount" oninput="this.dataset.manuallyEdited = '1'; renderProductQrPreview();" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-extrabold text-sky-700 outline-none focus:border-emerald-500">
                                     <span class="block text-[11px] text-sky-600 font-semibold mt-1">This will be visible to your store only</span>
                                 </div>
 
@@ -1825,28 +1824,6 @@
                                     <div id="es-other-role-wrap" class="hidden mt-2">
                                         <label for="es-other-role-input" class="block text-[11px] font-bold text-amber-800 mb-1">Your Other Role *</label>
                                         <input type="text" id="es-other-role-input" placeholder="Specify your custom role / profession..." class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label class="block font-bold uppercase tracking-wider text-slate-600 mb-1.5">Business Category *</label>
-                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                        <label class="cursor-pointer">
-                                            <input type="radio" name="es-business-type" value="F&amp;B" checked class="peer sr-only">
-                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition-all">F&amp;B</div>
-                                        </label>
-                                        <label class="cursor-pointer">
-                                            <input type="radio" name="es-business-type" value="Non F&amp;B" class="peer sr-only">
-                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 transition-all">Non F&amp;B</div>
-                                        </label>
-                                        <label class="cursor-pointer">
-                                            <input type="radio" name="es-business-type" value="Services" class="peer sr-only">
-                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-violet-600 peer-checked:text-white peer-checked:border-violet-600 transition-all">Services</div>
-                                        </label>
-                                        <label class="cursor-pointer">
-                                            <input type="radio" name="es-business-type" value="Performer" class="peer sr-only">
-                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-amber-500 peer-checked:text-slate-950 peer-checked:border-amber-500 transition-all">Performer</div>
-                                        </label>
                                     </div>
                                 </div>
 
@@ -2551,7 +2528,7 @@
         function generateSubPageProductSku() {
             const skuEl = document.getElementById('pm-sku-input');
             if (skuEl) {
-                skuEl.value = 'SKU-' + Math.floor(100000 + Math.random() * 900000);
+                skuEl.value = 'SKU-' + Math.floor(1000 + Math.random() * 9000);
                 renderProductQrPreview();
             }
         }
@@ -2566,15 +2543,32 @@
         }
 
         function renderProductBarcodePreview() {
-            const val = document.getElementById('pm-barcode-input')?.value.trim() || '';
+            const bcEl = document.getElementById('pm-barcode-input');
             const area = document.getElementById('pe-barcode-preview-area');
+            const genArea = document.getElementById('generate-barcode-area');
             const svg = document.getElementById('barcode-svg');
-            if (!area || !svg) return;
+            if (!bcEl || !area || !svg) return;
+            const val = bcEl.value.trim();
             if (!val) {
                 area.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
                 return;
             }
             area.classList.remove('hidden');
+            if (genArea) genArea.classList.add('hidden');
+            if (typeof JsBarcode === 'function') {
+                try {
+                    JsBarcode(svg, val, {
+                        format: 'CODE128',
+                        width: 2,
+                        height: 55,
+                        displayValue: true,
+                        fontSize: 13,
+                        margin: 6
+                    });
+                    return;
+                } catch (_) {}
+            }
             let bars = '';
             let x = 10;
             for (let i = 0; i < val.length; i++) {
@@ -2592,49 +2586,66 @@
             const bcEl = document.getElementById('pm-barcode-input');
             if (bcEl) bcEl.value = '';
             renderProductBarcodePreview();
+            renderProductQrPreview();
         }
 
         function downloadSubPageBarcodeSvg() {
             const svg = document.getElementById('barcode-svg');
+            const bcVal = document.getElementById('pm-barcode-input')?.value.trim() || 'barcode';
             if (!svg) return;
-            const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+            const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `barcode-${Date.now()}.svg`;
+            a.href = url;
+            a.download = `${bcVal}-barcode.svg`;
             a.click();
+            URL.revokeObjectURL(url);
         }
 
         function generateSubPageProductQr() {
+            const storeName = guestState.selectedShop || 'Store';
             const name = document.getElementById('pm-prod-name')?.value.trim() || 'Product';
-            const sku = document.getElementById('pm-sku-input')?.value.trim() || '';
-            const price = document.getElementById('pm-store-price')?.value || document.getElementById('pm-prod-sell-price')?.value || '0.00';
+            const sku = document.getElementById('pm-sku-input')?.value.trim() || ('SKU-' + Math.floor(1000 + Math.random() * 9000));
+            const barcode = document.getElementById('pm-barcode-input')?.value.trim();
+            const rawPrice = document.getElementById('pm-store-price')?.value || document.getElementById('pm-prod-sell-price')?.value || '0';
+            const price = (parseFloat(rawPrice) || 0).toFixed(2);
             const qrEl = document.getElementById('pm-qr-input');
             if (qrEl) {
-                qrEl.value = `${name} | SKU:${sku || 'N/A'} | RM ${Number(price).toFixed(2)}`;
+                const parts = [storeName, name, `Price: RM ${price}`, `SKU: ${sku}`];
+                if (barcode) parts.push(`Barcode: ${barcode}`);
+                qrEl.value = parts.join(' | ');
                 renderProductQrPreview();
             }
         }
 
         function renderProductQrPreview() {
-            const val = document.getElementById('pm-qr-input')?.value.trim() || '';
+            const qrEl = document.getElementById('pm-qr-input');
             const area = document.getElementById('pe-qr-preview-area');
+            const genArea = document.getElementById('generate-qr-area');
             const box = document.getElementById('product-qr-box');
-            if (!area || !box) return;
+            if (!qrEl || !area || !box) return;
+            const val = qrEl.value.trim();
             if (!val) {
                 area.classList.add('hidden');
+                if (genArea) genArea.classList.remove('hidden');
+                box.innerHTML = '';
+                box.removeAttribute('title');
                 return;
             }
             area.classList.remove('hidden');
-            let cells = '';
-            for (let r = 0; r < 9; r++) {
-                for (let c = 0; c < 9; c++) {
-                    const hash = (val.charCodeAt((r * 9 + c) % val.length) + r * 7 + c * 13) % 3;
-                    if (hash === 0 || (r < 2 && c < 2) || (r < 2 && c > 6) || (r > 6 && c < 2)) {
-                        cells += `<rect x="${c * 8 + 4}" y="${r * 8 + 4}" width="7" height="7" fill="#0f172a"/>`;
-                    }
-                }
+            if (genArea) genArea.classList.add('hidden');
+            box.innerHTML = '';
+            box.setAttribute('title', val);
+            if (typeof QRCode === 'function') {
+                new QRCode(box, {
+                    text: val,
+                    width: 96,
+                    height: 96,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
             }
-            box.innerHTML = `<svg id="product-qr-svg" width="80" height="80" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><rect width="80" height="80" fill="#fff"/>${cells}</svg>`;
         }
 
         function clearSubPageProductQr() {
@@ -2644,12 +2655,13 @@
         }
 
         function downloadSubPageQrSvg() {
-            const svg = document.getElementById('product-qr-svg');
-            if (!svg) return;
-            const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+            const canvas = document.querySelector('#product-qr-box canvas');
+            const img = document.querySelector('#product-qr-box img');
+            const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+            if (!dataUrl) return;
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `qr-${Date.now()}.svg`;
+            a.href = dataUrl;
+            a.download = `product-qr-${Date.now()}.png`;
             a.click();
         }
 
@@ -2733,7 +2745,7 @@
 
             const sellPrice = parseFloat(document.getElementById('pm-prod-sell-price').value || '0') || 0;
             const storePrice = parseFloat(document.getElementById('pm-store-price').value || String(sellPrice)) || sellPrice;
-            const skuVal = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(100000 + Math.random() * 900000));
+            const skuVal = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(1000 + Math.random() * 9000));
 
             const productRecord = {
                 id: editId || ('prod_' + Date.now()),
@@ -3159,7 +3171,7 @@
                 !a.deleted && (a.businessName || '').trim().toLowerCase() === storeKey
             ) || {};
             if (badgeEl) {
-                badgeEl.textContent = adminObj.businessType || 'Sellers';
+                badgeEl.textContent = adminObj.industryName || adminObj.jobRole || 'Sellers';
             }
 
             const fields = ensureRoleFormFieldsArray(storeName);
@@ -3610,11 +3622,6 @@
             document.getElementById('es-other-role-wrap')?.classList.toggle('hidden', jobRole !== 'Other');
             setVal('es-other-role-input', adminObj.otherRole || profile.otherRole || '');
 
-            const bizType = adminObj.businessType || profile.businessType || 'F&B';
-            document.querySelectorAll('input[name="es-business-type"]').forEach(r => {
-                r.checked = (r.value === bizType);
-            });
-
             const mTypes = Array.isArray(adminObj.merchantTypes) && adminObj.merchantTypes.length
                 ? adminObj.merchantTypes
                 : (Array.isArray(profile.merchantTypes) && profile.merchantTypes.length ? profile.merchantTypes : ['Physical Merchant']);
@@ -3688,7 +3695,6 @@
             if (!newStoreName) return;
 
             const getVal = (id) => document.getElementById(id)?.value.trim() || '';
-            const bizType = document.querySelector('input[name="es-business-type"]:checked')?.value || 'F&B';
             const merchantTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(c => c.value);
             const serviceModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(c => c.value);
             const paymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked')).map(c => c.value);
@@ -3716,7 +3722,6 @@
                 industryName: getVal('es-industry-name'),
                 jobRole: getVal('es-job-role'),
                 otherRole: getVal('es-other-role-input'),
-                businessType: bizType,
                 merchantTypes,
                 serviceModes,
                 customServiceMode: getVal('es-custom-service-mode'),
@@ -5304,7 +5309,7 @@
                             class="p-4 rounded-2xl border-2 text-left transition-all flex flex-col justify-between gap-2 ${active ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-400'}">
                             <div class="flex items-start justify-between gap-2">
                                 <span class="font-extrabold text-sm text-slate-900 underline decoration-emerald-500 underline-offset-4">${escapeHtml(mName)}</span>
-                                <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(aObj.businessType || 'Merchant')}</span>
+                                <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold shrink-0">${escapeHtml(aObj.industryName || 'Merchant')}</span>
                             </div>
                         </button>
                     `;
@@ -5373,7 +5378,6 @@
             const socialIconsWrap = document.getElementById('guest-store-social-icons');
             const metaBadges = document.getElementById('guest-store-meta-badges');
             const about = document.getElementById('guest-store-about-text');
-            const catPill = document.getElementById('guest-store-category-pill');
             const heroCard = document.getElementById('guest-store-hero-card');
 
             if (badge) badge.textContent = storeName;
@@ -5403,10 +5407,6 @@
                 ).join('');
             }
             if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo, Cover Photo, Menu, Product, Portfolio, Form & More Info below. Order submission is reserved for guests on store.html.';
-            if (catPill) {
-                catPill.textContent = adminObj.businessType || 'Storefront';
-                if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
-            }
             if (heroCard) {
                 heroCard.style.backgroundColor = deco.cardColor || '#ffffff';
                 heroCard.style.borderColor = deco.storeColor || '#e2e8f0';
