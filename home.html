@@ -327,7 +327,7 @@
                         };
                         if (storeProfile) {
                             enrichPayload.storeProfile = storeProfile;
-                            if (storeProfile.halalStatus) {
+                            if (storeProfile.halalStatus !== undefined) {
                                 enrichPayload.halalStatus = storeProfile.halalStatus;
                             }
                         }
@@ -742,6 +742,31 @@
                 <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                     <div data-i18n="kpiTotalRevenue" class="text-xs font-semibold text-slate-500 uppercase">Total Revenue</div>
                     <div id="stat-total-revenue" class="text-2xl font-extrabold text-slate-900 mt-1">RM 0.00</div>
+                </div>
+            </div>
+
+            <!-- Dietary / Store Status Quick Selector (Shown on Guest Storefront) -->
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-certificate text-emerald-600"></i>
+                        <span>Dietary / Store Status (Shown on Guest Storefront)</span>
+                    </span>
+                    <span id="home-halal-status-label" class="text-[10px] font-bold text-slate-500">Not Selected (Optional)</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <button type="button" id="home-btn-no-selected" onclick="setHomeStoreHalalStatus('')" class="py-2.5 px-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-minus-circle text-slate-300"></i>
+                        <span>Not Selected</span>
+                    </button>
+                    <button type="button" id="home-btn-halal" onclick="setHomeStoreHalalStatus('HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span>Halal</span>
+                    </button>
+                    <button type="button" id="home-btn-non-halal" onclick="setHomeStoreHalalStatus('NON_HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-ban text-rose-600"></i>
+                        <span>Non-Halal</span>
+                    </button>
                 </div>
             </div>
 
@@ -1561,12 +1586,16 @@
                             </span>
                             <span id="es-halal-status-label" class="text-[10px] font-bold text-slate-500">Not Selected (Optional)</span>
                         </div>
-                        <div class="grid grid-cols-2 gap-2.5">
-                            <button type="button" id="es-btn-halal" onclick="toggleEditStoreHalalStatus('HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2">
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <button type="button" id="es-btn-no-selected" onclick="toggleEditStoreHalalStatus('')" class="py-2.5 px-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-minus-circle text-slate-300"></i>
+                                <span>Not Selected</span>
+                            </button>
+                            <button type="button" id="es-btn-halal" onclick="toggleEditStoreHalalStatus('HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer">
                                 <i class="fa-solid fa-circle-check text-emerald-600"></i>
                                 <span>Halal</span>
                             </button>
-                            <button type="button" id="es-btn-non-halal" onclick="toggleEditStoreHalalStatus('NON_HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2">
+                            <button type="button" id="es-btn-non-halal" onclick="toggleEditStoreHalalStatus('NON_HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer">
                                 <i class="fa-solid fa-ban text-rose-600"></i>
                                 <span>Non-Halal</span>
                             </button>
@@ -2572,7 +2601,7 @@
                                 setStoreMapEntryCaseInsensitive(window.state.storeProfiles, ctx.activeStoreName, {
                                     ...prev,
                                     ...ctx.storeProfile,
-                                    ...(ctx.halalStatus ? { halalStatus: ctx.halalStatus } : {})
+                                    ...(ctx.halalStatus !== undefined ? { halalStatus: ctx.halalStatus } : {})
                                 });
                             }
                         }
@@ -2615,6 +2644,132 @@
                 btn.classList.toggle('text-slate-500', !active);
             });
             saveState();
+        }
+
+        /* ===================================================================== */
+        /* DIETARY / STORE STATUS (NOT SELECTED / HALAL / NON-HALAL)             */
+        /* ===================================================================== */
+        function getSavedHomeStoreHalalStatus(storeName) {
+            const key = String(storeName || '').trim().toLowerCase();
+            const regProfiles = readDedicatedStoreProfilesRegistry();
+            const profile = {
+                ...(getStoreMapEntry(window.state.storeProfiles, storeName) || {}),
+                ...(getStoreMapEntry(regProfiles, storeName) || {})
+            };
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const adminObj = (window.state.admins || []).find(a =>
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === key
+            ) || {};
+
+            const raw = String(
+                profile.halalStatus ??
+                settings.halalStatus ??
+                adminObj.halalStatus ??
+                ''
+            ).toUpperCase().trim();
+
+            return (raw === 'HALAL' || raw === 'NON_HALAL') ? raw : '';
+        }
+
+        function renderHomeHalalStatusButtons(storeName) {
+            const status = getSavedHomeStoreHalalStatus(storeName);
+            const btnNone = document.getElementById('home-btn-no-selected');
+            const btnHalal = document.getElementById('home-btn-halal');
+            const btnNonHalal = document.getElementById('home-btn-non-halal');
+            const label = document.getElementById('home-halal-status-label');
+
+            if (!btnNone || !btnHalal || !btnNonHalal) return;
+
+            const baseClass = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer';
+
+            btnNone.className = status === ''
+                ? 'py-2.5 px-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
+                : `${baseClass} hover:bg-slate-100`;
+            btnNone.innerHTML = status === ''
+                ? '<i class="fa-solid fa-minus-circle"></i><span>Not Selected</span>'
+                : '<i class="fa-solid fa-minus-circle text-slate-400"></i><span>Not Selected</span>';
+
+            btnHalal.className = status === 'HALAL'
+                ? 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
+                : `${baseClass} hover:bg-emerald-50`;
+            btnHalal.innerHTML = status === 'HALAL'
+                ? '<i class="fa-solid fa-circle-check"></i><span>Halal</span>'
+                : '<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Halal</span>';
+
+            btnNonHalal.className = status === 'NON_HALAL'
+                ? 'py-2.5 px-3 rounded-xl border-2 border-rose-600 bg-rose-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
+                : `${baseClass} hover:bg-rose-50`;
+            btnNonHalal.innerHTML = status === 'NON_HALAL'
+                ? '<i class="fa-solid fa-ban"></i><span>Non-Halal</span>'
+                : '<i class="fa-solid fa-ban text-rose-600"></i><span>Non-Halal</span>';
+
+            if (label) {
+                if (status === 'HALAL') {
+                    label.textContent = 'Selected: Halal';
+                    label.className = 'text-[10px] font-extrabold text-emerald-700';
+                } else if (status === 'NON_HALAL') {
+                    label.textContent = 'Selected: Non-Halal';
+                    label.className = 'text-[10px] font-extrabold text-rose-700';
+                } else {
+                    label.textContent = 'Not Selected (Optional)';
+                    label.className = 'text-[10px] font-bold text-slate-500';
+                }
+            }
+        }
+
+        async function setHomeStoreHalalStatus(statusVal) {
+            const storeName = getCurrentStoreName();
+            if (!storeName) return;
+            const validStatus = (statusVal === 'HALAL' || statusVal === 'NON_HALAL') ? statusVal : '';
+            const nowTs = Date.now();
+            const storeLower = storeName.trim().toLowerCase();
+
+            const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const nextProf = {
+                ...prevProf,
+                businessName: storeName,
+                storeName,
+                halalStatus: validStatus,
+                updatedAt: nowTs
+            };
+            setStoreMapEntryCaseInsensitive(window.state.storeProfiles, storeName, nextProf);
+            writeDedicatedStoreProfileToRegistry(storeName, nextProf);
+
+            const prevSet = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            setStoreMapEntryCaseInsensitive(window.state.storeSettings, storeName, {
+                ...prevSet,
+                businessName: storeName,
+                halalStatus: validStatus,
+                updatedAt: nowTs
+            });
+
+            (window.state.admins || []).forEach(a => {
+                if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === storeLower) {
+                    a.halalStatus = validStatus;
+                    if (a.storeProfile && typeof a.storeProfile === 'object') {
+                        a.storeProfile.halalStatus = validStatus;
+                    }
+                }
+            });
+            if (window.state.currentAdmin && (window.state.currentAdmin.businessName || '').trim().toLowerCase() === storeLower) {
+                window.state.currentAdmin.halalStatus = validStatus;
+                if (window.state.currentAdmin.storeProfile && typeof window.state.currentAdmin.storeProfile === 'object') {
+                    window.state.currentAdmin.storeProfile.halalStatus = validStatus;
+                }
+            }
+
+            editStoreHalalStatus = validStatus;
+            renderHomeHalalStatusButtons(storeName);
+            renderEditStoreHalalButtons();
+            syncPerAccountScopedStorage();
+            saveState();
+
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
+                await window.cmposCloud.syncStoreProfileDoc(storeName, nextProf);
+            }
+
+            const statusLabel = validStatus === 'HALAL' ? 'Halal' : (validStatus === 'NON_HALAL' ? 'Non-Halal' : 'Not Selected');
+            showToast(`Dietary / Store Status updated to "${statusLabel}"`, 'success');
         }
 
         /* ===================================================================== */
@@ -3407,32 +3562,44 @@
         }
 
         function toggleEditStoreHalalStatus(statusVal) {
-            editStoreHalalStatus = (editStoreHalalStatus === statusVal) ? '' : statusVal;
+            editStoreHalalStatus = (statusVal === 'HALAL' || statusVal === 'NON_HALAL') ? statusVal : '';
             renderEditStoreHalalButtons();
         }
 
         function renderEditStoreHalalButtons() {
+            const btnNone = document.getElementById('es-btn-no-selected');
             const btnHalal = document.getElementById('es-btn-halal');
             const btnNonHalal = document.getElementById('es-btn-non-halal');
             const label = document.getElementById('es-halal-status-label');
             if (!btnHalal || !btnNonHalal) return;
 
+            const baseClass = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer';
+
+            if (btnNone) {
+                btnNone.className = editStoreHalalStatus === ''
+                    ? 'py-2.5 px-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
+                    : `${baseClass} hover:bg-slate-100`;
+                btnNone.innerHTML = editStoreHalalStatus === ''
+                    ? '<i class="fa-solid fa-minus-circle"></i><span>Not Selected</span>'
+                    : '<i class="fa-solid fa-minus-circle text-slate-400"></i><span>Not Selected</span>';
+            }
+
             if (editStoreHalalStatus === 'HALAL') {
-                btnHalal.className = 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 shadow-xs';
+                btnHalal.className = 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer';
                 btnHalal.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>Halal</span>';
-                btnNonHalal.className = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2';
+                btnNonHalal.className = `${baseClass} hover:bg-rose-50`;
                 btnNonHalal.innerHTML = '<i class="fa-solid fa-ban text-rose-600"></i><span>Non-Halal</span>';
                 if (label) { label.textContent = 'Selected: Halal'; label.className = 'text-[10px] font-extrabold text-emerald-700'; }
             } else if (editStoreHalalStatus === 'NON_HALAL') {
-                btnHalal.className = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2';
+                btnHalal.className = `${baseClass} hover:bg-emerald-50`;
                 btnHalal.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Halal</span>';
-                btnNonHalal.className = 'py-2.5 px-3 rounded-xl border-2 border-rose-600 bg-rose-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 shadow-xs';
+                btnNonHalal.className = 'py-2.5 px-3 rounded-xl border-2 border-rose-600 bg-rose-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer';
                 btnNonHalal.innerHTML = '<i class="fa-solid fa-ban"></i><span>Non-Halal</span>';
                 if (label) { label.textContent = 'Selected: Non-Halal'; label.className = 'text-[10px] font-extrabold text-rose-700'; }
             } else {
-                btnHalal.className = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2';
+                btnHalal.className = `${baseClass} hover:bg-emerald-50`;
                 btnHalal.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Halal</span>';
-                btnNonHalal.className = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2';
+                btnNonHalal.className = `${baseClass} hover:bg-rose-50`;
                 btnNonHalal.innerHTML = '<i class="fa-solid fa-ban text-rose-600"></i><span>Non-Halal</span>';
                 if (label) { label.textContent = 'Not Selected (Optional)'; label.className = 'text-[10px] font-bold text-slate-500'; }
             }
@@ -3667,205 +3834,212 @@
                 });
             }
 
+            updateEditStoreMapCoordinates(parsed.lat, parsed.lng, true);
             setTimeout(() => {
-                editStoreLeafletMap.invalidateSize();
-                updateEditStoreMapCoordinates(parsed.lat, parsed.lng, true);
-            }, 140);
+                if (editStoreLeafletMap) editStoreLeafletMap.invalidateSize();
+            }, 220);
         }
 
         function handleEditStoreManualCoordsInput(val) {
             const parsed = parseLatLngString(val);
             if (parsed) {
                 updateEditStoreMapCoordinates(parsed.lat, parsed.lng, true);
+                showToast('Map pin updated from coordinates!', 'success');
             }
         }
 
+        async function reverseGeocodeFillAddressFields(lat, lng) {
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const addr = data?.address || {};
+                const roadParts = [addr.house_number, addr.road, addr.suburb || addr.neighbourhood].filter(Boolean);
+                const street = roadParts.join(', ') || (data?.display_name ? data.display_name.split(',').slice(0, 2).join(',').trim() : '');
+                const city = addr.city || addr.town || addr.village || addr.county || '';
+                const state = addr.state || '';
+                const region = addr.country || '';
+                const postal = addr.postcode || '';
+
+                const addrEl = document.getElementById('es-business-address');
+                const cityEl = document.getElementById('es-business-city');
+                const stateEl = document.getElementById('es-business-state');
+                const regionEl = document.getElementById('es-business-region');
+                const postalEl = document.getElementById('es-business-postal');
+
+                if (addrEl && !addrEl.value.trim() && street) addrEl.value = street;
+                if (cityEl && !cityEl.value.trim() && city) cityEl.value = city;
+                if (stateEl && !stateEl.value.trim() && state) stateEl.value = state;
+                if (regionEl && !regionEl.value.trim() && region) regionEl.value = region;
+                if (postalEl && !postalEl.value.trim() && postal) postalEl.value = postal;
+            } catch (_) {}
+        }
+
         function markMyLocationCrossPlatform() {
+            const btn = document.getElementById('es-mark-location-btn');
             if (!navigator.geolocation) {
-                showToast('Geolocation is not supported on this browser.', 'warning');
+                showToast('Geolocation is not supported on this device/browser.', 'error');
                 return;
             }
-            showToast('Detecting your current GPS location...', 'info');
+            const originalHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Locating GPS...</span>';
+            }
             navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    updateEditStoreMapCoordinates(pos.coords.latitude, pos.coords.longitude, true);
-                    showToast('Location pin updated to your current GPS position!', 'success');
+                async (pos) => {
+                    const { latitude, longitude } = pos.coords;
+                    updateEditStoreMapCoordinates(latitude, longitude, true);
+                    await reverseGeocodeFillAddressFields(latitude, longitude);
+                    if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+                    showToast('Current GPS location marked on map!', 'success');
                 },
-                () => {
-                    showToast('Could not access GPS permission. Tap the map to drop pin manually.', 'warning');
+                (err) => {
+                    if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+                    showToast(err?.message || 'Unable to retrieve GPS location. Please allow location permission.', 'warning');
                 },
-                { enableHighAccuracy: true, timeout: 10000 }
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
             );
         }
 
         async function searchAddressOnEditStoreMap() {
-            const parts = [
-                document.getElementById('es-business-address')?.value.trim(),
-                document.getElementById('es-business-city')?.value.trim(),
-                document.getElementById('es-business-state')?.value.trim(),
-                document.getElementById('es-business-postal')?.value.trim(),
-                document.getElementById('es-business-region')?.value.trim()
-            ].filter(Boolean);
-            if (!parts.length) {
-                showToast('Enter an address or city first.', 'warning');
+            const qParts = [
+                document.getElementById('es-business-address')?.value,
+                document.getElementById('es-business-city')?.value,
+                document.getElementById('es-business-state')?.value,
+                document.getElementById('es-business-postal')?.value,
+                document.getElementById('es-business-region')?.value
+            ].map(v => String(v || '').trim()).filter(Boolean);
+            const queryStr = qParts.join(', ');
+            if (!queryStr) {
+                showToast('Enter an address, city, or postal code first.', 'warning');
                 return;
             }
             try {
-                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(parts.join(', '))}`);
-                const data = await res.json();
-                if (Array.isArray(data) && data[0]) {
-                    updateEditStoreMapCoordinates(parseFloat(data[0].lat), parseFloat(data[0].lon), true);
-                    showToast('Map pin moved to address!', 'success');
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(queryStr)}`);
+                const list = await res.json();
+                if (Array.isArray(list) && list.length > 0) {
+                    const lat = parseFloat(list[0].lat);
+                    const lng = parseFloat(list[0].lon);
+                    updateEditStoreMapCoordinates(lat, lng, true);
+                    showToast('Address located on map!', 'success');
                 } else {
-                    showToast('Address not found on map — tap map directly to drop pin.', 'warning');
+                    showToast('Address not found on map. Try tapping the map pin manually.', 'warning');
                 }
             } catch (_) {
-                showToast('Map search unavailable offline — tap map to drop pin.', 'warning');
+                showToast('Could not search address right now.', 'error');
             }
+        }
+
+        function addDynamicWebsiteLinkRow(containerId, initialUrl = '') {
+            const list = document.getElementById(containerId);
+            if (!list) return;
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-1.5';
+            row.innerHTML = `
+                <input type="url" value="${escapeHtml(initialUrl)}" placeholder="https://yourwebsite.com"
+                    class="es-website-link-input flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-sky-500">
+                <button type="button" onclick="this.parentElement.remove()" class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-trash-can text-[11px]"></i>
+                </button>
+            `;
+            list.appendChild(row);
+        }
+
+        function handleEditStoreIndustryChange(industryValue) {
+            const roleSelect = document.getElementById('es-job-role');
+            if (!roleSelect) return;
+            const roles = INDUSTRY_ROLES_MAP[industryValue] || ['Ownership', 'Manager', 'Staff', 'Other'];
+            roleSelect.innerHTML = roles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+            const otherWrap = document.getElementById('es-other-role-wrap');
+            if (otherWrap) otherWrap.classList.toggle('hidden', roleSelect.value !== 'Other');
         }
 
         function selectEditStoreAccessLevel(level) {
             editStoreSelectedAccessLevel = level;
-            ['ADMIN', 'COD_PARTNER', 'STAFF'].forEach(lv => {
-                const btn = document.getElementById(`es-btn-access-${lv}`);
+            ['ADMIN', 'COD_PARTNER', 'STAFF'].forEach(l => {
+                const btn = document.getElementById(`es-btn-access-${l}`);
                 if (!btn) return;
-                btn.className = lv === level
+                btn.className = l === level
                     ? 'py-2.5 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-800 transition-all flex items-center justify-center gap-1'
                     : 'py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1';
             });
             document.getElementById('es-cod-partner-fields')?.classList.toggle('hidden', level !== 'COD_PARTNER');
             document.getElementById('es-admin-business-fields')?.classList.toggle('hidden', level !== 'ADMIN');
             document.getElementById('es-staff-workat-field')?.classList.toggle('hidden', level !== 'STAFF');
-
-            if (level === 'STAFF') {
-                const sel = document.getElementById('es-work-at-select');
-                const merchants = getAllPublicMerchantStores();
-                if (sel) {
-                    const currentWorkAt = window.state.currentAdmin?.workAt || getCurrentStoreName();
-                    sel.innerHTML = merchants.map(m => `<option value="${escapeHtml(m)}" ${m === currentWorkAt ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('');
-                }
-            }
-        }
-
-        function handleEditStoreIndustryChange(industry) {
-            const roleSel = document.getElementById('es-job-role');
-            if (!roleSel) return;
-            const prevRole = roleSel.value;
-            const roles = INDUSTRY_ROLES_MAP[industry] || ['Graphic Design', 'Digital Marketer', 'Ownership', 'Manager', 'Supervisor', 'Staff', 'Freelancer', 'Consultant', 'Other'];
-            roleSel.innerHTML = roles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
-            if (roles.includes(prevRole)) roleSel.value = prevRole;
-            document.getElementById('es-other-role-wrap')?.classList.toggle('hidden', roleSel.value !== 'Other');
-        }
-
-        function renderWebsiteLinksList(containerId, linksArray) {
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            const list = Array.isArray(linksArray) && linksArray.length ? [...linksArray] : [''];
-            container.innerHTML = '';
-            list.forEach(url => addDynamicWebsiteLinkRow(containerId, url));
-        }
-
-        function addDynamicWebsiteLinkRow(containerId, value = '') {
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            const idx = container.children.length + 1;
-            const row = document.createElement('div');
-            row.className = 'flex items-center gap-1.5';
-            row.innerHTML = `
-                <div class="relative flex-1">
-                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-sky-600"><i class="fa-solid fa-globe"></i></span>
-                    <input type="url" value="${escapeHtml(value)}" placeholder="Website Link #${idx} (https://...)"
-                        class="store-website-link-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-sky-500">
-                </div>
-                <button type="button" onclick="this.parentElement.remove()" title="Remove link" class="w-8 h-8 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 flex items-center justify-center shrink-0">
-                    <i class="fa-solid fa-trash-can text-[11px]"></i>
-                </button>
-            `;
-            container.appendChild(row);
-        }
-
-        function collectWebsiteLinksFromContainer(containerId) {
-            const container = document.getElementById(containerId);
-            if (!container) return [];
-            return Array.from(container.querySelectorAll('.store-website-link-input')).map(inp => inp.value.trim()).filter(Boolean);
         }
 
         function openEditStoreModal() {
-            populateIndustryAndRoleDropdowns('es-industry', 'es-job-role');
             const storeName = getCurrentStoreName();
             const user = window.state.currentAdmin || {};
-            const storeAdminRec = (window.state.admins || []).find(a =>
-                !a.deleted && (a.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
-            ) || user;
             const regProfiles = readDedicatedStoreProfilesRegistry();
             const profile = {
-                ...(storeAdminRec.storeProfile || {}),
                 ...(getStoreMapEntry(window.state.storeProfiles, storeName) || {}),
                 ...(getStoreMapEntry(regProfiles, storeName) || {})
             };
 
-            document.getElementById('es-business-name').value = storeName;
-            document.getElementById('es-account-username').value = storeAdminRec.username || user.username || '';
-            document.getElementById('es-account-email').value = storeAdminRec.email || user.email || '';
+            populateIndustryAndRoleDropdowns('es-industry', 'es-job-role');
 
-            document.getElementById('es-ssm-no').value = profile.ssmNo || storeAdminRec.ssmNo || '';
-            document.getElementById('es-reg-no').value = profile.regNo || storeAdminRec.regNo || '';
+            document.getElementById('es-business-name').value = storeName;
+            document.getElementById('es-account-username').value = user.username || '';
+            document.getElementById('es-account-email').value = user.email || '';
+
+            const ssmInp = document.getElementById('es-ssm-no');
+            const regInp = document.getElementById('es-reg-no');
+            if (ssmInp) ssmInp.value = profile.ssmNo || user.ssmNo || '';
+            if (regInp) regInp.value = profile.regNo || user.regNo || '';
             editStoreSkillCertificates = normalizeSkillCertificatesList(
-                profile.skillCertificates || storeAdminRec.skillCertificates,
-                profile.skillCertificate || storeAdminRec.skillCertificate
+                profile.skillCertificates || user.skillCertificates,
+                profile.skillCertificate || user.skillCertificate
             );
             renderEditStoreSkillCertPreview();
 
-            editStoreHalalStatus = (profile.halalStatus || storeAdminRec.halalStatus || '').toUpperCase();
+            const savedHalal = (profile.halalStatus ?? user.halalStatus ?? '').toUpperCase();
+            editStoreHalalStatus = (savedHalal === 'HALAL' || savedHalal === 'NON_HALAL') ? savedHalal : '';
             renderEditStoreHalalButtons();
 
-            const accessLevel = storeAdminRec.accessLevel || user.accessLevel || 'ADMIN';
-            selectEditStoreAccessLevel(accessLevel);
-
-            if (accessLevel === 'COD_PARTNER') {
-                document.getElementById('es-cod-company').value = storeAdminRec.codCompanyName || storeName;
-                document.getElementById('es-cod-rate').value = Number(storeAdminRec.codRate ?? 8.00).toFixed(2);
-            } else if (accessLevel === 'ADMIN') {
-                const industrySel = document.getElementById('es-industry');
-                if (industrySel && storeAdminRec.industry && INDUSTRY_ROLES_MAP[storeAdminRec.industry]) {
-                    industrySel.value = storeAdminRec.industry;
-                    handleEditStoreIndustryChange(storeAdminRec.industry);
-                }
-                document.getElementById('es-industry-name').value = storeAdminRec.industryName || '';
-
-                const roleSel = document.getElementById('es-job-role');
-                const savedRole = storeAdminRec.jobRole || 'Ownership';
-                if (roleSel) {
-                    const hasOpt = Array.from(roleSel.options).some(o => o.value === savedRole);
-                    if (hasOpt) {
-                        roleSel.value = savedRole;
-                        document.getElementById('es-other-role-wrap')?.classList.add('hidden');
-                    } else {
-                        roleSel.value = 'Other';
-                        document.getElementById('es-other-role-wrap')?.classList.remove('hidden');
-                        document.getElementById('es-other-role-input').value = savedRole;
-                    }
-                }
-
-                const bType = storeAdminRec.businessType || 'F&B';
-                document.querySelectorAll('input[name="es-business-type"]').forEach(r => { r.checked = (r.value === bType); });
-
-                const mTypes = Array.isArray(storeAdminRec.merchantTypes) ? storeAdminRec.merchantTypes : ['Physical Merchant'];
-                document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => { cb.checked = mTypes.includes(cb.value); });
-
-                const sModes = Array.isArray(storeAdminRec.serviceModes) ? storeAdminRec.serviceModes : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
-                const knownModes = new Set();
-                document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => {
-                    knownModes.add(cb.value);
-                    cb.checked = sModes.includes(cb.value);
-                });
-                const extraModes = sModes.filter(m => !knownModes.has(m));
-                const otherCb = document.getElementById('es-service-mode-other-cb');
-                const hasOther = extraModes.length > 0 || sModes.includes('Other');
-                if (otherCb) otherCb.checked = hasOther;
-                toggleEditStoreOtherServiceModeInput(hasOther);
-                document.getElementById('es-custom-service-mode').value = extraModes.join(', ');
+            const indEl = document.getElementById('es-industry');
+            if (indEl && (profile.industry || user.industry)) {
+                indEl.value = profile.industry || user.industry;
+                handleEditStoreIndustryChange(indEl.value);
             }
+            document.getElementById('es-industry-name').value = profile.industryName || user.industryName || '';
+
+            const roleEl = document.getElementById('es-job-role');
+            const savedRole = profile.role || profile.jobRole || user.role || '';
+            if (roleEl && savedRole) {
+                const optionExists = Array.from(roleEl.options).some(o => o.value === savedRole);
+                if (optionExists) {
+                    roleEl.value = savedRole;
+                    document.getElementById('es-other-role-wrap')?.classList.add('hidden');
+                } else {
+                    roleEl.value = 'Other';
+                    document.getElementById('es-other-role-wrap')?.classList.remove('hidden');
+                    document.getElementById('es-other-role-input').value = savedRole;
+                }
+            }
+
+            const savedBizType = profile.businessType || user.businessType || 'F&B';
+            document.querySelectorAll('input[name="es-business-type"]').forEach(r => {
+                r.checked = (r.value === savedBizType);
+            });
+
+            const savedMerchantTypes = Array.isArray(profile.merchantTypes) && profile.merchantTypes.length
+                ? profile.merchantTypes
+                : ['Physical Merchant'];
+            document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => {
+                cb.checked = savedMerchantTypes.includes(cb.value);
+            });
+
+            const savedModes = Array.isArray(profile.serviceModes) && profile.serviceModes.length
+                ? profile.serviceModes
+                : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
+            document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => {
+                cb.checked = savedModes.includes(cb.value);
+            });
+            const hasOtherMode = savedModes.includes('Other');
+            toggleEditStoreOtherServiceModeInput(hasOtherMode);
+            document.getElementById('es-custom-service-mode').value = profile.customServiceMode || '';
 
             renderEditStoreBusinessHours(profile.businessHours || {});
             document.getElementById('es-business-hours-note').value = profile.businessHoursNote || '';
@@ -3875,665 +4049,350 @@
             document.getElementById('es-business-state').value = profile.state || '';
             document.getElementById('es-business-region').value = profile.region || '';
             document.getElementById('es-business-postal').value = profile.postalCode || '';
-            const coords = profile.coordinates || '3.147800, 101.711300';
-            document.getElementById('es-business-coords').value = coords;
+            document.getElementById('es-business-coords').value = profile.coordinates || '3.147800, 101.711300';
 
             document.getElementById('es-about-us').value = profile.aboutUs || '';
-            const savedPayMethods = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
+            const savedPayments = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
                 ? profile.paymentMethods
                 : (profile.paymentMethod ? [profile.paymentMethod] : ['Cash (pay at counter)']);
             document.querySelectorAll('input[name="es-payment-methods"]').forEach(cb => {
-                cb.checked = savedPayMethods.includes(cb.value);
+                cb.checked = savedPayments.includes(cb.value);
             });
             document.getElementById('es-payment-terms').value = profile.paymentTerms || '';
             document.getElementById('es-show-links-guest').checked = profile.showLinksToGuests !== false;
-            renderWebsiteLinksList('es-website-links-list', profile.websiteLinks || []);
-            const soc = profile.socialMedia || {};
-            document.getElementById('es-social-instagram').value = soc.instagram || '';
-            document.getElementById('es-social-facebook').value = soc.facebook || '';
-            document.getElementById('es-social-threads').value = soc.threads || '';
-            document.getElementById('es-social-tiktok').value = soc.tiktok || '';
-            document.getElementById('es-social-facebook-page').value = soc.facebookPage || '';
-            document.getElementById('es-social-whatsapp').value = soc.whatsapp || '';
 
-            document.getElementById('modal-edit-store')?.classList.remove('hidden');
-            initEditStoreLocationMap(coords);
+            const webList = document.getElementById('es-website-links-list');
+            if (webList) {
+                webList.innerHTML = '';
+                const links = Array.isArray(profile.websiteLinks) && profile.websiteLinks.length ? profile.websiteLinks : [''];
+                links.forEach(u => addDynamicWebsiteLinkRow('es-website-links-list', u));
+            }
+            const socials = profile.socialLinks || {};
+            document.getElementById('es-social-instagram').value = socials.instagram || '';
+            document.getElementById('es-social-facebook').value = socials.facebook || '';
+            document.getElementById('es-social-threads').value = socials.threads || '';
+            document.getElementById('es-social-tiktok').value = socials.tiktok || '';
+            document.getElementById('es-social-facebook-page').value = socials.facebookPage || '';
+            document.getElementById('es-social-whatsapp').value = socials.whatsapp || '';
+
+            const workAtSel = document.getElementById('es-work-at-select');
+            if (workAtSel) {
+                const stores = getAllPublicMerchantStores();
+                workAtSel.innerHTML = stores.map(s => `<option value="${escapeHtml(s)}" ${s === storeName ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
+            }
+
+            selectEditStoreAccessLevel(user.accessLevel || 'ADMIN');
+            document.getElementById('modal-edit-store').classList.remove('hidden');
+            initEditStoreLocationMap(profile.coordinates || '3.147800, 101.711300');
         }
 
         function closeEditStoreModal() {
-            document.getElementById('modal-edit-store')?.classList.add('hidden');
+            document.getElementById('modal-edit-store').classList.add('hidden');
         }
 
         async function handleSaveEditStore(e) {
             e.preventDefault();
-            const oldStore = getCurrentStoreName();
-            const newStore = document.getElementById('es-business-name').value.trim() || oldStore;
-            const accessLevel = editStoreSelectedAccessLevel || 'ADMIN';
-            const halalStatus = editStoreHalalStatus || '';
-            const ssmNo = document.getElementById('es-ssm-no')?.value.trim() || '';
-            const regNo = document.getElementById('es-reg-no')?.value.trim() || '';
-            const savedCerts = [...editStoreSkillCertificates];
-            const primaryCert = savedCerts[0] || null;
+            const oldStoreName = getCurrentStoreName();
+            const newStoreName = document.getElementById('es-business-name').value.trim() || oldStoreName;
+            const roleSelVal = document.getElementById('es-job-role').value;
+            const finalRole = roleSelVal === 'Other'
+                ? (document.getElementById('es-other-role-input').value.trim() || 'Other')
+                : roleSelVal;
+            const bizType = document.querySelector('input[name="es-business-type"]:checked')?.value || 'F&B';
+            const merchantTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(cb => cb.value);
+            const serviceModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(cb => cb.value);
+            const paymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked')).map(cb => cb.value);
+            const websiteLinks = Array.from(document.querySelectorAll('.es-website-link-input')).map(inp => inp.value.trim()).filter(Boolean);
 
-            const updatedFields = {
-                businessName: newStore,
-                accessLevel,
-                halalStatus,
-                ssmNo,
-                regNo,
-                skillCertificates: savedCerts,
-                skillCertificate: primaryCert
-            };
-
-            if (accessLevel === 'COD_PARTNER') {
-                const codCompany = document.getElementById('es-cod-company')?.value.trim() || newStore;
-                const codRate = parseFloat(document.getElementById('es-cod-rate')?.value) || 8.00;
-                updatedFields.codCompanyName = codCompany;
-                updatedFields.codRate = codRate;
-                updatedFields.businessName = codCompany;
-            } else if (accessLevel === 'STAFF') {
-                const workAt = document.getElementById('es-work-at-select')?.value || oldStore;
-                updatedFields.workAt = workAt;
-                updatedFields.businessName = workAt;
-            } else {
-                const industry = document.getElementById('es-industry')?.value || 'Business & Information';
-                const industryName = document.getElementById('es-industry-name')?.value.trim() || '';
-                const roleVal = document.getElementById('es-job-role')?.value || 'Ownership';
-                const customRole = document.getElementById('es-other-role-input')?.value.trim();
-                const businessType = document.querySelector('input[name="es-business-type"]:checked')?.value || 'F&B';
-                const merchantTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(c => c.value);
-                const serviceModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked'))
-                    .map(c => c.value)
-                    .filter(v => v !== 'Other');
-                const customModeRaw = document.getElementById('es-custom-service-mode')?.value.trim();
-                if (customModeRaw) {
-                    customModeRaw.split(',').map(s => s.trim()).filter(Boolean).forEach(m => {
-                        if (!serviceModes.includes(m)) serviceModes.push(m);
-                    });
-                }
-
-                updatedFields.industry = industry;
-                updatedFields.industryName = industryName;
-                updatedFields.jobRole = (roleVal === 'Other' && customRole) ? customRole : roleVal;
-                updatedFields.businessType = businessType;
-                updatedFields.merchantTypes = merchantTypes.length ? merchantTypes : ['Physical Merchant'];
-                updatedFields.serviceModes = serviceModes.length ? serviceModes : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
-            }
-
-            const selectedPaymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked'))
-                .map(c => c.value.trim())
-                .filter(Boolean);
-            const finalPaymentMethods = selectedPaymentMethods.length ? selectedPaymentMethods : ['Cash (pay at counter)'];
-
-            const websiteLinks = collectWebsiteLinksFromContainer('es-website-links-list');
-            const socialMedia = {
-                instagram: document.getElementById('es-social-instagram')?.value.trim() || '',
-                facebook: document.getElementById('es-social-facebook')?.value.trim() || '',
-                threads: document.getElementById('es-social-threads')?.value.trim() || '',
-                tiktok: document.getElementById('es-social-tiktok')?.value.trim() || '',
-                facebookPage: document.getElementById('es-social-facebook-page')?.value.trim() || '',
-                whatsapp: document.getElementById('es-social-whatsapp')?.value.trim() || ''
-            };
-
-            const address = document.getElementById('es-business-address')?.value.trim() || '';
-            const city = document.getElementById('es-business-city')?.value.trim() || '';
-            const state = document.getElementById('es-business-state')?.value.trim() || '';
-            const region = document.getElementById('es-business-region')?.value.trim() || '';
-            const postalCode = document.getElementById('es-business-postal')?.value.trim() || '';
-            const coordinates = document.getElementById('es-business-coords')?.value.trim() || '3.147800, 101.711300';
+            const coordsVal = document.getElementById('es-business-coords').value.trim();
+            const address = document.getElementById('es-business-address').value.trim();
+            const city = document.getElementById('es-business-city').value.trim();
+            const state = document.getElementById('es-business-state').value.trim();
+            const region = document.getElementById('es-business-region').value.trim();
+            const postalCode = document.getElementById('es-business-postal').value.trim();
             const businessHours = collectBusinessHoursFromModal();
-            const businessHoursNote = document.getElementById('es-business-hours-note')?.value.trim() || '';
-
-            const finalStoreName = updatedFields.businessName;
-            const prevProfile = getStoreMapEntry(window.state.storeProfiles, oldStore) || {};
+            const businessHoursNote = document.getElementById('es-business-hours-note').value.trim();
             const nowTs = Date.now();
 
-            const nextProfile = {
-                ...prevProfile,
-                businessName: finalStoreName,
-                storeName: finalStoreName,
-                industry: updatedFields.industry || prevProfile.industry || '',
-                industryName: updatedFields.industryName || prevProfile.industryName || '',
-                jobRole: updatedFields.jobRole || prevProfile.jobRole || '',
-                businessType: updatedFields.businessType || prevProfile.businessType || 'F&B',
-                merchantTypes: updatedFields.merchantTypes || prevProfile.merchantTypes || ['Physical Merchant'],
-                serviceModes: updatedFields.serviceModes || prevProfile.serviceModes || ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'],
-                halalStatus,
-                ssmNo,
-                regNo,
-                skillCertificates: savedCerts,
+            const ssmNoVal = (document.getElementById('es-ssm-no')?.value || '').trim();
+            const regNoVal = (document.getElementById('es-reg-no')?.value || '').trim();
+            const savedCertsList = normalizeSkillCertificatesList(editStoreSkillCertificates, null);
+            const primaryCert = savedCertsList[0] || null;
+
+            const existingProf = getStoreMapEntry(window.state.storeProfiles, oldStoreName) || {};
+            const updatedProfile = {
+                ...existingProf,
+                businessName: newStoreName,
+                storeName: newStoreName,
+                ssmNo: ssmNoVal,
+                regNo: regNoVal,
+                skillCertificates: savedCertsList,
                 skillCertificate: primaryCert,
+                halalStatus: editStoreHalalStatus,
+                industry: document.getElementById('es-industry').value,
+                industryName: document.getElementById('es-industry-name').value.trim(),
+                role: finalRole,
+                businessType: bizType,
+                merchantTypes: merchantTypes.length ? merchantTypes : ['Physical Merchant'],
+                serviceModes: serviceModes.length ? serviceModes : ['Dine In', 'Take Away'],
+                customServiceMode: document.getElementById('es-custom-service-mode').value.trim(),
                 businessHours,
-                operatingHours: businessHours,
                 businessHoursNote,
                 address,
-                businessAddress: address,
                 city,
                 state,
                 region,
                 postalCode,
                 fullAddress: buildFormattedFullAddress({ address, postalCode, city, state, region }),
-                coordinates,
-                locationPin: coordinates,
-                googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`,
+                coordinates: coordsVal,
+                googleMapsUrl: coordsVal ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordsVal)}` : '',
                 aboutUs: document.getElementById('es-about-us').value.trim(),
-                paymentMethods: finalPaymentMethods,
-                paymentMethod: finalPaymentMethods.join(', '),
+                paymentMethods: paymentMethods.length ? paymentMethods : ['Cash (pay at counter)'],
+                paymentMethod: (paymentMethods[0] || 'Cash (pay at counter)'),
                 paymentTerms: document.getElementById('es-payment-terms').value.trim(),
-                showLinksToGuests: Boolean(document.getElementById('es-show-links-guest')?.checked),
+                showLinksToGuests: document.getElementById('es-show-links-guest').checked,
                 websiteLinks,
-                socialMedia,
+                socialLinks: {
+                    instagram: document.getElementById('es-social-instagram').value.trim(),
+                    facebook: document.getElementById('es-social-facebook').value.trim(),
+                    threads: document.getElementById('es-social-threads').value.trim(),
+                    tiktok: document.getElementById('es-social-tiktok').value.trim(),
+                    facebookPage: document.getElementById('es-social-facebook-page').value.trim(),
+                    whatsapp: document.getElementById('es-social-whatsapp').value.trim()
+                },
                 updatedAt: nowTs
             };
 
-            setStoreMapEntryCaseInsensitive(window.state.storeProfiles, finalStoreName, nextProfile);
-            writeDedicatedStoreProfileToRegistry(finalStoreName, nextProfile);
+            setStoreMapEntryCaseInsensitive(window.state.storeProfiles, newStoreName, updatedProfile);
+            writeDedicatedStoreProfileToRegistry(newStoreName, updatedProfile);
 
-            if (!window.state.storeSettings || typeof window.state.storeSettings !== 'object') {
-                window.state.storeSettings = {};
-            }
-            const prevSetting = getStoreMapEntry(window.state.storeSettings, oldStore) || {};
-            setStoreMapEntryCaseInsensitive(window.state.storeSettings, finalStoreName, {
-                ...prevSetting,
-                businessName: finalStoreName,
-                halalStatus,
-                ssmNo,
-                regNo,
-                skillCertificates: savedCerts,
-                skillCertificate: primaryCert,
-                paymentMethods: finalPaymentMethods,
-                paymentTerms: nextProfile.paymentTerms,
-                businessHours,
-                businessHoursNote,
-                address,
-                city,
-                state,
-                region,
-                postalCode,
-                fullAddress: nextProfile.fullAddress,
-                coordinates,
-                googleMapsUrl: nextProfile.googleMapsUrl,
+            const prevSettings = getStoreMapEntry(window.state.storeSettings, oldStoreName) || {};
+            setStoreMapEntryCaseInsensitive(window.state.storeSettings, newStoreName, {
+                ...prevSettings,
+                businessName: newStoreName,
+                halalStatus: editStoreHalalStatus,
+                ssmNo: ssmNoVal,
+                regNo: regNoVal,
                 updatedAt: nowTs
             });
 
-            if (oldStore !== finalStoreName) {
-                if (window.state.storeLogos?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.storeLogos, finalStoreName, window.state.storeLogos[oldStore]);
-                if (window.state.storeCovers?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.storeCovers, finalStoreName, window.state.storeCovers[oldStore]);
-                if (window.state.storeDecorations?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.storeDecorations, finalStoreName, window.state.storeDecorations[oldStore]);
-                if (window.state.codSettings?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.codSettings, finalStoreName, window.state.codSettings[oldStore]);
-                if (window.state.portfolios?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.portfolios, finalStoreName, window.state.portfolios[oldStore]);
-                if (window.state.roleForms?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.roleForms, finalStoreName, window.state.roleForms[oldStore]);
-
-                (window.state.skuProducts || []).forEach(p => { if (p && p.businessName === oldStore) p.businessName = finalStoreName; });
-                (window.state.menuItems || []).forEach(m => { if (m && m.businessName === oldStore) m.businessName = finalStoreName; });
-                (window.state.orders || []).forEach(o => { if (o && o.businessName === oldStore) o.businessName = finalStoreName; });
-            }
-
             if (window.state.currentAdmin) {
-                Object.assign(window.state.currentAdmin, updatedFields, {
-                    paymentMethods: finalPaymentMethods,
-                    businessHours,
-                    address,
-                    city,
-                    state,
-                    region,
-                    postalCode,
-                    coordinates,
-                    storeProfile: nextProfile
-                });
+                window.state.currentAdmin.businessName = newStoreName;
+                window.state.currentAdmin.accessLevel = editStoreSelectedAccessLevel;
+                window.state.currentAdmin.ssmNo = ssmNoVal;
+                window.state.currentAdmin.regNo = regNoVal;
+                window.state.currentAdmin.skillCertificates = savedCertsList;
+                window.state.currentAdmin.skillCertificate = primaryCert;
+                window.state.currentAdmin.halalStatus = editStoreHalalStatus;
+                window.state.currentAdmin.storeProfile = updatedProfile;
                 if (Array.isArray(window.state.currentAdmin.ownedStores)) {
-                    window.state.currentAdmin.ownedStores = window.state.currentAdmin.ownedStores.map(s => s === oldStore ? finalStoreName : s);
-                }
-                const uname = (window.state.currentAdmin.username || '').toLowerCase();
-                let adminRecord = (window.state.admins || []).find(a =>
-                    !a.deleted && (a.businessName === oldStore || a.businessName === finalStoreName) && (a.username || '').toLowerCase() === uname
-                );
-                if (adminRecord) {
-                    Object.assign(adminRecord, updatedFields, {
-                        paymentMethods: finalPaymentMethods,
-                        businessHours,
-                        address,
-                        city,
-                        state,
-                        region,
-                        postalCode,
-                        coordinates,
-                        storeProfile: nextProfile
-                    });
-                } else {
-                    window.state.admins.push({
-                        ...window.state.currentAdmin,
-                        ...updatedFields,
-                        paymentMethods: finalPaymentMethods,
-                        businessHours,
-                        address,
-                        city,
-                        state,
-                        region,
-                        postalCode,
-                        coordinates,
-                        storeProfile: nextProfile,
-                        deleted: false
-                    });
+                    window.state.currentAdmin.ownedStores = window.state.currentAdmin.ownedStores.map(s => s === oldStoreName ? newStoreName : s);
                 }
             }
+            window.state.activeStoreName = newStoreName;
 
-            window.state.activeStoreName = finalStoreName;
+            if (oldStoreName !== newStoreName) {
+                (window.state.menuItems || []).forEach(m => { if (m.businessName === oldStoreName) m.businessName = newStoreName; });
+                (window.state.skuProducts || []).forEach(p => { if (p.businessName === oldStoreName) p.businessName = newStoreName; });
+                (window.state.orders || []).forEach(o => { if (o.shopName === oldStoreName) o.shopName = newStoreName; });
+            }
+
             syncPerAccountScopedStorage();
             saveState();
 
             if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
-                await window.cmposCloud.syncStoreProfileDoc(finalStoreName, nextProfile);
+                await window.cmposCloud.syncStoreProfileDoc(newStoreName, updatedProfile);
             }
 
             closeEditStoreModal();
+            renderHomeHalalStatusButtons(newStoreName);
             renderAdminDashboard();
-            showToast(`Saved! Store profile & settings synced across all pages.`, 'success');
-        }
-
-        function toggleStoreDropdownMenu(e) {
-            if (e) e.stopPropagation();
-            closeProductsDropdownMenu();
-            document.getElementById('store-dropdown-menu')?.classList.toggle('hidden');
-        }
-        function closeStoreDropdownMenu() {
-            document.getElementById('store-dropdown-menu')?.classList.add('hidden');
-        }
-        function toggleProductsDropdownMenu(e) {
-            if (e) e.stopPropagation();
-            closeStoreDropdownMenu();
-            document.getElementById('products-dropdown-menu')?.classList.toggle('hidden');
-        }
-        function closeProductsDropdownMenu() {
-            document.getElementById('products-dropdown-menu')?.classList.add('hidden');
-        }
-
-        function handleStoreDropdownAction(action) {
-            closeStoreDropdownMenu();
-            if (action === 'STORE_DECORATION') openStoreDecorationModal();
-            else if (action === 'EDIT_STORE') openEditStoreModal();
-            else if (action === 'ADD_BRANCH') document.getElementById('modal-admin-store-manager')?.classList.remove('hidden');
-        }
-
-        function buildStoreGuestDirectUrl(storeName) {
-            const name = (storeName || getCurrentStoreName() || 'store').trim();
-            return `${GUEST_STORE_PAGE_URL}?${encodeURIComponent(name)}`;
-        }
-        function buildStoreMyStoreDirectUrl(storeName) {
-            const name = (storeName || getCurrentStoreName() || 'store').trim();
-            return `${MYSTORE_PAGE_URL}?${encodeURIComponent(name)}`;
-        }
-        function prepareExternalMyStoreNavigation() {
-            closeStoreDropdownMenu();
-            syncPerAccountScopedStorage();
-            saveState();
-        }
-        function prepareExternalProductsNavigation(sectionHash = 'ALL_PRODUCTS') {
-            closeProductsDropdownMenu();
-            window.state.activeStoreName = getCurrentStoreName();
-            window.state.lastDedicatedSubPage = sectionHash;
-            syncPerAccountScopedStorage();
-            saveState();
-        }
-        function handleAdminHomeHrefClick(event) {
-            if (event) event.preventDefault();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            renderAdminDashboard();
-            return false;
-        }
-        function handleAdminLogout(event) {
-            if (event) event.preventDefault();
-            window.state.currentAdmin = null;
-            window.state.activeStoreName = '';
-            try { localStorage.removeItem(ACTIVE_CONTEXT_KEY); } catch (_) {}
-            saveState();
-            window.location.href = PORTAL_PAGE_URL;
-            return false;
+            showToast('Store settings, Halal status, operating hours & map saved!', 'success');
         }
 
         /* ===================================================================== */
-        /* STORE SWITCHER & BRANCH CREATION                                      */
-        /* ===================================================================== */
-        function openStoreSwitcherModal() {
-            const grid = document.getElementById('store-switcher-cards-grid');
-            const stores = getActiveMerchantStores();
-            const current = getCurrentStoreName();
-            if (grid) {
-                grid.innerHTML = stores.map((storeName, idx) => {
-                    const isSelected = storeName === current;
-                    return `
-                        <button type="button" onclick="selectActiveStore('${escapeHtml(storeName)}')"
-                            class="p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3 ${isSelected ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200 hover:border-emerald-400 bg-white'}">
-                            <div class="w-10 h-10 rounded-xl ${isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'} flex items-center justify-center font-extrabold shrink-0">
-                                <i class="fa-solid fa-store"></i>
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <div class="font-extrabold text-slate-900 text-xs truncate">${escapeHtml(storeName)}</div>
-                                <div class="text-[11px] text-slate-500">Branch #0${idx + 1}</div>
-                            </div>
-                            ${isSelected ? '<i class="fa-solid fa-circle-check text-emerald-600"></i>' : ''}
-                        </button>
-                    `;
-                }).join('');
-            }
-            document.getElementById('modal-store-switcher')?.classList.remove('hidden');
-        }
-        function closeStoreSwitcherModal() {
-            document.getElementById('modal-store-switcher')?.classList.add('hidden');
-        }
-        function selectActiveStore(storeName) {
-            window.state.activeStoreName = storeName;
-            selectedAdminChatGuestId = 'ALL';
-            homeCatalogState.selectedCategory = 'ALL';
-            homeCatalogState.currentPage = 1;
-            saveState();
-            closeStoreSwitcherModal();
-            window.ensureActiveChatSubscription(true);
-            renderAdminDashboard();
-            showToast(`Switched active store to ${storeName}`, 'success');
-        }
-        function handleAddNewBranchStore(e) {
-            e.preventDefault();
-            const storeName = document.getElementById('new-branch-store-name')?.value.trim();
-            if (!storeName) return;
-            const user = window.state.currentAdmin || { username: 'Admin', email: '', accessLevel: 'ADMIN' };
-            if (!Array.isArray(user.ownedStores)) user.ownedStores = user.businessName ? [user.businessName] : [];
-            if (!user.ownedStores.includes(storeName)) user.ownedStores.push(storeName);
-            window.state.admins.push({
-                username: user.username,
-                email: user.email,
-                password: user.password || '',
-                accessLevel: 'ADMIN',
-                businessName: storeName,
-                businessType: user.businessType || 'F&B',
-                deleted: false
-            });
-            window.state.activeStoreName = storeName;
-            saveState();
-            document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
-            renderAdminDashboard();
-            showToast(`Branch "${storeName}" created!`, 'success');
-        }
-
-        /* ===================================================================== */
-        /* CUSTOMER QR MENU & DIRECT STORE LINK                                  */
-        /* ===================================================================== */
-        function slugifyStoreName(storeName) {
-            return String(storeName || 'store').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'store';
-        }
-        function renderAdminShopQrCode() {
-            const storeName = getCurrentStoreName();
-            const storeUrl = buildStoreGuestDirectUrl(storeName);
-            const urlInput = document.getElementById('admin-shop-menu-url');
-            const badgeEl = document.getElementById('admin-shop-slug-badge');
-            const captionEl = document.getElementById('admin-qr-caption');
-            const openBtn = document.getElementById('admin-shop-open-btn');
-            const qrContainer = document.getElementById('admin-shop-qrcode');
-
-            if (urlInput) urlInput.value = storeUrl;
-            if (badgeEl) badgeEl.textContent = `?${storeName}`;
-            if (captionEl) captionEl.textContent = `Scan for ${storeName}`;
-            if (openBtn) openBtn.href = storeUrl;
-
-            if (qrContainer) {
-                qrContainer.innerHTML = '';
-                if (typeof QRCode !== 'undefined') {
-                    new QRCode(qrContainer, {
-                        text: storeUrl,
-                        width: 132,
-                        height: 132,
-                        colorDark: '#0f172a',
-                        colorLight: '#ffffff',
-                        correctLevel: QRCode.CorrectLevel.H
-                    });
-                } else {
-                    qrContainer.innerHTML = `<div class="text-[10px] font-mono text-slate-500 p-2 break-all">${escapeHtml(storeUrl)}</div>`;
-                }
-            }
-        }
-        function copyAdminShopMenuLink() {
-            const storeName = getCurrentStoreName();
-            const url = buildStoreGuestDirectUrl(storeName);
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url).then(() => showToast(`Copied store link for ${storeName}!`, 'success'));
-            } else {
-                const input = document.getElementById('admin-shop-menu-url');
-                if (input) { input.select(); document.execCommand('copy'); }
-                showToast(`Copied store link for ${storeName}!`, 'success');
-            }
-        }
-        function openAdminShopDirectLink(event) {
-            if (event) event.preventDefault();
-            window.open(buildStoreGuestDirectUrl(getCurrentStoreName()), '_blank', 'noopener,noreferrer');
-            return false;
-        }
-        function downloadAdminShopQrPng() {
-            const storeName = getCurrentStoreName();
-            const qrContainer = document.getElementById('admin-shop-qrcode');
-            const canvas = qrContainer?.querySelector('canvas');
-            const img = qrContainer?.querySelector('img');
-            const dataUrl = canvas ? canvas.toDataURL('image/png') : (img?.src || '');
-            if (!dataUrl) {
-                showToast('QR code is generating, please try again.', 'warning');
-                return;
-            }
-            const a = document.createElement('a');
-            a.href = dataUrl;
-            a.download = `${slugifyStoreName(storeName)}-store-qr.png`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            showToast(`Downloaded QR code for ${storeName}!`, 'success');
-        }
-        function resetAdminShopLinkDefault() {
-            renderAdminShopQrCode();
-            showToast(`Refreshed QR & link for ${getCurrentStoreName()}`, 'info');
-        }
-
-        /* ===================================================================== */
-        /* 1. COD DELIVERY SETTINGS (MERCHANT SELF-DELIVERY OR COD PARTNER)      */
-        /* ===================================================================== */
-        function getStoreCodConfig(storeName) {
-            if (!window.state.codSettings || typeof window.state.codSettings !== 'object') {
-                window.state.codSettings = {};
-            }
-            const existing = getStoreMapEntry(window.state.codSettings, storeName);
-            if (existing && typeof existing === 'object') {
-                return {
-                    mode: existing.mode || 'MERCHANT_SELF',
-                    selfFee: Number(existing.selfFee ?? 5.00),
-                    hiredPartnerUsername: existing.hiredPartnerUsername || '',
-                    hiredPartnerName: existing.hiredPartnerName || '',
-                    hiredPartnerRate: Number(existing.hiredPartnerRate ?? 8.00)
-                };
-            }
-            return {
-                mode: 'MERCHANT_SELF',
-                selfFee: 5.00,
-                hiredPartnerUsername: '',
-                hiredPartnerName: '',
-                hiredPartnerRate: 8.00
-            };
-        }
-
-        function getRegisteredCodPartners() {
-            return (window.state.admins || []).filter(a => a && !a.deleted && a.accessLevel === 'COD_PARTNER');
-        }
-
-        function renderMerchantCodSection() {
-            const user = window.state.currentAdmin;
-            const isCodPartner = user?.accessLevel === 'COD_PARTNER';
-            const partnerSelfSec = document.getElementById('cod-partner-self-rate-section');
-            const merchantCodSec = document.getElementById('merchant-cod-delivery-section');
-
-            if (isCodPartner) {
-                partnerSelfSec?.classList.remove('hidden');
-                merchantCodSec?.classList.add('hidden');
-                const nameInp = document.getElementById('cod-partner-own-name');
-                const rateInp = document.getElementById('cod-partner-own-rate');
-                if (nameInp) nameInp.value = user.codCompanyName || user.businessName || user.username || '';
-                if (rateInp) rateInp.value = Number(user.codRate ?? 8.00).toFixed(2);
-                return;
-            }
-
-            partnerSelfSec?.classList.add('hidden');
-            merchantCodSec?.classList.remove('hidden');
-
-            const storeName = getCurrentStoreName();
-            const cfg = getStoreCodConfig(storeName);
-
-            const feeInput = document.getElementById('merchant-self-cod-fee');
-            if (feeInput) feeInput.value = Number(cfg.selfFee ?? 5.00).toFixed(2);
-
-            const partnerSel = document.getElementById('merchant-hired-cod-partner-select');
-            const lockedFeeEl = document.getElementById('merchant-hired-cod-locked-fee');
-            const partners = getRegisteredCodPartners();
-
-            if (partnerSel) {
-                if (!partners.length) {
-                    partnerSel.innerHTML = `<option value="">-- No Registered COD Partners Yet --</option>`;
-                    if (lockedFeeEl) lockedFeeEl.textContent = 'RM 8.00';
-                } else {
-                    partnerSel.innerHTML = partners.map(p => {
-                        const label = p.codCompanyName || p.businessName || p.username;
-                        const rate = Number(p.codRate ?? 8.00).toFixed(2);
-                        const selected = (cfg.hiredPartnerUsername && cfg.hiredPartnerUsername === p.username) ? 'selected' : '';
-                        return `<option value="${escapeHtml(p.username)}" data-rate="${rate}" data-name="${escapeHtml(label)}" ${selected}>${escapeHtml(label)} (RM ${rate})</option>`;
-                    }).join('');
-                    const chosenOpt = partnerSel.options[partnerSel.selectedIndex];
-                    const activeRate = chosenOpt ? Number(chosenOpt.getAttribute('data-rate') || 8.00) : 8.00;
-                    if (lockedFeeEl) lockedFeeEl.textContent = `RM ${activeRate.toFixed(2)}`;
-                }
-            }
-
-            selectMerchantCodMode(cfg.mode, false);
-        }
-
-        function selectMerchantCodMode(mode, persist = true) {
-            const selfCard = document.getElementById('cod-card-MERCHANT_SELF');
-            const partnerCard = document.getElementById('cod-card-HIRED_PARTNER');
-            document.querySelectorAll('input[name="merchant-cod-mode"]').forEach(r => {
-                r.checked = (r.value === mode);
-            });
-            if (selfCard && partnerCard) {
-                if (mode === 'MERCHANT_SELF') {
-                    selfCard.className = 'p-4 rounded-2xl border-2 border-emerald-600 bg-emerald-50/40 space-y-3 transition-all';
-                    partnerCard.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3 transition-all';
-                } else {
-                    selfCard.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3 transition-all';
-                    partnerCard.className = 'p-4 rounded-2xl border-2 border-amber-500 bg-amber-50/40 space-y-3 transition-all';
-                }
-            }
-            if (persist) saveMerchantCodSettings();
-        }
-
-        function saveMerchantCodSettings() {
-            const storeName = getCurrentStoreName();
-            const mode = document.querySelector('input[name="merchant-cod-mode"]:checked')?.value || 'MERCHANT_SELF';
-            const selfFee = Math.max(0, parseFloat(document.getElementById('merchant-self-cod-fee')?.value) || 0);
-            const partnerSel = document.getElementById('merchant-hired-cod-partner-select');
-            const selectedOpt = partnerSel?.options[partnerSel.selectedIndex];
-            const hiredPartnerUsername = selectedOpt?.value || '';
-            const hiredPartnerName = selectedOpt?.getAttribute('data-name') || '';
-            const hiredPartnerRate = parseFloat(selectedOpt?.getAttribute('data-rate')) || 8.00;
-
-            const lockedFeeEl = document.getElementById('merchant-hired-cod-locked-fee');
-            if (lockedFeeEl) lockedFeeEl.textContent = `RM ${hiredPartnerRate.toFixed(2)}`;
-
-            const nextCfg = {
-                mode,
-                selfFee,
-                hiredPartnerUsername,
-                hiredPartnerName,
-                hiredPartnerRate,
-                updatedAt: Date.now()
-            };
-
-            setStoreMapEntryCaseInsensitive(window.state.codSettings, storeName, nextCfg);
-            if (!window.state.hiredCodPartners) window.state.hiredCodPartners = {};
-            setStoreMapEntryCaseInsensitive(window.state.hiredCodPartners, storeName, nextCfg);
-
-            const pill = document.getElementById('cod-active-mode-pill');
-            if (pill) {
-                pill.textContent = mode === 'HIRED_PARTNER' && hiredPartnerName
-                    ? `Active: ${hiredPartnerName} (RM ${hiredPartnerRate.toFixed(2)})`
-                    : `Active: Merchant Self-Delivery (RM ${selfFee.toFixed(2)})`;
-            }
-
-            saveState();
-            showToast('COD Delivery settings saved!', 'success');
-        }
-
-        function saveCodPartnerOwnRate() {
-            const user = window.state.currentAdmin;
-            if (!user || user.accessLevel !== 'COD_PARTNER') return;
-            const newName = document.getElementById('cod-partner-own-name')?.value.trim() || user.businessName;
-            const newRate = Math.max(0, parseFloat(document.getElementById('cod-partner-own-rate')?.value) || 0);
-            user.codCompanyName = newName;
-            user.businessName = newName;
-            user.codRate = newRate;
-            const rec = (window.state.admins || []).find(a => (a.username || '').toLowerCase() === (user.username || '').toLowerCase());
-            if (rec) {
-                rec.codCompanyName = newName;
-                rec.businessName = newName;
-                rec.codRate = newRate;
-            }
-            saveState();
-            showToast(`COD Partner rate updated to RM ${newRate.toFixed(2)}!`, 'success');
-        }
-
-        /* ===================================================================== */
-        /* STORE DECORATION                                                      */
+        /* 5. STORE DECORATION, STORE SWITCHER & ADD BRANCH                      */
         /* ===================================================================== */
         function openStoreDecorationModal() {
             const storeName = getCurrentStoreName();
-            const deco = getStoreMapEntry(window.state.storeDecorations, storeName) || {};
+            const dec = getStoreMapEntry(window.state.storeDecorations, storeName) || { storeColor: '#10b981', frameColor: '#ffffff', buttonColor: '#0f172a' };
             document.getElementById('dec-preview-store-name').textContent = storeName;
-            document.getElementById('dec-store-color').value = deco.storeColor || '#10b981';
-            document.getElementById('dec-frame-color').value = deco.cardColor || '#ffffff';
-            document.getElementById('dec-button-color').value = deco.buttonColor || '#0f172a';
+            document.getElementById('dec-store-color').value = dec.storeColor || '#10b981';
+            document.getElementById('dec-frame-color').value = dec.frameColor || '#ffffff';
+            document.getElementById('dec-button-color').value = dec.buttonColor || '#0f172a';
             updateLiveDecorationPreview();
-            document.getElementById('modal-store-decoration')?.classList.remove('hidden');
+            document.getElementById('modal-store-decoration').classList.remove('hidden');
         }
+
         function closeStoreDecorationModal() {
-            document.getElementById('modal-store-decoration')?.classList.add('hidden');
+            document.getElementById('modal-store-decoration').classList.add('hidden');
         }
+
         function updateLiveDecorationPreview() {
-            const box = document.getElementById('dec-live-preview-box');
-            const card = document.getElementById('dec-preview-card');
-            const btn = document.getElementById('dec-preview-btn');
-            if (box) box.style.backgroundColor = document.getElementById('dec-store-color')?.value || '#10b981';
-            if (card) card.style.backgroundColor = document.getElementById('dec-frame-color')?.value || '#ffffff';
-            if (btn) btn.style.backgroundColor = document.getElementById('dec-button-color')?.value || '#0f172a';
+            const sc = document.getElementById('dec-store-color').value;
+            const fc = document.getElementById('dec-frame-color').value;
+            const bc = document.getElementById('dec-button-color').value;
+            document.getElementById('dec-live-preview-box').style.backgroundColor = sc;
+            document.getElementById('dec-preview-card').style.backgroundColor = fc;
+            document.getElementById('dec-preview-btn').style.backgroundColor = bc;
         }
+
         function resetStoreDecorationDefaults() {
             document.getElementById('dec-store-color').value = '#10b981';
             document.getElementById('dec-frame-color').value = '#ffffff';
             document.getElementById('dec-button-color').value = '#0f172a';
             updateLiveDecorationPreview();
         }
+
         function saveStoreDecorationSettings() {
             const storeName = getCurrentStoreName();
-            const prevDeco = getStoreMapEntry(window.state.storeDecorations, storeName) || {};
             setStoreMapEntryCaseInsensitive(window.state.storeDecorations, storeName, {
-                ...prevDeco,
-                storeColor: document.getElementById('dec-store-color')?.value || '#10b981',
-                cardColor: document.getElementById('dec-frame-color')?.value || '#ffffff',
-                buttonColor: document.getElementById('dec-button-color')?.value || '#0f172a'
+                storeColor: document.getElementById('dec-store-color').value,
+                frameColor: document.getElementById('dec-frame-color').value,
+                buttonColor: document.getElementById('dec-button-color').value,
+                updatedAt: Date.now()
             });
             saveState();
             closeStoreDecorationModal();
-            showToast('Store decoration saved!', 'success');
+            showToast('Store decoration saved & synced!', 'success');
+        }
+
+        function openStoreSwitcherModal() {
+            const stores = getActiveMerchantStores();
+            const current = getCurrentStoreName();
+            const grid = document.getElementById('store-switcher-cards-grid');
+            if (grid) {
+                grid.innerHTML = stores.map((s, idx) => {
+                    const active = s === current;
+                    return `
+                        <button type="button" onclick="selectActiveStoreFromSwitcher('${escapeHtml(s)}')"
+                            class="p-4 rounded-2xl border-2 text-left transition-all flex items-center justify-between gap-2 ${active ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:border-slate-300 bg-white'}">
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400">Store ID: 000${idx + 1}</div>
+                                <div class="font-extrabold text-sm text-slate-900 mt-0.5">${escapeHtml(s)}</div>
+                            </div>
+                            ${active ? '<i class="fa-solid fa-circle-check text-emerald-600 text-lg"></i>' : '<i class="fa-solid fa-chevron-right text-slate-300"></i>'}
+                        </button>
+                    `;
+                }).join('');
+            }
+            document.getElementById('modal-store-switcher').classList.remove('hidden');
+        }
+
+        function closeStoreSwitcherModal() {
+            document.getElementById('modal-store-switcher').classList.add('hidden');
+        }
+
+        function selectActiveStoreFromSwitcher(storeName) {
+            window.state.activeStoreName = storeName;
+            if (window.state.currentAdmin) window.state.currentAdmin.businessName = storeName;
+            homeCatalogState.selectedCategory = 'ALL';
+            homeCatalogState.currentPage = 1;
+            saveState();
+            closeStoreSwitcherModal();
+            renderAdminDashboard();
+            showToast(`Switched to ${storeName}`, 'success');
+        }
+
+        function handleAddNewBranchStore(e) {
+            e.preventDefault();
+            const branchName = document.getElementById('new-branch-store-name').value.trim();
+            if (!branchName) return;
+            if (window.state.currentAdmin) {
+                if (!Array.isArray(window.state.currentAdmin.ownedStores)) {
+                    window.state.currentAdmin.ownedStores = [getCurrentStoreName()];
+                }
+                if (!window.state.currentAdmin.ownedStores.includes(branchName)) {
+                    window.state.currentAdmin.ownedStores.push(branchName);
+                }
+                window.state.currentAdmin.businessName = branchName;
+            }
+            window.state.activeStoreName = branchName;
+            document.getElementById('new-branch-store-name').value = '';
+            document.getElementById('modal-admin-store-manager').classList.add('hidden');
+            saveState();
+            renderAdminDashboard();
+            showToast(`Branch "${branchName}" created!`, 'success');
         }
 
         /* ===================================================================== */
-        /* ORDERS, RECEIPTS & SMARTPOS CHECKOUT                                  */
+        /* 6. COD DELIVERY SETTINGS                                              */
         /* ===================================================================== */
-        function getStoreLinkedPosProducts() {
-            const storeKey = String(getCurrentStoreName() || '').trim().toLowerCase();
-            return (window.state.skuProducts || []).filter(p => p && String(p.businessName || '').trim().toLowerCase() === storeKey);
+        function selectMerchantCodMode(mode) {
+            const storeName = getCurrentStoreName();
+            const current = getStoreMapEntry(window.state.codSettings, storeName) || { mode: 'MERCHANT_SELF', merchantFee: 5.00 };
+            current.mode = mode;
+            setStoreMapEntryCaseInsensitive(window.state.codSettings, storeName, current);
+            saveState();
+            renderMerchantCodSettings();
         }
 
+        function saveMerchantCodSettings() {
+            const storeName = getCurrentStoreName();
+            const mode = document.querySelector('input[name="merchant-cod-mode"]:checked')?.value || 'MERCHANT_SELF';
+            const merchantFee = parseFloat(document.getElementById('merchant-self-cod-fee').value || '5.00') || 0;
+            const partnerSel = document.getElementById('merchant-hired-cod-partner-select');
+            const partnerId = partnerSel ? partnerSel.value : '';
+            setStoreMapEntryCaseInsensitive(window.state.codSettings, storeName, {
+                mode,
+                merchantFee,
+                hiredPartnerId: partnerId,
+                updatedAt: Date.now()
+            });
+            saveState();
+            renderMerchantCodSettings();
+            showToast('COD delivery settings updated!', 'success');
+        }
+
+        function saveCodPartnerOwnRate() {
+            if (!window.state.currentAdmin) return;
+            const newName = document.getElementById('cod-partner-own-name').value.trim();
+            const newRate = parseFloat(document.getElementById('cod-partner-own-rate').value || '8.00') || 0;
+            if (newName) window.state.currentAdmin.businessName = newName;
+            window.state.currentAdmin.codDeliveryRate = newRate;
+            saveState();
+            renderAdminDashboard();
+            showToast(`Your COD rate is now RM ${newRate.toFixed(2)}`, 'success');
+        }
+
+        function renderMerchantCodSettings() {
+            const storeName = getCurrentStoreName();
+            const cfg = getStoreMapEntry(window.state.codSettings, storeName) || { mode: 'MERCHANT_SELF', merchantFee: 5.00 };
+            const partners = (window.state.admins || []).filter(a => !a.deleted && a.accessLevel === 'COD_PARTNER');
+
+            const partnerSel = document.getElementById('merchant-hired-cod-partner-select');
+            if (partnerSel) {
+                if (!partners.length) {
+                    partnerSel.innerHTML = `<option value="">No Registered COD Partners Yet (Default RM 8.00)</option>`;
+                } else {
+                    partnerSel.innerHTML = partners.map(p => {
+                        const rate = Number(p.codDeliveryRate ?? 8.00).toFixed(2);
+                        const label = `${p.businessName || p.username} (RM ${rate})`;
+                        return `<option value="${escapeHtml(p.username)}" data-rate="${rate}" ${cfg.hiredPartnerId === p.username ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                    }).join('');
+                }
+            }
+
+            const selectedOpt = partnerSel?.options[partnerSel.selectedIndex];
+            const partnerRate = selectedOpt ? parseFloat(selectedOpt.getAttribute('data-rate') || '8.00') : 8.00;
+            const lockedFeeEl = document.getElementById('merchant-hired-cod-locked-fee');
+            if (lockedFeeEl) lockedFeeEl.textContent = `RM ${partnerRate.toFixed(2)}`;
+
+            const feeInp = document.getElementById('merchant-self-cod-fee');
+            if (feeInp && cfg.merchantFee !== undefined) feeInp.value = Number(cfg.merchantFee).toFixed(2);
+
+            document.querySelectorAll('input[name="merchant-cod-mode"]').forEach(r => { r.checked = (r.value === cfg.mode); });
+            const pill = document.getElementById('cod-active-mode-pill');
+            if (pill) {
+                pill.textContent = cfg.mode === 'HIRED_PARTNER'
+                    ? `Active: Hired COD Partner (RM ${partnerRate.toFixed(2)})`
+                    : `Active: Merchant Self-Delivery (RM ${Number(cfg.merchantFee ?? 5.00).toFixed(2)})`;
+            }
+        }
+
+        /* ===================================================================== */
+        /* 7. ORDERS, RECEIPTS & POS WORKSPACE                                   */
+        /* ===================================================================== */
         function setAdminFilter(filter) {
             window.state.adminOrderFilter = filter;
             ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
@@ -4543,53 +4402,54 @@
                     ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white'
                     : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100';
             });
-            renderAdminOrdersGrid();
+            renderAdminOrders();
         }
 
-        function renderAdminOrdersGrid() {
+        function renderAdminOrders() {
             const storeName = getCurrentStoreName();
-            const allStoreOrders = (window.state.orders || []).filter(o => o.businessName === storeName);
-            const pendingCount = allStoreOrders.filter(o => o.status !== 'COMPLETED').length;
-            const completedCount = allStoreOrders.filter(o => o.status === 'COMPLETED').length;
-            const totalRevenue = allStoreOrders.filter(o => o.status === 'COMPLETED').reduce((sum, o) => sum + Number(o.grandTotal || 0), 0);
+            const storeKey = storeName.trim().toLowerCase();
+            const allStoreOrders = (window.state.orders || []).filter(o => (o.shopName || '').trim().toLowerCase() === storeKey);
+
+            const pendingOrders = allStoreOrders.filter(o => o.status !== 'COMPLETED');
+            const completedOrders = allStoreOrders.filter(o => o.status === 'COMPLETED');
+            const revenue = completedOrders.reduce((sum, o) => sum + Number(o.grandTotal ?? o.total ?? 0), 0);
 
             document.getElementById('stat-total-orders').textContent = String(allStoreOrders.length);
-            document.getElementById('stat-pending-orders').textContent = String(pendingCount);
-            document.getElementById('stat-completed-orders').textContent = String(completedCount);
-            document.getElementById('stat-total-revenue').textContent = `RM ${totalRevenue.toFixed(2)}`;
+            document.getElementById('stat-pending-orders').textContent = String(pendingOrders.length);
+            document.getElementById('stat-completed-orders').textContent = String(completedOrders.length);
+            document.getElementById('stat-total-revenue').textContent = `RM ${revenue.toFixed(2)}`;
 
             const filter = window.state.adminOrderFilter || 'ALL';
-            const filtered = allStoreOrders.filter(o => filter === 'PENDING' ? o.status !== 'COMPLETED' : (filter === 'COMPLETED' ? o.status === 'COMPLETED' : true));
+            const visible = filter === 'PENDING' ? pendingOrders : (filter === 'COMPLETED' ? completedOrders : allStoreOrders);
+
             const grid = document.getElementById('admin-orders-grid');
             if (!grid) return;
-
-            if (!filtered.length) {
-                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-400">No orders in this filter for ${escapeHtml(storeName)}.</div>`;
+            if (!visible.length) {
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-400">No orders found in this view for <strong>${escapeHtml(storeName)}</strong>.</div>`;
                 return;
             }
-            grid.innerHTML = filtered.map(ord => {
-                const isPaid = ord.status === 'COMPLETED';
+
+            grid.innerHTML = visible.map(o => {
+                const isPaid = o.status === 'COMPLETED';
                 return `
-                    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 text-xs">
-                        <div class="flex items-center justify-between">
-                            <span class="font-mono font-extrabold text-slate-900">${escapeHtml(ord.orderNumber)}</span>
-                            <span class="px-2.5 py-0.5 rounded-full font-extrabold text-[10px] ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 space-y-3 text-xs">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <div>
+                                <div class="font-extrabold text-slate-900">${escapeHtml(o.orderNumber)}</div>
+                                <div class="text-[11px] text-slate-500">${escapeHtml(o.customerName || 'Guest')} &bull; ${escapeHtml(o.orderType || 'Dine In')}</div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                                 ${isPaid ? 'PAID' : 'PENDING'}
                             </span>
                         </div>
-                        <div class="text-slate-600">
-                            <strong>${escapeHtml(ord.tableOrName)}</strong> &bull; ${escapeHtml(ord.orderType)}
-                            <div class="text-[11px] text-slate-400">${escapeHtml(ord.timestamp || '')}</div>
+                        <div class="space-y-1 text-slate-700">
+                            ${(o.items || []).map(it => `<div class="flex justify-between"><span>${it.qty}x ${escapeHtml(it.name)}</span><span class="font-mono font-bold">RM ${(it.qty * it.price).toFixed(2)}</span></div>`).join('')}
                         </div>
-                        <div class="border-t border-b border-slate-10 py-2 space-y-1">
-                            ${(ord.items || []).map(i => `<div class="flex justify-between"><span>${i.qty}x ${escapeHtml(i.name)}</span><span class="font-mono">RM ${(i.price * i.qty).toFixed(2)}</span></div>`).join('')}
-                        </div>
-                        <div class="flex items-center justify-between pt-1">
-                            <span class="font-extrabold text-sm text-slate-900">RM ${Number(ord.grandTotal || 0).toFixed(2)}</span>
-                            <div class="flex gap-1.5">
-                                <button type="button" onclick="openReceiptModal('${escapeHtml(ord.orderNumber)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold">Receipt</button>
-                                <button type="button" onclick="toggleAdminOrderPaidStatus('${escapeHtml(ord.orderNumber)}')"
-                                    class="px-3 py-1.5 rounded-xl font-extrabold text-white ${isPaid ? 'bg-amber-500' : 'bg-emerald-600'}">
+                        <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+                            <span class="font-extrabold text-sm text-slate-900">RM ${Number(o.grandTotal ?? o.total ?? 0).toFixed(2)}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="openReceiptModal('${escapeHtml(o.orderNumber)}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Receipt</button>
+                                <button type="button" onclick="toggleOrderPaidStatus('${escapeHtml(o.orderNumber)}')" class="px-3 py-1.5 rounded-xl ${isPaid ? 'bg-amber-500 text-slate-950' : 'bg-emerald-600 text-white'} font-extrabold">
                                     ${isPaid ? 'Mark Unpaid' : 'Mark Paid'}
                                 </button>
                             </div>
@@ -4599,345 +4459,543 @@
             }).join('');
         }
 
-        function toggleAdminOrderPaidStatus(orderNumber) {
+        function toggleOrderPaidStatus(orderNumber) {
             const ord = (window.state.orders || []).find(o => o.orderNumber === orderNumber);
             if (!ord) return;
             ord.status = ord.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
+            ord.updatedAt = Date.now();
             saveState();
-            renderAdminDashboard();
-            showToast(`Order ${orderNumber} updated to ${ord.status}`, 'success');
+            renderAdminOrders();
         }
 
         function openReceiptModal(orderNumber) {
             const ord = (window.state.orders || []).find(o => o.orderNumber === orderNumber);
             if (!ord) return;
             activeReceiptOrderNumber = orderNumber;
-            document.getElementById('receipt-timestamp').textContent = `${ord.businessName} • ${ord.timestamp}`;
+            document.getElementById('receipt-timestamp').textContent = ord.timestamp || new Date().toLocaleString();
             document.getElementById('receipt-order-number').textContent = ord.orderNumber;
-            document.getElementById('receipt-table-or-name').textContent = ord.tableOrName;
-            document.getElementById('receipt-order-type').textContent = ord.orderType;
+            document.getElementById('receipt-table-or-name').textContent = ord.customerName || 'Guest';
+            document.getElementById('receipt-order-type').textContent = ord.orderType || 'Dine In';
+            document.getElementById('receipt-items-list').innerHTML = (ord.items || []).map(it =>
+                `<div class="py-2 flex justify-between"><span>${it.qty}x ${escapeHtml(it.name)}</span><span>RM ${(it.qty * it.price).toFixed(2)}</span></div>`
+            ).join('');
+            const subTotal = Number(ord.subTotal ?? ord.grandTotal ?? 0);
+            const codFee = Number(ord.codFee ?? 0);
+            const grandTotal = Number(ord.grandTotal ?? subTotal + codFee);
+            document.getElementById('receipt-sub-total').textContent = `RM ${subTotal.toFixed(2)}`;
+            document.getElementById('receipt-cod-fee-row').classList.toggle('hidden', codFee <= 0);
+            document.getElementById('receipt-cod-fee-val').textContent = `RM ${codFee.toFixed(2)}`;
+            document.getElementById('receipt-grand-total').textContent = `RM ${grandTotal.toFixed(2)}`;
             document.getElementById('receipt-paymethod-val').textContent = ord.paymentMethod || 'Pay at Counter';
-            const statusBtn = document.getElementById('receipt-payment-status');
-            if (statusBtn) {
-                const isPaid = ord.status === 'COMPLETED';
-                statusBtn.textContent = isPaid ? 'Paid' : 'Unpaid';
-                statusBtn.className = isPaid
-                    ? 'px-5 py-1 rounded-full text-white text-[13px] font-medium bg-emerald-600 transition-all'
-                    : 'px-5 py-1 rounded-full text-white text-[13px] font-medium bg-amber-500 transition-all';
-            }
-            document.getElementById('receipt-items-list').innerHTML = (ord.items || []).map(it => `
-                <div class="grid grid-cols-12 items-center py-2.5 text-[13px]">
-                    <div class="col-span-2 text-center font-bold">${it.qty}</div>
-                    <div class="col-span-7 text-left font-medium">${escapeHtml(it.name)}</div>
-                    <div class="col-span-3 text-right font-mono">${(Number(it.price) * Number(it.qty)).toFixed(2)}</div>
-                </div>
-            `).join('');
-            document.getElementById('receipt-sub-total').textContent = `RM ${Number(ord.subTotal || 0).toFixed(2)}`;
-            document.getElementById('receipt-cod-fee-row')?.classList.toggle('hidden', !(ord.codFee > 0));
-            document.getElementById('receipt-cod-fee-val').textContent = `RM ${Number(ord.codFee || 0).toFixed(2)}`;
-            document.getElementById('receipt-grand-total').textContent = `RM ${Number(ord.grandTotal || 0).toFixed(2)}`;
-            document.getElementById('modal-receipt')?.classList.remove('hidden');
+            const payBtn = document.getElementById('receipt-payment-status');
+            const isPaid = ord.status === 'COMPLETED';
+            payBtn.textContent = isPaid ? 'Paid' : 'Unpaid';
+            payBtn.style.backgroundColor = isPaid ? '#10b981' : '#f59e0b';
+            document.getElementById('modal-receipt').classList.remove('hidden');
         }
-        function closeReceiptModal() { document.getElementById('modal-receipt')?.classList.add('hidden'); }
+
+        function closeReceiptModal() {
+            document.getElementById('modal-receipt').classList.add('hidden');
+        }
+
         function toggleReceiptOrderPayment() {
-            const ord = (window.state.orders || []).find(o => o.orderNumber === activeReceiptOrderNumber);
-            if (!ord) return;
-            ord.status = ord.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
-            saveState();
-            openReceiptModal(ord.orderNumber);
-            renderAdminDashboard();
+            if (!activeReceiptOrderNumber) return;
+            toggleOrderPaidStatus(activeReceiptOrderNumber);
+            openReceiptModal(activeReceiptOrderNumber);
         }
 
         function openAdminCreateReceiptModal() {
             createReceiptItems = [];
+            const storeKey = getCurrentStoreName().trim().toLowerCase();
+            const items = (window.state.menuItems || []).filter(m => (m.businessName || '').trim().toLowerCase() === storeKey);
             const sel = document.getElementById('cr-catalog-select');
             if (sel) {
-                const storeKey = String(getCurrentStoreName() || '').trim().toLowerCase();
-                const prods = getStoreLinkedPosProducts();
-                const menus = (window.state.menuItems || []).filter(m => m && String(m.businessName || '').trim().toLowerCase() === storeKey);
-                sel.innerHTML = '<option value="">-- Select Menu or Product Item --</option>' +
-                    menus.map(m => `<option value="${escapeHtml(m.id)}" data-name="${escapeHtml(m.name)}" data-price="${Number(m.price || 0)}">[Menu] ${escapeHtml(m.name)} (RM ${Number(m.price || 0).toFixed(2)})</option>`).join('') +
-                    prods.map(p => `<option value="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" data-price="${Number(p.storePrice ?? p.sellPrice ?? 0)}">[Product] ${escapeHtml(p.name)} (RM ${Number(p.storePrice ?? p.sellPrice ?? 0).toFixed(2)})</option>`).join('');
+                sel.innerHTML = items.length
+                    ? items.map(m => `<option value="${escapeHtml(m.id)}" data-name="${escapeHtml(m.name)}" data-price="${m.price}">${escapeHtml(m.name)} — RM ${Number(m.price).toFixed(2)}</option>`).join('')
+                    : `<option value="">-- No menu items yet --</option>`;
             }
-            document.getElementById('modal-admin-create-receipt')?.classList.remove('hidden');
+            document.getElementById('modal-admin-create-receipt').classList.remove('hidden');
         }
-        function closeAdminCreateReceiptModal() { document.getElementById('modal-admin-create-receipt')?.classList.add('hidden'); }
+
+        function closeAdminCreateReceiptModal() {
+            document.getElementById('modal-admin-create-receipt').classList.add('hidden');
+        }
+
         function addCatalogItemToCreateReceipt() {
             const sel = document.getElementById('cr-catalog-select');
             const opt = sel?.options[sel.selectedIndex];
-            const qty = parseInt(document.getElementById('cr-catalog-qty')?.value, 10) || 1;
             if (!opt || !opt.value) return;
-            createReceiptItems.push({ id: opt.value, name: opt.getAttribute('data-name') || opt.textContent, price: parseFloat(opt.getAttribute('data-price')) || 0, qty });
+            const qty = parseInt(document.getElementById('cr-catalog-qty').value || '1', 10) || 1;
+            createReceiptItems.push({
+                name: opt.getAttribute('data-name'),
+                price: parseFloat(opt.getAttribute('data-price') || '0'),
+                qty
+            });
             showToast(`Added ${qty}x ${opt.getAttribute('data-name')}`, 'success');
         }
+
         function handleSubmitAdminCreatedReceipt(e) {
             e.preventDefault();
-            const customName = document.getElementById('cr-custom-item-name')?.value.trim();
-            const customPrice = parseFloat(document.getElementById('cr-custom-item-price')?.value) || 0;
-            if (customName) createReceiptItems.push({ id: 'custom-' + Date.now(), name: customName, price: customPrice, qty: 1 });
-            if (!createReceiptItems.length) { showToast('Add at least one item.', 'warning'); return; }
-            const guestName = document.getElementById('cr-guest-name').value.trim();
-            const orderType = document.getElementById('cr-order-type').value;
-            const status = document.getElementById('cr-payment-status').value;
-            const subTotal = createReceiptItems.reduce((s, i) => s + (i.price * i.qty), 0);
-            const orderNumber = 'INV-' + Math.floor(100000 + Math.random() * 900000);
+            const customName = document.getElementById('cr-custom-item-name').value.trim();
+            const customPrice = parseFloat(document.getElementById('cr-custom-item-price').value || '0') || 0;
+            if (customName) createReceiptItems.push({ name: customName, price: customPrice, qty: 1 });
+            if (!createReceiptItems.length) {
+                showToast('Add at least one item to issue a receipt.', 'warning');
+                return;
+            }
+            const subTotal = createReceiptItems.reduce((s, it) => s + it.qty * it.price, 0);
+            const orderNumber = 'ORD-' + Date.now().toString().slice(-6);
             window.state.orders.unshift({
                 orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: guestName,
-                orderType,
-                paymentMethod: status === 'COMPLETED' ? 'Cash' : 'Pay at Counter',
-                status,
-                items: [...createReceiptItems],
+                shopName: getCurrentStoreName(),
+                customerName: document.getElementById('cr-guest-name').value.trim(),
+                orderType: document.getElementById('cr-order-type').value,
+                status: document.getElementById('cr-payment-status').value,
+                items: createReceiptItems,
                 subTotal,
                 grandTotal: subTotal,
-                timestamp: new Date().toLocaleString()
+                timestamp: new Date().toLocaleString(),
+                updatedAt: Date.now()
             });
             saveState();
             closeAdminCreateReceiptModal();
-            renderAdminDashboard();
+            renderAdminOrders();
             openReceiptModal(orderNumber);
         }
 
         function openPosCheckoutWorkspaceModal() {
-            document.getElementById('modal-pos-checkout-workspace')?.classList.remove('hidden');
-            document.getElementById('pos-ws-store-label').textContent = `${getCurrentStoreName()} • Barcode-to-Price Database & Scanner`;
-            switchPosWorkspaceTab('pos');
-            renderPosShelfAndDatabase();
+            document.getElementById('pos-ws-store-label').textContent = `${getCurrentStoreName()} — Barcode Scanner & Register`;
+            renderPosDatabaseAndShelf();
             renderPosRegisterCart();
+            document.getElementById('modal-pos-checkout-workspace').classList.remove('hidden');
         }
-        function closePosCheckoutWorkspaceModal() { document.getElementById('modal-pos-checkout-workspace')?.classList.add('hidden'); }
+
+        function closePosCheckoutWorkspaceModal() {
+            document.getElementById('modal-pos-checkout-workspace').classList.add('hidden');
+        }
+
         function switchPosWorkspaceTab(tab) {
-            ['pos', 'database'].forEach(t => {
-                document.getElementById(`view-${t}`)?.classList.toggle('hidden', t !== tab);
-                const btn = document.getElementById(`pos-tab-btn-${t}`);
-                if (btn) btn.className = t === tab ? 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-indigo-600 text-white transition' : 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition';
-            });
-            if (tab === 'database') renderPosShelfAndDatabase();
+            document.getElementById('view-pos').classList.toggle('hidden', tab !== 'pos');
+            document.getElementById('view-database').classList.toggle('hidden', tab !== 'database');
+            document.getElementById('pos-tab-btn-pos').className = tab === 'pos'
+                ? 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white'
+                : 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300';
+            document.getElementById('pos-tab-btn-database').className = tab === 'database'
+                ? 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white'
+                : 'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300';
         }
-        function renderPosShelfAndDatabase() {
-            const prods = getStoreLinkedPosProducts();
+
+        function renderPosDatabaseAndShelf() {
+            const storeKey = getCurrentStoreName().trim().toLowerCase();
+            const prods = (window.state.skuProducts || []).filter(p => (p.businessName || '').trim().toLowerCase() === storeKey);
             document.getElementById('db-count-badge').textContent = String(prods.length);
-            document.getElementById('pos-barcode-shelf').innerHTML = prods.map(p => `
-                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="text-[10px] font-mono text-indigo-700 font-bold">ID: ${escapeHtml(p.barcode || p.skuCode)}</div>
-                        <div class="font-extrabold text-xs text-slate-900 truncate">${escapeHtml(p.name)}</div>
-                        <div class="font-mono font-bold text-xs text-emerald-700">RM ${Number(p.sellPrice || 0).toFixed(2)}</div>
-                    </div>
-                    <button type="button" onclick="processPosScannedBarcode('${escapeHtml(p.barcode || p.skuCode)}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-extrabold shrink-0">Scan</button>
-                </div>
-            `).join('') || '<div class="col-span-full text-center text-xs text-slate-400 py-6">No products linked to this store yet.</div>';
-            document.getElementById('database-table-body').innerHTML = prods.map(p => `
-                <tr>
-                    <td class="py-2.5 px-4 font-mono font-bold">${escapeHtml(p.barcode || '-')}</td>
-                    <td class="py-2.5 px-4 font-extrabold">${escapeHtml(p.name)}</td>
-                    <td class="py-2.5 px-4 font-mono font-extrabold text-emerald-700">RM ${Number(p.sellPrice || 0).toFixed(2)}</td>
-                    <td class="py-2.5 px-4 text-right"><button type="button" onclick="processPosScannedBarcode('${escapeHtml(p.barcode || p.skuCode)}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold">+ Scan</button></td>
-                </tr>
-            `).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">No linked barcodes yet.</td></tr>';
+
+            const shelf = document.getElementById('pos-barcode-shelf');
+            if (shelf) {
+                shelf.innerHTML = prods.length
+                    ? prods.map(p => `
+                        <button type="button" onclick="addProductToPosCart('${escapeHtml(p.skuCode)}')"
+                            class="p-3 rounded-xl border border-slate-200 hover:border-indigo-500 text-left bg-slate-50 hover:bg-indigo-50/40 transition">
+                            <div class="font-mono text-[10px] text-indigo-600 font-bold">${escapeHtml(p.skuCode)}</div>
+                            <div class="font-extrabold text-xs text-slate-900 truncate">${escapeHtml(p.name)}</div>
+                            <div class="font-mono font-bold text-emerald-700 text-xs mt-1">RM ${Number(p.sellPrice ?? p.price ?? 0).toFixed(2)}</div>
+                        </button>
+                    `).join('')
+                    : `<div class="col-span-full text-center text-xs text-slate-400 py-6">No barcode products in this store yet. Add some in the Database tab.</div>`;
+            }
+
+            const tbody = document.getElementById('database-table-body');
+            if (tbody) {
+                tbody.innerHTML = prods.map(p => `
+                    <tr>
+                        <td class="py-2 px-4 font-mono font-bold">${escapeHtml(p.skuCode)}</td>
+                        <td class="py-2 px-4 font-bold">${escapeHtml(p.name)}</td>
+                        <td class="py-2 px-4 font-mono">RM ${Number(p.sellPrice ?? p.price ?? 0).toFixed(2)}</td>
+                        <td class="py-2 px-4 text-right">
+                            <button type="button" onclick="deletePosProduct('${escapeHtml(p.id)}')" class="text-rose-600 font-bold">Delete</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
         }
+
+        function saveProductToPosDatabase(e) {
+            e.preventDefault();
+            const skuCode = document.getElementById('new-barcode').value.trim();
+            const name = document.getElementById('new-name').value.trim();
+            const sellPrice = parseFloat(document.getElementById('new-price').value || '0') || 0;
+            const category = document.getElementById('new-category').value.trim() || 'General';
+            window.state.skuProducts.push({
+                id: 'sku-' + Date.now(),
+                businessName: getCurrentStoreName(),
+                skuCode,
+                barcode: skuCode,
+                name,
+                sellPrice,
+                storePrice: sellPrice,
+                category,
+                updatedAt: Date.now()
+            });
+            document.getElementById('new-barcode').value = '';
+            document.getElementById('new-name').value = '';
+            document.getElementById('new-price').value = '';
+            saveState();
+            renderPosDatabaseAndShelf();
+            renderHomeCatalogWorkspace();
+            showToast('Barcode saved to POS database!', 'success');
+        }
+
+        function deletePosProduct(id) {
+            window.state.skuProducts = (window.state.skuProducts || []).filter(p => p.id !== id);
+            saveState();
+            renderPosDatabaseAndShelf();
+            renderHomeCatalogWorkspace();
+        }
+
         function handleManualScan(e) {
             e.preventDefault();
             const inp = document.getElementById('barcode-input');
-            const code = inp?.value.trim();
-            if (!code) return;
+            const code = inp.value.trim();
             inp.value = '';
-            processPosScannedBarcode(code);
+            if (code) addProductToPosCart(code);
         }
-        function processPosScannedBarcode(code) {
-            const match = getStoreLinkedPosProducts().find(p => String(p.barcode).trim() === code || String(p.skuCode).trim() === code);
-            if (!match) { showToast(`Barcode ${code} not found.`, 'warning'); return; }
-            const existing = posCart.find(c => c.id === match.id);
-            if (existing) existing.qty += 1;
-            else posCart.push({ id: match.id, name: match.name, price: Number(match.sellPrice || 0), qty: 1 });
+
+        function addProductToPosCart(skuCode) {
+            const storeKey = getCurrentStoreName().trim().toLowerCase();
+            const prod = (window.state.skuProducts || []).find(p =>
+                (p.businessName || '').trim().toLowerCase() === storeKey &&
+                ((p.skuCode || '').toLowerCase() === skuCode.toLowerCase() || (p.barcode || '').toLowerCase() === skuCode.toLowerCase())
+            );
+            if (!prod) {
+                showToast(`Barcode "${skuCode}" not found.`, 'error');
+                return;
+            }
+            const existing = posCart.find(c => c.skuCode === prod.skuCode);
+            if (existing) existing.qty++;
+            else posCart.push({ skuCode: prod.skuCode, name: prod.name, price: Number(prod.sellPrice ?? prod.price ?? 0), qty: 1 });
             renderPosRegisterCart();
         }
+
+        function clearPosRegisterCart() {
+            posCart = [];
+            renderPosRegisterCart();
+        }
+
         function renderPosRegisterCart() {
-            const subTotal = posCart.reduce((s, i) => s + (i.price * i.qty), 0);
-            document.getElementById('cart-total').textContent = `RM ${subTotal.toFixed(2)}`;
-            document.getElementById('cart-items-container').innerHTML = posCart.map((item, idx) => `
-                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
-                    <div><strong>${escapeHtml(item.name)}</strong> (${item.qty}x)</div>
-                    <div class="flex items-center gap-2">
-                        <span class="font-mono font-extrabold">RM ${(item.price * item.qty).toFixed(2)}</span>
-                        <button type="button" onclick="posCart.splice(${idx}, 1); renderPosRegisterCart();" class="text-rose-600 font-bold">&times;</button>
-                    </div>
-                </div>
-            `).join('') || '<div class="text-center text-xs text-slate-400 py-8">Scan a barcode to add items.</div>';
+            const container = document.getElementById('cart-items-container');
+            const total = posCart.reduce((s, c) => s + c.qty * c.price, 0);
+            document.getElementById('cart-total').textContent = `RM ${total.toFixed(2)}`;
+            if (!container) return;
+            container.innerHTML = posCart.length
+                ? posCart.map(c => `<div class="flex justify-between text-xs font-bold bg-slate-50 p-2 rounded-xl"><span>${c.qty}x ${escapeHtml(c.name)}</span><span class="font-mono">RM ${(c.qty * c.price).toFixed(2)}</span></div>`).join('')
+                : `<div class="text-center text-xs text-slate-400 py-6">Scan an item to begin checkout.</div>`;
         }
-        function clearPosRegisterCart() { posCart = []; renderPosRegisterCart(); }
-        function saveProductToPosDatabase(e) {
-            e.preventDefault();
-            const barcode = document.getElementById('new-barcode').value.trim();
-            const name = document.getElementById('new-name').value.trim();
-            const sellPrice = parseFloat(document.getElementById('new-price').value) || 0;
-            const category = document.getElementById('new-category').value.trim() || 'General';
-            window.state.skuProducts.unshift({ id: 'sku-' + Date.now(), businessName: getCurrentStoreName(), barcode, skuCode: 'SKU-' + barcode, name, category, sellPrice, storePrice: sellPrice, qty: 20 });
-            saveState();
-            e.target.reset();
-            renderPosShelfAndDatabase();
-            renderAdminDashboard();
-            showToast(`Saved ${name} to POS Database!`, 'success');
-        }
+
         function completePosRegisterCheckout() {
-            if (!posCart.length) { showToast('Scan at least one item.', 'warning'); return; }
-            const subTotal = posCart.reduce((s, i) => s + (i.price * i.qty), 0);
-            const orderNumber = 'POS-' + Math.floor(100000 + Math.random() * 900000);
+            if (!posCart.length) {
+                showToast('Register cart is empty.', 'warning');
+                return;
+            }
+            const subTotal = posCart.reduce((s, c) => s + c.qty * c.price, 0);
+            const orderNumber = 'POS-' + Date.now().toString().slice(-6);
             window.state.orders.unshift({
                 orderNumber,
-                businessName: getCurrentStoreName(),
-                tableOrName: document.getElementById('pos-checkout-customer')?.value.trim() || 'Walk-in Customer',
-                orderType: 'Walk In',
-                paymentMethod: document.getElementById('pos-checkout-pay-method')?.value || 'Cash',
+                shopName: getCurrentStoreName(),
+                customerName: document.getElementById('pos-checkout-customer').value.trim() || 'Walk-in Customer',
+                orderType: 'POS Counter',
+                paymentMethod: document.getElementById('pos-checkout-pay-method').value,
                 status: 'COMPLETED',
                 items: [...posCart],
                 subTotal,
                 grandTotal: subTotal,
-                timestamp: new Date().toLocaleString()
+                timestamp: new Date().toLocaleString(),
+                updatedAt: Date.now()
             });
             posCart = [];
             saveState();
-            renderPosRegisterCart();
-            renderAdminDashboard();
             closePosCheckoutWorkspaceModal();
+            renderAdminOrders();
             openReceiptModal(orderNumber);
         }
 
         /* ===================================================================== */
-        /* LIVE CHAT WIDGET                                                      */
+        /* 8. QR CODE, NAVIGATION & LIVE CHAT                                    */
         /* ===================================================================== */
-        window.ensureActiveChatSubscription = function (forceResubscribe = false) {
-            const activeStore = getCurrentStoreName();
-            if (activeStore && window.cmposCloud && typeof window.cmposCloud.subscribeStoreChatThreads === 'function') {
-                window.cmposCloud.subscribeStoreChatThreads(activeStore, forceResubscribe);
+        function slugifyStoreName(name) {
+            return String(name || 'store').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'store';
+        }
+
+        function getStorePublicDirectUrl(storeName) {
+            return `${GUEST_STORE_PAGE_URL}?${encodeURIComponent(storeName)}`;
+        }
+
+        function renderAdminShopQrCode(storeName) {
+            const url = getStorePublicDirectUrl(storeName);
+            const urlInp = document.getElementById('admin-shop-menu-url');
+            const openBtn = document.getElementById('admin-shop-open-btn');
+            const slugBadge = document.getElementById('admin-shop-slug-badge');
+            const caption = document.getElementById('admin-qr-caption');
+            const box = document.getElementById('admin-shop-qrcode');
+
+            if (urlInp) urlInp.value = url;
+            if (openBtn) openBtn.href = url;
+            if (slugBadge) slugBadge.textContent = `?${encodeURIComponent(storeName)}`;
+            if (caption) caption.textContent = `Scan for ${storeName}`;
+
+            if (box && typeof QRCode !== 'undefined') {
+                box.innerHTML = '';
+                new QRCode(box, { text: url, width: 132, height: 132 });
+            }
+        }
+
+        function copyAdminShopMenuLink() {
+            const url = document.getElementById('admin-shop-menu-url')?.value || '';
+            if (navigator.clipboard) navigator.clipboard.writeText(url);
+            showToast('Store link copied to clipboard!', 'success');
+        }
+
+        function openAdminShopDirectLink(e) {
+            if (e) e.preventDefault();
+            const url = getStorePublicDirectUrl(getCurrentStoreName());
+            window.open(url, '_blank', 'noopener,noreferrer');
+            return false;
+        }
+
+        function downloadAdminShopQrPng() {
+            const canvas = document.querySelector('#admin-shop-qrcode canvas');
+            if (!canvas) return;
+            const link = document.createElement('a');
+            link.download = `${slugifyStoreName(getCurrentStoreName())}-qr.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        function resetAdminShopLinkDefault() {
+            renderAdminShopQrCode(getCurrentStoreName());
+            showToast('QR code refreshed!', 'info');
+        }
+
+        function toggleStoreDropdownMenu(e) {
+            if (e) e.stopPropagation();
+            document.getElementById('products-dropdown-menu')?.classList.add('hidden');
+            document.getElementById('store-dropdown-menu')?.classList.toggle('hidden');
+        }
+
+        function toggleProductsDropdownMenu(e) {
+            if (e) e.stopPropagation();
+            document.getElementById('store-dropdown-menu')?.classList.add('hidden');
+            document.getElementById('products-dropdown-menu')?.classList.toggle('hidden');
+        }
+
+        function handleStoreDropdownAction(action) {
+            document.getElementById('store-dropdown-menu')?.classList.add('hidden');
+            if (action === 'EDIT_STORE') openEditStoreModal();
+            else if (action === 'STORE_DECORATION') openStoreDecorationModal();
+            else if (action === 'ADD_BRANCH') document.getElementById('modal-admin-store-manager')?.classList.remove('hidden');
+        }
+
+        function prepareExternalMyStoreNavigation() {
+            saveState();
+            const storeName = getCurrentStoreName();
+            const targetUrl = `${MYSTORE_PAGE_URL}?${encodeURIComponent(storeName)}`;
+            const link = document.getElementById('store-dropdown-mystore-link');
+            if (link) link.href = targetUrl;
+            const mobLink = document.getElementById('admin-mobile-mystore-link');
+            if (mobLink) mobLink.href = targetUrl;
+        }
+
+        function prepareExternalProductsNavigation(sectionHash) {
+            saveState();
+            try { localStorage.setItem('cmpos_products_target_section', sectionHash || 'ALL_PRODUCTS'); } catch (_) {}
+        }
+
+        function handleAdminHomeHrefClick(e) {
+            if (e) e.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return false;
+        }
+
+        function handleAdminLogout(e) {
+            if (e) e.preventDefault();
+            try { localStorage.removeItem(ACTIVE_CONTEXT_KEY); } catch (_) {}
+            window.location.href = PORTAL_PAGE_URL;
+            return false;
+        }
+
+        /* ===================================================================== */
+        /* 9. REAL-TIME LIVE CHAT                                                */
+        /* ===================================================================== */
+        window.ensureActiveChatSubscription = function (force = false) {
+            const storeName = getCurrentStoreName();
+            if (storeName && window.cmposCloud && typeof window.cmposCloud.subscribeStoreChatThreads === 'function') {
+                window.cmposCloud.subscribeStoreChatThreads(storeName, force);
             }
         };
-        function handleChatGuestSelectChange(guestId) {
-            selectedAdminChatGuestId = guestId || 'ALL';
-            renderChatMessages();
-        }
+
         function toggleChatWidget() {
             const panel = document.getElementById('cmpos-chat-panel');
             if (!panel) return;
             panel.classList.toggle('hidden');
             if (!panel.classList.contains('hidden')) {
                 window.ensureActiveChatSubscription(true);
-                renderChatMessages();
+                window.renderChatMessages();
             }
         }
-        function renderChatMessages() {
-            const box = document.getElementById('cmpos-chat-messages');
-            const guestSelect = document.getElementById('cmpos-chat-guest-select');
-            const headerTitle = document.getElementById('cmpos-chat-header-title');
-            const countBadgeEl = document.getElementById('chat-active-guest-count');
-            if (!box) return;
 
-            const activeStore = getCurrentStoreName();
-            const storeKey = activeStore.toLowerCase();
-            if (headerTitle) headerTitle.textContent = `Live Chat Threads (${activeStore})`;
+        function handleChatGuestSelectChange(val) {
+            selectedAdminChatGuestId = val || 'ALL';
+            window.renderChatMessages();
+        }
 
+        window.renderChatMessages = function () {
+            const storeName = getCurrentStoreName();
+            const storeKey = storeName.trim().toLowerCase();
             const now = Date.now();
+
             const activeGuests = (window.state.activeChatGuests || []).filter(g =>
-                g && g.online !== false && String(g.shopName || '').toLowerCase() === storeKey && (now - Number(g.lastSeenAt || 0)) <= ACTIVE_GUEST_WINDOW_MS
+                (g.shopName || '').trim().toLowerCase() === storeKey &&
+                g.online === true &&
+                (now - (g.lastSeenAt || 0)) <= ACTIVE_GUEST_WINDOW_MS
             );
-            if (countBadgeEl) countBadgeEl.textContent = String(activeGuests.length);
 
-            if (guestSelect) {
-                guestSelect.innerHTML = [
-                    `<option value="ALL" ${selectedAdminChatGuestId === 'ALL' ? 'selected' : ''}>All Active Threads (${activeGuests.length})</option>`,
-                    ...activeGuests.map(g => `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>🟢 ${escapeHtml(g.guestLabel)}</option>`)
-                ].join('');
+            const countBadge = document.getElementById('chat-active-guest-count');
+            if (countBadge) countBadge.textContent = String(activeGuests.length);
+
+            const sel = document.getElementById('cmpos-chat-guest-select');
+            if (sel) {
+                const opts = [`<option value="ALL">All Active Threads (${activeGuests.length})</option>`]
+                    .concat(activeGuests.map(g => `<option value="${escapeHtml(g.guestSessionId)}" ${selectedAdminChatGuestId === g.guestSessionId ? 'selected' : ''}>${escapeHtml(g.guestLabel || g.guestSessionId)} (Online)</option>`));
+                sel.innerHTML = opts.join('');
             }
 
-            let msgs = (window.state.chatMessages || []).filter(m => m && String(m.shopName || '').toLowerCase() === storeKey);
-            if (selectedAdminChatGuestId !== 'ALL') {
-                msgs = msgs.filter(m => m.guestSessionId === selectedAdminChatGuestId || m.targetGuestId === selectedAdminChatGuestId);
-            }
+            const box = document.getElementById('cmpos-chat-messages');
+            if (!box) return;
+            const msgs = (window.state.chatMessages || []).filter(m =>
+                (m.shopName || '').trim().toLowerCase() === storeKey &&
+                (selectedAdminChatGuestId === 'ALL' || m.guestSessionId === selectedAdminChatGuestId)
+            );
+
             if (!msgs.length) {
-                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">No messages yet. Start the conversation below.</div>`;
+                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">No messages yet for <strong>${escapeHtml(storeName)}</strong>.</div>`;
                 return;
             }
+
             box.innerHTML = msgs.map(m => {
-                const isMine = m.role === 'ADMIN' || m.role === 'STAFF' || m.role === 'COD_PARTNER';
+                const isMerchant = m.senderRole === 'MERCHANT' || m.senderRole === 'ADMIN';
                 return `
-                    <div class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
-                        <div class="max-w-[85%] p-2.5 rounded-2xl border ${isMine ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-white text-slate-800 border-slate-200'}">
-                            <div class="text-[10px] opacity-75 font-bold mb-0.5">${escapeHtml(m.sender || 'User')} • ${escapeHtml(m.time || '')}</div>
-                            <p class="leading-relaxed break-words">${escapeHtml(m.text || '')}</p>
+                    <div class="flex flex-col ${isMerchant ? 'items-end' : 'items-start'}">
+                        <span class="text-[10px] font-bold text-slate-400 mb-0.5">${escapeHtml(m.senderName || m.guestLabel || 'Guest')} &bull; ${escapeHtml(m.time || '')}</span>
+                        <div class="px-3 py-2 rounded-2xl max-w-[82%] ${isMerchant ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-800'}">
+                            ${escapeHtml(m.text)}
                         </div>
                     </div>
                 `;
             }).join('');
             box.scrollTop = box.scrollHeight;
-        }
-        function handleSendChatMessage(e) {
-            e.preventDefault();
-            const input = document.getElementById('cmpos-chat-input');
-            const text = input?.value.trim();
-            if (!text) return;
-            const activeStore = getCurrentStoreName();
-            const user = window.state.currentAdmin;
-            const now = Date.now();
-            const msgObj = {
-                id: `msg-${now}-${Math.floor(Math.random() * 10000)}`,
-                shopName: activeStore,
-                sender: user?.username || 'Admin',
-                role: user?.accessLevel || 'ADMIN',
-                guestSessionId: selectedAdminChatGuestId,
-                targetGuestId: selectedAdminChatGuestId,
-                text,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                timestamp: now
-            };
-            window.state.chatMessages.push(msgObj);
-            if (window.cmposCloud && typeof window.cmposCloud.sendChatThreadMessage === 'function') {
-                window.cmposCloud.sendChatThreadMessage(msgObj, selectedAdminChatGuestId === 'ALL' ? [] : [selectedAdminChatGuestId]);
-            }
-            input.value = '';
-            saveState();
-            renderChatMessages();
-        }
-
-        /* ===================================================================== */
-        /* MASTER DASHBOARD RENDERER                                             */
-        /* ===================================================================== */
-        window.renderAdminDashboard = function renderAdminDashboard() {
-            const user = window.state.currentAdmin;
-            const storeName = getCurrentStoreName();
-
-            document.getElementById('admin-business-title').textContent = storeName;
-            document.getElementById('admin-display-name').textContent = user ? `${user.username} (${user.accessLevel || 'ADMIN'})` : 'Admin';
-            document.getElementById('admin-header-store-badge-name').textContent = storeName;
-
-            const ddLink = document.getElementById('store-dropdown-mystore-link');
-            if (ddLink) ddLink.href = buildStoreMyStoreDirectUrl(storeName);
-            const mobLink = document.getElementById('admin-mobile-mystore-link');
-            if (mobLink) mobLink.href = buildStoreMyStoreDirectUrl(storeName);
-
-            window.ensureActiveChatSubscription(false);
-            renderHomeCatalogWorkspace();
-            renderAdminOrdersGrid();
-            renderAdminShopQrCode();
-            renderMerchantCodSection();
-            renderChatMessages();
         };
 
-        window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY || e.key === ACTIVE_CONTEXT_KEY || e.key === STORE_PROFILES_REGISTRY_KEY) {
-                loadSavedState();
-                renderAdminDashboard();
+        async function handleSendChatMessage(e) {
+            e.preventDefault();
+            const inp = document.getElementById('cmpos-chat-input');
+            const text = inp.value.trim();
+            if (!text) return;
+            inp.value = '';
+            const storeName = getCurrentStoreName();
+            const msgObj = {
+                id: 'msg-' + Date.now(),
+                shopName: storeName,
+                guestSessionId: selectedAdminChatGuestId === 'ALL' ? 'broadcast_all' : selectedAdminChatGuestId,
+                senderName: window.state.currentAdmin?.username || 'Store Admin',
+                senderRole: 'MERCHANT',
+                text,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                timestamp: Date.now()
+            };
+            window.state.chatMessages.push(msgObj);
+            saveState();
+            window.renderChatMessages();
+            if (window.cmposCloud && typeof window.cmposCloud.sendChatThreadMessage === 'function') {
+                await window.cmposCloud.sendChatThreadMessage(msgObj, [msgObj.guestSessionId]);
             }
+        }
+
+        /* ===================================================================== */
+        /* 10. SYSTEM UPDATE BANNER & MAIN RENDER ENTRY                          */
+        /* ===================================================================== */
+        window.renderGlobalUpdateBanner = function () {
+            const banner = document.getElementById('global-system-update-banner');
+            if (!banner) return;
+            const upd = window.state.systemUpdate || {};
+            banner.classList.toggle('hidden', !upd.available);
+            if (upd.version) document.getElementById('upd-banner-version').textContent = upd.version;
+            if (upd.notes) document.getElementById('upd-banner-notes').textContent = upd.notes;
+        };
+
+        function startSystemUpdateInstall() {
+            document.getElementById('upd-stage-prompt')?.classList.add('hidden');
+            document.getElementById('upd-stage-installing')?.classList.remove('hidden');
+            let pct = 0;
+            const timer = setInterval(() => {
+                pct += 25;
+                document.getElementById('upd-progress-pct').textContent = `${Math.min(pct, 100)}%`;
+                document.getElementById('upd-progress-bar').style.width = `${Math.min(pct, 100)}%`;
+                if (pct >= 100) {
+                    clearInterval(timer);
+                    document.getElementById('upd-stage-installing')?.classList.add('hidden');
+                    document.getElementById('upd-stage-restart')?.classList.remove('hidden');
+                }
+            }, 220);
+        }
+
+        function completeSystemUpdateRestart() {
+            window.state.systemUpdate.available = false;
+            saveState();
+            window.location.reload();
+        }
+
+        window.renderAdminDashboard = function () {
+            const storeName = getCurrentStoreName();
+            const user = window.state.currentAdmin || { username: 'Admin', accessLevel: 'ADMIN' };
+
+            document.getElementById('admin-business-title').textContent = storeName;
+            document.getElementById('admin-header-store-badge-name').textContent = storeName;
+            document.getElementById('admin-display-name').textContent = `${user.username || 'Admin'} (${user.accessLevel || 'ADMIN'})`;
+
+            const myStoreLink = document.getElementById('store-dropdown-mystore-link');
+            if (myStoreLink) myStoreLink.href = `${MYSTORE_PAGE_URL}?${encodeURIComponent(storeName)}`;
+            const mobileMyStoreLink = document.getElementById('admin-mobile-mystore-link');
+            if (mobileMyStoreLink) mobileMyStoreLink.href = `${MYSTORE_PAGE_URL}?${encodeURIComponent(storeName)}`;
+
+            const isCodPartner = user.accessLevel === 'COD_PARTNER';
+            document.getElementById('cod-partner-self-rate-section')?.classList.toggle('hidden', !isCodPartner);
+            if (isCodPartner) {
+                document.getElementById('cod-partner-own-name').value = user.businessName || user.username || '';
+                document.getElementById('cod-partner-own-rate').value = Number(user.codDeliveryRate ?? 8.00).toFixed(2);
+            }
+
+            renderHomeHalalStatusButtons(storeName);
+            renderHomeCatalogWorkspace();
+            renderAdminOrders();
+            renderAdminShopQrCode(storeName);
+            renderMerchantCodSettings();
+            window.renderChatMessages();
+            window.ensureActiveChatSubscription(false);
+        };
+
+        document.addEventListener('click', () => {
+            document.getElementById('store-dropdown-menu')?.classList.add('hidden');
+            document.getElementById('products-dropdown-menu')?.classList.add('hidden');
         });
 
-        window.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('DOMContentLoaded', async () => {
             loadSavedState();
-            setGuestLanguage(window.state.lang || 'en');
-            document.addEventListener('click', (e) => {
-                if (!document.getElementById('products-dropdown-wrapper')?.contains(e.target)) closeProductsDropdownMenu();
-                if (!document.getElementById('store-dropdown-wrapper')?.contains(e.target)) closeStoreDropdownMenu();
-            });
-            renderAdminDashboard();
+            openNewProductEditorForm();
+            window.renderAdminDashboard();
+            window.renderGlobalUpdateBanner();
+            if (window.cmposCloud && window.cmposCloud.initPromise) {
+                await window.cmposCloud.initPromise;
+                window.renderAdminDashboard();
+            }
         });
     </script>
 </body>
