@@ -1145,26 +1145,26 @@
                             </div>
 
                             <!-- View Menu / View Product / View Portfolio / View Form / More Info Action Buttons -->
-                            <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                            <div id="guest-store-action-tabs" class="relative z-20 flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                                 <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
-                                    <i class="fa-solid fa-utensils"></i> <span id="guest-tab-label-MENU">View Menu</span>
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer select-none">
+                                    <i class="fa-solid fa-utensils pointer-events-none"></i> <span id="guest-tab-label-MENU" class="pointer-events-none">View Menu</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-PRODUCT" onclick="switchGuestStoreSection('PRODUCT')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
-                                    <i class="fa-solid fa-bag-shopping"></i> <span id="guest-tab-label-PRODUCT">View Product</span>
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer select-none">
+                                    <i class="fa-solid fa-bag-shopping pointer-events-none"></i> <span id="guest-tab-label-PRODUCT" class="pointer-events-none">View Product</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
-                                    <i class="fa-solid fa-images"></i> <span>View Portfolio</span>
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer select-none">
+                                    <i class="fa-solid fa-images pointer-events-none"></i> <span class="pointer-events-none">View Portfolio</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-FORM" onclick="switchGuestStoreSection('FORM')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
-                                    <i class="fa-solid fa-file-signature"></i> <span>View Form</span>
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer select-none">
+                                    <i class="fa-solid fa-file-signature pointer-events-none"></i> <span class="pointer-events-none">View Form</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-INFO" onclick="switchGuestStoreSection('INFO')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
-                                    <i class="fa-solid fa-circle-info"></i> <span>More Info</span>
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer select-none">
+                                    <i class="fa-solid fa-circle-info pointer-events-none"></i> <span class="pointer-events-none">More Info</span>
                                 </button>
                             </div>
 
@@ -2503,41 +2503,41 @@
         };
 
         function switchGuestStoreSection(sectionKey) {
+            const targetSection = String(sectionKey || 'MENU').toUpperCase();
             const prevSection = guestState.activeSection;
-            guestState.activeSection = sectionKey;
-            if (prevSection !== sectionKey) {
+            guestState.activeSection = targetSection;
+
+            if (prevSection !== targetSection) {
                 guestState.selectedCategory = 'ALL';
                 guestState.currentPage = 1;
             }
 
-            const isCatalogTab = sectionKey === 'MENU' || sectionKey === 'PRODUCT';
+            const isCatalogTab = targetSection === 'MENU' || targetSection === 'PRODUCT';
             const catalogPanel = document.getElementById('guest-section-MENU-WRAP');
             if (catalogPanel) catalogPanel.classList.toggle('hidden', !isCatalogTab);
 
             ['PORTFOLIO', 'FORM', 'INFO'].forEach(sec => {
                 const panel = document.getElementById(`guest-section-${sec}`);
-                if (panel) panel.classList.toggle('hidden', sec !== sectionKey);
+                if (panel) panel.classList.toggle('hidden', sec !== targetSection);
             });
 
             ['MENU', 'PRODUCT', 'PORTFOLIO', 'FORM', 'INFO'].forEach(sec => {
                 const btn = document.getElementById(`guest-tab-btn-${sec}`);
                 if (btn) {
-                    btn.className = sec === sectionKey
-                        ? 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer'
-                        : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer';
+                    btn.className = sec === targetSection
+                        ? 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer select-none'
+                        : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer select-none';
                 }
             });
 
-            if (prevSection !== sectionKey && isCatalogTab) {
-                window.renderStorefrontPage();
-                return;
-            }
-
-            const catPills = document.getElementById('guest-category-pills');
-            if (catPills) {
-                catPills.classList.toggle('hidden', !isCatalogTab || !catPills.innerHTML.trim());
+            if (isCatalogTab) {
+                renderStoreCatalogItems();
+            } else {
+                const catPills = document.getElementById('guest-category-pills');
+                if (catPills) catPills.classList.add('hidden');
             }
         }
+        window.switchGuestStoreSection = switchGuestStoreSection;
 
         function updateStoreScopedChatWidget() {
             const widget = document.getElementById('cmpos-chat-widget');
@@ -3026,6 +3026,22 @@
                 }
             }
 
+            renderStoreCatalogItems();
+            renderGuestPortfolioSection(storeName, profile);
+            renderGuestRoleFormSection(storeName, profile);
+            renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen, holidayNote);
+            switchGuestStoreSection(guestState.activeSection || 'MENU');
+            renderGuestCart();
+            updateStoreScopedChatWidget();
+        };
+
+        function renderStoreCatalogItems() {
+            const storeName = guestState.selectedShop || '';
+            const storeKey = storeName.trim().toLowerCase();
+            const catContainer = document.getElementById('guest-category-pills');
+            const catalogGrid = document.getElementById('guest-section-MENU');
+            if (!storeName || !catalogGrid) return;
+
             const skuProductIds = new Set(
                 (window.state.skuProducts || [])
                     .filter(p => p && (p.businessName || '').trim().toLowerCase() === storeKey)
@@ -3074,7 +3090,7 @@
             const activeSec = guestState.activeSection || 'MENU';
             const isProductView = activeSec === 'PRODUCT';
             const isCatalogSection = activeSec === 'MENU' || activeSec === 'PRODUCT';
-            let combined = isProductView ? [...skuItems] : [...menuItems];
+            const combined = isProductView ? [...skuItems] : [...menuItems];
 
             if (catContainer) {
                 if (!combined.length || !isCatalogSection) {
@@ -3104,605 +3120,81 @@
             const nextPageBtn = document.getElementById('next-page-btn');
             const pageIndicator = document.getElementById('page-indicator');
 
-            if (catalogGrid) {
-                if (!combined.length) {
-                    if (paginationWrap) paginationWrap.classList.add('hidden');
-                    const emptyTitle = isProductView ? 'No Products Applied Yet' : 'No Menu Items Applied Yet';
-                    const emptyDesc = isProductView
-                        ? `<strong>${escapeHtml(storeName)}</strong> has not applied any products to their storefront yet.`
-                        : `<strong>${escapeHtml(storeName)}</strong> has not applied any menu items to their storefront yet.`;
-                    catalogGrid.innerHTML = `
-                        <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
-                                <i class="fa-solid ${isProductView ? 'fa-bag-shopping' : 'fa-utensils'}"></i>
-                            </div>
-                            <h4 class="font-extrabold text-sm text-slate-800">${emptyTitle}</h4>
-                            <p class="text-xs text-slate-500 max-w-md mx-auto">${emptyDesc}</p>
+            if (!combined.length) {
+                if (paginationWrap) paginationWrap.classList.add('hidden');
+                const emptyTitle = isProductView ? 'No Products Applied Yet' : 'No Menu Items Applied Yet';
+                const emptyDesc = isProductView
+                    ? `<strong>${escapeHtml(storeName)}</strong> has not applied any products to their storefront yet.`
+                    : `<strong>${escapeHtml(storeName)}</strong> has not applied any menu items to their storefront yet.`;
+                catalogGrid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+                        <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
+                            <i class="fa-solid ${isProductView ? 'fa-bag-shopping' : 'fa-utensils'}"></i>
                         </div>
-                    `;
-                } else if (!visibleItems.length) {
-                    if (paginationWrap) paginationWrap.classList.add('hidden');
-                    catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No ${isProductView ? 'products' : 'menu items'} found in this category for ${escapeHtml(storeName)}.</div>`;
-                } else {
-                    const perPage = guestState.itemsPerPage || 8;
-                    const totalPages = Math.max(1, Math.ceil(visibleItems.length / perPage));
-                    if (guestState.currentPage > totalPages) guestState.currentPage = totalPages;
-                    if (guestState.currentPage < 1) guestState.currentPage = 1;
-
-                    const startIdx = (guestState.currentPage - 1) * perPage;
-                    const paginatedItems = visibleItems.slice(startIdx, startIdx + perPage);
-
-                    if (paginationWrap) paginationWrap.classList.remove('hidden');
-                    if (pageIndicator) pageIndicator.textContent = `${guestState.currentPage} / ${totalPages}`;
-                    if (prevPageBtn) prevPageBtn.disabled = guestState.currentPage <= 1;
-                    if (nextPageBtn) nextPageBtn.disabled = guestState.currentPage >= totalPages;
-
-                    catalogGrid.innerHTML = paginatedItems.map(item => `
-                        <article class="group bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300 min-w-0">
-                            <div>
-                                <div class="relative w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-neutral-100 mb-1.5 sm:mb-2.5 shadow-2xs">
-                                    ${item.image
-                                        ? `<img
-                                            src="${escapeHtml(item.image)}"
-                                            alt="${escapeHtml(item.name)}"
-                                            onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
-                                            class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                        >
-                                        <button
-                                            type="button"
-                                            onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.name)}')"
-                                            class="absolute top-1 right-1 sm:top-2 sm:right-2 p-1 sm:px-2 sm:py-1 rounded-md sm:rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[9px] sm:text-[10px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
-                                            title="Enlarge image"
-                                        >
-                                            <svg class="w-2.5 h-2.5 sm:w-3 sm:h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                                            </svg>
-                                            <span class="hidden sm:inline">Enlarge</span>
-                                        </button>`
-                                        : `<div class="w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
-                                    }
-                                </div>
-                                <div class="min-w-0">
-                                    <span class="text-[7px] sm:text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
-                                    <h4 class="font-extrabold text-[10px] sm:text-xs text-slate-900 leading-tight mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
-                                    <p class="text-[8px] sm:text-[10px] text-slate-500 line-clamp-1 sm:line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
-                                </div>
-                            </div>
-                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pt-1.5 sm:pt-2 mt-1.5 sm:mt-2 border-t border-slate-100">
-                                <span class="font-mono font-extrabold text-[9px] sm:text-xs text-slate-900 truncate">RM ${Number(item.price || 0).toFixed(2)}</span>
-                                <button
-                                    type="button"
-                                    onclick="addItemToGuestCart('${escapeHtml(item.id)}', '${escapeHtml(item.name)}', ${Number(item.price || 0)})"
-                                    class="px-1.5 sm:px-2.5 py-1 rounded-md sm:rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[9px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center shrink-0"
-                                >
-                                    + Add
-                                </button>
-                            </div>
-                        </article>
-                    `).join('');
-                }
-            }
-
-            renderGuestPortfolioSection(storeName, profile);
-            renderGuestRoleFormSection(storeName, profile);
-            renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen, holidayNote);
-            switchGuestStoreSection(guestState.activeSection || 'MENU');
-            renderGuestCart();
-            updateStoreScopedChatWidget();
-        };
-
-        function renderGuestPortfolioSection(storeName, profile = {}) {
-            const grid = document.getElementById('guest-portfolio-grid');
-            const modePill = document.getElementById('guest-portfolio-mode-pill');
-            if (!grid) return;
-            const portfolioData = getStoreMapEntry(window.state.portfolios, storeName);
-            const items = Array.isArray(profile.portfolioItems) && profile.portfolioItems.length
-                ? profile.portfolioItems
-                : (Array.isArray(portfolioData)
-                    ? portfolioData
-                    : Array.isArray(portfolioData?.items)
-                        ? portfolioData.items
-                        : []);
-
-            const layout = profile.portfolioLayout || portfolioData?.layout || 'CAROUSEL';
-            const size = profile.portfolioSize || portfolioData?.size || 'SMALL';
-
-            if (modePill) {
-                const sizeLabel = size === 'A4_POSTER' ? 'A4 Poster' : (size === 'WEB' ? 'Full Showcase' : 'Showcase');
-                modePill.textContent = `${layout === 'GRID' ? 'Grid' : 'Carousel'} • ${sizeLabel}`;
-            }
-
-            if (!items.length) {
-                grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4';
-                grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400">No portfolio items published by ${escapeHtml(storeName)} yet.</div>`;
-                return;
-            }
-
-            const aspectClass = size === 'A4_POSTER' ? 'aspect-[3/4]' : (size === 'WEB' ? 'aspect-video' : 'h-48');
-            if (layout === 'CAROUSEL') {
-                grid.className = 'flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory';
+                        <h4 class="font-extrabold text-sm text-slate-800">${emptyTitle}</h4>
+                        <p class="text-xs text-slate-500 max-w-md mx-auto">${emptyDesc}</p>
+                    </div>
+                `;
+            } else if (!visibleItems.length) {
+                if (paginationWrap) paginationWrap.classList.add('hidden');
+                catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No ${isProductView ? 'products' : 'menu items'} found in this category for ${escapeHtml(storeName)}.</div>`;
             } else {
-                grid.className = size === 'WEB'
-                    ? 'grid grid-cols-1 gap-4'
-                    : 'grid grid-cols-1 sm:grid-cols-2 gap-4';
-            }
+                const perPage = guestState.itemsPerPage || 8;
+                const totalPages = Math.max(1, Math.ceil(visibleItems.length / perPage));
+                if (guestState.currentPage > totalPages) guestState.currentPage = totalPages;
+                if (guestState.currentPage < 1) guestState.currentPage = 1;
 
-            grid.innerHTML = items.map(item => {
-                const imgSrc = resolveValidImageSrc(item.url || item.image || '');
-                const cardWidthClass = layout === 'CAROUSEL'
-                    ? (size === 'WEB' ? 'min-w-[85%] sm:min-w-[75%] snap-center shrink-0' : 'min-w-[72%] sm:min-w-[46%] snap-center shrink-0')
-                    : '';
-                return `
-                    <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 ${cardWidthClass}">
-                        ${imgSrc ? `
-                            <div class="relative w-full ${aspectClass} bg-slate-100 overflow-hidden">
-                                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title || 'Portfolio')}"
-                                    onclick="openImageModal(this.src, '${escapeHtml(item.title || 'Showcase Item')}')"
-                                    class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform duration-300">
-                                <button type="button" onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.title || 'Showcase Item')}')"
-                                    class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold backdrop-blur-xs cursor-pointer">
-                                    <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>Enlarge
-                                </button>
-                            </div>
-                        ` : ''}
-                        <div class="p-3">
-                            <div class="font-extrabold text-xs text-slate-900">${escapeHtml(item.title || 'Showcase Item')}</div>
-                            ${item.desc ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.desc)}</p>` : ''}
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        }
+                const startIdx = (guestState.currentPage - 1) * perPage;
+                const paginatedItems = visibleItems.slice(startIdx, startIdx + perPage);
 
-        function renderGuestRoleFormSection(storeName, profile = {}) {
-            const formEl = document.getElementById('guest-dynamic-role-form');
-            if (!formEl) return;
-            const formCfg = getStoreMapEntry(window.state.roleForms, storeName);
-            const fields = Array.isArray(profile.roleFormFields) && profile.roleFormFields.length
-                ? profile.roleFormFields
-                : (Array.isArray(formCfg)
-                    ? formCfg
-                    : Array.isArray(formCfg?.fields)
-                        ? formCfg.fields
-                        : []);
-            if (!fields.length) {
-                formEl.innerHTML = `<div class="text-center py-8 text-slate-400">No custom booking or intake form published by ${escapeHtml(storeName)} yet.</div>`;
-                return;
-            }
-            formEl.innerHTML = fields.map((f, idx) => {
-                if (f.kind === 'SUBJECT' || f.type === 'SUBJECT' || f.isSubject) {
-                    return `<div class="pt-2 font-extrabold text-sm text-indigo-900 border-b border-indigo-100 pb-1">${escapeHtml(f.label || f.title || 'Section')}</div>`;
-                }
-                return `
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">${escapeHtml(f.label || `Field ${idx + 1}`)} ${f.required ? '<span class="text-rose-500">*</span>' : ''}</label>
-                        <input type="text" name="custom_field_${idx}" ${f.required ? 'required' : ''} data-field-label="${escapeHtml(f.label || `Field ${idx + 1}`)}"
-                            placeholder="${escapeHtml(f.placeholder || 'Enter details...')}"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
-                    </div>
-                `;
-            }).join('') + `
-                <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-xs cursor-pointer">
-                    Submit Form to ${escapeHtml(storeName)}
-                </button>
-            `;
-        }
+                if (paginationWrap) paginationWrap.classList.remove('hidden');
+                if (pageIndicator) pageIndicator.textContent = `${guestState.currentPage} / ${totalPages}`;
+                if (prevPageBtn) prevPageBtn.disabled = guestState.currentPage <= 1;
+                if (nextPageBtn) nextPageBtn.disabled = guestState.currentPage >= totalPages;
 
-        function submitGuestCustomRoleForm(e) {
-            e.preventDefault();
-            const inputs = e.target.querySelectorAll('input[data-field-label]');
-            const summary = Array.from(inputs)
-                .map(inp => `${inp.getAttribute('data-field-label')}: ${inp.value.trim()}`)
-                .filter(line => !line.endsWith(': '))
-                .join(' | ');
-            if (!summary) {
-                showToast('Please fill in at least one field.', 'warning');
-                return;
-            }
-            const identity = getOrCreatePortalGuestIdentity();
-            const orderNumber = 'FRM-' + Math.floor(100000 + Math.random() * 900000);
-            window.state.orders.unshift({
-                orderNumber,
-                businessName: guestState.selectedShop,
-                guestId: identity.id,
-                guestName: identity.name,
-                tableOrName: summary.slice(0, 60),
-                orderType: 'Booking / Form',
-                paymentMethod: 'Form Submission',
-                status: 'PENDING',
-                items: [{ name: summary, qty: 1, price: 0 }],
-                subTotal: 0,
-                grandTotal: 0,
-                timestamp: new Date().toLocaleString(),
-                createdAt: Date.now()
-            });
-            saveState();
-            e.target.reset();
-            showToast(`Form submitted to ${guestState.selectedShop}!`, 'success');
-        }
-
-        function renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen = true, holidayNote = '') {
-            const box = document.getElementById('guest-store-more-info-content');
-            if (!box) return;
-
-            const ssmNo = String(profile.ssmNo || adminObj.ssmNo || '').trim();
-            const regNo = String(profile.regNo || adminObj.regNo || '').trim();
-            const skillCerts = Array.isArray(profile.skillCertificates) && profile.skillCertificates.length
-                ? profile.skillCertificates
-                : (Array.isArray(adminObj.skillCertificates) ? adminObj.skillCertificates : []);
-
-            const halalStatus = profile.halalStatus || adminObj.halalStatus || '';
-            const industry = profile.industry || adminObj.industry || '';
-            const industryName = profile.industryName || adminObj.industryName || '';
-            const businessType = profile.businessType || adminObj.businessType || '';
-            const merchantTypes = Array.isArray(profile.merchantTypes) && profile.merchantTypes.length
-                ? profile.merchantTypes
-                : (Array.isArray(adminObj.merchantTypes) ? adminObj.merchantTypes : []);
-
-            const serviceModes = Array.isArray(profile.serviceModes) && profile.serviceModes.length
-                ? profile.serviceModes
-                : (Array.isArray(adminObj.serviceModes) ? adminObj.serviceModes : []);
-            const customServiceMode = String(profile.customServiceMode || adminObj.customServiceMode || '').trim();
-
-            const paymentMethods = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
-                ? profile.paymentMethods
-                : (Array.isArray(adminObj.paymentMethods) ? adminObj.paymentMethods : []);
-
-            const address = String(profile.businessAddress || profile.address || adminObj.businessAddress || '').trim();
-            const city = String(profile.businessCity || adminObj.businessCity || '').trim();
-            const state = String(profile.businessState || adminObj.businessState || '').trim();
-            const region = String(profile.businessRegion || adminObj.businessRegion || '').trim();
-            const postal = String(profile.businessPostal || adminObj.businessPostal || '').trim();
-            const coords = String(profile.businessCoords || adminObj.businessCoords || '').trim();
-            const fullAddress = [address, city, state, postal, region].filter(Boolean).join(', ');
-            const hasLocation = Boolean(fullAddress || coords);
-
-            const hoursObj = profile.businessHours || adminObj.businessHours || null;
-            const hoursNote = String(profile.businessHoursNote || adminObj.businessHoursNote || '').trim();
-            const todayName = WEEKDAYS_LIST[(new Date().getDay() + 6) % 7];
-
-            const showLinks = profile.showLinksToGuests !== false;
-            const socialIconsHtml = showLinks ? buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName) : '';
-            const websiteLinks = Array.isArray(profile.websiteLinks) && profile.websiteLinks.length
-                ? profile.websiteLinks.filter(Boolean)
-                : (profile.website ? [profile.website] : []);
-
-            const statusCardHtml = `
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-store text-emerald-600"></i>
-                            <span>Current Store Status</span>
-                        </span>
-                        ${isOpen
-                            ? `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>OPEN</span>`
-                            : `<span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-600"></span>CLOSED (HOLIDAY)</span>`
-                        }
-                    </div>
-                    ${(!isOpen && holidayNote) ? `<p class="text-[11px] text-rose-700 font-semibold bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">${escapeHtml(holidayNote)}</p>` : ''}
-                </div>
-            `;
-
-            const classificationBadges = [];
-            if (halalStatus === 'HALAL') {
-                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Halal</span>`);
-            } else if (halalStatus === 'NON_HALAL') {
-                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 font-extrabold"><i class="fa-solid fa-ban mr-1"></i>Non-Halal</span>`);
-            }
-            if (businessType) {
-                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-200/80 text-slate-800 font-bold">${escapeHtml(businessType)}</span>`);
-            }
-            if (industryName || industry) {
-                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">${escapeHtml(industryName || industry)}</span>`);
-            }
-            merchantTypes.forEach(mt => {
-                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 font-bold">${escapeHtml(mt)}</span>`);
-            });
-
-            const aboutCardHtml = `
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                    <div class="font-extrabold text-slate-900">About ${escapeHtml(storeName)}</div>
-                    <p class="text-slate-600 leading-relaxed">${escapeHtml(profile.aboutUs || 'Registered merchant on My Business cmPOS.')}</p>
-                    ${classificationBadges.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${classificationBadges.join('')}</div>` : ''}
-                </div>
-            `;
-
-            const paymentCardHtml = `
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                    <div class="font-extrabold text-slate-900">Payment Methods &amp; Terms</div>
-                    ${paymentMethods.length ? `
-                        <div class="flex flex-wrap gap-1.5">
-                            ${paymentMethods.map(pm => `<span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 font-bold">${escapeHtml(pm)}</span>`).join('')}
-                        </div>
-                    ` : ''}
-                    <p class="text-slate-600">${escapeHtml(profile.paymentTerms || 'Pay at Counter, Merchant QR, or Cash on Delivery (COD).')}</p>
-                </div>
-            `;
-
-            const serviceModesCardHtml = serviceModes.length ? `
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                    <div class="font-extrabold text-slate-900">Available Service Modes</div>
-                    <div class="flex flex-wrap gap-1.5">
-                        ${serviceModes.map(m => {
-                            const label = (m === 'Other' && customServiceMode) ? `Other (${customServiceMode})` : m;
-                            return `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">${escapeHtml(label)}</span>`;
-                        }).join('')}
-                    </div>
-                </div>
-            ` : '';
-
-            const mapQuery = encodeURIComponent(coords || fullAddress);
-            const locationCardHtml = `
-                <div class="p-3.5 rounded-2xl bg-rose-50/40 border border-rose-200/80 space-y-2.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-location-dot text-rose-600"></i>
-                            <span>Store Location &amp; Address</span>
-                        </div>
-                        ${hasLocation ? `
-                            <a href="https://www.google.com/maps/search/?api=1&amp;query=${mapQuery}" target="_blank" rel="noopener noreferrer"
-                                class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] inline-flex items-center gap-1.5 shadow-2xs transition">
-                                <i class="fa-brands fa-google"></i>
-                                <span>Open in Google Maps</span>
-                            </a>
-                        ` : ''}
-                    </div>
-                    ${hasLocation ? `
-                        <div class="space-y-1 text-slate-700">
-                            ${fullAddress ? `<p class="font-semibold text-xs leading-relaxed">${escapeHtml(fullAddress)}</p>` : ''}
-                            ${coords ? `<p class="font-mono text-[11px] text-slate-500"><i class="fa-solid fa-crosshairs text-rose-500 mr-1"></i>GPS Pin: ${escapeHtml(coords)}</p>` : ''}
-                        </div>
-                    ` : `<p class="text-slate-400 italic">Location address not specified yet.</p>`}
-                </div>
-            `;
-
-            const ssmRegCardHtml = `
-                <div class="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-200/80 space-y-2.5">
-                    <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                        <i class="fa-solid fa-file-shield text-blue-600"></i>
-                        <span>SSM &amp; Business Registration Number</span>
-                    </div>
-                    ${(ssmNo || regNo) ? `
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div class="bg-white rounded-xl border border-blue-100 p-2.5">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">SSM Registration No.</div>
-                                <div class="font-mono font-extrabold text-xs text-slate-900 mt-0.5">${ssmNo ? escapeHtml(ssmNo) : '<span class="text-slate-400 font-sans font-normal">Not provided</span>'}</div>
-                            </div>
-                            <div class="bg-white rounded-xl border border-blue-100 p-2.5">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Business / License Reg. No.</div>
-                                <div class="font-mono font-extrabold text-xs text-slate-900 mt-0.5">${regNo ? escapeHtml(regNo) : '<span class="text-slate-400 font-sans font-normal">Not provided</span>'}</div>
-                            </div>
-                        </div>
-                    ` : `<p class="text-slate-400 italic">SSM and business registration numbers not listed.</p>`}
-                </div>
-            `;
-
-            const certsCardHtml = `
-                <div class="p-3.5 rounded-2xl bg-indigo-50/40 border border-indigo-200/80 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-award text-indigo-600"></i>
-                            <span>Certificate of Skills &amp; Credentials</span>
-                        </div>
-                        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-extrabold">${skillCerts.length} Verified</span>
-                    </div>
-                    ${skillCerts.length ? `
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            ${skillCerts.map((cert, idx) => {
-                                const certName = cert.name || `Skill Certificate #${idx + 1}`;
-                                const certUrl = resolveValidImageSrc(cert.dataUrl || cert.url || '');
-                                const isPdf = cert.type === 'pdf' || /\.pdf($|\?)/i.test(certName) || /^data:application\/pdf/i.test(certUrl);
-                                if (isPdf) {
-                                    return `
-                                        <div class="bg-white rounded-xl border border-indigo-200 p-3 flex items-center justify-between gap-2">
-                                            <div class="flex items-center gap-2 min-w-0">
-                                                <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                                                    <i class="fa-solid fa-file-pdf"></i>
-                                                </div>
-                                                <span class="font-bold text-slate-800 truncate">${escapeHtml(certName)}</span>
-                                            </div>
-                                            ${certUrl ? `
-                                                <a href="${escapeHtml(certUrl)}" download="${escapeHtml(certName)}" target="_blank" rel="noopener noreferrer"
-                                                    class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-extrabold shrink-0">
-                                                    View PDF
-                                                </a>
-                                            ` : ''}
-                                        </div>
-                                    `;
+                catalogGrid.innerHTML = paginatedItems.map(item => `
+                    <article class="group bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300 min-w-0">
+                        <div>
+                            <div class="relative w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden bg-neutral-100 mb-1.5 sm:mb-2.5 shadow-2xs">
+                                ${item.image
+                                    ? `<img
+                                        src="${escapeHtml(item.image)}"
+                                        alt="${escapeHtml(item.name)}"
+                                        onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center\\'>${escapeHtml(item.icon || '🛍️')}</div>'"
+                                        class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                    >
+                                    <button
+                                        type="button"
+                                        onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.name)}')"
+                                        class="absolute top-1 right-1 sm:top-2 sm:right-2 p-1 sm:px-2 sm:py-1 rounded-md sm:rounded-lg bg-white/90 hover:bg-white text-slate-800 text-[9px] sm:text-[10px] font-bold shadow-xs backdrop-blur-xs transition-all flex items-center gap-1 cursor-pointer"
+                                        title="Enlarge image"
+                                    >
+                                        <svg class="w-2.5 h-2.5 sm:w-3 sm:h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                                        </svg>
+                                        <span class="hidden sm:inline">Enlarge</span>
+                                    </button>`
+                                    : `<div class="w-full h-full bg-emerald-50/70 text-xl sm:text-3xl flex items-center justify-center transition-transform duration-500 group-hover:scale-105">${item.icon || '🛍️'}</div>`
                                 }
-                                return `
-                                    <div class="bg-white rounded-xl border border-indigo-200 overflow-hidden flex flex-col">
-                                        ${certUrl ? `
-                                            <div class="relative w-full h-32 bg-slate-100 overflow-hidden">
-                                                <img src="${escapeHtml(certUrl)}" alt="${escapeHtml(certName)}"
-                                                    onclick="openImageModal(this.src, '${escapeHtml(certName)}')"
-                                                    class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform">
-                                                <button type="button" onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(certName)}')"
-                                                    class="absolute bottom-1.5 right-1.5 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold backdrop-blur-xs cursor-pointer">
-                                                    <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>Enlarge
-                                                </button>
-                                            </div>
-                                        ` : ''}
-                                        <div class="px-2.5 py-2 font-bold text-slate-800 truncate flex items-center gap-1.5">
-                                            <i class="fa-solid fa-certificate text-indigo-600 shrink-0"></i>
-                                            <span class="truncate">${escapeHtml(certName)}</span>
-                                        </div>
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-                    ` : `<p class="text-slate-400 italic">No skill certificates uploaded yet.</p>`}
-                </div>
-            `;
-
-            let hoursGridHtml = '';
-            if (hoursObj && typeof hoursObj === 'object') {
-                const todayInfo = hoursObj[todayName];
-                const todayBadgeHtml = todayInfo
-                    ? (todayInfo.open !== false
-                        ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Today (${todayName.slice(0, 3)}): ${escapeHtml(todayInfo.start || '09:00')} – ${escapeHtml(todayInfo.end || '22:00')}</span>`
-                        : `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Today (${todayName.slice(0, 3)}): Closed</span>`)
-                    : '';
-
-                hoursGridHtml = `
-                    <div class="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-2.5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                                <i class="fa-solid fa-clock text-amber-600"></i>
-                                <span>Business Operating Hours</span>
                             </div>
-                            ${todayBadgeHtml}
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-                            ${WEEKDAYS_LIST.map(day => {
-                                const d = hoursObj[day] || { open: true, start: '09:00', end: '22:00' };
-                                const isToday = day === todayName;
-                                const isDayOpen = d.open !== false;
-                                return `
-                                    <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${isToday ? 'bg-emerald-50 border-emerald-300 font-extrabold shadow-2xs' : 'bg-white border-amber-100'}">
-                                        <span class="text-slate-800">${day} ${isToday ? '<span class="text-[9px] text-emerald-700 ml-1">(Today)</span>' : ''}</span>
-                                        <span class="font-mono ${isDayOpen ? 'text-slate-900' : 'text-rose-600 font-bold'}">
-                                            ${isDayOpen ? `${escapeHtml(d.start || '09:00')} – ${escapeHtml(d.end || '22:00')}` : 'Closed'}
-                                        </span>
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-                        ${hoursNote ? `
-                            <div class="text-[11px] text-amber-950 bg-amber-100/70 border border-amber-300 rounded-xl px-3 py-2 font-semibold flex items-start gap-1.5">
-                                <i class="fa-solid fa-circle-info text-amber-700 mt-0.5 shrink-0"></i>
-                                <span>${escapeHtml(hoursNote)}</span>
+                            <div class="min-w-0">
+                                <span class="text-[7px] sm:text-[9px] font-bold uppercase tracking-wider text-emerald-700 block truncate">${escapeHtml(item.category || 'General')}</span>
+                                <h4 class="font-extrabold text-[10px] sm:text-xs text-slate-900 leading-tight mt-0.5 line-clamp-1">${escapeHtml(item.name)}</h4>
+                                <p class="text-[8px] sm:text-[10px] text-slate-500 line-clamp-1 sm:line-clamp-2 mt-0.5">${escapeHtml(item.desc || '')}</p>
                             </div>
-                        ` : ''}
-                    </div>
-                `;
-            } else {
-                hoursGridHtml = `
-                    <div class="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-1.5">
-                        <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                            <i class="fa-solid fa-clock text-amber-600"></i>
-                            <span>Business Operating Hours</span>
                         </div>
-                        <p class="text-slate-600">${escapeHtml(profile.operatingHours || 'Standard daily operating hours. Contact store via Live Chat for inquiries.')}</p>
-                        ${hoursNote ? `<p class="text-[11px] text-amber-900 font-semibold">${escapeHtml(hoursNote)}</p>` : ''}
-                    </div>
-                `;
-            }
-
-            const linksCardHtml = (showLinks && (websiteLinks.length || socialIconsHtml)) ? `
-                <div class="p-3.5 rounded-2xl bg-violet-50/40 border border-violet-200/80 space-y-2.5">
-                    <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
-                        <i class="fa-solid fa-globe text-violet-600"></i>
-                        <span>Official Websites &amp; Social Channels</span>
-                    </div>
-                    ${websiteLinks.length ? `
-                        <div class="flex flex-col gap-1.5">
-                            ${websiteLinks.map(wUrl => {
-                                const safeHref = sanitizeExternalUrl(wUrl);
-                                if (!safeHref) return '';
-                                return `
-                                    <a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer"
-                                        class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-violet-200 hover:border-violet-400 text-sky-700 font-bold text-xs truncate transition">
-                                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px] shrink-0"></i>
-                                        <span class="truncate">${escapeHtml(safeHref)}</span>
-                                    </a>
-                                `;
-                            }).join('')}
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pt-1.5 sm:pt-2 mt-1.5 sm:mt-2 border-t border-slate-100">
+                            <span class="font-mono font-extrabold text-[9px] sm:text-xs text-slate-900 truncate">RM ${Number(item.price || 0).toFixed(2)}</span>
+                            <button
+                                type="button"
+                                onclick="addItemToGuestCart('${escapeHtml(item.id)}', '${escapeHtml(item.name)}', ${Number(item.price || 0)})"
+                                class="px-1.5 sm:px-2.5 py-1 rounded-md sm:rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[9px] sm:text-[11px] font-extrabold transition-colors cursor-pointer text-center shrink-0"
+                            >
+                                + Add
+                            </button>
                         </div>
-                    ` : ''}
-                    ${socialIconsHtml ? `<div class="flex flex-wrap items-center gap-2 pt-1">${socialIconsHtml}</div>` : ''}
-                </div>
-            ` : '';
-
-            box.innerHTML = [
-                statusCardHtml,
-                aboutCardHtml,
-                paymentCardHtml,
-                serviceModesCardHtml,
-                locationCardHtml,
-                ssmRegCardHtml,
-                certsCardHtml,
-                hoursGridHtml,
-                linksCardHtml
-            ].filter(Boolean).join('');
-        }
-
-        function filterGuestCatalogCategory(cat) {
-            guestState.selectedCategory = cat;
-            guestState.currentPage = 1;
-            window.renderStorefrontPage();
-        }
-
-        function changePage(newPage) {
-            const pageNum = Number(newPage);
-            if (Number.isNaN(pageNum) || pageNum < 1) return;
-            guestState.currentPage = pageNum;
-            window.renderStorefrontPage();
-            document.getElementById('guest-section-MENU-WRAP')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-
-        function addItemToGuestCart(id, name, price) {
-            const existing = guestState.cart.find(c => c.id === id || c.name === name);
-            if (existing) existing.qty += 1;
-            else guestState.cart.push({ id, name, price: Number(price), qty: 1 });
-            renderGuestCart();
-            showToast(`Added ${name} to cart`, 'success');
-        }
-
-        function updateGuestCartQty(idx, delta) {
-            if (!guestState.cart[idx]) return;
-            guestState.cart[idx].qty += delta;
-            if (guestState.cart[idx].qty <= 0) guestState.cart.splice(idx, 1);
-            renderGuestCart();
-        }
-
-        function handleGuestOrderTypeChange(val) {
-            guestState.orderType = val;
-            const lowerVal = String(val || '').toLowerCase();
-            const isCod = lowerVal.includes('cod');
-            const needsAddress = isCod || lowerVal.includes('shipping') || lowerVal.includes('delivery');
-            const addrWrap = document.getElementById('guest-cod-address-wrap');
-            const addrLabel = document.getElementById('guest-delivery-address-label');
-            if (addrWrap) addrWrap.classList.toggle('hidden', !needsAddress);
-            if (addrLabel) {
-                addrLabel.textContent = lowerVal.includes('shipping') ? 'Shipping Address *' : 'COD Delivery Address *';
-            }
-            const paySelect = document.getElementById('guest-payment-method');
-            if (isCod && paySelect) {
-                const codOpt = Array.from(paySelect.options).find(o => o.value.toLowerCase().includes('cod'));
-                if (codOpt) {
-                    paySelect.value = codOpt.value;
-                    handleGuestPaymentMethodChange(paySelect.value);
-                }
-            }
-            renderGuestCart();
-        }
-
-        function handleGuestPaymentMethodChange(val, overrideQrUrl, overrideQrNote) {
-            const storeName = guestState.selectedShop || '';
-            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
-            const payCfg = getStoreMapEntry(window.state.paymentSettings, storeName) || {};
-            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
-            const qrUrl = overrideQrUrl !== undefined
-                ? overrideQrUrl
-                : resolveValidImageSrc(payCfg.qrImageUrl || settings.qrImageUrl || profile.qrImageUrl || '');
-            const qrNote = overrideQrNote !== undefined
-                ? overrideQrNote
-                : (payCfg.qrNote || settings.qrNote || profile.qrNote || '');
-
-            const qrBox = document.getElementById('guest-merchant-qr-box');
-            const qrImg = document.getElementById('guest-merchant-qr-img');
-            const qrNoteEl = document.getElementById('guest-merchant-qr-note');
-
-            const isQrOrTransfer = /qr|online|transfer|duitnow/i.test(String(val || ''));
-            if (qrBox && qrImg) {
-                if (qrUrl && isQrOrTransfer) {
-                    qrImg.src = qrUrl;
-                    if (qrNoteEl) qrNoteEl.textContent = qrNote || 'Please scan & show receipt at counter.';
-                    qrBox.classList.remove('hidden');
-                } else {
-                    qrBox.classList.add('hidden');
-                }
+                    </article>
+                `).join('');
             }
         }
 
