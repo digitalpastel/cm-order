@@ -14,6 +14,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Google Fonts: Inter & JetBrains Mono -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+    <!-- Leaflet CSS & JS for Interactive Map Pin in Edit More Info -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         html, body {
             min-height: 100%;
@@ -112,7 +115,6 @@
                 if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
                     const localTs = Number(out[key].statusUpdatedAt || out[key].updatedAt || 0);
                     const remoteTs = Number(val.statusUpdatedAt || val.updatedAt || 0);
-                    // Preserve newer local status if user just toggled Open/Closed locally
                     if (localTs > 0 && remoteTs > 0 && localTs > remoteTs) {
                         out[key] = { ...val, ...out[key] };
                     } else {
@@ -686,6 +688,8 @@
                         await ensureAuthReady();
                         await setDoc(cloudDocRef, {
                             admins: window.state.admins || [],
+                            menuItems: window.state.menuItems || [],
+                            skuProducts: window.state.skuProducts || [],
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
                             activeGuests: window.state.activeGuests || [],
@@ -701,11 +705,6 @@
                     }
                 };
 
-                /**
-                 * Syncs Store Open/Closed (Holiday) Status + Store Profile across ALL Firestore vaults
-                 * (store_profiles, cmpos_cloud/global_state, and cmpos_accounts) so guest.html,
-                 * guest/store.html, and home.html permanently persist the exact Open or Closed state.
-                 */
                 window.cmposCloud.syncStoreStatusAndProfile = async function (storeName) {
                     const cleanStoreName = String(storeName || '').trim();
                     if (!cleanStoreName) return;
@@ -740,10 +739,12 @@
                             storeProfiles: window.state?.storeProfiles || {},
                             storeSettings: window.state?.storeSettings || {},
                             admins: window.state?.admins || [],
+                            menuItems: window.state?.menuItems || [],
+                            skuProducts: window.state?.skuProducts || [],
                             updatedAt: now
                         }, { merge: true }));
 
-                        // 3. Write to matching cmpos_accounts docs so account-level hydration never resets it to Open
+                        // 3. Write to matching cmpos_accounts docs
                         const storeLower = cleanStoreName.toLowerCase();
                         const matchingAdmins = (window.state?.admins || []).filter(a =>
                             a && !a.deleted &&
@@ -772,6 +773,7 @@
                                 statusUpdatedAt: now,
                                 storeProfile: {
                                     ...(acc.storeProfile || {}),
+                                    ...profileObj,
                                     isStoreOpen: isOpen,
                                     holidayNote,
                                     statusUpdatedAt: now
@@ -787,13 +789,14 @@
                                 isStoreOpen: isOpen,
                                 holidayNote,
                                 statusUpdatedAt: now,
+                                storeProfile: profileObj,
                                 updatedAt: now
                             }, { merge: true }));
                         }
 
                         await Promise.all(writes);
                     } catch (err) {
-                        console.warn('Store status sync notice:', err);
+                        console.warn('Store status/profile sync notice:', err);
                     }
                 };
 
@@ -1105,7 +1108,7 @@
 
         <!-- Selected Merchant Storefront & Catalog -->
         <div id="guest-storefront-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Left: Merchant Menu / Product Catalog (8 cols) -->
+            <!-- Left: Merchant Storefront, Editor Tabs & Catalog (8 cols) -->
             <div class="lg:col-span-8 space-y-4">
                 <div id="guest-store-hero-card" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all" style="background-color: #ffffff; border-color: #e2e8f0;">
                     <!-- Facebook-style Cover Banner with Click/Touch-and-Hold Drag Repositioning -->
@@ -1294,9 +1297,9 @@
                             </div>
                         </div>
 
-                        <p id="guest-store-about-text" class="text-xs text-slate-500">Edit your Profile Photo &amp; Cover Photo above (file upload, URL link, or drag-to-reposition). Order submission is reserved for guests on guest/store.html.</p>
+                        <p id="guest-store-about-text" class="text-xs text-slate-500">Edit your Profile Photo, Cover Photo, Menu, Portfolio, Form &amp; More Info below. Order submission is reserved for guests on guest/store.html.</p>
 
-                        <!-- Synced Location Address, Google Maps Pin & Business Hours Card (from Edit Store in home.html) -->
+                        <!-- Synced Location Address, Google Maps Pin & Business Hours Card -->
                         <div id="mystore-location-hours-card" class="hidden bg-slate-50/90 border border-slate-200 rounded-2xl p-3.5 space-y-2.5 text-xs">
                             <div id="mystore-address-row" class="hidden flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex items-start gap-2 text-slate-700 min-w-0 flex-1">
@@ -1322,25 +1325,603 @@
                             </div>
                         </div>
 
+                        <!-- =============================================================== -->
+                        <!-- STOREFRONT EDITOR ACTION TABS (EDIT MENU / PORTFOLIO / FORM / INFO) -->
+                        <!-- =============================================================== -->
+                        <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')" class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                                <i class="fa-solid fa-utensils"></i> <span>Edit Menu</span>
+                            </button>
+                            <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')" class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
+                                <i class="fa-solid fa-images"></i> <span>Edit Portfolio</span>
+                            </button>
+                            <button type="button" id="guest-tab-btn-FORM" onclick="switchGuestStoreSection('FORM')" class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
+                                <i class="fa-solid fa-file-signature"></i> <span>Edit Form</span>
+                            </button>
+                            <button type="button" id="guest-tab-btn-INFO" onclick="switchGuestStoreSection('INFO')" class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
+                                <i class="fa-solid fa-circle-info"></i> <span>Edit More Info</span>
+                            </button>
+                        </div>
+
                         <div id="guest-category-pills" class="flex flex-wrap gap-2 pt-2 border-t border-slate-100"></div>
                     </div>
                 </div>
 
-                <!-- Product Grid (4 columns across mobile phone view, tablet, and desktop) + Bottom Pagination -->
-                <div id="guest-catalog-wrap" class="space-y-4">
-                    <div id="guest-catalog-grid" class="grid grid-cols-4 gap-1.5 sm:gap-3"></div>
-                    <div id="guest-menu-pagination-wrap" class="hidden flex justify-center pt-1">
-                        <nav aria-label="Product Pagination" class="inline-flex items-center gap-3 bg-white/90 px-4 py-2 rounded-full border border-neutral-200/80 shadow-2xs">
-                            <button id="prev-page-btn" type="button" onclick="changePage(guestState.currentPage - 1)" aria-label="Previous page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4"><path d="m15 18-6-6 6-6"></path></svg>
+                <!-- =============================================================== -->
+                <!-- TAB 1: EDIT MENU SECTION (ADD / EDIT / DELETE ITEMS + CATALOG)  -->
+                <!-- =============================================================== -->
+                <div id="mystore-section-MENU" class="space-y-4">
+                    <div class="bg-white rounded-3xl border border-emerald-200 shadow-sm p-5 space-y-3">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-sm">
+                                    <i class="fa-solid fa-utensils"></i>
+                                </div>
+                                <div>
+                                    <h3 id="menu-editor-form-title" class="font-extrabold text-sm text-slate-900">Add / Edit Menu Item</h3>
+                                    <p class="text-[11px] text-slate-500">Add new products or click Edit on any card below to update</p>
+                                </div>
+                            </div>
+                            <button type="button" id="btn-cancel-edit-menu-item" onclick="resetMenuEditorForm()" class="hidden px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer">
+                                Cancel Edit
                             </button>
+                        </div>
 
-                            <span id="page-indicator" class="text-sm font-semibold tracking-wide text-neutral-900 px-3 select-none">1 / 1</span>
+                        <form onsubmit="handleSaveMenuEditorItem(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+                            <input type="hidden" id="edit-menu-item-id" value="">
+                            <div class="sm:col-span-5">
+                                <input type="text" id="edit-menu-item-name" required placeholder="Item / Product Name *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                            </div>
+                            <div class="sm:col-span-3">
+                                <input type="number" step="0.01" min="0" id="edit-menu-item-price" required placeholder="Price (RM) *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
+                            </div>
+                            <div class="sm:col-span-4">
+                                <input type="text" id="edit-menu-item-category" placeholder="Category (e.g. Drinks, Cakes)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                            </div>
+                            <div class="sm:col-span-6">
+                                <input type="text" id="edit-menu-item-desc" placeholder="Short description (optional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
+                            </div>
+                            <div class="sm:col-span-4 flex items-center gap-1.5">
+                                <input type="text" id="edit-menu-item-image" placeholder="Photo URL or upload ->" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
+                                <label title="Upload Item Photo" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <input type="file" accept="image/*" onchange="handleMenuEditorImageUpload(event)" class="hidden">
+                                </label>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button type="submit" class="w-full h-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xs cursor-pointer">
+                                    Save Item
+                                </button>
+                            </div>
+                        </form>
+                    </div>
 
-                            <button id="next-page-btn" type="button" onclick="changePage(guestState.currentPage + 1)" aria-label="Next page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4"><path d="m9 18 6-6-6-6"></path></svg>
-                            </button>
-                        </nav>
+                    <!-- Product Grid (4 columns across mobile phone view, tablet, and desktop) + Bottom Pagination -->
+                    <div id="guest-catalog-wrap" class="space-y-4">
+                        <div id="guest-catalog-grid" class="grid grid-cols-4 gap-1.5 sm:gap-3"></div>
+                        <div id="guest-menu-pagination-wrap" class="hidden flex justify-center pt-1">
+                            <nav aria-label="Product Pagination" class="inline-flex items-center gap-3 bg-white/90 px-4 py-2 rounded-full border border-neutral-200/80 shadow-2xs">
+                                <button id="prev-page-btn" type="button" onclick="changePage(guestState.currentPage - 1)" aria-label="Previous page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4"><path d="m15 18-6-6 6-6"></path></svg>
+                                </button>
+
+                                <span id="page-indicator" class="text-sm font-semibold tracking-wide text-neutral-900 px-3 select-none">1 / 1</span>
+
+                                <button id="next-page-btn" type="button" onclick="changePage(guestState.currentPage + 1)" aria-label="Next page" class="w-9 h-9 rounded-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 hover:shadow-2xs disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed" disabled>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4"><path d="m9 18 6-6-6-6"></path></svg>
+                                </button>
+                            </nav>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- TAB 2: EDIT PORTFOLIO SECTION (EXACT ADMIN PORTFOLIO MANAGER)   -->
+                <!-- =============================================================== -->
+                <div id="mystore-section-PORTFOLIO" class="hidden space-y-4">
+                    <section id="admin-portfolio-manager-section" class="bg-white rounded-3xl border border-purple-200 shadow-sm p-5 sm:p-6 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-lg">
+                                    <i class="fa-solid fa-images"></i>
+                                </div>
+                                <div>
+                                    <h2 data-i18n="portfolioTitle" class="text-base sm:text-lg font-extrabold text-slate-900">Portfolio &amp; Work Showcase</h2>
+                                    <p data-i18n="portfolioSub" class="text-xs text-slate-500">Upload artwork, event flyers, or menu posters to showcase on your storefront</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="pf-layout-CAROUSEL" onclick="setAdminPortfolioLayout('CAROUSEL')" data-i18n="pfCarousel" class="py-2 px-2.5 rounded-xl border-2 border-purple-600 bg-purple-50 text-xs font-extrabold text-purple-900 cursor-pointer">Carousel</button>
+                                <button type="button" id="pf-layout-GRID" onclick="setAdminPortfolioLayout('GRID')" class="py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer">Grid</button>
+                                <select id="admin-portfolio-size-select" onchange="setAdminPortfolioSize(this.value)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                                    <option value="SMALL">Card Banner</option>
+                                    <option value="A4_POSTER">A4 Poster</option>
+                                    <option value="WEB">Full Showcase</option>
+                                </select>
+                            </div>
+                        </div>
+                        <form onsubmit="handleAddPortfolioItem(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-purple-50/50 p-3.5 rounded-2xl border border-purple-100 text-xs">
+                            <input type="text" id="pf-item-title" placeholder="Showcase Title (e.g. Raya Promo)" class="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold outline-none focus:border-purple-500">
+                            <input type="url" id="pf-item-url" placeholder="Or paste image URL..." class="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-purple-500">
+                            <label class="sm:col-span-2 cursor-pointer px-3 py-2 rounded-xl bg-white border border-purple-300 text-purple-800 font-bold text-center truncate hover:bg-purple-50 transition">
+                                <span id="pf-item-file-label" data-i18n="uploadJpgPng">Upload JPG/PNG</span>
+                                <input type="file" accept="image/*" onchange="handlePortfolioFileSelect(event)" class="hidden">
+                            </label>
+                            <button type="submit" data-i18n="btnAddShort" class="sm:col-span-2 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold cursor-pointer transition">+ Add</button>
+                        </form>
+                        <div id="admin-portfolio-items-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div class="col-span-full bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-400">No showcase posters uploaded yet.</div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- TAB 3: EDIT FORM SECTION (EXACT ROLE-TAILORED INTAKE FORM)      -->
+                <!-- =============================================================== -->
+                <div id="mystore-section-FORM" class="hidden space-y-4">
+                    <section id="admin-role-form-section" class="bg-white rounded-3xl border border-amber-200 shadow-sm p-5 sm:p-6 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold text-lg">
+                                    <i class="fa-solid fa-file-signature"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <h2 data-i18n="roleFormTitle" class="text-base sm:text-lg font-extrabold text-slate-900">Role-Tailored Guest Intake / Booking Form</h2>
+                                        <span id="admin-form-role-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900">Sellers</span>
+                                    </div>
+                                    <p data-i18n="roleFormSub" class="text-xs text-slate-500">Edit, delete, add section subjects or blank fill-in bars, and publish live to guests</p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="addRoleFormSubjectHeading()" data-i18n="btnAddSubject" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold cursor-pointer">+ Add Subject</button>
+                                <button type="button" onclick="addRoleFormBlankFillBar()" data-i18n="btnAddFillBar" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-extrabold cursor-pointer">+ Add Fill Bar</button>
+                                <button type="button" onclick="publishRoleFormLiveToGuests()" data-i18n="btnSavePublishLive" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs cursor-pointer">Save &amp; Publish Live</button>
+                            </div>
+                        </div>
+                        <div id="admin-role-form-fields-editor" class="space-y-2.5"></div>
+                    </section>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- TAB 4: EDIT MORE INFO SECTION (FULL STORE SETTINGS FORM)        -->
+                <!-- =============================================================== -->
+                <div id="mystore-section-INFO" class="hidden space-y-4">
+                    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center text-sm">
+                                    <i class="fa-solid fa-store"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-extrabold text-sm sm:text-base text-slate-900">Edit Store &amp; More Info</h3>
+                                    <p class="text-[11px] text-slate-500">All settings sync directly to <code class="font-mono bg-white px-1 rounded">guest.html</code>, <code class="font-mono bg-white px-1 rounded">store.html</code> &amp; <code class="font-mono bg-white px-1 rounded">home.html</code></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <form onsubmit="handleSaveEditStore(event)" class="p-5 space-y-3.5 text-xs">
+                            <div>
+                                <label for="es-business-name" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Business / Store Name *</label>
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400"><i class="fa-solid fa-store"></i></span>
+                                    <input type="text" id="es-business-name" required placeholder="e.g., Kedai Runcit Pak Ali" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 outline-none text-sm font-bold">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label for="es-account-username" class="block font-bold uppercase tracking-wider text-slate-500 mb-1">Username (Read-Only)</label>
+                                    <input type="text" id="es-account-username" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 font-bold cursor-not-allowed outline-none">
+                                </div>
+                                <div>
+                                    <label for="es-account-email" class="block font-bold uppercase tracking-wider text-slate-500 mb-1">Email (Read-Only)</label>
+                                    <input type="email" id="es-account-email" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 font-bold cursor-not-allowed outline-none">
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Account Type *</span>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button type="button" id="es-btn-access-ADMIN" onclick="selectEditStoreAccessLevel('ADMIN')" class="py-2.5 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-800 transition-all flex items-center justify-center gap-1 cursor-pointer">
+                                        <i class="fa-solid fa-store text-emerald-600"></i>
+                                        <span>(Boss) Admin</span>
+                                    </button>
+                                    <button type="button" id="es-btn-access-COD_PARTNER" onclick="selectEditStoreAccessLevel('COD_PARTNER')" class="py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1 cursor-pointer">
+                                        <i class="fa-solid fa-motorcycle text-amber-600"></i>
+                                        <span>COD Delivery</span>
+                                    </button>
+                                    <button type="button" id="es-btn-access-STAFF" onclick="selectEditStoreAccessLevel('STAFF')" class="py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1 cursor-pointer">
+                                        <i class="fa-solid fa-user text-slate-400"></i>
+                                        <span>Staff</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="es-cod-partner-fields" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+                                <div class="text-xs font-extrabold text-amber-950">
+                                    <i class="fa-solid fa-motorcycle mr-1"></i> Registered COD Delivery Partner Settings
+                                </div>
+                                <div>
+                                    <label for="es-cod-company" class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Rider / Courier Company Name *</label>
+                                    <input type="text" id="es-cod-company" placeholder="e.g. Kilat Express Rider (KL/Selangor)" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs font-bold outline-none">
+                                </div>
+                                <div>
+                                    <label for="es-cod-rate" class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Your COD Delivery Rate (RM) — Controlled Only By You *</label>
+                                    <input type="number" step="0.50" min="0" id="es-cod-rate" value="8.00" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-extrabold text-emerald-700 outline-none">
+                                </div>
+                            </div>
+
+                            <div id="es-admin-business-fields" class="space-y-3">
+                                <!-- OPTIONAL SSM NO., REGISTRATION NO. & SKILL CERTIFICATE UPLOAD (ABOVE INDUSTRY) -->
+                                <div class="bg-blue-50/60 border border-blue-200 rounded-2xl p-3.5 space-y-3">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-file-shield text-blue-600"></i>
+                                            <span>SSM No. / Registration No. &amp; Skill Certificate (Optional)</span>
+                                        </span>
+                                        <span class="text-[10px] font-semibold text-blue-700">Shown in Store More Info</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label for="es-ssm-no" class="block text-[11px] font-bold text-slate-700 mb-1">SSM No. (Optional)</label>
+                                            <input type="text" id="es-ssm-no" placeholder="e.g., 202401012345 (1234567-X)" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-blue-500">
+                                        </div>
+                                        <div>
+                                            <label for="es-reg-no" class="block text-[11px] font-bold text-slate-700 mb-1">Registration / License No. (Optional)</label>
+                                            <input type="text" id="es-reg-no" placeholder="e.g., PBT / MOF / JAKIM / License No." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-blue-500">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div class="flex items-center justify-between mb-1.5">
+                                            <label class="block text-[11px] font-bold text-slate-700">Skill Certificate (Optional)</label>
+                                            <span id="es-skill-cert-count-badge" class="text-[10px] font-bold text-blue-700">0 uploaded</span>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <label for="es-skill-cert-file" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 shadow-2xs transition-colors">
+                                                <i class="fa-solid fa-plus"></i>
+                                                <span>+ Add Certificate (Image / PDF)</span>
+                                            </label>
+                                            <input type="file" id="es-skill-cert-file" accept="image/*,.pdf" multiple onchange="handleEditStoreSkillCertUpload(event)" class="hidden">
+                                            <button type="button" id="es-skill-cert-clear-btn" onclick="clearEditStoreSkillCert()" class="hidden px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-extrabold cursor-pointer">
+                                                Clear All
+                                            </button>
+                                        </div>
+                                        <div id="es-skill-cert-preview-wrap" class="hidden mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                                    </div>
+                                </div>
+
+                                <!-- HALAL & NON-HALAL TOGGLE BUTTONS (SHOWN AT GUEST.HTML & STORE.HTML) -->
+                                <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-certificate text-emerald-600"></i>
+                                            <span>Dietary / Store Status (Shown on Guest Storefront)</span>
+                                        </span>
+                                        <span id="es-halal-status-label" class="text-[10px] font-bold text-slate-500">Not Selected (Optional)</span>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        <button type="button" id="es-btn-halal" onclick="toggleEditStoreHalalStatus('HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer"><i class="fa-solid fa-circle-check text-emerald-600"></i><span>Halal</span></button>
+                                        <button type="button" id="es-btn-non-halal" onclick="toggleEditStoreHalalStatus('NON_HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer"><i class="fa-solid fa-ban text-rose-600"></i><span>Non-Halal</span></button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label for="es-industry" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Industry *</label>
+                                    <select id="es-industry" onchange="if(typeof handleEditStoreIndustryChange==='function') handleEditStoreIndustryChange(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
+                                        <option value="Arts, Media &amp; Entertainment">Arts, Media &amp; Entertainment</option>
+                                        <option value="Beauty, Cosmetics &amp; Skincare">Beauty, Cosmetics &amp; Skincare</option>
+                                        <option value="Business &amp; Information">Business &amp; Information</option>
+                                        <option value="Construction / Utilities / Contracting">Construction / Utilities / Contracting</option>
+                                        <option value="Education &amp; Training">Education &amp; Training</option>
+                                        <option value="Electronics &amp; Gadgets">Electronics &amp; Gadgets</option>
+                                        <option value="Fashion &amp; Apparel">Fashion &amp; Apparel</option>
+                                        <option value="Finance &amp; Insurance">Finance &amp; Insurance</option>
+                                        <option value="Food &amp; Hospitality" selected>Food &amp; Hospitality</option>
+                                        <option value="Gaming &amp; Esports">Gaming &amp; Esports</option>
+                                        <option value="Health &amp; Wellness Services">Health &amp; Wellness Services</option>
+                                        <option value="Home, Furniture &amp; Living">Home, Furniture &amp; Living</option>
+                                        <option value="Manufacturing &amp; Wholesale">Manufacturing &amp; Wholesale</option>
+                                        <option value="Motor Vehicle &amp; Automotive">Motor Vehicle &amp; Automotive</option>
+                                        <option value="Natural Resources / Agriculture">Natural Resources / Agriculture</option>
+                                        <option value="Personal Services">Personal Services</option>
+                                        <option value="Pet Care &amp; Veterinary">Pet Care &amp; Veterinary</option>
+                                        <option value="Real Estate &amp; Housing">Real Estate &amp; Housing</option>
+                                        <option value="Retail, Grocery &amp; Convenience">Retail, Grocery &amp; Convenience</option>
+                                        <option value="Safety / Security &amp; Legal">Safety / Security &amp; Legal</option>
+                                        <option value="Sports &amp; Fitness">Sports &amp; Fitness</option>
+                                        <option value="Technology &amp; Software">Technology &amp; Software</option>
+                                        <option value="Transportation &amp; Logistics">Transportation &amp; Logistics</option>
+                                        <option value="Travel &amp; Tourism">Travel &amp; Tourism</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label for="es-industry-name" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Your Industry Name *</label>
+                                    <input type="text" id="es-industry-name" placeholder="e.g., Beauty Salon, Restaurant, Bank" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 outline-none text-sm font-semibold">
+                                </div>
+
+                                <div>
+                                    <label for="es-job-role" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Role / Position *</label>
+                                    <select id="es-job-role" onchange="document.getElementById('es-other-role-wrap').classList.toggle('hidden', this.value !== 'Other')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
+                                        <option value="Graphic Design">Graphic Design</option>
+                                        <option value="Digital Marketer">Digital Marketer</option>
+                                        <option value="Ownership" selected>Ownership</option>
+                                        <option value="Manager">Manager</option>
+                                        <option value="Supervisor">Supervisor</option>
+                                        <option value="Staff">Staff</option>
+                                        <option value="Freelancer">Freelancer</option>
+                                        <option value="Consultant">Consultant</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    <div id="es-other-role-wrap" class="hidden mt-2">
+                                        <label for="es-other-role-input" class="block text-[11px] font-bold text-amber-800 mb-1">Your Other Role *</label>
+                                        <input type="text" id="es-other-role-input" placeholder="Specify your custom role / profession..." class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs font-bold text-slate-900 outline-none focus:border-sky-500">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block font-bold uppercase tracking-wider text-slate-600 mb-1.5">Business Category *</label>
+                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="es-business-type" value="F&amp;B" checked class="peer sr-only">
+                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition-all">F&amp;B</div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="es-business-type" value="Non F&amp;B" class="peer sr-only">
+                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 transition-all">Non F&amp;B</div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="es-business-type" value="Services" class="peer sr-only">
+                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-violet-600 peer-checked:text-white peer-checked:border-violet-600 transition-all">Services</div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="es-business-type" value="Performer" class="peer sr-only">
+                                            <div class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-700 peer-checked:bg-amber-500 peer-checked:text-slate-950 peer-checked:border-amber-500 transition-all">Performer</div>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="bg-indigo-50/60 border border-indigo-200 rounded-2xl p-3.5 space-y-2">
+                                    <span class="block text-[10px] font-extrabold uppercase tracking-wider text-indigo-950">Merchant / Store Type (Select All That Apply) *</span>
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-bold">
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-merchant-types" value="Physical Merchant" checked class="accent-indigo-600">
+                                            <span>Physical Merchant</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-merchant-types" value="Online Shop" class="accent-indigo-600">
+                                            <span>Online Shop</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-merchant-types" value="Virtual Good / Digital Services" class="accent-indigo-600">
+                                            <span>Virtual Good / Digital Services</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- 7-OPTION CUSTOMER ORDER / SERVICE MODES -->
+                                <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2">
+                                    <span class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-950">
+                                        Customer Order / Service Modes (Select All That Apply) *
+                                    </span>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-bold">
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-service-modes" value="Dine In" checked class="accent-emerald-600">
+                                            <span>1. Dine In</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-service-modes" value="Take Away" checked class="accent-emerald-600">
+                                            <span>2. Take Away</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-service-modes" value="COD Delivery" checked class="accent-emerald-600">
+                                            <span>3. COD Delivery</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-service-modes" value="Shipping" class="accent-emerald-600">
+                                            <span>4. Shipping</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-service-modes" value="Online Ordering" checked class="accent-emerald-600">
+                                            <span>5. Online Ordering</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-service-modes" value="Event Hosting" class="accent-emerald-600">
+                                            <span>6. Event Hosting</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer col-span-2 sm:col-span-3">
+                                            <input type="checkbox" id="es-service-mode-other-cb" name="es-service-modes" value="Other" onchange="toggleEditStoreOtherServiceModeInput(this.checked)" class="accent-emerald-600">
+                                            <span>7. Other</span>
+                                        </label>
+                                    </div>
+                                    <div id="es-other-service-mode-wrap" class="hidden pt-1">
+                                        <input type="text" id="es-custom-service-mode" placeholder="Type here if you choose Other (e.g. Consultation, Home Visit, Walk In)" class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-semibold outline-none focus:border-sky-500">
+                                    </div>
+                                </div>
+
+                                <!-- BUSINESS HOURS SECTION -->
+                                <div class="bg-amber-50/60 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-clock text-amber-600"></i>
+                                            <span>Business Operating Hours</span>
+                                        </span>
+                                        <button type="button" onclick="applyMondayHoursToAllDays()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow-2xs cursor-pointer">
+                                            Apply Mon Hours to All
+                                        </button>
+                                    </div>
+                                    <div id="es-business-hours-list" class="space-y-1.5"></div>
+                                    <div>
+                                        <label for="es-business-hours-note" class="block text-[11px] font-bold text-slate-600 mb-1">Special Hours Note (Optional)</label>
+                                        <input type="text" id="es-business-hours-note" placeholder="e.g., Closed on Public Holidays / Lunch break 2:00 PM - 3:00 PM" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-semibold outline-none focus:border-amber-500">
+                                    </div>
+                                </div>
+
+                                <!-- BUSINESS ADDRESS, REGION & CROSS-DEVICE MARK MY LOCATION PIN -->
+                                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-location-dot text-rose-500"></i> Business Address &amp; Location Pin
+                                        </span>
+                                        <button type="button" id="es-mark-location-btn" onclick="markMyLocationCrossPlatform()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
+                                            <i class="fa-solid fa-location-dot"></i>
+                                            <span>Mark My Location</span>
+                                        </button>
+                                    </div>
+
+                                    <div>
+                                        <label for="es-business-address" class="block text-[11px] font-bold text-slate-600 mb-1">Business Address</label>
+                                        <input type="text" id="es-business-address" placeholder="e.g., No. 12, Jalan Bukit Bintang" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label for="es-business-city" class="block text-[11px] font-bold text-slate-600 mb-1">City</label>
+                                            <input type="text" id="es-business-city" placeholder="e.g., Kuala Lumpur" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                                        </div>
+                                        <div>
+                                            <label for="es-business-state" class="block text-[11px] font-bold text-slate-600 mb-1">State</label>
+                                            <input type="text" id="es-business-state" placeholder="e.g., Wilayah Persekutuan / Selangor" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                                        </div>
+                                        <div>
+                                            <label for="es-business-region" class="block text-[11px] font-bold text-slate-600 mb-1">Region / Country</label>
+                                            <input type="text" id="es-business-region" placeholder="e.g., Malaysia / Klang Valley / Southeast Asia" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                                        </div>
+                                        <div>
+                                            <label for="es-business-postal" class="block text-[11px] font-bold text-slate-600 mb-1">Postal Code</label>
+                                            <input type="text" id="es-business-postal" placeholder="e.g., 55100" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-emerald-500 outline-none text-xs font-semibold">
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-2 pt-1 border-t border-slate-200/80">
+                                        <div class="flex flex-wrap items-center justify-between gap-1">
+                                            <label for="es-business-coords" class="block text-[11px] font-bold text-slate-600">
+                                                Business Location Coordinates / Google Map Pin
+                                            </label>
+                                            <div class="flex items-center gap-2">
+                                                <button type="button" onclick="searchAddressOnEditStoreMap()" class="text-[11px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
+                                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Address
+                                                </button>
+                                                <a id="es-open-gmaps-link" href="https://www.google.com/maps/search/?api=1&amp;query=3.147800%2C%20101.711300" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1">
+                                                    <i class="fa-brands fa-google"></i> Open Google Maps
+                                                </a>
+                                            </div>
+                                        </div>
+
+                                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or paste Google Maps link" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
+
+                                        <!-- Interactive Map Pin Box -->
+                                        <div class="rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-100">
+                                            <div id="es-location-map" class="w-full h-48 z-0"></div>
+                                            <div class="px-3 py-1.5 bg-white border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
+                                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Tap map or drag pin to mark exact storefront</span>
+                                                <span id="es-map-coord-badge" class="font-mono font-bold text-slate-700">3.147800, 101.711300</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="es-staff-workat-field" class="hidden">
+                                <label for="es-work-at-select" class="block font-bold uppercase tracking-wider text-slate-600 mb-1.5">Work At (Registered Merchant)</label>
+                                <select id="es-work-at-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 outline-none focus:border-sky-500"></select>
+                            </div>
+
+                            <div class="pt-1 border-t border-slate-100 space-y-3">
+                                <div>
+                                    <label for="es-about-us" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">About Us</label>
+                                    <textarea id="es-about-us" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-sky-500 outline-none"></textarea>
+                                </div>
+
+                                <div class="bg-sky-50/60 border border-sky-200 rounded-2xl p-3.5 space-y-2">
+                                    <span class="block text-[10px] font-extrabold uppercase tracking-wider text-sky-950">Payment Method (Select All That Apply) *</span>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold">
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-payment-methods" value="Cash (pay at counter)" checked class="accent-sky-600">
+                                            <span>Cash (pay at counter)</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-payment-methods" value="Cash on Delivery (COD)" class="accent-sky-600">
+                                            <span>Cash on Delivery (COD)</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-payment-methods" value="Online transfer" class="accent-sky-600">
+                                            <span>Online transfer</span>
+                                        </label>
+                                        <label class="flex items-center gap-2 bg-white px-2.5 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="es-payment-methods" value="QR bank payment (pay at counter)" class="accent-sky-600">
+                                            <span>QR bank payment (pay at counter)</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label for="es-payment-terms" class="block font-bold uppercase tracking-wider text-slate-600 mb-1">Payment Terms</label>
+                                    <textarea id="es-payment-terms" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-sky-500 outline-none"></textarea>
+                                </div>
+
+                                <!-- WEBSITE LINKS (1+ LINKS) & SOCIAL MEDIA -->
+                                <div class="bg-violet-50/70 border border-violet-200 rounded-2xl p-3.5 space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-violet-950 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-globe text-violet-600"></i>
+                                            <span>Website Links (1+ Links) &amp; Social Media</span>
+                                        </span>
+                                        <label class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-full border border-violet-200 cursor-pointer text-[11px] font-bold text-slate-800">
+                                            <input type="checkbox" id="es-show-links-guest" checked class="accent-violet-600">
+                                            <span>Show to Guests / My Store</span>
+                                        </label>
+                                    </div>
+
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-[10px] font-bold uppercase text-slate-600 flex items-center gap-1">
+                                                <i class="fa-solid fa-globe text-sky-600"></i> Website Links (1+ Links)
+                                            </span>
+                                            <button type="button" onclick="addDynamicWebsiteLinkRow('es-website-links-list')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold cursor-pointer">
+                                                + Add Website Link
+                                            </button>
+                                        </div>
+                                        <div id="es-website-links-list" class="space-y-1.5"></div>
+                                    </div>
+
+                                    <div class="space-y-2 pt-2 border-t border-violet-200/70">
+                                        <span class="block text-[10px] font-bold uppercase text-slate-600">Social Media Links (Optional)</span>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <div class="relative">
+                                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-pink-600"><i class="fa-brands fa-instagram"></i></span>
+                                                <input type="url" id="es-social-instagram" placeholder="Instagram link (https://instagram.com/...)" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-violet-500">
+                                            </div>
+                                            <div class="relative">
+                                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-blue-600"><i class="fa-brands fa-facebook"></i></span>
+                                                <input type="url" id="es-social-facebook" placeholder="Facebook link (https://facebook.com/...)" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-violet-500">
+                                            </div>
+                                            <div class="relative">
+                                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-900"><i class="fa-brands fa-threads"></i></span>
+                                                <input type="url" id="es-social-threads" placeholder="Threads link (https://threads.net/@...)" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-violet-500">
+                                            </div>
+                                            <div class="relative">
+                                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-900"><i class="fa-brands fa-tiktok"></i></span>
+                                                <input type="url" id="es-social-tiktok" placeholder="TikTok link (https://tiktok.com/@...)" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-violet-500">
+                                            </div>
+                                            <div class="relative">
+                                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-indigo-600"><i class="fa-solid fa-flag"></i></span>
+                                                <input type="url" id="es-social-facebook-page" placeholder="Facebook Page link (https://facebook.com/page/...)" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-violet-500">
+                                            </div>
+                                            <div class="relative">
+                                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-emerald-600"><i class="fa-brands fa-whatsapp"></i></span>
+                                                <input type="url" id="es-social-whatsapp" placeholder="WhatsApp link (https://wa.me/6012...)" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-violet-500">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow-md transition-all cursor-pointer">Save Store Settings</button>
+                        </form>
                     </div>
                 </div>
             </div>
@@ -1362,7 +1943,7 @@
                             <span>Order Placement Disabled Here</span>
                         </div>
                         <p class="text-[11px] text-amber-900 leading-relaxed">
-                            This page is for managing your store's <strong>Open / Closed (Holiday)</strong> status, <strong>Profile Photo</strong>, and <strong>Cover Photo</strong>, and previewing your catalog. Only customers on <code class="font-mono bg-white px-1 rounded">guest.html</code> can add items and submit orders.
+                            This page is for managing your store's <strong>Open / Closed (Holiday)</strong> status, <strong>Profile Photo</strong>, <strong>Cover Photo</strong>, <strong>Menu</strong>, <strong>Portfolio</strong>, <strong>Form</strong>, and <strong>More Info</strong>. Only customers on <code class="font-mono bg-white px-1 rounded">guest.html</code> can submit orders.
                         </p>
                     </div>
 
@@ -1584,6 +2165,7 @@
 
         let guestState = {
             selectedShop: '',
+            selectedSection: 'MENU', // 'MENU' | 'PORTFOLIO' | 'FORM' | 'INFO'
             selectedCategory: 'ALL',
             currentPage: 1,
             itemsPerPage: 8,
@@ -1591,7 +2173,7 @@
             cart: []
         };
 
-        let pendingStoreOpenState = null; // Tracks unsaved selection before clicking Save Store Status
+        let pendingStoreOpenState = null;
         let activeMediaEditorType = 'logo';
         let pendingMediaEditorDataUrl = '';
         let selectedChatGuestId = 'ALL';
@@ -1609,6 +2191,1233 @@
             startPosX: 50,
             startPosY: 50
         };
+
+        /* ===================================================================== */
+        /* TAB 2: EDIT PORTFOLIO HANDLERS (MATCHING ADMIN PORTFOLIO MANAGER)     */
+        /* ===================================================================== */
+        let pendingPortfolioFileDataUrl = '';
+
+        function setAdminPortfolioLayout(layout) {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            window.state.storeProfiles[storeName].portfolioLayout = layout === 'GRID' ? 'GRID' : 'CAROUSEL';
+            window.persistLocalCacheOnly();
+            renderStorePortfolioEditor();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            }
+        }
+
+        function setAdminPortfolioSize(sizeVal) {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            window.state.storeProfiles[storeName].portfolioSize = sizeVal || 'SMALL';
+            window.persistLocalCacheOnly();
+            renderStorePortfolioEditor();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            }
+        }
+
+        async function handlePortfolioFileSelect(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            try {
+                pendingPortfolioFileDataUrl = await compressImageFileToDataUrl(file, 1080, 0.84);
+                const labelEl = document.getElementById('pf-item-file-label');
+                if (labelEl) labelEl.textContent = file.name.slice(0, 14) + (file.name.length > 14 ? '...' : '');
+                const urlInput = document.getElementById('pf-item-url');
+                if (urlInput) urlInput.value = '';
+                showToast('Portfolio image selected!', 'success');
+            } catch (_) {
+                showToast('Could not read portfolio image.', 'error');
+            }
+            event.target.value = '';
+        }
+
+        function renderStorePortfolioEditor() {
+            const storeName = guestState.selectedShop;
+            const grid = document.getElementById('admin-portfolio-items-grid');
+            if (!grid || !storeName) return;
+
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const items = Array.isArray(profile.portfolioItems) ? profile.portfolioItems : [];
+            const layout = profile.portfolioLayout || 'CAROUSEL';
+            const size = profile.portfolioSize || 'SMALL';
+
+            const btnCar = document.getElementById('pf-layout-CAROUSEL');
+            const btnGrid = document.getElementById('pf-layout-GRID');
+            const sizeSel = document.getElementById('admin-portfolio-size-select');
+            if (btnCar) {
+                btnCar.className = layout === 'CAROUSEL'
+                    ? 'py-2 px-2.5 rounded-xl border-2 border-purple-600 bg-purple-50 text-xs font-extrabold text-purple-900 cursor-pointer'
+                    : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer';
+            }
+            if (btnGrid) {
+                btnGrid.className = layout === 'GRID'
+                    ? 'py-2 px-2.5 rounded-xl border-2 border-purple-600 bg-purple-50 text-xs font-extrabold text-purple-900 cursor-pointer'
+                    : 'py-2 px-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer';
+            }
+            if (sizeSel) sizeSel.value = size;
+
+            if (!items.length) {
+                grid.innerHTML = `<div class="col-span-full bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-400">No showcase posters uploaded yet for ${escapeHtml(storeName)}.</div>`;
+                return;
+            }
+
+            const aspectClass = size === 'A4_POSTER' ? 'aspect-[3/4]' : (size === 'WEB' ? 'aspect-video' : 'aspect-square');
+            grid.innerHTML = items.map((item, idx) => `
+                <div class="rounded-2xl border border-purple-200/80 bg-white overflow-hidden shadow-2xs flex flex-col justify-between group">
+                    <div class="relative w-full ${aspectClass} bg-slate-100 overflow-hidden">
+                        ${item.image
+                            ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover">`
+                            : `<div class="w-full h-full flex items-center justify-center text-slate-400 text-2xl"><i class="fa-regular fa-image"></i></div>`
+                        }
+                        <button type="button" onclick="deletePortfolioItem(${idx})" title="Remove Poster"
+                            class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs flex items-center justify-center shadow-sm cursor-pointer">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                    <div class="p-2.5">
+                        <div class="font-extrabold text-xs text-slate-900 truncate">${escapeHtml(item.title || 'Showcase Poster')}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function handleAddPortfolioItem(event) {
+            event.preventDefault();
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+
+            const title = document.getElementById('pf-item-title')?.value.trim() || 'Showcase Poster';
+            const urlVal = resolveValidImageSrc(document.getElementById('pf-item-url')?.value.trim() || '');
+            const finalImg = pendingPortfolioFileDataUrl || urlVal;
+
+            if (!finalImg) {
+                showToast('Please paste an image URL or upload a JPG/PNG file.', 'warning');
+                return;
+            }
+
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            const existing = Array.isArray(window.state.storeProfiles[storeName].portfolioItems)
+                ? window.state.storeProfiles[storeName].portfolioItems
+                : [];
+
+            existing.unshift({
+                id: 'port-' + Date.now(),
+                title,
+                image: finalImg,
+                createdAt: Date.now()
+            });
+            window.state.storeProfiles[storeName].portfolioItems = existing;
+
+            document.getElementById('pf-item-title').value = '';
+            document.getElementById('pf-item-url').value = '';
+            pendingPortfolioFileDataUrl = '';
+            const labelEl = document.getElementById('pf-item-file-label');
+            if (labelEl) labelEl.textContent = 'Upload JPG/PNG';
+
+            window.persistLocalCacheOnly();
+            renderStorePortfolioEditor();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Showcase poster added & synced!', 'success');
+        }
+
+        async function deletePortfolioItem(index) {
+            const storeName = guestState.selectedShop;
+            if (!storeName || !window.state.storeProfiles[storeName]) return;
+            const list = Array.isArray(window.state.storeProfiles[storeName].portfolioItems)
+                ? window.state.storeProfiles[storeName].portfolioItems
+                : [];
+            list.splice(index, 1);
+            window.state.storeProfiles[storeName].portfolioItems = list;
+            window.persistLocalCacheOnly();
+            renderStorePortfolioEditor();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Showcase poster removed.', 'info');
+        }
+
+        /* ===================================================================== */
+        /* TAB 3: EDIT FORM HANDLERS (MATCHING ROLE-TAILORED GUEST INTAKE FORM)   */
+        /* ===================================================================== */
+        function getDefaultRoleFormFields() {
+            return [
+                { kind: 'SUBJECT', label: 'Customer Booking & Special Request Details' },
+                { kind: 'FIELD', label: 'Full Name / Contact Number', placeholder: 'e.g. Sarah / 012-3456789', required: true },
+                { kind: 'FIELD', label: 'Preferred Date / Time / Notes', placeholder: 'e.g. Saturday 7:30 PM, 4 Pax', required: false }
+            ];
+        }
+
+        function ensureRoleFormFieldsArray(storeName) {
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            const prof = window.state.storeProfiles[storeName];
+            if (!Array.isArray(prof.roleFormFields) || !prof.roleFormFields.length) {
+                prof.roleFormFields = getDefaultRoleFormFields();
+            }
+            return prof.roleFormFields;
+        }
+
+        function renderStoreFormEditor() {
+            const storeName = guestState.selectedShop;
+            const editorEl = document.getElementById('admin-role-form-fields-editor');
+            const badgeEl = document.getElementById('admin-form-role-badge');
+            if (!editorEl || !storeName) return;
+
+            const storeKey = storeName.trim().toLowerCase();
+            const adminObj = (window.state.admins || []).find(a =>
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === storeKey
+            ) || {};
+            if (badgeEl) {
+                badgeEl.textContent = adminObj.businessType || 'Sellers';
+            }
+
+            const fields = ensureRoleFormFieldsArray(storeName);
+            editorEl.innerHTML = fields.map((item, idx) => {
+                if (item.kind === 'SUBJECT') {
+                    return `
+                        <div class="flex items-center gap-2 bg-indigo-50/80 border border-indigo-200 p-3 rounded-2xl text-xs">
+                            <span class="px-2 py-1 rounded-lg bg-indigo-600 text-white font-extrabold text-[10px] shrink-0">SUBJECT</span>
+                            <input type="text" value="${escapeHtml(item.label || '')}" onchange="updateRoleFormField(${idx}, 'label', this.value)" placeholder="Section Subject Heading..." class="flex-1 px-3 py-1.5 rounded-xl border border-indigo-200 bg-white font-extrabold text-indigo-950 outline-none">
+                            <button type="button" onclick="removeRoleFormField(${idx})" class="w-8 h-8 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 flex items-center justify-center shrink-0 cursor-pointer">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-slate-50 border border-slate-200 p-3 rounded-2xl text-xs">
+                        <div class="sm:col-span-5 flex items-center gap-2">
+                            <span class="px-2 py-1 rounded-lg bg-slate-800 text-white font-extrabold text-[10px] shrink-0">FIELD</span>
+                            <input type="text" value="${escapeHtml(item.label || '')}" onchange="updateRoleFormField(${idx}, 'label', this.value)" placeholder="Field Label..." class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold outline-none">
+                        </div>
+                        <div class="sm:col-span-5">
+                            <input type="text" value="${escapeHtml(item.placeholder || '')}" onchange="updateRoleFormField(${idx}, 'placeholder', this.value)" placeholder="Guest placeholder hint..." class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none">
+                        </div>
+                        <div class="sm:col-span-2 flex items-center justify-end gap-2">
+                            <label class="inline-flex items-center gap-1 font-bold text-slate-700 cursor-pointer">
+                                <input type="checkbox" ${item.required ? 'checked' : ''} onchange="updateRoleFormField(${idx}, 'required', this.checked)" class="accent-emerald-600">
+                                <span>Req</span>
+                            </label>
+                            <button type="button" onclick="removeRoleFormField(${idx})" class="w-8 h-8 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 flex items-center justify-center shrink-0 cursor-pointer">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addRoleFormSubjectHeading() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const fields = ensureRoleFormFieldsArray(storeName);
+            fields.push({ kind: 'SUBJECT', label: 'New Section Subject' });
+            renderStoreFormEditor();
+        }
+
+        function addRoleFormBlankFillBar() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const fields = ensureRoleFormFieldsArray(storeName);
+            fields.push({ kind: 'FIELD', label: 'Additional Request / Info', placeholder: 'Enter details here...', required: false });
+            renderStoreFormEditor();
+        }
+
+        function updateRoleFormField(idx, prop, val) {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const fields = ensureRoleFormFieldsArray(storeName);
+            if (fields[idx]) {
+                fields[idx][prop] = val;
+            }
+        }
+
+        function removeRoleFormField(idx) {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const fields = ensureRoleFormFieldsArray(storeName);
+            fields.splice(idx, 1);
+            renderStoreFormEditor();
+        }
+
+        async function publishRoleFormLiveToGuests() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const fields = ensureRoleFormFieldsArray(storeName);
+            window.state.storeProfiles[storeName].roleFormFields = fields;
+            window.state.storeProfiles[storeName].roleFormPublishedAt = Date.now();
+            window.persistLocalCacheOnly();
+
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Role-Tailored Form saved & published live to guests!', 'success');
+        }
+
+        /* ===================================================================== */
+        /* TAB 4: EDIT MORE INFO HANDLERS (COMPLETE STORE SETTINGS FORM)         */
+        /* =============================================================== */
+        let editStoreAccessLevel = 'ADMIN';
+        let editStoreHalalStatus = '';
+        let editStoreSkillCerts = [];
+        let esMapInstance = null;
+        let esMapMarker = null;
+
+        function selectEditStoreAccessLevel(level) {
+            editStoreAccessLevel = level || 'ADMIN';
+            ['ADMIN', 'COD_PARTNER', 'STAFF'].forEach(lvl => {
+                const btn = document.getElementById(`es-btn-access-${lvl}`);
+                if (!btn) return;
+                if (lvl === editStoreAccessLevel) {
+                    btn.className = 'py-2.5 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-[11px] font-extrabold text-emerald-800 transition-all flex items-center justify-center gap-1 cursor-pointer';
+                } else {
+                    btn.className = 'py-2.5 px-2 rounded-xl border border-slate-300 bg-white text-[11px] font-bold text-slate-700 transition-all flex items-center justify-center gap-1 cursor-pointer';
+                }
+            });
+            document.getElementById('es-cod-partner-fields')?.classList.toggle('hidden', editStoreAccessLevel !== 'COD_PARTNER');
+            document.getElementById('es-admin-business-fields')?.classList.toggle('hidden', editStoreAccessLevel !== 'ADMIN');
+            document.getElementById('es-staff-workat-field')?.classList.toggle('hidden', editStoreAccessLevel !== 'STAFF');
+        }
+
+        function toggleEditStoreHalalStatus(statusVal) {
+            editStoreHalalStatus = (editStoreHalalStatus === statusVal) ? '' : statusVal;
+            updateEditStoreHalalUI();
+        }
+
+        function updateEditStoreHalalUI() {
+            const btnHalal = document.getElementById('es-btn-halal');
+            const btnNonHalal = document.getElementById('es-btn-non-halal');
+            const labelEl = document.getElementById('es-halal-status-label');
+
+            if (btnHalal) {
+                btnHalal.className = editStoreHalalStatus === 'HALAL'
+                    ? 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
+                    : 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer';
+            }
+            if (btnNonHalal) {
+                btnNonHalal.className = editStoreHalalStatus === 'NON_HALAL'
+                    ? 'py-2.5 px-3 rounded-xl border-2 border-rose-600 bg-rose-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
+                    : 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer';
+            }
+            if (labelEl) {
+                if (editStoreHalalStatus === 'HALAL') {
+                    labelEl.textContent = 'Halal Selected';
+                    labelEl.className = 'text-[10px] font-extrabold text-emerald-700';
+                } else if (editStoreHalalStatus === 'NON_HALAL') {
+                    labelEl.textContent = 'Non-Halal Selected';
+                    labelEl.className = 'text-[10px] font-extrabold text-rose-700';
+                } else {
+                    labelEl.textContent = 'Not Selected (Optional)';
+                    labelEl.className = 'text-[10px] font-bold text-slate-500';
+                }
+            }
+        }
+
+        async function handleEditStoreSkillCertUpload(event) {
+            const files = Array.from(event.target?.files || []);
+            if (!files.length) return;
+            for (const f of files) {
+                try {
+                    if (f.type.startsWith('image/')) {
+                        const dataUrl = await compressImageFileToDataUrl(f, 960, 0.8);
+                        editStoreSkillCerts.push({ name: f.name, type: 'image', dataUrl });
+                    } else {
+                        const dataUrl = await new Promise((res, rej) => {
+                            const r = new FileReader();
+                            r.onload = () => res(String(r.result || ''));
+                            r.onerror = rej;
+                            r.readAsDataURL(f);
+                        });
+                        editStoreSkillCerts.push({ name: f.name, type: 'pdf', dataUrl });
+                    }
+                } catch (_) {}
+            }
+            renderEditStoreSkillCerts();
+            event.target.value = '';
+        }
+
+        function clearEditStoreSkillCert() {
+            editStoreSkillCerts = [];
+            renderEditStoreSkillCerts();
+        }
+
+        function removeEditStoreSkillCert(idx) {
+            editStoreSkillCerts.splice(idx, 1);
+            renderEditStoreSkillCerts();
+        }
+
+        function renderEditStoreSkillCerts() {
+            const countEl = document.getElementById('es-skill-cert-count-badge');
+            const clearBtn = document.getElementById('es-skill-cert-clear-btn');
+            const wrapEl = document.getElementById('es-skill-cert-preview-wrap');
+            if (countEl) countEl.textContent = `${editStoreSkillCerts.length} uploaded`;
+            clearBtn?.classList.toggle('hidden', editStoreSkillCerts.length === 0);
+            if (!wrapEl) return;
+
+            if (!editStoreSkillCerts.length) {
+                wrapEl.classList.add('hidden');
+                wrapEl.innerHTML = '';
+                return;
+            }
+            wrapEl.classList.remove('hidden');
+            wrapEl.innerHTML = editStoreSkillCerts.map((c, idx) => `
+                <div class="flex items-center justify-between gap-2 bg-white border border-blue-200 rounded-xl p-2 text-[11px]">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i class="fa-solid ${c.type === 'pdf' ? 'fa-file-pdf text-rose-600' : 'fa-image text-blue-600'} shrink-0"></i>
+                        <span class="font-bold text-slate-800 truncate">${escapeHtml(c.name || 'Certificate')}</span>
+                    </div>
+                    <button type="button" onclick="removeEditStoreSkillCert(${idx})" class="text-rose-600 hover:text-rose-800 px-1.5 cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function toggleEditStoreOtherServiceModeInput(checked) {
+            document.getElementById('es-other-service-mode-wrap')?.classList.toggle('hidden', !checked);
+        }
+
+        function renderEditStoreBusinessHoursRows(hoursObj) {
+            const container = document.getElementById('es-business-hours-list');
+            if (!container) return;
+            const hData = (hoursObj && typeof hoursObj === 'object') ? hoursObj : {};
+
+            container.innerHTML = WEEKDAYS_LIST.map(day => {
+                const info = hData[day] || { open: true, start: '09:00', end: '22:00' };
+                const isOpen = info.open !== false;
+                return `
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-amber-200/80">
+                        <label class="flex items-center gap-2 min-w-[115px] cursor-pointer font-extrabold text-slate-800">
+                            <input type="checkbox" id="es-bh-open-${day}" ${isOpen ? 'checked' : ''} onchange="toggleBusinessHourDayInputs('${day}', this.checked)" class="accent-emerald-600 w-4 h-4">
+                            <span>${day}</span>
+                        </label>
+                        <div id="es-bh-times-${day}" class="flex items-center gap-1.5 ${isOpen ? '' : 'opacity-40 pointer-events-none'}">
+                            <input type="time" id="es-bh-start-${day}" value="${escapeHtml(info.start || '09:00')}" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs font-bold outline-none focus:border-emerald-500">
+                            <span class="text-slate-400 font-bold">to</span>
+                            <input type="time" id="es-bh-end-${day}" value="${escapeHtml(info.end || '22:00')}" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs font-bold outline-none focus:border-emerald-500">
+                        </div>
+                        <span id="es-bh-status-${day}" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}">
+                            ${isOpen ? 'OPEN' : 'CLOSED'}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleBusinessHourDayInputs(day, isOpen) {
+            const timesEl = document.getElementById(`es-bh-times-${day}`);
+            const statusEl = document.getElementById(`es-bh-status-${day}`);
+            if (timesEl) {
+                timesEl.classList.toggle('opacity-40', !isOpen);
+                timesEl.classList.toggle('pointer-events-none', !isOpen);
+            }
+            if (statusEl) {
+                statusEl.textContent = isOpen ? 'OPEN' : 'CLOSED';
+                statusEl.className = isOpen
+                    ? 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800'
+                    : 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+            }
+        }
+
+        function applyMondayHoursToAllDays() {
+            const monOpen = document.getElementById('es-bh-open-Monday')?.checked !== false;
+            const monStart = document.getElementById('es-bh-start-Monday')?.value || '09:00';
+            const monEnd = document.getElementById('es-bh-end-Monday')?.value || '22:00';
+            WEEKDAYS_LIST.forEach(day => {
+                const cb = document.getElementById(`es-bh-open-${day}`);
+                const sEl = document.getElementById(`es-bh-start-${day}`);
+                const eEl = document.getElementById(`es-bh-end-${day}`);
+                if (cb) cb.checked = monOpen;
+                if (sEl) sEl.value = monStart;
+                if (eEl) eEl.value = monEnd;
+                toggleBusinessHourDayInputs(day, monOpen);
+            });
+            showToast('Applied Monday hours to all 7 days!', 'success');
+        }
+
+        function addDynamicWebsiteLinkRow(containerId, initialVal = '') {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const count = container.querySelectorAll('.store-website-link-input').length + 1;
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-1.5';
+            row.innerHTML = `
+                <div class="relative flex-1">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-sky-600"><i class="fa-solid fa-globe"></i></span>
+                    <input type="url" value="${escapeHtml(initialVal)}" placeholder="Website Link #${count} (https://...)" class="store-website-link-input w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:border-sky-500">
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" title="Remove link" class="w-8 h-8 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 flex items-center justify-center shrink-0 cursor-pointer">
+                    <i class="fa-solid fa-trash-can text-[11px]"></i>
+                </button>
+            `;
+            container.appendChild(row);
+        }
+
+        function initOrUpdateEditStoreMap(lat, lng) {
+            const safeLat = Number.isFinite(lat) ? lat : 3.147800;
+            const safeLng = Number.isFinite(lng) ? lng : 101.711300;
+            const coordStr = `${safeLat.toFixed(6)}, ${safeLng.toFixed(6)}`;
+
+            const inputEl = document.getElementById('es-business-coords');
+            const badgeEl = document.getElementById('es-map-coord-badge');
+            const gmapsEl = document.getElementById('es-open-gmaps-link');
+            if (inputEl) inputEl.value = coordStr;
+            if (badgeEl) badgeEl.textContent = coordStr;
+            if (gmapsEl) gmapsEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordStr)}`;
+
+            const mapContainer = document.getElementById('es-location-map');
+            if (!mapContainer || typeof L === 'undefined') return;
+
+            if (!esMapInstance) {
+                esMapInstance = L.map('es-location-map').setView([safeLat, safeLng], 15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(esMapInstance);
+
+                esMapMarker = L.marker([safeLat, safeLng], { draggable: true }).addTo(esMapInstance);
+                esMapMarker.on('dragend', () => {
+                    const pos = esMapMarker.getLatLng();
+                    initOrUpdateEditStoreMap(pos.lat, pos.lng);
+                });
+                esMapInstance.on('click', (e) => {
+                    initOrUpdateEditStoreMap(e.latlng.lat, e.latlng.lng);
+                });
+            } else {
+                esMapInstance.setView([safeLat, safeLng], 15);
+                if (esMapMarker) esMapMarker.setLatLng([safeLat, safeLng]);
+                setTimeout(() => esMapInstance.invalidateSize(), 80);
+            }
+        }
+
+        function handleEditStoreManualCoordsInput(val) {
+            const match = String(val || '').match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            if (match) {
+                initOrUpdateEditStoreMap(parseFloat(match[1]), parseFloat(match[2]));
+            }
+        }
+
+        function markMyLocationCrossPlatform() {
+            if (!navigator.geolocation) {
+                showToast('Geolocation is not supported by your browser.', 'warning');
+                return;
+            }
+            showToast('Detecting your current GPS location...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    initOrUpdateEditStoreMap(pos.coords.latitude, pos.coords.longitude);
+                    showToast('Store location pinned to your current coordinates!', 'success');
+                },
+                () => {
+                    showToast('Unable to retrieve GPS location. Tap the map to pin manually.', 'warning');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        async function searchAddressOnEditStoreMap() {
+            const addr = [
+                document.getElementById('es-business-address')?.value.trim(),
+                document.getElementById('es-business-city')?.value.trim(),
+                document.getElementById('es-business-state')?.value.trim(),
+                document.getElementById('es-business-region')?.value.trim()
+            ].filter(Boolean).join(', ');
+
+            if (!addr) {
+                showToast('Enter an address or city first to locate on map.', 'warning');
+                return;
+            }
+            try {
+                const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addr)}&limit=1`);
+                const data = await resp.json();
+                if (Array.isArray(data) && data[0]) {
+                    initOrUpdateEditStoreMap(parseFloat(data[0].lat), parseFloat(data[0].lon));
+                    showToast('Address located on map!', 'success');
+                } else {
+                    showToast('Address not found on map. Try dragging the pin manually.', 'warning');
+                }
+            } catch (_) {
+                showToast('Could not search address right now.', 'error');
+            }
+        }
+
+        function renderStoreMoreInfoEditor() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const storeKey = storeName.trim().toLowerCase();
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const adminObj = (window.state.admins || []).find(a =>
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === storeKey
+            ) || (window.state.currentAdmin || {});
+
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val ?? '';
+            };
+
+            setVal('es-business-name', storeName);
+            setVal('es-account-username', adminObj.username || '');
+            setVal('es-account-email', adminObj.email || '');
+
+            selectEditStoreAccessLevel(adminObj.accessLevel || 'ADMIN');
+            setVal('es-cod-company', adminObj.codCompany || '');
+            setVal('es-cod-rate', adminObj.codRate ?? '8.00');
+
+            setVal('es-ssm-no', profile.ssmNo || adminObj.ssmNo || '');
+            setVal('es-reg-no', profile.regNo || adminObj.regNo || '');
+            editStoreSkillCerts = Array.isArray(profile.skillCertificates)
+                ? [...profile.skillCertificates]
+                : (Array.isArray(adminObj.skillCertificates) ? [...adminObj.skillCertificates] : []);
+            renderEditStoreSkillCerts();
+
+            editStoreHalalStatus = profile.halalStatus || adminObj.halalStatus || '';
+            updateEditStoreHalalUI();
+
+            setVal('es-industry', adminObj.industry || profile.industry || 'Food & Hospitality');
+            setVal('es-industry-name', adminObj.industryName || profile.industryName || '');
+            const jobRole = adminObj.jobRole || profile.jobRole || 'Ownership';
+            setVal('es-job-role', jobRole);
+            document.getElementById('es-other-role-wrap')?.classList.toggle('hidden', jobRole !== 'Other');
+            setVal('es-other-role-input', adminObj.otherRole || profile.otherRole || '');
+
+            const bizType = adminObj.businessType || profile.businessType || 'F&B';
+            document.querySelectorAll('input[name="es-business-type"]').forEach(r => {
+                r.checked = (r.value === bizType);
+            });
+
+            const mTypes = Array.isArray(adminObj.merchantTypes) && adminObj.merchantTypes.length
+                ? adminObj.merchantTypes
+                : (Array.isArray(profile.merchantTypes) && profile.merchantTypes.length ? profile.merchantTypes : ['Physical Merchant']);
+            document.querySelectorAll('input[name="es-merchant-types"]').forEach(cb => {
+                cb.checked = mTypes.includes(cb.value);
+            });
+
+            const sModes = Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
+                ? adminObj.serviceModes
+                : (Array.isArray(profile.serviceModes) && profile.serviceModes.length ? profile.serviceModes : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering']);
+            document.querySelectorAll('input[name="es-service-modes"]').forEach(cb => {
+                cb.checked = sModes.includes(cb.value);
+            });
+            const otherChecked = sModes.includes('Other');
+            toggleEditStoreOtherServiceModeInput(otherChecked);
+            setVal('es-custom-service-mode', adminObj.customServiceMode || profile.customServiceMode || '');
+
+            renderEditStoreBusinessHoursRows(profile.businessHours || adminObj.businessHours);
+            setVal('es-business-hours-note', profile.businessHoursNote || adminObj.businessHoursNote || '');
+
+            setVal('es-business-address', profile.businessAddress || adminObj.businessAddress || '');
+            setVal('es-business-city', profile.businessCity || adminObj.businessCity || '');
+            setVal('es-business-state', profile.businessState || adminObj.businessState || '');
+            setVal('es-business-region', profile.businessRegion || adminObj.businessRegion || '');
+            setVal('es-business-postal', profile.businessPostal || adminObj.businessPostal || '');
+
+            const coordsRaw = profile.businessCoords || adminObj.businessCoords || '3.147800, 101.711300';
+            const match = String(coordsRaw).match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            const lat = match ? parseFloat(match[1]) : 3.147800;
+            const lng = match ? parseFloat(match[2]) : 101.711300;
+            setTimeout(() => initOrUpdateEditStoreMap(lat, lng), 60);
+
+            const workAtSel = document.getElementById('es-work-at-select');
+            if (workAtSel) {
+                const stores = getAllPublicMerchantStores();
+                workAtSel.innerHTML = stores.map(s => `<option value="${escapeHtml(s)}" ${s === adminObj.workAt ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
+            }
+
+            setVal('es-about-us', profile.aboutUs || '');
+
+            const pMethods = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
+                ? profile.paymentMethods
+                : ['Cash (pay at counter)'];
+            document.querySelectorAll('input[name="es-payment-methods"]').forEach(cb => {
+                cb.checked = pMethods.includes(cb.value);
+            });
+            setVal('es-payment-terms', profile.paymentTerms || '');
+
+            const showLinksCb = document.getElementById('es-show-links-guest');
+            if (showLinksCb) showLinksCb.checked = profile.showLinksToGuests !== false;
+
+            const webListEl = document.getElementById('es-website-links-list');
+            if (webListEl) {
+                webListEl.innerHTML = '';
+                const existingLinks = Array.isArray(profile.websiteLinks) && profile.websiteLinks.length
+                    ? profile.websiteLinks
+                    : (profile.website ? [profile.website] : ['']);
+                existingLinks.forEach(link => addDynamicWebsiteLinkRow('es-website-links-list', link));
+            }
+
+            setVal('es-social-instagram', profile.instagram || profile.instagramUrl || '');
+            setVal('es-social-facebook', profile.facebook || profile.facebookUrl || '');
+            setVal('es-social-threads', profile.threads || profile.threadsUrl || '');
+            setVal('es-social-tiktok', profile.tiktok || profile.tiktokUrl || '');
+            setVal('es-social-facebook-page', profile.facebookPage || '');
+            setVal('es-social-whatsapp', profile.whatsapp || profile.whatsappUrl || '');
+        }
+
+        async function handleSaveEditStore(event) {
+            event.preventDefault();
+            const oldStoreName = guestState.selectedShop;
+            const newStoreName = document.getElementById('es-business-name')?.value.trim() || oldStoreName;
+            if (!newStoreName) return;
+
+            const getVal = (id) => document.getElementById(id)?.value.trim() || '';
+            const bizType = document.querySelector('input[name="es-business-type"]:checked')?.value || 'F&B';
+            const merchantTypes = Array.from(document.querySelectorAll('input[name="es-merchant-types"]:checked')).map(c => c.value);
+            const serviceModes = Array.from(document.querySelectorAll('input[name="es-service-modes"]:checked')).map(c => c.value);
+            const paymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked')).map(c => c.value);
+            const websiteLinks = Array.from(document.querySelectorAll('#es-website-links-list .store-website-link-input'))
+                .map(inp => inp.value.trim())
+                .filter(Boolean);
+
+            const businessHours = {};
+            WEEKDAYS_LIST.forEach(day => {
+                businessHours[day] = {
+                    open: document.getElementById(`es-bh-open-${day}`)?.checked !== false,
+                    start: document.getElementById(`es-bh-start-${day}`)?.value || '09:00',
+                    end: document.getElementById(`es-bh-end-${day}`)?.value || '22:00'
+                };
+            });
+
+            const updatedProfileData = {
+                businessName: newStoreName,
+                storeName: newStoreName,
+                ssmNo: getVal('es-ssm-no'),
+                regNo: getVal('es-reg-no'),
+                skillCertificates: editStoreSkillCerts,
+                halalStatus: editStoreHalalStatus,
+                industry: getVal('es-industry'),
+                industryName: getVal('es-industry-name'),
+                jobRole: getVal('es-job-role'),
+                otherRole: getVal('es-other-role-input'),
+                businessType: bizType,
+                merchantTypes,
+                serviceModes,
+                customServiceMode: getVal('es-custom-service-mode'),
+                businessHours,
+                businessHoursNote: getVal('es-business-hours-note'),
+                businessAddress: getVal('es-business-address'),
+                businessCity: getVal('es-business-city'),
+                businessState: getVal('es-business-state'),
+                businessRegion: getVal('es-business-region'),
+                businessPostal: getVal('es-business-postal'),
+                businessCoords: getVal('es-business-coords'),
+                aboutUs: getVal('es-about-us'),
+                paymentMethods,
+                paymentTerms: getVal('es-payment-terms'),
+                showLinksToGuests: document.getElementById('es-show-links-guest')?.checked !== false,
+                websiteLinks,
+                website: websiteLinks[0] || '',
+                instagram: getVal('es-social-instagram'),
+                facebook: getVal('es-social-facebook'),
+                threads: getVal('es-social-threads'),
+                tiktok: getVal('es-social-tiktok'),
+                facebookPage: getVal('es-social-facebook-page'),
+                whatsapp: getVal('es-social-whatsapp'),
+                updatedAt: Date.now()
+            };
+
+            if (!window.state.storeProfiles[newStoreName]) window.state.storeProfiles[newStoreName] = {};
+            window.state.storeProfiles[newStoreName] = {
+                ...window.state.storeProfiles[newStoreName],
+                ...updatedProfileData
+            };
+
+            const oldLower = oldStoreName.trim().toLowerCase();
+            (window.state.admins || []).forEach(a => {
+                if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === oldLower) {
+                    Object.assign(a, updatedProfileData, {
+                        accessLevel: editStoreAccessLevel,
+                        codCompany: getVal('es-cod-company'),
+                        codRate: parseFloat(getVal('es-cod-rate') || '8') || 8,
+                        workAt: getVal('es-work-at-select')
+                    });
+                }
+            });
+
+            if (window.state.currentAdmin && (window.state.currentAdmin.businessName || '').trim().toLowerCase() === oldLower) {
+                Object.assign(window.state.currentAdmin, updatedProfileData, {
+                    accessLevel: editStoreAccessLevel,
+                    codCompany: getVal('es-cod-company'),
+                    codRate: parseFloat(getVal('es-cod-rate') || '8') || 8,
+                    workAt: getVal('es-work-at-select')
+                });
+            }
+
+            guestState.selectedShop = newStoreName;
+            window.state.activeStoreName = newStoreName;
+
+            window.persistLocalCacheOnly();
+            window.renderMyStorePage();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(newStoreName);
+            } else {
+                saveState();
+            }
+            showToast('Store Settings & More Info saved & synced!', 'success');
+        }
+
+        function switchGuestStoreSection(tabName) {
+            const validTabs = ['MENU', 'PORTFOLIO', 'FORM', 'INFO'];
+            const activeTab = validTabs.includes(tabName) ? tabName : 'MENU';
+            guestState.selectedSection = activeTab;
+
+            validTabs.forEach(tab => {
+                const btn = document.getElementById(`guest-tab-btn-${tab}`);
+                const panel = document.getElementById(`mystore-section-${tab}`);
+                const isActive = tab === activeTab;
+
+                if (btn) {
+                    btn.className = isActive
+                        ? 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer'
+                        : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer';
+                }
+                if (panel) {
+                    panel.classList.toggle('hidden', !isActive);
+                }
+            });
+
+            const catPills = document.getElementById('guest-category-pills');
+            if (catPills) {
+                catPills.classList.toggle('hidden', activeTab !== 'MENU');
+            }
+
+            if (activeTab === 'PORTFOLIO') renderStorePortfolioEditor();
+            if (activeTab === 'FORM') renderStoreFormEditor();
+            if (activeTab === 'INFO') renderStoreMoreInfoEditor();
+        }
+
+        /* ===================================================================== */
+        /* TAB 1: EDIT MENU ITEM HANDLERS (ADD, EDIT, DELETE, UPLOAD)            */
+        /* ===================================================================== */
+        async function handleMenuEditorImageUpload(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            try {
+                const dataUrl = await compressImageFileToDataUrl(file, 720, 0.82);
+                const imgInput = document.getElementById('edit-menu-item-image');
+                if (imgInput) imgInput.value = dataUrl;
+                showToast('Menu item photo attached!', 'success');
+            } catch (_) {
+                showToast('Could not read item photo.', 'error');
+            }
+            event.target.value = '';
+        }
+
+        function startEditMenuItem(itemId) {
+            const storeName = guestState.selectedShop;
+            const item = (window.state.menuItems || []).find(m => m.id === itemId)
+                || (window.state.skuProducts || []).find(p => p.id === itemId);
+            if (!item) return;
+
+            document.getElementById('edit-menu-item-id').value = item.id || '';
+            document.getElementById('edit-menu-item-name').value = item.name || '';
+            document.getElementById('edit-menu-item-price').value = Number(item.price ?? item.storePrice ?? item.sellPrice ?? 0);
+            document.getElementById('edit-menu-item-category').value = item.category || '';
+            document.getElementById('edit-menu-item-desc').value = item.desc || item.shortDesc || '';
+            document.getElementById('edit-menu-item-image').value = extractItemImageSrc(item) || '';
+
+            document.getElementById('menu-editor-form-title').textContent = `Editing: ${item.name}`;
+            document.getElementById('btn-cancel-edit-menu-item')?.classList.remove('hidden');
+            document.getElementById('mystore-section-MENU')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function resetMenuEditorForm() {
+            document.getElementById('edit-menu-item-id').value = '';
+            document.getElementById('edit-menu-item-name').value = '';
+            document.getElementById('edit-menu-item-price').value = '';
+            document.getElementById('edit-menu-item-category').value = '';
+            document.getElementById('edit-menu-item-desc').value = '';
+            document.getElementById('edit-menu-item-image').value = '';
+            document.getElementById('menu-editor-form-title').textContent = 'Add / Edit Menu Item';
+            document.getElementById('btn-cancel-edit-menu-item')?.classList.add('hidden');
+        }
+
+        function handleSaveMenuEditorItem(event) {
+            event.preventDefault();
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+
+            const editId = document.getElementById('edit-menu-item-id').value.trim();
+            const name = document.getElementById('edit-menu-item-name').value.trim();
+            const price = parseFloat(document.getElementById('edit-menu-item-price').value || '0') || 0;
+            const category = document.getElementById('edit-menu-item-category').value.trim() || 'General';
+            const desc = document.getElementById('edit-menu-item-desc').value.trim();
+            const image = resolveValidImageSrc(document.getElementById('edit-menu-item-image').value.trim());
+
+            if (!name) return;
+
+            if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
+
+            if (editId) {
+                const mIdx = window.state.menuItems.findIndex(m => m.id === editId);
+                if (mIdx >= 0) {
+                    window.state.menuItems[mIdx] = {
+                        ...window.state.menuItems[mIdx],
+                        name,
+                        price,
+                        category,
+                        desc,
+                        image,
+                        updatedAt: Date.now()
+                    };
+                } else {
+                    const pIdx = (window.state.skuProducts || []).findIndex(p => p.id === editId);
+                    if (pIdx >= 0) {
+                        window.state.skuProducts[pIdx] = {
+                            ...window.state.skuProducts[pIdx],
+                            name,
+                            storePrice: price,
+                            sellPrice: price,
+                            category,
+                            shortDesc: desc,
+                            image,
+                            updatedAt: Date.now()
+                        };
+                    }
+                }
+                showToast(`Updated "${name}" & synced to storefront!`, 'success');
+            } else {
+                window.state.menuItems.push({
+                    id: 'menu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                    businessName: storeName,
+                    name,
+                    price,
+                    category,
+                    desc,
+                    image,
+                    icon: '🍽️',
+                    updatedAt: Date.now()
+                });
+                showToast(`Added "${name}" to menu & synced!`, 'success');
+            }
+
+            resetMenuEditorForm();
+            saveState();
+            window.renderMyStorePage();
+        }
+
+        function deleteMenuEditorItem(itemId, itemName) {
+            if (!itemId) return;
+            window.state.menuItems = (window.state.menuItems || []).filter(m => m.id !== itemId);
+            window.state.skuProducts = (window.state.skuProducts || []).filter(p => p.id !== itemId);
+            saveState();
+            window.renderMyStorePage();
+            showToast(`Removed "${itemName || 'item'}" from menu.`, 'info');
+        }
+
+        /* ===================================================================== */
+        /* TAB 2: EDIT PORTFOLIO HANDLERS                                        */
+        /* ===================================================================== */
+        async function handlePortfolioImageFileUpload(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            try {
+                const dataUrl = await compressImageFileToDataUrl(file, 960, 0.82);
+                const input = document.getElementById('portfolio-item-image');
+                if (input) input.value = dataUrl;
+                showToast('Portfolio photo attached!', 'success');
+            } catch (_) {
+                showToast('Could not read portfolio image.', 'error');
+            }
+            event.target.value = '';
+        }
+
+        function renderStorePortfolioEditor() {
+            const storeName = guestState.selectedShop;
+            const grid = document.getElementById('mystore-portfolio-grid');
+            if (!grid || !storeName) return;
+
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const items = Array.isArray(profile.portfolioItems) ? profile.portfolioItems : [];
+
+            if (!items.length) {
+                grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">No portfolio items added yet. Add your first showcase project above.</div>`;
+                return;
+            }
+
+            grid.innerHTML = items.map((item, idx) => `
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden flex flex-col justify-between">
+                    <div>
+                        <div class="w-full aspect-video bg-slate-200 overflow-hidden relative">
+                            ${item.image
+                                ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover">`
+                                : `<div class="w-full h-full flex items-center justify-center text-slate-400 text-2xl"><i class="fa-regular fa-image"></i></div>`
+                            }
+                            <button type="button" onclick="deletePortfolioItem(${idx})" title="Delete Portfolio Item"
+                                class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-xs flex items-center justify-center shadow-sm cursor-pointer">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                        <div class="p-3 space-y-1">
+                            <h5 class="font-extrabold text-xs text-slate-900 line-clamp-1">${escapeHtml(item.title || 'Showcase')}</h5>
+                            <p class="text-[11px] text-slate-600 line-clamp-2">${escapeHtml(item.caption || '')}</p>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function handleAddPortfolioItem(event) {
+            event.preventDefault();
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+
+            const title = document.getElementById('portfolio-item-title').value.trim();
+            const image = resolveValidImageSrc(document.getElementById('portfolio-item-image').value.trim());
+            const caption = document.getElementById('portfolio-item-caption').value.trim();
+
+            if (!title) return;
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            const existing = Array.isArray(window.state.storeProfiles[storeName].portfolioItems)
+                ? window.state.storeProfiles[storeName].portfolioItems
+                : [];
+
+            existing.unshift({
+                id: 'port-' + Date.now(),
+                title,
+                image,
+                caption,
+                createdAt: Date.now()
+            });
+            window.state.storeProfiles[storeName].portfolioItems = existing;
+
+            document.getElementById('portfolio-item-title').value = '';
+            document.getElementById('portfolio-item-image').value = '';
+            document.getElementById('portfolio-item-caption').value = '';
+
+            window.persistLocalCacheOnly();
+            renderStorePortfolioEditor();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Portfolio item saved & synced!', 'success');
+        }
+
+        async function deletePortfolioItem(index) {
+            const storeName = guestState.selectedShop;
+            if (!storeName || !window.state.storeProfiles[storeName]) return;
+            const list = Array.isArray(window.state.storeProfiles[storeName].portfolioItems)
+                ? window.state.storeProfiles[storeName].portfolioItems
+                : [];
+            list.splice(index, 1);
+            window.state.storeProfiles[storeName].portfolioItems = list;
+            window.persistLocalCacheOnly();
+            renderStorePortfolioEditor();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Portfolio item removed.', 'info');
+        }
+
+        /* ===================================================================== */
+        /* TAB 3: EDIT FORM HANDLERS                                             */
+        /* ===================================================================== */
+        function renderStoreFormEditor() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const formCfg = profile.customForm || {
+                enabled: true,
+                title: 'Customer Inquiry & Booking Form',
+                description: 'Fill in your details below and our team will reach out shortly.',
+                submitLabel: 'Submit Form',
+                fields: [
+                    { id: 'f_name', label: 'Full Name', type: 'text' },
+                    { id: 'f_phone', label: 'Phone / WhatsApp Number', type: 'tel' },
+                    { id: 'f_notes', label: 'Details / Request', type: 'textarea' }
+                ]
+            };
+
+            const enabledEl = document.getElementById('store-form-enabled-toggle');
+            const titleEl = document.getElementById('store-form-title-input');
+            const descEl = document.getElementById('store-form-desc-input');
+            const btnLabelEl = document.getElementById('store-form-submit-label-input');
+            const listEl = document.getElementById('mystore-form-fields-list');
+
+            if (enabledEl) enabledEl.checked = formCfg.enabled !== false;
+            if (titleEl) titleEl.value = formCfg.title || '';
+            if (descEl) descEl.value = formCfg.description || '';
+            if (btnLabelEl) btnLabelEl.value = formCfg.submitLabel || 'Submit Form';
+
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            if (!window.state.storeProfiles[storeName].customForm) {
+                window.state.storeProfiles[storeName].customForm = formCfg;
+            }
+
+            const fields = Array.isArray(window.state.storeProfiles[storeName].customForm.fields)
+                ? window.state.storeProfiles[storeName].customForm.fields
+                : [];
+
+            if (listEl) {
+                if (!fields.length) {
+                    listEl.innerHTML = `<div class="text-[11px] text-slate-400 py-3 text-center border border-dashed border-slate-200 rounded-xl">No form fields added yet.</div>`;
+                } else {
+                    listEl.innerHTML = fields.map((f, idx) => `
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase">${escapeHtml(f.type || 'text')}</span>
+                                <span class="font-bold text-slate-800 truncate">${escapeHtml(f.label)}</span>
+                            </div>
+                            <button type="button" onclick="removeCustomFormField(${idx})" class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 flex items-center justify-center cursor-pointer">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        function handleAddCustomFormField() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const labelInput = document.getElementById('new-form-field-label');
+            const typeInput = document.getElementById('new-form-field-type');
+            const label = labelInput?.value.trim();
+            const type = typeInput?.value || 'text';
+            if (!label) {
+                showToast('Please enter a field label first.', 'warning');
+                return;
+            }
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            if (!window.state.storeProfiles[storeName].customForm) {
+                window.state.storeProfiles[storeName].customForm = { enabled: true, fields: [] };
+            }
+            if (!Array.isArray(window.state.storeProfiles[storeName].customForm.fields)) {
+                window.state.storeProfiles[storeName].customForm.fields = [];
+            }
+            window.state.storeProfiles[storeName].customForm.fields.push({
+                id: 'field_' + Date.now(),
+                label,
+                type
+            });
+            labelInput.value = '';
+            renderStoreFormEditor();
+        }
+
+        function removeCustomFormField(index) {
+            const storeName = guestState.selectedShop;
+            const fields = window.state.storeProfiles?.[storeName]?.customForm?.fields;
+            if (Array.isArray(fields)) {
+                fields.splice(index, 1);
+                renderStoreFormEditor();
+            }
+        }
+
+        async function saveStoreFormSettings() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            const existingFields = window.state.storeProfiles[storeName]?.customForm?.fields || [];
+
+            window.state.storeProfiles[storeName].customForm = {
+                enabled: document.getElementById('store-form-enabled-toggle')?.checked !== false,
+                title: document.getElementById('store-form-title-input')?.value.trim() || 'Customer Inquiry Form',
+                description: document.getElementById('store-form-desc-input')?.value.trim() || '',
+                submitLabel: document.getElementById('store-form-submit-label-input')?.value.trim() || 'Submit Form',
+                fields: existingFields,
+                updatedAt: Date.now()
+            };
+
+            window.persistLocalCacheOnly();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Custom form saved & synced to storefront!', 'success');
+        }
+
+        /* ===================================================================== */
+        /* TAB 4: EDIT MORE INFO HANDLERS                                        */
+        /* ===================================================================== */
+        function renderStoreMoreInfoEditor() {
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const storeKey = storeName.trim().toLowerCase();
+            const adminObj = (window.state.admins || []).find(a =>
+                !a.deleted && (a.businessName || '').trim().toLowerCase() === storeKey
+            ) || {};
+
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val || '';
+            };
+
+            setVal('info-edit-about', profile.aboutUs || '');
+            setVal('info-edit-whatsapp', profile.whatsapp || profile.whatsappNumber || adminObj.whatsapp || '');
+            setVal('info-edit-website', profile.website || profile.websiteUrl || adminObj.website || '');
+            setVal('info-edit-facebook', profile.facebook || profile.facebookUrl || '');
+            setVal('info-edit-instagram', profile.instagram || profile.instagramUrl || '');
+            setVal('info-edit-tiktok', profile.tiktok || profile.tiktokUrl || '');
+            setVal('info-edit-threads', profile.threads || profile.threadsUrl || '');
+            setVal('info-edit-address', profile.businessAddress || adminObj.businessAddress || '');
+            setVal('info-edit-city', profile.businessCity || adminObj.businessCity || '');
+            setVal('info-edit-state', profile.businessState || adminObj.businessState || '');
+            setVal('info-edit-postal', profile.businessPostal || adminObj.businessPostal || '');
+            setVal('info-edit-payment-terms', profile.paymentTerms || '');
+        }
+
+        async function saveStoreMoreInfo(event) {
+            event.preventDefault();
+            const storeName = guestState.selectedShop;
+            if (!storeName) return;
+
+            if (!window.state.storeProfiles[storeName]) window.state.storeProfiles[storeName] = {};
+            const getVal = (id) => document.getElementById(id)?.value.trim() || '';
+
+            const updatedFields = {
+                aboutUs: getVal('info-edit-about'),
+                whatsapp: getVal('info-edit-whatsapp'),
+                whatsappNumber: getVal('info-edit-whatsapp'),
+                website: getVal('info-edit-website'),
+                websiteUrl: getVal('info-edit-website'),
+                facebook: getVal('info-edit-facebook'),
+                facebookUrl: getVal('info-edit-facebook'),
+                instagram: getVal('info-edit-instagram'),
+                instagramUrl: getVal('info-edit-instagram'),
+                tiktok: getVal('info-edit-tiktok'),
+                tiktokUrl: getVal('info-edit-tiktok'),
+                threads: getVal('info-edit-threads'),
+                threadsUrl: getVal('info-edit-threads'),
+                businessAddress: getVal('info-edit-address'),
+                businessCity: getVal('info-edit-city'),
+                businessState: getVal('info-edit-state'),
+                businessPostal: getVal('info-edit-postal'),
+                paymentTerms: getVal('info-edit-payment-terms'),
+                showLinksToGuests: true,
+                updatedAt: Date.now()
+            };
+
+            window.state.storeProfiles[storeName] = {
+                ...window.state.storeProfiles[storeName],
+                ...updatedFields
+            };
+
+            window.persistLocalCacheOnly();
+            window.renderMyStorePage();
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
+                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+            } else {
+                saveState();
+            }
+            showToast('Store More Info & Social Links saved & synced!', 'success');
+        }
 
         /* ===================================================================== */
         /* DEDICATED STORE STATUS REGISTRY (SURVIVES PAGE NAVIGATION & RELOADS)  */
@@ -1651,7 +3460,6 @@
                 !a.deleted && (a.businessName || '').trim().toLowerCase() === key
             ) || {};
 
-            // Pick whichever source has the newest timestamp so saved status never reverts to default
             const candidates = [];
             if (regEntry && typeof regEntry.isStoreOpen === 'boolean') {
                 candidates.push({ val: regEntry.isStoreOpen, ts: Number(regEntry.statusUpdatedAt || 1) });
@@ -1670,7 +3478,7 @@
                 candidates.sort((a, b) => b.ts - a.ts);
                 return candidates[0].val;
             }
-            return true; // Default Open only when never configured
+            return true;
         }
 
         function getSavedStoreHolidayNote(storeName) {
@@ -1780,10 +3588,8 @@
             const now = Date.now();
             const storeLower = storeName.trim().toLowerCase();
 
-            // 1. Write to dedicated status registry (never overwritten by partial state updates)
             writeStoreStatusRegistry(storeName, finalIsOpen, holidayNote, now);
 
-            // 2. Update window.state.storeSettings
             if (!window.state.storeSettings) window.state.storeSettings = {};
             window.state.storeSettings[storeName] = {
                 ...(window.state.storeSettings[storeName] || {}),
@@ -1792,7 +3598,6 @@
                 statusUpdatedAt: now
             };
 
-            // 3. Update window.state.storeProfiles
             if (!window.state.storeProfiles) window.state.storeProfiles = {};
             window.state.storeProfiles[storeName] = {
                 ...(window.state.storeProfiles[storeName] || {}),
@@ -1801,7 +3606,6 @@
                 statusUpdatedAt: now
             };
 
-            // 4. Update matching admins and currentAdmin
             (window.state.admins || []).forEach(a => {
                 if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === storeLower) {
                     a.isStoreOpen = finalIsOpen;
@@ -1815,7 +3619,6 @@
                 window.state.currentAdmin.statusUpdatedAt = now;
             }
 
-            // 5. Also update cmpos_active_account_context in localStorage so switching pages keeps it immediately
             try {
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 const ctx = ctxRaw ? JSON.parse(ctxRaw) : {};
@@ -2548,7 +4351,6 @@
                 }
             } catch (_) {}
 
-            // Hydrate from dedicated Store Status Registry so saved Open/Closed state is never lost
             try {
                 const reg = readStoreStatusRegistry();
                 Object.values(reg).forEach(entry => {
@@ -3191,7 +4993,7 @@
                     `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`
                 ).join('');
             }
-            if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo & Cover Photo above (file upload, URL link, or drag-to-reposition). Order submission is reserved for guests on guest.html.';
+            if (about) about.textContent = profile.aboutUs || 'Edit your Profile Photo, Cover Photo, Menu, Portfolio, Form & More Info below. Order submission is reserved for guests on guest/store.html.';
             if (catPill) {
                 catPill.textContent = adminObj.businessType || 'Storefront';
                 if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
@@ -3237,7 +5039,7 @@
                     const active = guestState.selectedCategory === cat;
                     return `
                         <button type="button" onclick="filterGuestCatalogCategory('${escapeHtml(cat)}')"
-                            class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                            class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
                             ${cat === 'ALL' ? 'All Items' : escapeHtml(cat)}
                         </button>
                     `;
@@ -3257,7 +5059,7 @@
             if (catalogGrid) {
                 if (!visibleItems.length) {
                     if (paginationWrap) paginationWrap.classList.add('hidden');
-                    catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No items listed yet for ${escapeHtml(storeName)}.</div>`;
+                    catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No items listed yet for ${escapeHtml(storeName)}. Use the form above to add your first item!</div>`;
                 } else {
                     const perPage = guestState.itemsPerPage || 8;
                     const totalPages = Math.max(1, Math.ceil(visibleItems.length / perPage));
@@ -3305,16 +5107,29 @@
                                 </div>
                             </div>
 
-                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pt-1.5 sm:pt-2 mt-1.5 sm:mt-2 border-t border-slate-100">
+                            <div class="flex flex-col gap-1 pt-1.5 sm:pt-2 mt-1.5 sm:mt-2 border-t border-slate-100">
                                 <span class="font-mono font-extrabold text-[9px] sm:text-xs text-slate-900 truncate">RM ${Number(item.price || 0).toFixed(2)}</span>
-                                <span class="px-1 sm:px-2 py-0.5 rounded sm:rounded-lg bg-slate-100 text-slate-500 text-[7px] sm:text-[10px] font-bold text-center select-none truncate">
-                                    Guest Only
-                                </span>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="startEditMenuItem('${escapeHtml(item.id)}')" title="Edit Item"
+                                        class="flex-1 py-1 px-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-[9px] sm:text-[10px] font-extrabold transition cursor-pointer inline-flex items-center justify-center gap-1">
+                                        <i class="fa-solid fa-pen"></i>
+                                        <span>Edit</span>
+                                    </button>
+                                    <button type="button" onclick="deleteMenuEditorItem('${escapeHtml(item.id)}', '${escapeHtml(item.name)}')" title="Delete Item"
+                                        class="py-1 px-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-[9px] sm:text-[10px] font-extrabold transition cursor-pointer">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </div>
                             </div>
                         </article>
                     `).join('');
                 }
             }
+
+            if (guestState.selectedSection === 'PORTFOLIO') renderStorePortfolioEditor();
+            if (guestState.selectedSection === 'FORM') renderStoreFormEditor();
+            if (guestState.selectedSection === 'INFO') renderStoreMoreInfoEditor();
+
             window.refreshActiveGuestDropdown();
         };
 
@@ -3493,6 +5308,7 @@
             pingPortalGuestPresence();
             startGuestPresenceHeartbeat();
             window.renderMyStorePage();
+            switchGuestStoreSection(guestState.selectedSection || 'MENU');
             window.refreshActiveGuestDropdown();
             window.renderChatMessages();
         });
