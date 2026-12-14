@@ -449,6 +449,22 @@
                     onSnapshot(storeMediaDocRef, (snap) => {
                         if (snap.exists() && !snap.metadata.hasPendingWrites) applyCloudPayload(snap.data());
                     }, () => {});
+
+                    if (storeProfilesColRef) {
+                        onSnapshot(storeProfilesColRef, (qs) => {
+                            const incomingProfiles = {};
+                            qs.forEach(d => {
+                                if (d.exists() && !d.metadata.hasPendingWrites) {
+                                    const data = d.data();
+                                    const key = data.businessName || data.storeName || d.id;
+                                    if (key) incomingProfiles[key] = data;
+                                }
+                            });
+                            if (Object.keys(incomingProfiles).length > 0) {
+                                applyCloudPayload({ storeProfiles: incomingProfiles });
+                            }
+                        }, () => {});
+                    }
                 } catch (_) {}
 
                 window.cmposCloud.ready = true;
@@ -1731,6 +1747,7 @@
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
         const ACTIVE_CONTEXT_KEY = 'cmpos_active_account_context';
+        const STORE_PROFILES_REGISTRY_KEY = 'cmpos_store_profiles_registry_v1';
         const PORTAL_PAGE_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
         const PRODUCTS_PAGE_URL = 'https://digitalpastel.github.io/cm-order/products.html';
@@ -2041,8 +2058,40 @@
             if (!mapObj || typeof mapObj !== 'object' || !storeName) return;
             const clean = String(storeName).trim();
             const lower = clean.toLowerCase();
+            const slug = slugifyStoreName(clean);
             mapObj[clean] = value;
             mapObj[lower] = value;
+            if (slug && slug !== lower) mapObj[slug] = value;
+        }
+
+        function readDedicatedStoreProfilesRegistry() {
+            try {
+                const raw = localStorage.getItem(STORE_PROFILES_REGISTRY_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch (_) {
+                return {};
+            }
+        }
+
+        function writeDedicatedStoreProfileToRegistry(storeName, profileObj) {
+            if (!storeName || !profileObj) return;
+            try {
+                const reg = readDedicatedStoreProfilesRegistry();
+                setStoreMapEntryCaseInsensitive(reg, storeName, profileObj);
+                localStorage.setItem(STORE_PROFILES_REGISTRY_KEY, JSON.stringify(reg));
+            } catch (_) {}
+        }
+
+        function buildFormattedFullAddress(prof) {
+            if (!prof || typeof prof !== 'object') return '';
+            const parts = [
+                prof.address,
+                prof.postalCode,
+                prof.city,
+                prof.state,
+                prof.region
+            ].map(v => String(v || '').trim()).filter(Boolean);
+            return parts.join(', ');
         }
 
         function getAllPublicMerchantStores() {
@@ -2110,6 +2159,12 @@
             const storeName = getCurrentStoreName();
             const ownerKey = normalizeAccountKey(user);
             const storeProfile = getStoreMapEntry(window.state?.storeProfiles, storeName) || {};
+            const paymentMethods = Array.isArray(storeProfile.paymentMethods) && storeProfile.paymentMethods.length
+                ? storeProfile.paymentMethods
+                : (storeProfile.paymentMethod ? [storeProfile.paymentMethod] : ['Cash (pay at counter)']);
+            const skillCertificates = Array.isArray(storeProfile.skillCertificates)
+                ? storeProfile.skillCertificates
+                : (storeProfile.skillCertificate ? [storeProfile.skillCertificate] : []);
             try {
                 localStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify({
                     ownerKey,
@@ -2118,11 +2173,42 @@
                     accessLevel: user?.accessLevel || 'ADMIN',
                     activeStoreName: storeName,
                     halalStatus: storeProfile.halalStatus || '',
-                    storeProfile,
+                    ssmNo: storeProfile.ssmNo || '',
+                    regNo: storeProfile.regNo || '',
+                    skillCertificates,
+                    skillCertificate: skillCertificates[0] || null,
+                    paymentMethods,
+                    paymentTerms: storeProfile.paymentTerms || '',
+                    businessHours: storeProfile.businessHours || {},
+                    businessHoursNote: storeProfile.businessHoursNote || '',
+                    address: storeProfile.address || '',
+                    city: storeProfile.city || '',
+                    state: storeProfile.state || '',
+                    region: storeProfile.region || '',
+                    postalCode: storeProfile.postalCode || '',
+                    fullAddress: storeProfile.fullAddress || buildFormattedFullAddress(storeProfile),
+                    coordinates: storeProfile.coordinates || '',
+                    googleMapsUrl: storeProfile.googleMapsUrl || '',
+                    storeProfile: {
+                        ...storeProfile,
+                        ssmNo: storeProfile.ssmNo || '',
+                        regNo: storeProfile.regNo || '',
+                        skillCertificates,
+                        skillCertificate: skillCertificates[0] || null
+                    },
                     ownedStores: getActiveMerchantStores(),
                     updatedAt: Date.now()
                 }));
             } catch (_) {}
+            if (storeName && storeProfile && Object.keys(storeProfile).length > 0) {
+                writeDedicatedStoreProfileToRegistry(storeName, {
+                    ...storeProfile,
+                    ssmNo: storeProfile.ssmNo || '',
+                    regNo: storeProfile.regNo || '',
+                    skillCertificates,
+                    skillCertificate: skillCertificates[0] || null
+                });
+            }
         }
 
         function loadSavedState() {
@@ -2152,6 +2238,19 @@
                         };
                     }
                 }
+
+                // Merge dedicated store_profiles registry so saved Edit Store settings never revert
+                const regProfiles = readDedicatedStoreProfilesRegistry();
+                if (regProfiles && typeof regProfiles === 'object') {
+                    Object.entries(regProfiles).forEach(([k, regProf]) => {
+                        if (!regProf || typeof regProf !== 'object') return;
+                        const existing = getStoreMapEntry(window.state.storeProfiles, k) || {};
+                        if ((regProf.updatedAt || 0) >= (existing.updatedAt || 0)) {
+                            setStoreMapEntryCaseInsensitive(window.state.storeProfiles, k, { ...existing, ...regProf });
+                        }
+                    });
+                }
+
                 const ctxRaw = localStorage.getItem(ACTIVE_CONTEXT_KEY);
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
@@ -2172,11 +2271,13 @@
                         }
                         if (ctx.activeStoreName && ctx.storeProfile && typeof ctx.storeProfile === 'object') {
                             const prev = getStoreMapEntry(window.state.storeProfiles, ctx.activeStoreName) || {};
-                            setStoreMapEntryCaseInsensitive(window.state.storeProfiles, ctx.activeStoreName, {
-                                ...prev,
-                                ...ctx.storeProfile,
-                                ...(ctx.halalStatus ? { halalStatus: ctx.halalStatus } : {})
-                            });
+                            if ((ctx.storeProfile.updatedAt || ctx.updatedAt || 0) >= (prev.updatedAt || 0)) {
+                                setStoreMapEntryCaseInsensitive(window.state.storeProfiles, ctx.activeStoreName, {
+                                    ...prev,
+                                    ...ctx.storeProfile,
+                                    ...(ctx.halalStatus ? { halalStatus: ctx.halalStatus } : {})
+                                });
+                            }
                         }
                     }
                 }
@@ -2624,9 +2725,17 @@
             const storeAdminRec = (window.state.admins || []).find(a =>
                 !a.deleted && (a.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
             ) || user;
-            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            const regProfiles = readDedicatedStoreProfilesRegistry();
+            const profile = {
+                ...(storeAdminRec.storeProfile || {}),
+                ...(getStoreMapEntry(window.state.storeProfiles, storeName) || {}),
+                ...(getStoreMapEntry(regProfiles, storeName) || {})
+            };
 
             document.getElementById('es-business-name').value = storeName;
+            document.getElementById('es-account-username').value = storeAdminRec.username || user.username || '';
+            document.getElementById('es-account-email').value = storeAdminRec.email || user.email || '';
+
             // Populate SSM, Reg No, Skill Certificates & Halal Status
             document.getElementById('es-ssm-no').value = profile.ssmNo || storeAdminRec.ssmNo || '';
             document.getElementById('es-reg-no').value = profile.regNo || storeAdminRec.regNo || '';
@@ -2701,10 +2810,12 @@
             document.getElementById('es-business-coords').value = coords;
 
             document.getElementById('es-about-us').value = profile.aboutUs || '';
-            const savedPayMethods = Array.isArray(profile.paymentMethods)
+            const savedPayMethods = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
                 ? profile.paymentMethods
                 : (profile.paymentMethod ? [profile.paymentMethod] : ['Cash (pay at counter)']);
-            document.querySelectorAll('input[name="es-payment-methods"]').forEach(cb => { cb.checked = savedPayMethods.includes(cb.value); });
+            document.querySelectorAll('input[name="es-payment-methods"]').forEach(cb => {
+                cb.checked = savedPayMethods.includes(cb.value);
+            });
             document.getElementById('es-payment-terms').value = profile.paymentTerms || '';
             document.getElementById('es-show-links-guest').checked = profile.showLinksToGuests !== false;
             renderWebsiteLinksList('es-website-links-list', profile.websiteLinks || []);
@@ -2780,8 +2891,12 @@
                 updatedFields.serviceModes = serviceModes.length ? serviceModes : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
             }
 
-            const selectedPaymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked')).map(c => c.value);
+            // Collect ALL ticked Payment Methods (supports 1 or multiple boxes ticked)
+            const selectedPaymentMethods = Array.from(document.querySelectorAll('input[name="es-payment-methods"]:checked'))
+                .map(c => c.value.trim())
+                .filter(Boolean);
             const finalPaymentMethods = selectedPaymentMethods.length ? selectedPaymentMethods : ['Cash (pay at counter)'];
+
             const websiteLinks = collectWebsiteLinksFromContainer('es-website-links-list');
             const socialMedia = {
                 instagram: document.getElementById('es-social-instagram')?.value.trim() || '',
@@ -2792,36 +2907,86 @@
                 whatsapp: document.getElementById('es-social-whatsapp')?.value.trim() || ''
             };
 
+            const address = document.getElementById('es-business-address')?.value.trim() || '';
+            const city = document.getElementById('es-business-city')?.value.trim() || '';
+            const state = document.getElementById('es-business-state')?.value.trim() || '';
+            const region = document.getElementById('es-business-region')?.value.trim() || '';
+            const postalCode = document.getElementById('es-business-postal')?.value.trim() || '';
+            const coordinates = document.getElementById('es-business-coords')?.value.trim() || '3.147800, 101.711300';
+            const businessHours = collectBusinessHoursFromModal();
+            const businessHoursNote = document.getElementById('es-business-hours-note')?.value.trim() || '';
+
             const finalStoreName = updatedFields.businessName;
             const prevProfile = getStoreMapEntry(window.state.storeProfiles, oldStore) || {};
+            const nowTs = Date.now();
+
             const nextProfile = {
                 ...prevProfile,
                 businessName: finalStoreName,
                 storeName: finalStoreName,
+                industry: updatedFields.industry || prevProfile.industry || '',
+                industryName: updatedFields.industryName || prevProfile.industryName || '',
+                jobRole: updatedFields.jobRole || prevProfile.jobRole || '',
+                businessType: updatedFields.businessType || prevProfile.businessType || 'F&B',
+                merchantTypes: updatedFields.merchantTypes || prevProfile.merchantTypes || ['Physical Merchant'],
+                serviceModes: updatedFields.serviceModes || prevProfile.serviceModes || ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'],
                 halalStatus,
                 ssmNo,
                 regNo,
                 skillCertificates: savedCerts,
                 skillCertificate: primaryCert,
-                businessHours: collectBusinessHoursFromModal(),
-                businessHoursNote: document.getElementById('es-business-hours-note')?.value.trim() || '',
-                address: document.getElementById('es-business-address')?.value.trim() || '',
-                city: document.getElementById('es-business-city')?.value.trim() || '',
-                state: document.getElementById('es-business-state')?.value.trim() || '',
-                region: document.getElementById('es-business-region')?.value.trim() || '',
-                postalCode: document.getElementById('es-business-postal')?.value.trim() || '',
-                coordinates: document.getElementById('es-business-coords')?.value.trim() || '3.147800, 101.711300',
+                businessHours,
+                operatingHours: businessHours,
+                businessHoursNote,
+                address,
+                businessAddress: address,
+                city,
+                state,
+                region,
+                postalCode,
+                fullAddress: buildFormattedFullAddress({ address, postalCode, city, state, region }),
+                coordinates,
+                locationPin: coordinates,
+                googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`,
                 aboutUs: document.getElementById('es-about-us').value.trim(),
                 paymentMethods: finalPaymentMethods,
-                paymentMethod: finalPaymentMethods[0],
+                paymentMethod: finalPaymentMethods.join(', '),
                 paymentTerms: document.getElementById('es-payment-terms').value.trim(),
                 showLinksToGuests: Boolean(document.getElementById('es-show-links-guest')?.checked),
                 websiteLinks,
                 socialMedia,
-                updatedAt: Date.now()
+                updatedAt: nowTs
             };
 
             setStoreMapEntryCaseInsensitive(window.state.storeProfiles, finalStoreName, nextProfile);
+            writeDedicatedStoreProfileToRegistry(finalStoreName, nextProfile);
+
+            if (!window.state.storeSettings || typeof window.state.storeSettings !== 'object') {
+                window.state.storeSettings = {};
+            }
+            const prevSetting = getStoreMapEntry(window.state.storeSettings, oldStore) || {};
+            setStoreMapEntryCaseInsensitive(window.state.storeSettings, finalStoreName, {
+                ...prevSetting,
+                businessName: finalStoreName,
+                halalStatus,
+                ssmNo,
+                regNo,
+                skillCertificates: savedCerts,
+                skillCertificate: primaryCert,
+                paymentMethods: finalPaymentMethods,
+                paymentTerms: nextProfile.paymentTerms,
+                businessHours,
+                businessHoursNote,
+                address,
+                city,
+                state,
+                region,
+                postalCode,
+                fullAddress: nextProfile.fullAddress,
+                coordinates,
+                googleMapsUrl: nextProfile.googleMapsUrl,
+                updatedAt: nowTs
+            });
 
             if (oldStore !== finalStoreName) {
                 if (window.state.storeLogos?.[oldStore]) setStoreMapEntryCaseInsensitive(window.state.storeLogos, finalStoreName, window.state.storeLogos[oldStore]);
@@ -2837,7 +3002,17 @@
             }
 
             if (window.state.currentAdmin) {
-                Object.assign(window.state.currentAdmin, updatedFields, { storeProfile: nextProfile });
+                Object.assign(window.state.currentAdmin, updatedFields, {
+                    paymentMethods: finalPaymentMethods,
+                    businessHours,
+                    address,
+                    city,
+                    state,
+                    region,
+                    postalCode,
+                    coordinates,
+                    storeProfile: nextProfile
+                });
                 if (Array.isArray(window.state.currentAdmin.ownedStores)) {
                     window.state.currentAdmin.ownedStores = window.state.currentAdmin.ownedStores.map(s => s === oldStore ? finalStoreName : s);
                 }
@@ -2846,11 +3021,29 @@
                     !a.deleted && (a.businessName === oldStore || a.businessName === finalStoreName) && (a.username || '').toLowerCase() === uname
                 );
                 if (adminRecord) {
-                    Object.assign(adminRecord, updatedFields, { storeProfile: nextProfile });
+                    Object.assign(adminRecord, updatedFields, {
+                        paymentMethods: finalPaymentMethods,
+                        businessHours,
+                        address,
+                        city,
+                        state,
+                        region,
+                        postalCode,
+                        coordinates,
+                        storeProfile: nextProfile
+                    });
                 } else {
                     window.state.admins.push({
                         ...window.state.currentAdmin,
                         ...updatedFields,
+                        paymentMethods: finalPaymentMethods,
+                        businessHours,
+                        address,
+                        city,
+                        state,
+                        region,
+                        postalCode,
+                        coordinates,
                         storeProfile: nextProfile,
                         deleted: false
                     });
@@ -2860,13 +3053,31 @@
                     !a.deleted && (a.businessName === oldStore || a.businessName === finalStoreName)
                 );
                 if (adminRecord) {
-                    Object.assign(adminRecord, updatedFields, { storeProfile: nextProfile });
+                    Object.assign(adminRecord, updatedFields, {
+                        paymentMethods: finalPaymentMethods,
+                        businessHours,
+                        address,
+                        city,
+                        state,
+                        region,
+                        postalCode,
+                        coordinates,
+                        storeProfile: nextProfile
+                    });
                 } else {
                     window.state.admins.push({
                         username: slugifyStoreName(finalStoreName),
                         email: '',
                         accessLevel: 'ADMIN',
                         ...updatedFields,
+                        paymentMethods: finalPaymentMethods,
+                        businessHours,
+                        address,
+                        city,
+                        state,
+                        region,
+                        postalCode,
+                        coordinates,
                         storeProfile: nextProfile,
                         deleted: false
                     });
@@ -2883,7 +3094,7 @@
 
             closeEditStoreModal();
             renderAdminDashboard();
-            showToast('Store settings, hours, map & Halal status saved!', 'success');
+            showToast(`Saved! (SSM/Reg, ${savedCerts.length} cert${savedCerts.length === 1 ? '' : 's'}, ${finalPaymentMethods.length} payment method${finalPaymentMethods.length > 1 ? 's' : ''}, hours & address synced)`, 'success');
         }
 
         function toggleStoreDropdownMenu(e) {
@@ -3971,7 +4182,7 @@
         };
 
         window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY || e.key === ACTIVE_CONTEXT_KEY) {
+            if (e.key === STORAGE_KEY || e.key === ACTIVE_CONTEXT_KEY || e.key === STORE_PROFILES_REGISTRY_KEY) {
                 loadSavedState();
                 renderAdminDashboard();
             }
