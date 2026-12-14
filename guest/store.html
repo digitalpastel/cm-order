@@ -506,7 +506,7 @@
                                     ...(window.state.storeProfiles[bName] || {}),
                                     coverPhoto: cover,
                                     bannerUrl: cover,
-                                    ...(coverPos ? { coverPosition: coverPos } : {})
+                                    ...(coverPos ? { coverPosition: pos } : {})
                                 };
                             } else if (coverPos) {
                                 window.state.storeDecorations[bName] = {
@@ -1144,11 +1144,15 @@
                                 <div id="guest-store-meta-badges" class="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] font-semibold text-slate-600"></div>
                             </div>
 
-                            <!-- View Menu / View Portfolio / View Form / More Action Buttons -->
+                            <!-- View Menu / View Product / View Portfolio / View Form / More Info Action Buttons -->
                             <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                                 <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')"
                                     class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
                                     <i class="fa-solid fa-utensils"></i> <span id="guest-tab-label-MENU">View Menu</span>
+                                </button>
+                                <button type="button" id="guest-tab-btn-PRODUCT" onclick="switchGuestStoreSection('PRODUCT')"
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
+                                    <i class="fa-solid fa-bag-shopping"></i> <span id="guest-tab-label-PRODUCT">View Product</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')"
                                     class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
@@ -2499,12 +2503,23 @@
         };
 
         function switchGuestStoreSection(sectionKey) {
+            const prevSection = guestState.activeSection;
             guestState.activeSection = sectionKey;
-            ['MENU', 'PORTFOLIO', 'FORM', 'INFO'].forEach(sec => {
-                const panel = sec === 'MENU'
-                    ? document.getElementById('guest-section-MENU-WRAP')
-                    : document.getElementById(`guest-section-${sec}`);
+            if (prevSection !== sectionKey) {
+                guestState.selectedCategory = 'ALL';
+                guestState.currentPage = 1;
+            }
+
+            const isCatalogTab = sectionKey === 'MENU' || sectionKey === 'PRODUCT';
+            const catalogPanel = document.getElementById('guest-section-MENU-WRAP');
+            if (catalogPanel) catalogPanel.classList.toggle('hidden', !isCatalogTab);
+
+            ['PORTFOLIO', 'FORM', 'INFO'].forEach(sec => {
+                const panel = document.getElementById(`guest-section-${sec}`);
                 if (panel) panel.classList.toggle('hidden', sec !== sectionKey);
+            });
+
+            ['MENU', 'PRODUCT', 'PORTFOLIO', 'FORM', 'INFO'].forEach(sec => {
                 const btn = document.getElementById(`guest-tab-btn-${sec}`);
                 if (btn) {
                     btn.className = sec === sectionKey
@@ -2512,9 +2527,15 @@
                         : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer';
                 }
             });
+
+            if (prevSection !== sectionKey && isCatalogTab) {
+                window.renderStorefrontPage();
+                return;
+            }
+
             const catPills = document.getElementById('guest-category-pills');
             if (catPills) {
-                catPills.classList.toggle('hidden', sectionKey !== 'MENU' || !catPills.innerHTML.trim());
+                catPills.classList.toggle('hidden', !isCatalogTab || !catPills.innerHTML.trim());
             }
         }
 
@@ -2780,11 +2801,25 @@
             const holidayNote = String(settings.holidayNote || profile.holidayNote || adminObj.holidayNote || '').trim();
             guestState.isOpen = isOpen;
 
+            const menuTabBtn = document.getElementById('guest-tab-btn-MENU');
+            const productTabBtn = document.getElementById('guest-tab-btn-PRODUCT');
             const menuTabLabel = document.getElementById('guest-tab-label-MENU');
-            if (menuTabLabel) {
-                if (displayMode === 'PRODUCT_ONLY') menuTabLabel.textContent = 'View Products';
-                else if (displayMode === 'MENU_ONLY') menuTabLabel.textContent = 'View Menu';
-                else menuTabLabel.textContent = 'View Menu & Products';
+            const productTabLabel = document.getElementById('guest-tab-label-PRODUCT');
+
+            if (menuTabLabel) menuTabLabel.textContent = 'View Menu';
+            if (productTabLabel) productTabLabel.textContent = 'View Product';
+
+            if (displayMode === 'PRODUCT_ONLY') {
+                menuTabBtn?.classList.add('hidden');
+                productTabBtn?.classList.remove('hidden');
+                if (guestState.activeSection === 'MENU') guestState.activeSection = 'PRODUCT';
+            } else if (displayMode === 'MENU_ONLY') {
+                menuTabBtn?.classList.remove('hidden');
+                productTabBtn?.classList.add('hidden');
+                if (guestState.activeSection === 'PRODUCT') guestState.activeSection = 'MENU';
+            } else {
+                menuTabBtn?.classList.remove('hidden');
+                productTabBtn?.classList.remove('hidden');
             }
 
             if (heading) heading.textContent = storeName;
@@ -3036,17 +3071,13 @@
                     image: extractItemImageSrc(p, storeName)
                 }));
 
-            let combined = [];
-            if (displayMode === 'MENU_ONLY') {
-                combined = [...menuItems];
-            } else if (displayMode === 'PRODUCT_ONLY') {
-                combined = [...skuItems];
-            } else {
-                combined = [...menuItems, ...skuItems];
-            }
+            const activeSec = guestState.activeSection || 'MENU';
+            const isProductView = activeSec === 'PRODUCT';
+            const isCatalogSection = activeSec === 'MENU' || activeSec === 'PRODUCT';
+            let combined = isProductView ? [...skuItems] : [...menuItems];
 
             if (catContainer) {
-                if (!combined.length || guestState.activeSection !== 'MENU') {
+                if (!combined.length || !isCatalogSection) {
                     catContainer.innerHTML = '';
                     catContainer.classList.add('hidden');
                 } else {
@@ -3076,20 +3107,22 @@
             if (catalogGrid) {
                 if (!combined.length) {
                     if (paginationWrap) paginationWrap.classList.add('hidden');
+                    const emptyTitle = isProductView ? 'No Products Applied Yet' : 'No Menu Items Applied Yet';
+                    const emptyDesc = isProductView
+                        ? `<strong>${escapeHtml(storeName)}</strong> has not applied any products to their storefront yet.`
+                        : `<strong>${escapeHtml(storeName)}</strong> has not applied any menu items to their storefront yet.`;
                     catalogGrid.innerHTML = `
                         <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
                             <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
-                                <i class="fa-solid fa-store-slash"></i>
+                                <i class="fa-solid ${isProductView ? 'fa-bag-shopping' : 'fa-utensils'}"></i>
                             </div>
-                            <h4 class="font-extrabold text-sm text-slate-800">No Items Applied Yet</h4>
-                            <p class="text-xs text-slate-500 max-w-md mx-auto">
-                                <strong>${escapeHtml(storeName)}</strong> has not applied any items to their storefront yet.
-                            </p>
+                            <h4 class="font-extrabold text-sm text-slate-800">${emptyTitle}</h4>
+                            <p class="text-xs text-slate-500 max-w-md mx-auto">${emptyDesc}</p>
                         </div>
                     `;
                 } else if (!visibleItems.length) {
                     if (paginationWrap) paginationWrap.classList.add('hidden');
-                    catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No items found in this category for ${escapeHtml(storeName)}.</div>`;
+                    catalogGrid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs text-slate-500">No ${isProductView ? 'products' : 'menu items'} found in this category for ${escapeHtml(storeName)}.</div>`;
                 } else {
                     const perPage = guestState.itemsPerPage || 8;
                     const totalPages = Math.max(1, Math.ceil(visibleItems.length / perPage));
