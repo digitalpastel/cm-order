@@ -238,6 +238,9 @@
                         if (Array.isArray(data.skuProducts)) {
                             window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
                         }
+                        if (typeof window.migrateMisplacedCatalogRecords === 'function') {
+                            window.migrateMisplacedCatalogRecords();
+                        }
                         if (Array.isArray(data.orders)) {
                             const deletedSet = new Set(Array.isArray(window.state.deletedOrderNumbers) ? window.state.deletedOrderNumbers : []);
                             const mergedOrders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
@@ -2648,6 +2651,8 @@
                     }
                 }
 
+                migrateMisplacedCatalogRecords();
+
                 const regProfiles = readDedicatedStoreProfilesRegistry();
                 if (regProfiles && typeof regProfiles === 'object') {
                     Object.entries(regProfiles).forEach(([k, regProf]) => {
@@ -2709,6 +2714,45 @@
                 window.cmposCloud.save();
             }
         }
+
+        function isProductRecord(item) {
+            if (!item || typeof item !== 'object') return false;
+            const idStr = String(item.id || '').trim().toLowerCase();
+            if (idStr.startsWith('prod_') || idStr.startsWith('prod-')) return true;
+            if (item.itemType === 'PRODUCT' || item.catalogType === 'PRODUCT' || item.isProduct === true) return true;
+            if (item.skuCode || item.barcode || item.quantityType || item.sellPrice !== undefined || item.storePrice !== undefined) return true;
+            return false;
+        }
+
+        function migrateMisplacedCatalogRecords() {
+            if (!window.state) return;
+            const currentMenus = Array.isArray(window.state.menuItems) ? window.state.menuItems : [];
+            const currentProds = Array.isArray(window.state.skuProducts) ? window.state.skuProducts : [];
+            const trueMenus = [];
+            const prodMap = new Map(currentProds.map(p => [p.id, p]));
+
+            currentMenus.forEach(item => {
+                if (!item) return;
+                if (isProductRecord(item)) {
+                    const normalizedProd = {
+                        ...item,
+                        sellPrice: Number(item.sellPrice ?? item.price ?? 0),
+                        storePrice: Number(item.storePrice ?? item.sellPrice ?? item.price ?? 0),
+                        stock: Number(item.stock ?? item.qty ?? 0),
+                        skuCode: item.skuCode || item.sku || `SKU-${String(item.id || Date.now()).slice(-6)}`
+                    };
+                    if (!prodMap.has(normalizedProd.id)) {
+                        prodMap.set(normalizedProd.id, normalizedProd);
+                    }
+                } else {
+                    trueMenus.push(item);
+                }
+            });
+
+            window.state.menuItems = trueMenus;
+            window.state.skuProducts = Array.from(prodMap.values());
+        }
+        window.migrateMisplacedCatalogRecords = migrateMisplacedCatalogRecords;
 
         function setGuestLanguage(lang) {
             window.state.lang = lang;
@@ -3102,7 +3146,7 @@
             const storeName = getCurrentStoreName();
             const storeLower = storeName.trim().toLowerCase();
             const storeMenus = (window.state.menuItems || []).filter(m =>
-                !m.deleted && (m.businessName || '').trim().toLowerCase() === storeLower
+                !m.deleted && !isProductRecord(m) && (m.businessName || '').trim().toLowerCase() === storeLower
             );
 
             // Render Category Filter Pills
@@ -5017,7 +5061,7 @@
 
             // Update Menu & Product Badges
             const storeMenus = (window.state.menuItems || []).filter(m =>
-                !m.deleted && (m.businessName || '').trim().toLowerCase() === storeLower
+                !m.deleted && !isProductRecord(m) && (m.businessName || '').trim().toLowerCase() === storeLower
             );
             const storeProds = (window.state.skuProducts || []).filter(p =>
                 !p.deleted && (p.businessName || '').trim().toLowerCase() === storeLower
