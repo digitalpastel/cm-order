@@ -98,7 +98,7 @@
         let cloudDocRef = null;             // Vault 1: cmpos_cloud/global_state
         let usersCollectionRef = null;      // Vault 2: cmpos_accounts
         let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
-        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition, isOpen, More Info)
+        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition, isStoreOpen, catalogDisplayMode, More Info)
         let productImagesColRef = null;     // Vault 5: product_images (item & store image mapping)
 
         let chatThreadsCollectionRef = null;
@@ -127,7 +127,13 @@
             if (!remoteMap || typeof remoteMap !== 'object') return out;
             Object.entries(remoteMap).forEach(([key, val]) => {
                 if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
-                    out[key] = { ...out[key], ...val };
+                    const localTs = Number(out[key].statusUpdatedAt || out[key].updatedAt || 0);
+                    const remoteTs = Number(val.statusUpdatedAt || val.updatedAt || 0);
+                    if (localTs > 0 && remoteTs > 0 && localTs > remoteTs) {
+                        out[key] = { ...val, ...out[key] };
+                    } else {
+                        out[key] = { ...out[key], ...val };
+                    }
                 } else if (val !== undefined && val !== null && val !== '') {
                     const cleaned = typeof val === 'string' ? sanitizeMediaUrl(val) : val;
                     if (cleaned !== '') out[key] = cleaned;
@@ -323,7 +329,8 @@
                                 if (parsedOpen !== null) {
                                     window.state.storeSettings[sKey] = {
                                         ...(window.state.storeSettings[sKey] || {}),
-                                        isOpen: parsedOpen
+                                        isOpen: parsedOpen,
+                                        isStoreOpen: parsedOpen
                                     };
                                 }
                             });
@@ -397,7 +404,10 @@
                             if (accOpenVal !== null) {
                                 window.state.storeSettings[bName] = {
                                     ...(window.state.storeSettings[bName] || {}),
-                                    isOpen: accOpenVal
+                                    isOpen: accOpenVal,
+                                    isStoreOpen: accOpenVal,
+                                    holidayNote: acc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || ''),
+                                    statusUpdatedAt: Number(acc.statusUpdatedAt || acc.updatedAt || Date.now())
                                 };
                             }
 
@@ -470,7 +480,8 @@
                             if (mediaOpenVal !== null) {
                                 window.state.storeSettings[bName] = {
                                     ...(window.state.storeSettings[bName] || {}),
-                                    isOpen: mediaOpenVal
+                                    isOpen: mediaOpenVal,
+                                    isStoreOpen: mediaOpenVal
                                 };
                             }
 
@@ -518,7 +529,7 @@
                     }
                 };
 
-                // Vault 4 Applier: store_profiles (includes isOpen, catalogDisplayMode, SSM, Reg No, Certificates, Hours, Location)
+                // Vault 4 Applier: store_profiles (includes isStoreOpen, catalogDisplayMode, portfolioItems, roleFormFields, SSM, Reg No, Certificates, Hours, Location)
                 const applyStoreProfilesDocsPayload = (profileDocs) => {
                     if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -538,7 +549,9 @@
                                 window.state.storeSettings[bName] = {
                                     ...(window.state.storeSettings[bName] || {}),
                                     isOpen: profOpenVal,
-                                    holidayNote: pDoc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
+                                    isStoreOpen: profOpenVal,
+                                    holidayNote: pDoc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || ''),
+                                    statusUpdatedAt: Number(pDoc.statusUpdatedAt || pDoc.updatedAt || Date.now())
                                 };
                             }
 
@@ -1106,7 +1119,12 @@
                                         <div id="guest-store-social-icons" class="hidden flex items-center flex-wrap gap-1.5"></div>
                                     </div>
                                 </div>
-                                <div class="pt-11 sm:pt-13 shrink-0">
+                                <div class="pt-11 sm:pt-13 shrink-0 flex items-center gap-1.5">
+                                    <!-- Icon-Only Share Store Profile Button (Copies & Shares Direct Store URL from home.html) -->
+                                    <button type="button" id="btn-share-store-profile" onclick="openShareStoreProfileModal()" aria-label="Share Store Profile" title="Share Store Profile"
+                                        class="w-8 h-8 rounded-full bg-slate-100 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200 hover:border-emerald-600 inline-flex items-center justify-center transition-all shadow-2xs cursor-pointer">
+                                        <i class="fa-solid fa-share-nodes text-xs"></i>
+                                    </button>
                                     <span id="guest-store-category-pill" class="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-2xs whitespace-nowrap">Storefront</span>
                                 </div>
                             </div>
@@ -1168,18 +1186,19 @@
                         </div>
                     </div>
 
-                    <!-- SECTION 2: PORTFOLIO & WORK SHOWCASE -->
+                    <!-- SECTION 2: PORTFOLIO & WORK SHOWCASE (SYNCED WITH mystore.html CAROUSEL/GRID & SIZES) -->
                     <div id="guest-section-PORTFOLIO" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h4 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
                                 <i class="fa-solid fa-images text-purple-600"></i>
                                 <span>Portfolio &amp; Work Showcase</span>
                             </h4>
+                            <span id="guest-portfolio-mode-pill" class="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-extrabold">Showcase</span>
                         </div>
                         <div id="guest-portfolio-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
                     </div>
 
-                    <!-- SECTION 3: ROLE-TAILORED GUEST INTAKE / BOOKING FORM -->
+                    <!-- SECTION 3: ROLE-TAILORED GUEST INTAKE / BOOKING FORM (SYNCED WITH mystore.html) -->
                     <div id="guest-section-FORM" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
                         <div class="border-b border-slate-100 pb-3">
                             <h4 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
@@ -1226,10 +1245,11 @@
                                 <label for="guest-order-type-select" class="block font-bold text-slate-700 mb-1">Order / Service Mode *</label>
                                 <select id="guest-order-type-select" onchange="handleGuestOrderTypeChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:border-emerald-500">
                                     <option value="Dine In">Dine In</option>
-                                    <option value="Walk In">Walk In</option>
-                                    <option value="Takeaway">Takeaway</option>
+                                    <option value="Take Away">Take Away</option>
                                     <option value="COD Delivery">COD Delivery</option>
-                                    <option value="Booking">Booking</option>
+                                    <option value="Shipping">Shipping</option>
+                                    <option value="Online Ordering">Online Ordering</option>
+                                    <option value="Event Hosting">Event Hosting</option>
                                 </select>
                             </div>
 
@@ -1239,7 +1259,7 @@
                             </div>
 
                             <div id="guest-cod-address-wrap" class="hidden">
-                                <label for="guest-cod-address" class="block font-bold text-amber-900 mb-1">COD Delivery Address *</label>
+                                <label id="guest-delivery-address-label" for="guest-cod-address" class="block font-bold text-amber-900 mb-1">Delivery Address *</label>
                                 <textarea id="guest-cod-address" rows="2" placeholder="Enter full delivery address &amp; phone..." class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 font-semibold outline-none"></textarea>
                             </div>
 
@@ -1295,6 +1315,50 @@
                 </div>
             </div>
         </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- SHARE STORE PROFILE MODAL (GUEST COPY LINK & SHARE ONLY)              -->
+    <!-- ===================================================================== -->
+    <div id="modal-share-store-profile" onclick="if (event.target === this) closeShareStoreProfileModal()" class="hidden fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xs shrink-0">
+                        <i class="fa-solid fa-share-nodes"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h4 class="font-extrabold text-sm text-slate-900 truncate">Share Store Profile</h4>
+                        <p id="share-store-modal-subtitle" class="text-[11px] text-slate-500 truncate">Copy link or share this store</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeShareStoreProfileModal()" aria-label="Close Share Modal"
+                    class="w-8 h-8 rounded-full bg-white hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-3.5 text-xs">
+                <div class="space-y-1.5">
+                    <label for="guest-share-store-url-input" class="block font-bold text-slate-700">Direct Store Link</label>
+                    <input type="text" id="guest-share-store-url-input" readonly
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800 outline-none select-all">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button type="button" onclick="copyGuestStoreProfileLink()"
+                        class="py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer">
+                        <i class="fa-regular fa-copy"></i>
+                        <span>Copy Link</span>
+                    </button>
+                    <button type="button" onclick="nativeShareGuestStoreProfile()"
+                        class="py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer">
+                        <i class="fa-solid fa-share-from-square"></i>
+                        <span>Share</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- ===================================================================== -->
@@ -1434,6 +1498,7 @@
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_DIRECTORY_URL = 'https://digitalpastel.github.io/cm-order/guest.html';
         const MYSTORE_EDITOR_URL = 'https://digitalpastel.github.io/cm-order/mystore.html';
+        const STOREFRONT_BASE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
         const WEEKDAYS_LIST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -1556,12 +1621,10 @@
         /* ===================================================================== */
         function isAuthenticatedAdminOrStaffSession() {
             const urlParams = new URLSearchParams(window.location.search);
-            // If URL explicitly flags guest mode (?guest=1 or ?role=guest), never show admin bar
             if (urlParams.get('guest') === '1' || urlParams.get('role') === 'guest') {
                 return false;
             }
 
-            // Check active logged-in account in window.state.currentAdmin
             const cur = window.state?.currentAdmin;
             if (cur && !cur.deleted && (cur.username || cur.email)) {
                 const lvl = String(cur.accessLevel || '').toUpperCase();
@@ -1570,7 +1633,6 @@
                 }
             }
 
-            // Also check active account context saved by portal.html / home.html / mystore.html
             try {
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
@@ -1679,7 +1741,7 @@
             }
 
             const params = new URLSearchParams(window.location.search);
-            const explicitShop = (params.get('shop') || params.get('store') || '').trim();
+            const explicitShop = (params.get('shop') || params.get('store') || params.get('s') || '').trim();
             if (explicitShop) return explicitShop;
 
             const firstSegment = rawSearch.split('&')[0];
@@ -1718,7 +1780,6 @@
 
         window.registerCurrentGuestPresence = function (syncCloud = false) {
             if (!window.state) return;
-            // Do not register Admin/Staff previewers as active guests
             if (isAuthenticatedAdminOrStaffSession()) return;
 
             if (!Array.isArray(window.state.activeGuests)) window.state.activeGuests = [];
@@ -1970,7 +2031,7 @@
             if (!src || typeof src !== 'object') return null;
 
             const directTrueKeys = [
-                'isOpen', 'storeOpen', 'isStoreOpen', 'open', 'shopOpen', 'businessOpen',
+                'isStoreOpen', 'isOpen', 'storeOpen', 'open', 'shopOpen', 'businessOpen',
                 'is_open', 'store_open', 'openNow'
             ];
             for (const k of directTrueKeys) {
@@ -1988,7 +2049,7 @@
                 }
             }
 
-            const statusStrKeys = ['openStatus', 'storeStatus', 'shopStatus', 'operatingStatus', 'availability', 'status'];
+            const statusStrKeys = ['storeStatus', 'openStatus', 'shopStatus', 'operatingStatus', 'availability', 'status'];
             for (const k of statusStrKeys) {
                 if (Object.prototype.hasOwnProperty.call(src, k)) {
                     const parsed = parseExplicitOpenValue(src[k]);
@@ -2035,6 +2096,10 @@
         }
 
         function resolveCatalogDisplayMode(storeName, settings, profile, adminObj) {
+            if (profile?.displayMenuOnly === true) return 'MENU_ONLY';
+            if (profile?.displayProductOnly === true) return 'PRODUCT_ONLY';
+            if (profile?.displayBoth === true) return 'BOTH';
+
             const rawMode = String(
                 profile?.catalogDisplayMode ||
                 settings?.catalogDisplayMode ||
@@ -2510,6 +2575,75 @@
             if (imgEl) imgEl.src = '';
         }
 
+        function buildCanonicalStoreShareUrl(storeName) {
+            const cleanStore = String(storeName || guestState.selectedShop || '').trim();
+            if (!cleanStore) return STOREFRONT_BASE_URL;
+            const slug = cleanStore.replace(/\s+/g, '');
+            const encodedSlug = encodeURIComponent(slug || cleanStore);
+            return `${STOREFRONT_BASE_URL}?${encodedSlug}`;
+        }
+
+        function openShareStoreProfileModal() {
+            const storeName = String(guestState.selectedShop || '').trim();
+            if (!storeName) return;
+
+            const shareUrl = buildCanonicalStoreShareUrl(storeName);
+            const modal = document.getElementById('modal-share-store-profile');
+            const subEl = document.getElementById('share-store-modal-subtitle');
+            const inputEl = document.getElementById('guest-share-store-url-input');
+
+            if (subEl) subEl.textContent = storeName;
+            if (inputEl) inputEl.value = shareUrl;
+            modal?.classList.remove('hidden');
+        }
+
+        function closeShareStoreProfileModal() {
+            document.getElementById('modal-share-store-profile')?.classList.add('hidden');
+        }
+
+        function copyGuestStoreProfileLink() {
+            const inputEl = document.getElementById('guest-share-store-url-input');
+            const shareUrl = (inputEl?.value || buildCanonicalStoreShareUrl(guestState.selectedShop)).trim();
+            if (!shareUrl) return;
+
+            if (inputEl) {
+                inputEl.focus();
+                inputEl.select();
+                inputEl.setSelectionRange(0, shareUrl.length);
+            }
+
+            let copied = false;
+            try {
+                copied = document.execCommand('copy');
+            } catch (_) {}
+
+            if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(shareUrl).catch(() => {});
+            }
+            showToast('Store link copied to clipboard!', 'success');
+        }
+
+        async function nativeShareGuestStoreProfile() {
+            const storeName = String(guestState.selectedShop || 'Store').trim();
+            const shareUrl = buildCanonicalStoreShareUrl(storeName);
+
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: `${storeName} — My Business cmPOS`,
+                        text: `Check out ${storeName} on My Business cmPOS:`,
+                        url: shareUrl
+                    });
+                    closeShareStoreProfileModal();
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+
+            copyGuestStoreProfileLink();
+        }
+
         function extractItemImageSrc(item, storeName = '') {
             if (!item || typeof item !== 'object') return '';
             const candidates = [
@@ -2791,13 +2925,15 @@
             guestState.sstRate = Number(settings.sstRate ?? payCfg.sstRate ?? 0) || 0;
 
             const orderModeSelect = document.getElementById('guest-order-type-select');
-            const editedModes = Array.isArray(profile.serviceModes) && profile.serviceModes.length
+            const customServiceMode = String(profile.customServiceMode || adminObj.customServiceMode || '').trim();
+            const rawEditedModes = Array.isArray(profile.serviceModes) && profile.serviceModes.length
                 ? profile.serviceModes
                 : (Array.isArray(settings.serviceModes) && settings.serviceModes.length
                     ? settings.serviceModes
                     : (Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
                         ? adminObj.serviceModes
-                        : ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking']));
+                        : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering']));
+            const editedModes = rawEditedModes.map(m => (m === 'Other' && customServiceMode) ? customServiceMode : m);
             if (orderModeSelect) {
                 const prevMode = orderModeSelect.value;
                 orderModeSelect.innerHTML = editedModes.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
@@ -3024,6 +3160,7 @@
 
         function renderGuestPortfolioSection(storeName, profile = {}) {
             const grid = document.getElementById('guest-portfolio-grid');
+            const modePill = document.getElementById('guest-portfolio-mode-pill');
             if (!grid) return;
             const portfolioData = getStoreMapEntry(window.state.portfolios, storeName);
             const items = Array.isArray(profile.portfolioItems) && profile.portfolioItems.length
@@ -3033,15 +3170,48 @@
                     : Array.isArray(portfolioData?.items)
                         ? portfolioData.items
                         : []);
+
+            const layout = profile.portfolioLayout || portfolioData?.layout || 'CAROUSEL';
+            const size = profile.portfolioSize || portfolioData?.size || 'SMALL';
+
+            if (modePill) {
+                const sizeLabel = size === 'A4_POSTER' ? 'A4 Poster' : (size === 'WEB' ? 'Full Showcase' : 'Showcase');
+                modePill.textContent = `${layout === 'GRID' ? 'Grid' : 'Carousel'} • ${sizeLabel}`;
+            }
+
             if (!items.length) {
+                grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4';
                 grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400">No portfolio items published by ${escapeHtml(storeName)} yet.</div>`;
                 return;
             }
+
+            const aspectClass = size === 'A4_POSTER' ? 'aspect-[3/4]' : (size === 'WEB' ? 'aspect-video' : 'h-48');
+            if (layout === 'CAROUSEL') {
+                grid.className = 'flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory';
+            } else {
+                grid.className = size === 'WEB'
+                    ? 'grid grid-cols-1 gap-4'
+                    : 'grid grid-cols-1 sm:grid-cols-2 gap-4';
+            }
+
             grid.innerHTML = items.map(item => {
                 const imgSrc = resolveValidImageSrc(item.url || item.image || '');
+                const cardWidthClass = layout === 'CAROUSEL'
+                    ? (size === 'WEB' ? 'min-w-[85%] sm:min-w-[75%] snap-center shrink-0' : 'min-w-[72%] sm:min-w-[46%] snap-center shrink-0')
+                    : '';
                 return `
-                    <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
-                        ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title || 'Portfolio')}" onclick="openImageModal(this.src, '${escapeHtml(item.title || 'Showcase Item')}')" class="w-full h-44 object-cover cursor-pointer">` : ''}
+                    <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 ${cardWidthClass}">
+                        ${imgSrc ? `
+                            <div class="relative w-full ${aspectClass} bg-slate-100 overflow-hidden">
+                                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title || 'Portfolio')}"
+                                    onclick="openImageModal(this.src, '${escapeHtml(item.title || 'Showcase Item')}')"
+                                    class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform duration-300">
+                                <button type="button" onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(item.title || 'Showcase Item')}')"
+                                    class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold backdrop-blur-xs cursor-pointer">
+                                    <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>Enlarge
+                                </button>
+                            </div>
+                        ` : ''}
                         <div class="p-3">
                             <div class="font-extrabold text-xs text-slate-900">${escapeHtml(item.title || 'Showcase Item')}</div>
                             ${item.desc ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.desc)}</p>` : ''}
@@ -3096,10 +3266,13 @@
                 showToast('Please fill in at least one field.', 'warning');
                 return;
             }
+            const identity = getOrCreatePortalGuestIdentity();
             const orderNumber = 'FRM-' + Math.floor(100000 + Math.random() * 900000);
             window.state.orders.unshift({
                 orderNumber,
                 businessName: guestState.selectedShop,
+                guestId: identity.id,
+                guestName: identity.name,
                 tableOrName: summary.slice(0, 60),
                 orderType: 'Booking / Form',
                 paymentMethod: 'Form Submission',
@@ -3107,7 +3280,8 @@
                 items: [{ name: summary, qty: 1, price: 0 }],
                 subTotal: 0,
                 grandTotal: 0,
-                timestamp: new Date().toLocaleString()
+                timestamp: new Date().toLocaleString(),
+                createdAt: Date.now()
             });
             saveState();
             e.target.reset();
@@ -3451,8 +3625,15 @@
 
         function handleGuestOrderTypeChange(val) {
             guestState.orderType = val;
-            const isCod = String(val || '').toLowerCase().includes('cod');
-            document.getElementById('guest-cod-address-wrap')?.classList.toggle('hidden', !isCod);
+            const lowerVal = String(val || '').toLowerCase();
+            const isCod = lowerVal.includes('cod');
+            const needsAddress = isCod || lowerVal.includes('shipping') || lowerVal.includes('delivery');
+            const addrWrap = document.getElementById('guest-cod-address-wrap');
+            const addrLabel = document.getElementById('guest-delivery-address-label');
+            if (addrWrap) addrWrap.classList.toggle('hidden', !needsAddress);
+            if (addrLabel) {
+                addrLabel.textContent = lowerVal.includes('shipping') ? 'Shipping Address *' : 'COD Delivery Address *';
+            }
             const paySelect = document.getElementById('guest-payment-method');
             if (isCod && paySelect) {
                 const codOpt = Array.from(paySelect.options).find(o => o.value.toLowerCase().includes('cod'));
@@ -3583,14 +3764,16 @@
             const tableOrName = (document.getElementById('guest-table-or-name')?.value || '').trim();
             const codAddress = (document.getElementById('guest-cod-address')?.value || '').trim();
             const paymentMethod = document.getElementById('guest-payment-method')?.value || 'Cash (pay at counter)';
-            const isCod = orderType.toLowerCase().includes('cod');
+            const lowerOrderType = orderType.toLowerCase();
+            const isCod = lowerOrderType.includes('cod');
+            const needsAddress = isCod || lowerOrderType.includes('shipping') || lowerOrderType.includes('delivery');
 
             if (!tableOrName) {
                 showToast('Please enter your Table No. or Name.', 'warning');
                 return;
             }
-            if (isCod && !codAddress) {
-                showToast('Please enter your COD delivery address.', 'warning');
+            if (needsAddress && !codAddress) {
+                showToast('Please enter your delivery / shipping address.', 'warning');
                 return;
             }
 
@@ -3607,7 +3790,7 @@
                 guestName: identity.name,
                 tableOrName,
                 orderType,
-                codAddress: isCod ? codAddress : '',
+                codAddress: needsAddress ? codAddress : '',
                 codPartner: isCod && hiredCodList.length ? hiredCodList[0] : '',
                 paymentMethod,
                 status: 'PENDING',
