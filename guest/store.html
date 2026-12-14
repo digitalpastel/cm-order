@@ -98,17 +98,13 @@
         let cloudDocRef = null;             // Vault 1: cmpos_cloud/global_state
         let usersCollectionRef = null;      // Vault 2: cmpos_accounts
         let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
-        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition, isOpen)
+        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition, isOpen, More Info)
         let productImagesColRef = null;     // Vault 5: product_images (item & store image mapping)
 
         let chatThreadsCollectionRef = null;
         let activeThreadUnsubscribe = null;
         let activeSubscribedThreadId = null;
 
-        /**
-         * Strips device-only blob:/javascript:/vbscript: URLs so only valid
-         * base64 data URLs or https:// URLs are kept.
-         */
         function sanitizeMediaUrl(url) {
             const val = String(url || '').trim();
             if (!val) return '';
@@ -452,7 +448,7 @@
                     }
                 };
 
-                // Vault 3 Applier: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
+                // Vault 3 Applier: store_media
                 const applyStoreMediaDocsPayload = (mediaDocs) => {
                     if (!Array.isArray(mediaDocs) || !mediaDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -522,7 +518,7 @@
                     }
                 };
 
-                // Vault 4 Applier: store_profiles (includes isOpen status sync)
+                // Vault 4 Applier: store_profiles (includes isOpen, SSM, Reg No, Certificates, Hours, Location)
                 const applyStoreProfilesDocsPayload = (profileDocs) => {
                     if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -541,7 +537,8 @@
                             if (profOpenVal !== null) {
                                 window.state.storeSettings[bName] = {
                                     ...(window.state.storeSettings[bName] || {}),
-                                    isOpen: profOpenVal
+                                    isOpen: profOpenVal,
+                                    holidayNote: pDoc.holidayNote ?? (window.state.storeSettings[bName]?.holidayNote || '')
                                 };
                             }
 
@@ -587,7 +584,7 @@
                     }
                 };
 
-                // Vault 5 Applier: product_images (handles both product items & mystore.html store media slots)
+                // Vault 5 Applier: product_images
                 const applyProductImagesDocsPayload = (imgDocs) => {
                     if (!Array.isArray(imgDocs) || !imgDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -603,7 +600,6 @@
                             const mediaType = String(docItem.mediaType || docItem.type || docItem.kind || '').toLowerCase();
                             const pos = String(docItem.coverPosition || '').trim();
 
-                            // Handle Store Cover & Logo slots synced from mystore.html
                             const logoDataUrl = sanitizeMediaUrl(docItem.logoUrl || docItem.profilePhoto || docItem.profilePicture || '');
                             const coverDataUrl = sanitizeMediaUrl(docItem.coverPhoto || docItem.coverImage || docItem.bannerUrl || '');
                             const imgUrl = sanitizeMediaUrl(
@@ -654,7 +650,6 @@
                             if (bName && prodName) window.state.productImages[`${bName}__${prodName}`] = imgUrl;
                             if (prodName) window.state.productImages[prodName] = imgUrl;
 
-                            // Patch existing menuItems & skuProducts in memory immediately
                             (window.state.menuItems || []).forEach(m => {
                                 if (!m) return;
                                 const mShop = String(m.businessName || '').trim().toLowerCase();
@@ -821,7 +816,6 @@
                 };
 
                 try {
-                    // 1. Initial getDoc / getDocs hydration across all 5 vaults in parallel
                     await Promise.all([
                         (async () => {
                             const initialSnap = await getDoc(cloudDocRef);
@@ -834,7 +828,6 @@
                         pullActiveChatThread()
                     ]);
 
-                    // 2. Live onSnapshot listeners across all 5 vaults
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
                     }, () => {});
@@ -1106,19 +1099,19 @@
                             <!-- View Menu / View Portfolio / View Form / More Action Buttons -->
                             <div id="guest-store-action-tabs" class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                                 <button type="button" id="guest-tab-btn-MENU" onclick="switchGuestStoreSection('MENU')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
                                     <i class="fa-solid fa-utensils"></i> <span>View Menu</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-PORTFOLIO" onclick="switchGuestStoreSection('PORTFOLIO')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
                                     <i class="fa-solid fa-images"></i> <span>View Portfolio</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-FORM" onclick="switchGuestStoreSection('FORM')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
                                     <i class="fa-solid fa-file-signature"></i> <span>View Form</span>
                                 </button>
                                 <button type="button" id="guest-tab-btn-INFO" onclick="switchGuestStoreSection('INFO')"
-                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all">
+                                    class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
                                     <i class="fa-solid fa-circle-info"></i> <span>More Info</span>
                                 </button>
                             </div>
@@ -1170,8 +1163,13 @@
 
                     <!-- SECTION 4: MORE STORE INFO & PAYMENT TERMS -->
                     <div id="guest-section-INFO" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4 text-xs">
-                        <h4 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Store Details &amp; Terms</h4>
-                        <div id="guest-store-more-info-content" class="space-y-3"></div>
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h4 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-circle-info text-sky-600"></i>
+                                <span>Store Details &amp; Terms</span>
+                            </h4>
+                        </div>
+                        <div id="guest-store-more-info-content" class="space-y-3.5"></div>
                     </div>
                 </div>
 
@@ -1259,7 +1257,7 @@
                                 </div>
                             </div>
 
-                            <button type="submit" id="guest-place-order-submit-btn" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+                            <button type="submit" id="guest-place-order-submit-btn" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer">
                                 <i class="fa-solid fa-paper-plane"></i> <span id="guest-place-order-btn-text">Place Order &amp; Get Receipt</span>
                             </button>
                         </form>
@@ -1270,18 +1268,18 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- PRODUCT IMAGE ENLARGE LIGHTBOX MODAL                                  -->
+    <!-- PRODUCT / CERTIFICATE IMAGE ENLARGE LIGHTBOX MODAL                    -->
     <!-- ===================================================================== -->
     <div id="modal-image-lightbox" onclick="if (event.target === this) closeImageModal()" class="hidden fixed inset-0 z-[110] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
         <div class="relative max-w-2xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl animate-pop-in">
             <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-                <h4 id="lightbox-image-title" class="font-extrabold text-sm text-slate-900 truncate pr-4">Product Image</h4>
+                <h4 id="lightbox-image-title" class="font-extrabold text-sm text-slate-900 truncate pr-4">Image Preview</h4>
                 <button type="button" onclick="closeImageModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer" aria-label="Close Image Preview">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
             <div class="bg-slate-100 flex items-center justify-center p-3 sm:p-5 max-h-[78vh]">
-                <img id="lightbox-image-src" src="" alt="Enlarged product preview" class="max-h-[70vh] w-auto max-w-full rounded-2xl object-contain shadow-sm">
+                <img id="lightbox-image-src" src="" alt="Enlarged preview" class="max-h-[70vh] w-auto max-w-full rounded-2xl object-contain shadow-sm">
             </div>
         </div>
     </div>
@@ -1401,10 +1399,12 @@
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
+        const STORE_STATUS_REGISTRY_KEY = 'cmpos_store_status_registry_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_DIRECTORY_URL = 'https://digitalpastel.github.io/cm-order/guest.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
+        const WEEKDAYS_LIST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
         const I18N_DICTIONARY = {
             en: {
@@ -1685,6 +1685,31 @@
                     }
                 }
 
+                // Hydrate from dedicated store status registry saved by mystore.html
+                try {
+                    const regRaw = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
+                    if (regRaw) {
+                        const reg = JSON.parse(regRaw);
+                        Object.values(reg || {}).forEach(entry => {
+                            if (!entry || !entry.storeName) return;
+                            const sName = entry.storeName;
+                            window.state.storeSettings[sName] = {
+                                ...(window.state.storeSettings[sName] || {}),
+                                isStoreOpen: Boolean(entry.isStoreOpen),
+                                isOpen: Boolean(entry.isStoreOpen),
+                                holidayNote: entry.holidayNote || '',
+                                statusUpdatedAt: Number(entry.statusUpdatedAt || 0)
+                            };
+                            window.state.storeProfiles[sName] = {
+                                ...(window.state.storeProfiles[sName] || {}),
+                                isStoreOpen: Boolean(entry.isStoreOpen),
+                                holidayNote: entry.holidayNote || '',
+                                statusUpdatedAt: Number(entry.statusUpdatedAt || 0)
+                            };
+                        });
+                    }
+                } catch (_) {}
+
                 // Hydrate from mystore.html / portal active account context if available locally
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
@@ -1708,7 +1733,8 @@
                         if (ctxOpenVal !== null) {
                             window.state.storeSettings[storeName] = {
                                 ...(window.state.storeSettings[storeName] || {}),
-                                isOpen: ctxOpenVal
+                                isOpen: ctxOpenVal,
+                                isStoreOpen: ctxOpenVal
                             };
                         }
 
@@ -1798,9 +1824,6 @@
                 .replace(/'/g, '&#39;');
         }
 
-        /**
-         * Parses boolean or string Open/Close values saved by mystore.html's toggle button.
-         */
         function parseExplicitOpenValue(val) {
             if (typeof val === 'boolean') return val;
             if (typeof val === 'number') return val !== 0;
@@ -1853,12 +1876,7 @@
             return null;
         }
 
-        /**
-         * Resolves whether the selected store is OPEN (true) or CLOSED (false),
-         * prioritizing the Admin/Staff toggle state from mystore.html across all synced vaults.
-         */
         function resolveStoreOpenStatus(storeName, settings, profile, deco, adminObj) {
-            // Check latest timestamped source first if updatedAt is present
             const timestampedCandidates = [settings, profile, deco, adminObj]
                 .filter(s => s && typeof s === 'object' && extractExplicitOpenStateFromObj(s) !== null)
                 .map(s => ({
@@ -1868,13 +1886,9 @@
 
             if (timestampedCandidates.length > 0) {
                 timestampedCandidates.sort((a, b) => b.updatedAt - a.updatedAt);
-                if (timestampedCandidates[0].updatedAt > 0) {
-                    return timestampedCandidates[0].isOpen;
-                }
                 return timestampedCandidates[0].isOpen;
             }
 
-            // Fallback: check localStorage active account context if matching this store
             try {
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
@@ -1889,13 +1903,12 @@
             return true;
         }
 
-        function renderStoreOpenCloseIndicators(isOpen) {
+        function renderStoreOpenCloseIndicators(isOpen, holidayNote = '') {
             const dict = I18N_DICTIONARY[window.state.lang || 'en'] || I18N_DICTIONARY.en;
             const openText = dict.statusOpen || 'OPEN';
             const openNowText = dict.statusOpenNow || 'OPEN NOW';
             const closedText = dict.statusClosed || 'CLOSED';
 
-            // 1. Header Status Pill
             const headerBadge = document.getElementById('header-store-status-badge');
             const headerText = document.getElementById('header-store-status-text');
             if (headerBadge && headerText) {
@@ -1909,7 +1922,6 @@
                 }
             }
 
-            // 2. Cover Photo Top-Right Overlay Badge
             const coverBadge = document.getElementById('guest-store-cover-status-badge');
             if (coverBadge) {
                 if (isOpen) {
@@ -1921,7 +1933,6 @@
                 }
             }
 
-            // 3. Inline Badge next to Store Title
             const inlineBadge = document.getElementById('guest-store-inline-status-badge');
             if (inlineBadge) {
                 if (isOpen) {
@@ -1933,17 +1944,19 @@
                 }
             }
 
-            // 4. Closed Store Notice Banner
             const closedNotice = document.getElementById('guest-store-closed-notice');
             const closedTitle = document.getElementById('guest-store-closed-title');
             const closedDesc = document.getElementById('guest-store-closed-desc');
             if (closedNotice) {
                 closedNotice.classList.toggle('hidden', isOpen);
                 if (closedTitle) closedTitle.textContent = dict.closedNoticeTitle || 'This store is currently CLOSED.';
-                if (closedDesc) closedDesc.textContent = dict.closedNoticeDesc || 'You can still browse the catalog or leave a message in Live Chat.';
+                if (closedDesc) {
+                    closedDesc.textContent = holidayNote
+                        ? holidayNote
+                        : (dict.closedNoticeDesc || 'You can still browse the catalog or leave a message in Live Chat.');
+                }
             }
 
-            // 5. Checkout Submit Button State when Closed
             const submitBtn = document.getElementById('guest-place-order-submit-btn');
             const submitText = document.getElementById('guest-place-order-btn-text');
             if (submitBtn && submitText && !isOpen) {
@@ -2050,7 +2063,7 @@
             };
 
             const knownKeys = [
-                'facebook', 'facebookUrl', 'facebookLink', 'fb', 'fbUrl', 'fbLink',
+                'facebook', 'facebookUrl', 'facebookLink', 'facebookPage', 'fb', 'fbUrl', 'fbLink',
                 'threads', 'threadsUrl', 'threadsLink', 'thread', 'threadUrl',
                 'instagram', 'instagramUrl', 'instagramLink', 'ig', 'igUrl', 'igLink',
                 'tiktok', 'tiktokUrl', 'tiktokLink',
@@ -2064,7 +2077,7 @@
                 'website', 'websiteUrl', 'websiteLink', 'web', 'webUrl', 'storeUrl', 'storeWebsite', 'officialWebsite', 'link', 'url'
             ];
 
-            const containerKeys = ['socialLinks', 'socials', 'socialMedia', 'links', 'customLinks'];
+            const containerKeys = ['socialLinks', 'socials', 'socialMedia', 'links', 'customLinks', 'websiteLinks'];
 
             sources.forEach(src => {
                 knownKeys.forEach(k => {
@@ -2183,7 +2196,10 @@
                     ? 'px-2 sm:px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-2xs transition-all font-extrabold'
                     : 'px-2 sm:px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
             });
-            renderStoreOpenCloseIndicators(guestState.isOpen);
+            const storeName = guestState.selectedShop || '';
+            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+            renderStoreOpenCloseIndicators(guestState.isOpen, settings.holidayNote || profile.holidayNote || '');
             updateStoreScopedChatWidget();
         }
 
@@ -2286,8 +2302,8 @@
                 const btn = document.getElementById(`guest-tab-btn-${sec}`);
                 if (btn) {
                     btn.className = sec === sectionKey
-                        ? 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all'
-                        : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all';
+                        ? 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer'
+                        : 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer';
                 }
             });
             const catPills = document.getElementById('guest-category-pills');
@@ -2342,7 +2358,7 @@
             const titleEl = document.getElementById('lightbox-image-title');
             if (!modal || !imgEl || !src) return;
             imgEl.src = src;
-            if (titleEl) titleEl.textContent = title || 'Product Image';
+            if (titleEl) titleEl.textContent = title || 'Image Preview';
             modal.classList.remove('hidden');
         }
 
@@ -2353,7 +2369,6 @@
             if (imgEl) imgEl.src = '';
         }
 
-        // Consistent Product Image Resolution checking item fields & Vault 5 productImages
         function extractItemImageSrc(item, storeName = '') {
             if (!item || typeof item !== 'object') return '';
             const candidates = [
@@ -2382,7 +2397,6 @@
             return '';
         }
 
-        // Consistent Cover, Cover Position & Logo Resolution matching mystore.html
         function resolveStoreCoverAndLogo(storeName, profile, deco, adminObj) {
             const storedCover = getStoreMapEntry(window.state.storeCovers, storeName);
             const storedLogo = getStoreMapEntry(window.state.storeLogos, storeName);
@@ -2485,12 +2499,14 @@
 
             const { coverUrl, coverPos, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
             const isOpen = resolveStoreOpenStatus(storeName, settings, profile, deco, adminObj);
+            const holidayNote = String(settings.holidayNote || profile.holidayNote || adminObj.holidayNote || '').trim();
             guestState.isOpen = isOpen;
 
             if (heading) heading.textContent = storeName;
 
             if (socialIconsEl) {
-                const iconsHtml = buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName);
+                const showLinks = profile.showLinksToGuests !== false;
+                const iconsHtml = showLinks ? buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName) : '';
                 if (iconsHtml) {
                     socialIconsEl.innerHTML = iconsHtml;
                     socialIconsEl.classList.remove('hidden');
@@ -2502,7 +2518,7 @@
 
             if (about) about.textContent = profile.aboutUs || profile.bio || 'Welcome to our official store! Browse our applied menu, portfolio, and services.';
             if (catPill) {
-                catPill.textContent = adminObj.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
+                catPill.textContent = adminObj.businessType || profile.businessType || (adminObj.accessLevel === 'STAFF' ? 'Staff Store' : 'Registered Store');
                 if (deco.buttonColor) catPill.style.backgroundColor = deco.buttonColor;
             }
             if (heroCard) {
@@ -2535,16 +2551,35 @@
             }
             if (metaBadges) {
                 const badges = [];
-                if (adminObj.industryName) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-briefcase mr-1 text-slate-500"></i>${escapeHtml(adminObj.industryName)}</span>`);
-                else if (adminObj.industry) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(adminObj.industry)}</span>`);
-                if (Array.isArray(adminObj.merchantTypes)) {
-                    adminObj.merchantTypes.forEach(t => {
-                        badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`);
-                    });
+                const halalVal = profile.halalStatus || adminObj.halalStatus || '';
+                if (halalVal === 'HALAL') {
+                    badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Halal</span>`);
+                } else if (halalVal === 'NON_HALAL') {
+                    badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold"><i class="fa-solid fa-ban mr-1"></i>Non-Halal</span>`);
                 }
-                if (profile.address) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-location-dot mr-1 text-rose-500"></i>${escapeHtml(profile.address)}</span>`);
-                if (profile.phone) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
-                if (profile.operatingHours) badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-regular fa-clock mr-1 text-amber-600"></i>${escapeHtml(profile.operatingHours)}</span>`);
+
+                const indName = profile.industryName || adminObj.industryName || profile.industry || adminObj.industry || '';
+                if (indName) {
+                    badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-briefcase mr-1 text-slate-500"></i>${escapeHtml(indName)}</span>`);
+                }
+                const mTypes = Array.isArray(profile.merchantTypes) && profile.merchantTypes.length
+                    ? profile.merchantTypes
+                    : (Array.isArray(adminObj.merchantTypes) ? adminObj.merchantTypes : []);
+                mTypes.forEach(t => {
+                    badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(t)}</span>`);
+                });
+
+                const fullAddr = [
+                    profile.businessAddress || profile.address || adminObj.businessAddress,
+                    profile.businessCity || adminObj.businessCity,
+                    profile.businessState || adminObj.businessState
+                ].filter(Boolean).join(', ');
+                if (fullAddr) {
+                    badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-location-dot mr-1 text-rose-500"></i>${escapeHtml(fullAddr)}</span>`);
+                }
+                if (profile.phone) {
+                    badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
+                }
                 metaBadges.innerHTML = badges.join('');
             }
 
@@ -2579,8 +2614,7 @@
                 placeOrderBtnText.textContent = settings.orderButtonText || profile.orderButtonText || 'Place Order & Get Receipt';
             }
 
-            // Apply OPEN / CLOSED visual badges & checkout state across the storefront
-            renderStoreOpenCloseIndicators(isOpen);
+            renderStoreOpenCloseIndicators(isOpen, holidayNote);
 
             if (customerFieldLabel && customerFieldInput) {
                 if (settings.customerInputLabel || profile.customerInputLabel) {
@@ -2606,11 +2640,13 @@
             guestState.sstRate = Number(settings.sstRate ?? payCfg.sstRate ?? 0) || 0;
 
             const orderModeSelect = document.getElementById('guest-order-type-select');
-            const editedModes = Array.isArray(settings.serviceModes) && settings.serviceModes.length
-                ? settings.serviceModes
-                : (Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
-                    ? adminObj.serviceModes
-                    : ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking']);
+            const editedModes = Array.isArray(profile.serviceModes) && profile.serviceModes.length
+                ? profile.serviceModes
+                : (Array.isArray(settings.serviceModes) && settings.serviceModes.length
+                    ? settings.serviceModes
+                    : (Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length
+                        ? adminObj.serviceModes
+                        : ['Dine In', 'Walk In', 'Takeaway', 'COD Delivery', 'Booking']));
             if (orderModeSelect) {
                 const prevMode = orderModeSelect.value;
                 orderModeSelect.innerHTML = editedModes.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
@@ -2709,7 +2745,7 @@
                         const active = guestState.selectedCategory === cat;
                         return `
                             <button type="button" onclick="filterGuestCatalogCategory('${escapeHtml(cat)}')"
-                                class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                                class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
                                 ${cat === 'ALL' ? 'All Items' : escapeHtml(cat)}
                             </button>
                         `;
@@ -2757,7 +2793,6 @@
                     if (prevPageBtn) prevPageBtn.disabled = guestState.currentPage <= 1;
                     if (nextPageBtn) nextPageBtn.disabled = guestState.currentPage >= totalPages;
 
-                    // 4-Column Responsive Product Card Layout matching mystore.html
                     catalogGrid.innerHTML = paginatedItems.map(item => `
                         <article class="group bg-white rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 border border-slate-200/80 hover:border-neutral-300 min-w-0">
                             <div>
@@ -2804,23 +2839,25 @@
                 }
             }
 
-            renderGuestPortfolioSection(storeName);
-            renderGuestRoleFormSection(storeName);
-            renderGuestMoreInfoSection(storeName, adminObj, profile, isOpen);
+            renderGuestPortfolioSection(storeName, profile);
+            renderGuestRoleFormSection(storeName, profile);
+            renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen, holidayNote);
             switchGuestStoreSection(guestState.activeSection || 'MENU');
             renderGuestCart();
             updateStoreScopedChatWidget();
         };
 
-        function renderGuestPortfolioSection(storeName) {
+        function renderGuestPortfolioSection(storeName, profile = {}) {
             const grid = document.getElementById('guest-portfolio-grid');
             if (!grid) return;
             const portfolioData = getStoreMapEntry(window.state.portfolios, storeName);
-            const items = Array.isArray(portfolioData)
-                ? portfolioData
-                : Array.isArray(portfolioData?.items)
-                    ? portfolioData.items
-                    : [];
+            const items = Array.isArray(profile.portfolioItems) && profile.portfolioItems.length
+                ? profile.portfolioItems
+                : (Array.isArray(portfolioData)
+                    ? portfolioData
+                    : Array.isArray(portfolioData?.items)
+                        ? portfolioData.items
+                        : []);
             if (!items.length) {
                 grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400">No portfolio items published by ${escapeHtml(storeName)} yet.</div>`;
                 return;
@@ -2829,7 +2866,7 @@
                 const imgSrc = resolveValidImageSrc(item.url || item.image || '');
                 return `
                     <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
-                        ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title || 'Portfolio')}" class="w-full h-44 object-cover">` : ''}
+                        ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title || 'Portfolio')}" onclick="openImageModal(this.src, '${escapeHtml(item.title || 'Showcase Item')}')" class="w-full h-44 object-cover cursor-pointer">` : ''}
                         <div class="p-3">
                             <div class="font-extrabold text-xs text-slate-900">${escapeHtml(item.title || 'Showcase Item')}</div>
                             ${item.desc ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(item.desc)}</p>` : ''}
@@ -2839,33 +2876,35 @@
             }).join('');
         }
 
-        function renderGuestRoleFormSection(storeName) {
+        function renderGuestRoleFormSection(storeName, profile = {}) {
             const formEl = document.getElementById('guest-dynamic-role-form');
             if (!formEl) return;
             const formCfg = getStoreMapEntry(window.state.roleForms, storeName);
-            const fields = Array.isArray(formCfg)
-                ? formCfg
-                : Array.isArray(formCfg?.fields)
-                    ? formCfg.fields
-                    : [];
+            const fields = Array.isArray(profile.roleFormFields) && profile.roleFormFields.length
+                ? profile.roleFormFields
+                : (Array.isArray(formCfg)
+                    ? formCfg
+                    : Array.isArray(formCfg?.fields)
+                        ? formCfg.fields
+                        : []);
             if (!fields.length) {
                 formEl.innerHTML = `<div class="text-center py-8 text-slate-400">No custom booking or intake form published by ${escapeHtml(storeName)} yet.</div>`;
                 return;
             }
             formEl.innerHTML = fields.map((f, idx) => {
-                if (f.type === 'SUBJECT' || f.isSubject) {
+                if (f.kind === 'SUBJECT' || f.type === 'SUBJECT' || f.isSubject) {
                     return `<div class="pt-2 font-extrabold text-sm text-indigo-900 border-b border-indigo-100 pb-1">${escapeHtml(f.label || f.title || 'Section')}</div>`;
                 }
                 return `
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">${escapeHtml(f.label || `Field ${idx + 1}`)}</label>
-                        <input type="text" name="custom_field_${idx}" data-field-label="${escapeHtml(f.label || `Field ${idx + 1}`)}"
+                        <label class="block font-bold text-slate-700 mb-1">${escapeHtml(f.label || `Field ${idx + 1}`)} ${f.required ? '<span class="text-rose-500">*</span>' : ''}</label>
+                        <input type="text" name="custom_field_${idx}" ${f.required ? 'required' : ''} data-field-label="${escapeHtml(f.label || `Field ${idx + 1}`)}"
                             placeholder="${escapeHtml(f.placeholder || 'Enter details...')}"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold outline-none focus:border-emerald-500">
                     </div>
                 `;
             }).join('') + `
-                <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-xs">
+                <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-xs cursor-pointer">
                     Submit Form to ${escapeHtml(storeName)}
                 </button>
             `;
@@ -2900,33 +2939,320 @@
             showToast(`Form submitted to ${guestState.selectedShop}!`, 'success');
         }
 
-        function renderGuestMoreInfoSection(storeName, adminObj, profile, isOpen = true) {
+        function renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen = true, holidayNote = '') {
             const box = document.getElementById('guest-store-more-info-content');
             if (!box) return;
-            box.innerHTML = `
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                    <span class="font-extrabold text-slate-900">Current Store Status</span>
-                    ${isOpen
-                        ? `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>OPEN</span>`
-                        : `<span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-600"></span>CLOSED</span>`
-                    }
+
+            // Merge profile & adminObj values seamlessly from mystore.html
+            const ssmNo = String(profile.ssmNo || adminObj.ssmNo || '').trim();
+            const regNo = String(profile.regNo || adminObj.regNo || '').trim();
+            const skillCerts = Array.isArray(profile.skillCertificates) && profile.skillCertificates.length
+                ? profile.skillCertificates
+                : (Array.isArray(adminObj.skillCertificates) ? adminObj.skillCertificates : []);
+
+            const halalStatus = profile.halalStatus || adminObj.halalStatus || '';
+            const industry = profile.industry || adminObj.industry || '';
+            const industryName = profile.industryName || adminObj.industryName || '';
+            const businessType = profile.businessType || adminObj.businessType || '';
+            const merchantTypes = Array.isArray(profile.merchantTypes) && profile.merchantTypes.length
+                ? profile.merchantTypes
+                : (Array.isArray(adminObj.merchantTypes) ? adminObj.merchantTypes : []);
+
+            const serviceModes = Array.isArray(profile.serviceModes) && profile.serviceModes.length
+                ? profile.serviceModes
+                : (Array.isArray(adminObj.serviceModes) ? adminObj.serviceModes : []);
+            const customServiceMode = String(profile.customServiceMode || adminObj.customServiceMode || '').trim();
+
+            const paymentMethods = Array.isArray(profile.paymentMethods) && profile.paymentMethods.length
+                ? profile.paymentMethods
+                : (Array.isArray(adminObj.paymentMethods) ? adminObj.paymentMethods : []);
+
+            const address = String(profile.businessAddress || profile.address || adminObj.businessAddress || '').trim();
+            const city = String(profile.businessCity || adminObj.businessCity || '').trim();
+            const state = String(profile.businessState || adminObj.businessState || '').trim();
+            const region = String(profile.businessRegion || adminObj.businessRegion || '').trim();
+            const postal = String(profile.businessPostal || adminObj.businessPostal || '').trim();
+            const coords = String(profile.businessCoords || adminObj.businessCoords || '').trim();
+            const fullAddress = [address, city, state, postal, region].filter(Boolean).join(', ');
+            const hasLocation = Boolean(fullAddress || coords);
+
+            const hoursObj = profile.businessHours || adminObj.businessHours || null;
+            const hoursNote = String(profile.businessHoursNote || adminObj.businessHoursNote || '').trim();
+            const todayName = WEEKDAYS_LIST[(new Date().getDay() + 6) % 7];
+
+            const showLinks = profile.showLinksToGuests !== false;
+            const socialIconsHtml = showLinks ? buildStoreSocialIconButtons(profile, settings, deco, adminObj, storeName) : '';
+            const websiteLinks = Array.isArray(profile.websiteLinks) && profile.websiteLinks.length
+                ? profile.websiteLinks.filter(Boolean)
+                : (profile.website ? [profile.website] : []);
+
+            // 1. Current Store Status
+            const statusCardHtml = `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-store text-emerald-600"></i>
+                            <span>Current Store Status</span>
+                        </span>
+                        ${isOpen
+                            ? `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>OPEN</span>`
+                            : `<span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold uppercase inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-600"></span>CLOSED (HOLIDAY)</span>`
+                        }
+                    </div>
+                    ${(!isOpen && holidayNote) ? `<p class="text-[11px] text-rose-700 font-semibold bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">${escapeHtml(holidayNote)}</p>` : ''}
                 </div>
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+            `;
+
+            // 2. About Store & Classification Badges
+            const classificationBadges = [];
+            if (halalStatus === 'HALAL') {
+                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Halal</span>`);
+            } else if (halalStatus === 'NON_HALAL') {
+                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 font-extrabold"><i class="fa-solid fa-ban mr-1"></i>Non-Halal</span>`);
+            }
+            if (businessType) {
+                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-200/80 text-slate-800 font-bold">${escapeHtml(businessType)}</span>`);
+            }
+            if (industryName || industry) {
+                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">${escapeHtml(industryName || industry)}</span>`);
+            }
+            merchantTypes.forEach(mt => {
+                classificationBadges.push(`<span class="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 font-bold">${escapeHtml(mt)}</span>`);
+            });
+
+            const aboutCardHtml = `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                     <div class="font-extrabold text-slate-900">About ${escapeHtml(storeName)}</div>
-                    <p class="text-slate-600">${escapeHtml(profile.aboutUs || 'Registered merchant on My Business cmPOS.')}</p>
+                    <p class="text-slate-600 leading-relaxed">${escapeHtml(profile.aboutUs || 'Registered merchant on My Business cmPOS.')}</p>
+                    ${classificationBadges.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${classificationBadges.join('')}</div>` : ''}
                 </div>
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-                    <div class="font-extrabold text-slate-900">Payment Terms &amp; Notes</div>
+            `;
+
+            // 3. Payment Methods & Terms
+            const paymentCardHtml = `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="font-extrabold text-slate-900">Payment Methods &amp; Terms</div>
+                    ${paymentMethods.length ? `
+                        <div class="flex flex-wrap gap-1.5">
+                            ${paymentMethods.map(pm => `<span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 font-bold">${escapeHtml(pm)}</span>`).join('')}
+                        </div>
+                    ` : ''}
                     <p class="text-slate-600">${escapeHtml(profile.paymentTerms || 'Pay at Counter, Merchant QR, or Cash on Delivery (COD).')}</p>
                 </div>
-                ${Array.isArray(adminObj.serviceModes) && adminObj.serviceModes.length ? `
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+            `;
+
+            // 4. Available Service Modes
+            const serviceModesCardHtml = serviceModes.length ? `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                     <div class="font-extrabold text-slate-900">Available Service Modes</div>
                     <div class="flex flex-wrap gap-1.5">
-                        ${adminObj.serviceModes.map(m => `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">${escapeHtml(m)}</span>`).join('')}
+                        ${serviceModes.map(m => {
+                            const label = (m === 'Other' && customServiceMode) ? `Other (${customServiceMode})` : m;
+                            return `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">${escapeHtml(label)}</span>`;
+                        }).join('')}
                     </div>
-                </div>` : ''}
+                </div>
+            ` : '';
+
+            // 5. Location & Google Maps Pin (Below Available Service Modes)
+            const mapQuery = encodeURIComponent(coords || fullAddress);
+            const locationCardHtml = `
+                <div class="p-3.5 rounded-2xl bg-rose-50/40 border border-rose-200/80 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-location-dot text-rose-600"></i>
+                            <span>Store Location &amp; Address</span>
+                        </div>
+                        ${hasLocation ? `
+                            <a href="https://www.google.com/maps/search/?api=1&amp;query=${mapQuery}" target="_blank" rel="noopener noreferrer"
+                                class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] inline-flex items-center gap-1.5 shadow-2xs transition">
+                                <i class="fa-brands fa-google"></i>
+                                <span>Open in Google Maps</span>
+                            </a>
+                        ` : ''}
+                    </div>
+                    ${hasLocation ? `
+                        <div class="space-y-1 text-slate-700">
+                            ${fullAddress ? `<p class="font-semibold text-xs leading-relaxed">${escapeHtml(fullAddress)}</p>` : ''}
+                            ${coords ? `<p class="font-mono text-[11px] text-slate-500"><i class="fa-solid fa-crosshairs text-rose-500 mr-1"></i>GPS Pin: ${escapeHtml(coords)}</p>` : ''}
+                        </div>
+                    ` : `<p class="text-slate-400 italic">Location address not specified yet.</p>`}
+                </div>
             `;
+
+            // 6. SSM No. & Business Registration / License No.
+            const ssmRegCardHtml = `
+                <div class="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-200/80 space-y-2.5">
+                    <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-shield text-blue-600"></i>
+                        <span>SSM &amp; Business Registration Number</span>
+                    </div>
+                    ${(ssmNo || regNo) ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div class="bg-white rounded-xl border border-blue-100 p-2.5">
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">SSM Registration No.</div>
+                                <div class="font-mono font-extrabold text-xs text-slate-900 mt-0.5">${ssmNo ? escapeHtml(ssmNo) : '<span class="text-slate-400 font-sans font-normal">Not provided</span>'}</div>
+                            </div>
+                            <div class="bg-white rounded-xl border border-blue-100 p-2.5">
+                                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Business / License Reg. No.</div>
+                                <div class="font-mono font-extrabold text-xs text-slate-900 mt-0.5">${regNo ? escapeHtml(regNo) : '<span class="text-slate-400 font-sans font-normal">Not provided</span>'}</div>
+                            </div>
+                        </div>
+                    ` : `<p class="text-slate-400 italic">SSM and business registration numbers not listed.</p>`}
+                </div>
+            `;
+
+            // 7. Certificate of Skills (Image Preview + PDF Download)
+            const certsCardHtml = `
+                <div class="p-3.5 rounded-2xl bg-indigo-50/40 border border-indigo-200/80 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-award text-indigo-600"></i>
+                            <span>Certificate of Skills &amp; Credentials</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-extrabold">${skillCerts.length} Verified</span>
+                    </div>
+                    ${skillCerts.length ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            ${skillCerts.map((cert, idx) => {
+                                const certName = cert.name || `Skill Certificate #${idx + 1}`;
+                                const certUrl = resolveValidImageSrc(cert.dataUrl || cert.url || '');
+                                const isPdf = cert.type === 'pdf' || /\.pdf($|\?)/i.test(certName) || /^data:application\/pdf/i.test(certUrl);
+                                if (isPdf) {
+                                    return `
+                                        <div class="bg-white rounded-xl border border-indigo-200 p-3 flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                                                    <i class="fa-solid fa-file-pdf"></i>
+                                                </div>
+                                                <span class="font-bold text-slate-800 truncate">${escapeHtml(certName)}</span>
+                                            </div>
+                                            ${certUrl ? `
+                                                <a href="${escapeHtml(certUrl)}" download="${escapeHtml(certName)}" target="_blank" rel="noopener noreferrer"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-extrabold shrink-0">
+                                                    View PDF
+                                                </a>
+                                            ` : ''}
+                                        </div>
+                                    `;
+                                }
+                                return `
+                                    <div class="bg-white rounded-xl border border-indigo-200 overflow-hidden flex flex-col">
+                                        ${certUrl ? `
+                                            <div class="relative w-full h-32 bg-slate-100 overflow-hidden">
+                                                <img src="${escapeHtml(certUrl)}" alt="${escapeHtml(certName)}"
+                                                    onclick="openImageModal(this.src, '${escapeHtml(certName)}')"
+                                                    class="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform">
+                                                <button type="button" onclick="openImageModal(this.previousElementSibling.src, '${escapeHtml(certName)}')"
+                                                    class="absolute bottom-1.5 right-1.5 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold backdrop-blur-xs cursor-pointer">
+                                                    <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>Enlarge
+                                                </button>
+                                            </div>
+                                        ` : ''}
+                                        <div class="px-2.5 py-2 font-bold text-slate-800 truncate flex items-center gap-1.5">
+                                            <i class="fa-solid fa-certificate text-indigo-600 shrink-0"></i>
+                                            <span class="truncate">${escapeHtml(certName)}</span>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    ` : `<p class="text-slate-400 italic">No skill certificates uploaded yet.</p>`}
+                </div>
+            `;
+
+            // 8. Weekly Business Operating Hours & Special Hours Note
+            let hoursGridHtml = '';
+            if (hoursObj && typeof hoursObj === 'object') {
+                const todayInfo = hoursObj[todayName];
+                const todayBadgeHtml = todayInfo
+                    ? (todayInfo.open !== false
+                        ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">Today (${todayName.slice(0, 3)}): ${escapeHtml(todayInfo.start || '09:00')} – ${escapeHtml(todayInfo.end || '22:00')}</span>`
+                        : `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Today (${todayName.slice(0, 3)}): Closed</span>`)
+                    : '';
+
+                hoursGridHtml = `
+                    <div class="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-clock text-amber-600"></i>
+                                <span>Business Operating Hours</span>
+                            </div>
+                            ${todayBadgeHtml}
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                            ${WEEKDAYS_LIST.map(day => {
+                                const d = hoursObj[day] || { open: true, start: '09:00', end: '22:00' };
+                                const isToday = day === todayName;
+                                const isDayOpen = d.open !== false;
+                                return `
+                                    <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${isToday ? 'bg-emerald-50 border-emerald-300 font-extrabold shadow-2xs' : 'bg-white border-amber-100'}">
+                                        <span class="text-slate-800">${day} ${isToday ? '<span class="text-[9px] text-emerald-700 ml-1">(Today)</span>' : ''}</span>
+                                        <span class="font-mono ${isDayOpen ? 'text-slate-900' : 'text-rose-600 font-bold'}">
+                                            ${isDayOpen ? `${escapeHtml(d.start || '09:00')} – ${escapeHtml(d.end || '22:00')}` : 'Closed'}
+                                        </span>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                        ${hoursNote ? `
+                            <div class="text-[11px] text-amber-950 bg-amber-100/70 border border-amber-300 rounded-xl px-3 py-2 font-semibold flex items-start gap-1.5">
+                                <i class="fa-solid fa-circle-info text-amber-700 mt-0.5 shrink-0"></i>
+                                <span>${escapeHtml(hoursNote)}</span>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            } else {
+                hoursGridHtml = `
+                    <div class="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-1.5">
+                        <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-clock text-amber-600"></i>
+                            <span>Business Operating Hours</span>
+                        </div>
+                        <p class="text-slate-600">${escapeHtml(profile.operatingHours || 'Standard daily operating hours. Contact store via Live Chat for inquiries.')}</p>
+                        ${hoursNote ? `<p class="text-[11px] text-amber-900 font-semibold">${escapeHtml(hoursNote)}</p>` : ''}
+                    </div>
+                `;
+            }
+
+            // 9. Official Websites & Social Media Links (and More)
+            const linksCardHtml = (showLinks && (websiteLinks.length || socialIconsHtml)) ? `
+                <div class="p-3.5 rounded-2xl bg-violet-50/40 border border-violet-200/80 space-y-2.5">
+                    <div class="font-extrabold text-slate-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-globe text-violet-600"></i>
+                        <span>Official Websites &amp; Social Channels</span>
+                    </div>
+                    ${websiteLinks.length ? `
+                        <div class="flex flex-col gap-1.5">
+                            ${websiteLinks.map(wUrl => {
+                                const safeHref = sanitizeExternalUrl(wUrl);
+                                if (!safeHref) return '';
+                                return `
+                                    <a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-violet-200 hover:border-violet-400 text-sky-700 font-bold text-xs truncate transition">
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px] shrink-0"></i>
+                                        <span class="truncate">${escapeHtml(safeHref)}</span>
+                                    </a>
+                                `;
+                            }).join('')}
+                        </div>
+                    ` : ''}
+                    ${socialIconsHtml ? `<div class="flex flex-wrap items-center gap-2 pt-1">${socialIconsHtml}</div>` : ''}
+                </div>
+            ` : '';
+
+            box.innerHTML = [
+                statusCardHtml,
+                aboutCardHtml,
+                paymentCardHtml,
+                serviceModesCardHtml,
+                locationCardHtml,
+                ssmRegCardHtml,
+                certsCardHtml,
+                hoursGridHtml,
+                linksCardHtml
+            ].filter(Boolean).join('');
         }
 
         function filterGuestCatalogCategory(cat) {
@@ -3348,13 +3674,12 @@
         });
 
         window.addEventListener('storage', (e) => {
-            if (e.key === STORAGE_KEY || e.key === 'cmpos_active_account_context') {
+            if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY || e.key === 'cmpos_active_account_context') {
                 loadSavedState();
                 window.renderStorefrontPage();
             }
         });
 
-        // Keep guest online presence & chat thread heartbeat fresh while viewing storefront
         setInterval(() => {
             if (guestState.selectedShop) {
                 window.registerCurrentGuestPresence(false);
