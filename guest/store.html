@@ -2855,10 +2855,34 @@
                 }
             }
 
+            const skuProductIds = new Set(
+                (window.state.skuProducts || [])
+                    .filter(p => p && (p.businessName || '').trim().toLowerCase() === storeKey)
+                    .map(p => String(p.id || '').trim())
+                    .filter(Boolean)
+            );
+            const skuProductNames = new Set(
+                (window.state.skuProducts || [])
+                    .filter(p => p && (p.businessName || '').trim().toLowerCase() === storeKey)
+                    .map(p => String(p.name || '').trim().toLowerCase())
+                    .filter(Boolean)
+            );
+
+            // Strictly separate Menu items from existing SKU Products
             const menuItems = (window.state.menuItems || [])
-                .filter(m => m && (m.businessName || '').trim().toLowerCase() === storeKey)
+                .filter(m => {
+                    if (!m || (m.businessName || '').trim().toLowerCase() !== storeKey) return false;
+                    if (m.sourceType === 'PRODUCT' || m.isProduct === true) return false;
+                    if (m.id && skuProductIds.has(String(m.id).trim())) return false;
+                    if (!m.id || String(m.id).startsWith('prod_')) {
+                        const mNameLower = String(m.name || '').trim().toLowerCase();
+                        if (mNameLower && skuProductNames.has(mNameLower)) return false;
+                    }
+                    return true;
+                })
                 .map(m => ({
                     ...m,
+                    sourceType: 'MENU',
                     image: extractItemImageSrc(m, storeName)
                 }));
 
@@ -2867,6 +2891,7 @@
                 .map(p => ({
                     id: p.id,
                     businessName: storeName,
+                    sourceType: 'PRODUCT',
                     name: p.name,
                     price: Number(p.storePrice ?? p.sellPrice ?? 0),
                     category: p.category || 'Products',
@@ -2881,15 +2906,7 @@
             } else if (displayMode === 'PRODUCT_ONLY') {
                 combined = [...skuItems];
             } else {
-                combined = [...menuItems];
-                skuItems.forEach(s => {
-                    const matchIdx = combined.findIndex(m => (m.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase());
-                    if (matchIdx === -1) {
-                        combined.push(s);
-                    } else if (!combined[matchIdx].image && s.image) {
-                        combined[matchIdx].image = s.image;
-                    }
-                });
+                combined = [...menuItems, ...skuItems];
             }
 
             if (catContainer) {
