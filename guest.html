@@ -1100,7 +1100,7 @@
                                 <span id="guest-active-merchant-badge">2 Stores Available</span>
                             </span>
                             
-                            <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-2.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all inline-flex items-center justify-center gap-1.5">
+                            <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-2.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all items-center justify-center gap-1.5">
                                 <i class="fa-solid fa-gauge-high"></i>
                                 <span id="hero-open-hub-label">Open My Hub</span>
                             </button>
@@ -1418,6 +1418,8 @@
         const STORE_PROFILES_REGISTRY_KEY = 'cmpos_store_profiles_registry_v1';
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const CURRENT_ROLE_SESSION_KEY = 'cmpos_guest_rider_customer_session_v1';
+        const RIDER_PORTAL_SESSION_KEY = 'cmpos_rider_active_session_v1';
+        const CUSTOMER_PORTAL_SESSION_KEY = 'cmpos_customer_active_session_v1';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const RIDER_PORTAL_URL = 'https://digitalpastel.github.io/cm-order/rider.html';
         const CUSTOMER_PORTAL_URL = 'https://digitalpastel.github.io/cm-order/regcustomer.html';
@@ -1615,6 +1617,49 @@
         let currentGuestIdentity = null;
         let esMapInstance = null;
         let esMapMarker = null;
+
+        function clearSignedInRoleSession() {
+            currentUserSession = {
+                ...currentUserSession,
+                role: '',
+                username: '',
+                email: '',
+                isSignedIn: false
+            };
+            try {
+                localStorage.removeItem(CURRENT_ROLE_SESSION_KEY);
+                localStorage.removeItem(RIDER_PORTAL_SESSION_KEY);
+                localStorage.removeItem(CUSTOMER_PORTAL_SESSION_KEY);
+                sessionStorage.removeItem(CURRENT_ROLE_SESSION_KEY);
+                sessionStorage.removeItem(RIDER_PORTAL_SESSION_KEY);
+                sessionStorage.removeItem(CUSTOMER_PORTAL_SESSION_KEY);
+            } catch (_) {}
+            updateHeaderSessionUI();
+        }
+
+        function checkSignOutRedirectParams() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const isSignedOut =
+                    params.get('signedOut') === '1' ||
+                    params.get('signedOut') === 'true' ||
+                    params.get('logout') === '1' ||
+                    params.get('logout') === 'true' ||
+                    params.get('action') === 'signout' ||
+                    params.get('action') === 'logout' ||
+                    params.get('signout') === '1';
+
+                if (isSignedOut) {
+                    clearSignedInRoleSession();
+                    if (window.history && window.history.replaceState) {
+                        const cleanUrl = window.location.pathname;
+                        window.history.replaceState({}, document.title, cleanUrl);
+                    }
+                    return true;
+                }
+            } catch (_) {}
+            return false;
+        }
 
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
@@ -1836,14 +1881,66 @@
             const openHubBtn = document.getElementById('hero-open-hub-btn');
             const openHubLabel = document.getElementById('hero-open-hub-label');
 
+            // Verify active session exists in localStorage so signed-out riders never see the button
+            let hasStoredSession = false;
+            try {
+                const rawRole = localStorage.getItem(CURRENT_ROLE_SESSION_KEY);
+                const rawRider = localStorage.getItem(RIDER_PORTAL_SESSION_KEY);
+                const rawCust = localStorage.getItem(CUSTOMER_PORTAL_SESSION_KEY);
+
+                if (rawRole) {
+                    const parsed = JSON.parse(rawRole);
+                    if (parsed && parsed.isSignedIn && parsed.username && !parsed.signedOut) {
+                        hasStoredSession = true;
+                        currentUserSession = { ...currentUserSession, ...parsed, isSignedIn: true };
+                    }
+                }
+                if (!hasStoredSession && rawRider) {
+                    const parsedRider = JSON.parse(rawRider);
+                    if (parsedRider && parsedRider.isSignedIn !== false && (parsedRider.username || parsedRider.email) && !parsedRider.signedOut) {
+                        hasStoredSession = true;
+                        currentUserSession = {
+                            ...currentUserSession,
+                            role: 'Delivery Partner',
+                            username: parsedRider.username || parsedRider.email.split('@')[0],
+                            email: parsedRider.email || '',
+                            isSignedIn: true
+                        };
+                    }
+                }
+                if (!hasStoredSession && rawCust) {
+                    const parsedCust = JSON.parse(rawCust);
+                    if (parsedCust && parsedCust.isSignedIn !== false && (parsedCust.username || parsedCust.email) && !parsedCust.signedOut) {
+                        hasStoredSession = true;
+                        currentUserSession = {
+                            ...currentUserSession,
+                            role: 'Customer',
+                            username: parsedCust.username || parsedCust.email.split('@')[0],
+                            email: parsedCust.email || '',
+                            isSignedIn: true
+                        };
+                    }
+                }
+            } catch (_) {}
+
+            if (!hasStoredSession) {
+                currentUserSession.isSignedIn = false;
+                currentUserSession.username = '';
+                currentUserSession.role = '';
+            }
+
             if (currentUserSession && currentUserSession.isSignedIn && currentUserSession.username) {
-                if (openHubBtn) openHubBtn.classList.remove('hidden');
+                if (openHubBtn) {
+                    openHubBtn.classList.remove('hidden');
+                    openHubBtn.classList.add('inline-flex');
+                }
                 if (openHubLabel) {
                     openHubLabel.textContent = currentUserSession.role === 'Delivery Partner'
                         ? `Rider Portal (@${currentUserSession.username})`
                         : `Customer Portal (@${currentUserSession.username})`;
                 }
             } else if (openHubBtn) {
+                openHubBtn.classList.remove('inline-flex');
                 openHubBtn.classList.add('hidden');
             }
         }
@@ -2783,13 +2880,21 @@
                 const rawRoleSession = localStorage.getItem(CURRENT_ROLE_SESSION_KEY);
                 if (rawRoleSession) {
                     const parsedSession = JSON.parse(rawRoleSession);
-                    if (parsedSession && typeof parsedSession === 'object') {
+                    if (parsedSession && typeof parsedSession === 'object' && parsedSession.isSignedIn && parsedSession.username && !parsedSession.signedOut) {
                         currentUserSession = {
                             ...currentUserSession,
                             ...parsedSession,
-                            isSignedIn: Boolean(parsedSession.isSignedIn && parsedSession.username)
+                            isSignedIn: true
                         };
+                    } else {
+                        currentUserSession.isSignedIn = false;
+                        currentUserSession.username = '';
+                        currentUserSession.role = '';
                     }
+                } else {
+                    currentUserSession.isSignedIn = false;
+                    currentUserSession.username = '';
+                    currentUserSession.role = '';
                 }
                 const rawRegistry = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
                 if (rawRegistry) {
@@ -3153,10 +3258,14 @@
             renderGlobalUpdateBanner();
         }
 
-        // Listen for cross-tab localStorage updates from home.html & mystore.html
+        // Listen for cross-tab localStorage updates from home.html, mystore.html, rider.html & regcustomer.html
         window.addEventListener('storage', (e) => {
+            if (e.key === CURRENT_ROLE_SESSION_KEY || e.key === RIDER_PORTAL_SESSION_KEY || e.key === CUSTOMER_PORTAL_SESSION_KEY) {
+                updateHeaderSessionUI();
+            }
             if (e.key === STORAGE_KEY || e.key === STORE_STATUS_REGISTRY_KEY || e.key === STORE_PROFILES_REGISTRY_KEY) {
                 loadSavedState();
+                updateHeaderSessionUI();
                 window.populatePartnerStoreSelects();
                 window.renderGuestMerchantDirectory();
                 window.renderCustomerHub();
@@ -3164,7 +3273,15 @@
             }
         });
 
+        // Re-verify session when returning via browser back/forward cache (bfcache)
+        window.addEventListener('pageshow', () => {
+            checkSignOutRedirectParams();
+            loadSavedState();
+            updateHeaderSessionUI();
+        });
+
         window.addEventListener('DOMContentLoaded', () => {
+            checkSignOutRedirectParams();
             loadSavedState();
             setGuestLanguage(window.state.lang || 'en');
             renderGlobalUpdateBanner();
