@@ -88,13 +88,18 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Logo, Status, Halal Status, Riders & Profile Sync -->
+    <!-- Firebase SDK v13.4.0: Real-Time Cross-Device Store Sync + Email Verification Auth -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
             getAuth,
             signInAnonymously,
-            signInWithCustomToken
+            signInWithCustomToken,
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            sendEmailVerification,
+            updateProfile,
+            signOut
         } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
         import {
             getFirestore,
@@ -130,6 +135,7 @@
         let storeMediaDocRef = null;
         let usersCollectionRef = null;
         let storeProfilesColRef = null;
+        let currentAppId = 'cmpos-95d95';
 
         function extractValidUrl(val) {
             if (!val) return '';
@@ -151,6 +157,12 @@
 
         function sanitizeStoreSlug(name) {
             return String(name || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_') || 'default_store';
+        }
+
+        function sanitizeAccountDocId(emailOrUsername, role = '') {
+            const cleanBase = String(emailOrUsername || '').trim().toLowerCase().replace(/[^a-z0-9_@.-]/g, '_');
+            const cleanRole = String(role || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+            return cleanRole ? `${cleanRole}__${cleanBase}` : cleanBase;
         }
 
         function mergeByKey(localArr, remoteArr, keyFn) {
@@ -336,12 +348,38 @@
             });
         }
 
+        function mapFirebaseAuthError(err) {
+            const code = err?.code || '';
+            if (code === 'auth/email-already-in-use') {
+                return 'This email is already registered. Switch to "Rider / Customer Sign In" to log in or resend verification.';
+            }
+            if (code === 'auth/invalid-email') {
+                return 'Please enter a valid email address.';
+            }
+            if (code === 'auth/weak-password') {
+                return 'Password must be at least 6 characters long.';
+            }
+            if (code === 'auth/user-not-found' || code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+                return 'Invalid email or password. Please check your credentials or sign up first.';
+            }
+            if (code === 'auth/too-many-requests') {
+                return 'Too many attempts. Please wait a minute before trying again.';
+            }
+            if (code === 'auth/network-request-failed') {
+                return 'Network error while connecting to verification server. Check your internet connection.';
+            }
+            return err?.message || 'Authentication error occurred. Please try again.';
+        }
+
         window.cmposCloud = {
             ready: false,
             hasFirebaseConfig: true,
             save: async function () {},
             pull: async function () {},
             saveStoreImage: async function () { return ''; },
+            registerWithEmailVerification: async function () { throw new Error('Cloud initializing...'); },
+            signInWithVerifiedEmail: async function () { throw new Error('Cloud initializing...'); },
+            resendVerificationEmail: async function () { throw new Error('Cloud initializing...'); },
             initPromise: null
         };
 
@@ -357,7 +395,7 @@
                     }
                 }
 
-                const appId = typeof __app_id !== 'undefined' ? __app_id : 'cmpos-95d95';
+                currentAppId = typeof __app_id !== 'undefined' ? __app_id : 'cmpos-95d95';
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getFirestore(app);
@@ -369,11 +407,11 @@
                     try { await signInAnonymously(auth); } catch (_) {}
                 }
 
-                cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
-                imageVaultDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'product_images');
-                storeMediaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'store_media');
-                usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
-                storeProfilesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_profiles');
+                cloudDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'global_state');
+                imageVaultDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'product_images');
+                storeMediaDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'store_media');
+                usersCollectionRef = collection(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_accounts');
+                storeProfilesColRef = collection(db, 'artifacts', currentAppId, 'public', 'data', 'store_profiles');
 
                 const refreshGuestSelectionAndViews = () => {
                     hydrateLogosFromAllAccountSources();
@@ -402,7 +440,7 @@
                             window.state.admins = mergeByKey(
                                 window.state.admins,
                                 data.admins,
-                                a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                                a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}__${(a.accessLevel || a.role || '').toLowerCase()}`
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
@@ -562,7 +600,7 @@
                                 window.state.admins = mergeByKey(
                                     window.state.admins,
                                     remoteAccounts,
-                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}__${(a.accessLevel || a.role || '').toLowerCase()}`
                                 );
                                 hydrateLogosFromAllAccountSources();
                                 if (typeof window.persistLocalCacheOnly === 'function') {
@@ -595,6 +633,214 @@
                         }
                     } catch (err) {
                         console.warn('Store profile sync notice:', err);
+                    }
+                };
+
+                // =================================================================
+                // FIREBASE EMAIL VERIFICATION FLOW FOR RIDER & CUSTOMER
+                // =================================================================
+                window.cmposCloud.registerWithEmailVerification = async function ({
+                    role,
+                    username,
+                    email,
+                    password,
+                    partnerStore = '',
+                    commissionNote = '',
+                    codCompany = '',
+                    codRate = 8.00
+                }) {
+                    const cleanUsername = String(username || '').trim().replace(/^@+/, '');
+                    const cleanEmail = String(email || '').trim().toLowerCase();
+                    const cleanPassword = String(password || '');
+
+                    if (!cleanUsername || !cleanEmail || !cleanPassword) {
+                        throw new Error('Please fill in username, email, and password.');
+                    }
+
+                    let firebaseUid = '';
+                    let emailSent = false;
+
+                    try {
+                        const userCred = await createUserWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+                        firebaseUid = userCred.user.uid;
+                        try {
+                            await updateProfile(userCred.user, { displayName: cleanUsername });
+                        } catch (_) {}
+                        try {
+                            await sendEmailVerification(userCred.user, {
+                                url: window.location.href.split('?')[0]
+                            });
+                            emailSent = true;
+                        } catch (verErr) {
+                            console.warn('sendEmailVerification notice:', verErr);
+                        }
+                    } catch (authErr) {
+                        throw new Error(mapFirebaseAuthError(authErr));
+                    }
+
+                    // Build unified record so Rider works seamlessly across guest.html, rider.html, AND portal.html
+                    const isRider = role === 'Delivery Partner';
+                    const normalizedRole = isRider ? 'Delivery Partner' : 'Customer';
+                    const normalizedAccessLevel = isRider ? 'DELIVERY_PARTNER' : 'CUSTOMER';
+
+                    const accountRecord = {
+                        uid: firebaseUid,
+                        username: cleanUsername,
+                        email: cleanEmail,
+                        password: cleanPassword,
+                        role: normalizedRole,
+                        accessLevel: normalizedAccessLevel,
+                        emailVerified: false,
+                        partnerStore: partnerStore || '',
+                        businessName: partnerStore || (isRider ? `${cleanUsername} Courier` : ''),
+                        workAt: partnerStore || '',
+                        commissionNote: commissionNote || '',
+                        codCompany: codCompany || (isRider ? `${cleanUsername} Express Rider` : ''),
+                        codRate: Number(codRate || 8.00),
+                        createdAt: Date.now(),
+                        updatedAt: Date.now()
+                    };
+
+                    // Persist to Firestore cmpos_accounts & global_state so portal.html and guest.html share the exact account
+                    if (db) {
+                        try {
+                            const accDocId = sanitizeAccountDocId(cleanEmail, normalizedAccessLevel);
+                            await setDoc(
+                                doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_accounts', accDocId),
+                                accountRecord,
+                                { merge: true }
+                            );
+                        } catch (fsDocErr) {
+                            console.warn('Account doc write notice:', fsDocErr);
+                        }
+                    }
+
+                    // Sign out unverified session until user clicks link in email and signs in
+                    try {
+                        await signOut(auth);
+                        await signInAnonymously(auth);
+                    } catch (_) {}
+
+                    return {
+                        uid: firebaseUid,
+                        username: cleanUsername,
+                        email: cleanEmail,
+                        role: normalizedRole,
+                        emailSent,
+                        accountRecord
+                    };
+                };
+
+                window.cmposCloud.signInWithVerifiedEmail = async function ({
+                    role,
+                    email,
+                    password
+                }) {
+                    const cleanEmail = String(email || '').trim().toLowerCase();
+                    const cleanPassword = String(password || '');
+                    const isRider = role === 'Delivery Partner';
+
+                    if (!cleanEmail || !cleanPassword) {
+                        throw new Error('Please enter both your email address and password.');
+                    }
+
+                    let signedInUser = null;
+                    try {
+                        const cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+                        await cred.user.reload();
+                        signedInUser = cred.user;
+                    } catch (authErr) {
+                        throw new Error(mapFirebaseAuthError(authErr));
+                    }
+
+                    // Enforce Email Verification before granting access
+                    if (!signedInUser.emailVerified) {
+                        const unverifiedErr = new Error(
+                            `Email (${cleanEmail}) is not verified yet. Please click the verification link sent to your inbox, then sign in.`
+                        );
+                        unverifiedErr.code = 'auth/email-not-verified';
+                        unverifiedErr.unverifiedUser = signedInUser;
+                        throw unverifiedErr;
+                    }
+
+                    // Resolve profile from Firestore / local state
+                    const targetList = isRider
+                        ? (window.state?.registeredRiders || [])
+                        : (window.state?.registeredCustomers || []);
+
+                    let matchedRecord = targetList.find(acc =>
+                        acc && acc.email && acc.email.toLowerCase() === cleanEmail
+                    );
+
+                    if (!matchedRecord && Array.isArray(window.state?.admins)) {
+                        matchedRecord = window.state.admins.find(acc =>
+                            acc && !acc.deleted && acc.email && acc.email.toLowerCase() === cleanEmail
+                        );
+                    }
+
+                    // Prevent Customer-only account from signing in as Rider if strictly registered as Customer (and vice versa if mismatched)
+                    if (matchedRecord) {
+                        const recRole = String(matchedRecord.role || matchedRecord.accessLevel || '').toUpperCase();
+                        if (isRider && recRole === 'CUSTOMER') {
+                            throw new Error('This email is registered as a Customer account. Please select "Customer" role to sign in.');
+                        }
+                        if (!isRider && (recRole === 'DELIVERY PARTNER' || recRole === 'DELIVERY_PARTNER' || recRole === 'RIDER')) {
+                            throw new Error('This email is registered as a Delivery Partner (Rider). Please select "Delivery Partner (Rider)" role to sign in.');
+                        }
+                    }
+
+                    const resolvedUsername = (
+                        matchedRecord?.username ||
+                        signedInUser.displayName ||
+                        cleanEmail.split('@')[0]
+                    ).replace(/^@+/, '');
+
+                    const verifiedRecord = {
+                        ...(matchedRecord || {}),
+                        uid: signedInUser.uid,
+                        username: resolvedUsername,
+                        email: cleanEmail,
+                        password: cleanPassword,
+                        role: isRider ? 'Delivery Partner' : 'Customer',
+                        accessLevel: isRider ? 'DELIVERY_PARTNER' : 'CUSTOMER',
+                        emailVerified: true,
+                        updatedAt: Date.now()
+                    };
+
+                    if (db) {
+                        try {
+                            const accDocId = sanitizeAccountDocId(cleanEmail, verifiedRecord.accessLevel);
+                            await setDoc(
+                                doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_accounts', accDocId),
+                                verifiedRecord,
+                                { merge: true }
+                            );
+                        } catch (_) {}
+                    }
+
+                    return verifiedRecord;
+                };
+
+                window.cmposCloud.resendVerificationEmail = async function ({ email, password }) {
+                    const cleanEmail = String(email || '').trim().toLowerCase();
+                    const cleanPassword = String(password || '');
+                    if (!cleanEmail || !cleanPassword) {
+                        throw new Error('Enter your registered email and password first so we can resend the verification link.');
+                    }
+                    try {
+                        const cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+                        await cred.user.reload();
+                        if (cred.user.emailVerified) {
+                            return { alreadyVerified: true };
+                        }
+                        await sendEmailVerification(cred.user, {
+                            url: window.location.href.split('?')[0]
+                        });
+                        await signOut(auth);
+                        await signInAnonymously(auth);
+                        return { sent: true };
+                    } catch (err) {
+                        throw new Error(mapFirebaseAuthError(err));
                     }
                 };
 
@@ -644,7 +890,7 @@
                                 window.state.admins = mergeByKey(
                                     window.state.admins,
                                     accs,
-                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
+                                    a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}__${(a.accessLevel || a.role || '').toLowerCase()}`
                                 );
                                 hydrateLogosFromAllAccountSources();
                                 if (typeof window.persistLocalCacheOnly === 'function') {
@@ -688,6 +934,7 @@
                             try { await signInAnonymously(auth); } catch (_) {}
                         }
                         await setDoc(cloudDocRef, {
+                            admins: window.state.admins || [],
                             orders: window.state.orders || [],
                             chatMessages: window.state.chatMessages || [],
                             activeGuests: window.state.activeGuests || [],
@@ -774,7 +1021,7 @@
                             }, { merge: true });
                         }
                         if (db) {
-                            const individualProfileRef = doc(db, 'artifacts', appId, 'public', 'data', 'store_profiles', slug);
+                            const individualProfileRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'store_profiles', slug);
                             await setDoc(individualProfileRef, nextProf, { merge: true });
                         }
                     } catch (err) {
@@ -843,38 +1090,71 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- SIGN UP AS RIDER / CUSTOMER MODAL (NO AUTO-TYPE / NO AUTOFILL)        -->
+    <!-- RIDER / CUSTOMER SIGN UP & SIGN IN MODAL (WITH EMAIL VERIFICATION)    -->
     <!-- ===================================================================== -->
-    <div id="auth-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-brandDark/50 backdrop-blur-xs">
-        <div class="bg-white rounded-[32px] max-w-md w-full overflow-hidden shadow-2xl animate-view">
+    <div id="auth-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-brandDark/55 backdrop-blur-xs overflow-y-auto">
+        <div class="bg-white rounded-[32px] max-w-md w-full overflow-hidden shadow-2xl animate-view my-auto">
             <!-- Yellow Top Banner -->
             <div class="bg-brandYellow p-6 relative">
-                <button type="button" onclick="closeAuthModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/50 hover:bg-white flex items-center justify-center text-brandDark text-xs transition-all">
+                <button type="button" onclick="closeAuthModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/60 hover:bg-white flex items-center justify-center text-brandDark text-xs transition-all">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
                 <div class="inline-flex items-center gap-1.5 bg-brandDark text-white text-[10px] font-bold px-3 py-1 rounded-full mb-2">
-                    <i class="fa-solid fa-motorcycle text-brandYellow"></i>
-                    <span>DELIVERY &amp; CUSTOMER SIGN UP</span>
+                    <i class="fa-solid fa-envelope-circle-check text-brandYellow"></i>
+                    <span id="auth-modal-badge">EMAIL VERIFIED ACCESS</span>
                 </div>
-                <h2 class="text-2xl font-extrabold text-brandDark">Register Delivery Partner or Customer</h2>
-                <p class="text-xs text-brandDark/80 mt-1">Sign up with your username, email, and password to deliver or order meals.</p>
+                <h2 id="auth-modal-title" class="text-2xl font-extrabold text-brandDark">Register Delivery Partner or Customer</h2>
+                <p id="auth-modal-subtitle" class="text-xs text-brandDark/85 mt-1">Sign up with your username, email, and password. We will send a verification link to your email before sign in.</p>
             </div>
 
-            <div class="p-6">
+            <!-- Mode Switcher Tabs: Sign Up vs Rider/Customer Sign In -->
+            <div class="px-6 pt-5">
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-brandSurface border border-gray-200">
+                    <button type="button" id="auth-tab-signup" onclick="setAuthModalMode('signup')" class="py-2 px-3 rounded-full text-xs font-extrabold bg-brandDark text-white transition-all">
+                        Sign Up
+                    </button>
+                    <button type="button" id="auth-tab-signin" onclick="setAuthModalMode('signin')" class="py-2 px-3 rounded-full text-xs font-extrabold text-gray-600 hover:text-brandDark transition-all">
+                        Rider / Customer Sign In
+                    </button>
+                </div>
+            </div>
+
+            <!-- Email Verification Status / Alert Banner -->
+            <div id="auth-modal-status-box" class="hidden mx-6 mt-4 p-3.5 rounded-2xl border text-xs space-y-2">
+                <div class="flex items-start gap-2.5">
+                    <i id="auth-modal-status-icon" class="fa-solid fa-envelope-open-text mt-0.5 text-sm"></i>
+                    <div class="flex-1 space-y-1">
+                        <p id="auth-modal-status-title" class="font-extrabold"></p>
+                        <p id="auth-modal-status-msg" class="leading-relaxed"></p>
+                    </div>
+                </div>
+                <div id="auth-modal-resend-row" class="hidden pt-1 flex items-center justify-between gap-2 border-t border-current/15">
+                    <span class="text-[11px] opacity-80">Didn't receive the email?</span>
+                    <button type="button" id="auth-modal-resend-btn" onclick="handleResendVerificationEmail()" class="px-3 py-1 rounded-full bg-brandDark text-white text-[11px] font-extrabold hover:bg-black transition-all">
+                        Resend Verification Link
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-6 pt-4">
+                <!-- FORM A: SIGN UP (CREATES FIREBASE ACCOUNT + SENDS EMAIL VERIFICATION) -->
                 <form id="modal-signup-form" onsubmit="handleDesktopSignUp(event)" autocomplete="off" class="space-y-3.5">
                     <div>
                         <label class="block text-xs font-bold text-brandDark mb-1.5">Account Role</label>
-                        <select id="modal-signup-role" autocomplete="off" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
-                            <option value="Delivery Partner">Delivery Partner (Courier Rider)</option>
-                            <option value="Customer">Customer</option>
+                        <select id="modal-signup-role" onchange="updateAuthRoleHelperText('signup', this.value)" autocomplete="off" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                            <option value="Delivery Partner">Delivery Partner (Courier Rider — Works on Guest &amp; Portal)</option>
+                            <option value="Customer">Customer (Sign In via Guest Page)</option>
                         </select>
+                        <p id="modal-signup-role-hint" class="text-[11px] text-gray-500 mt-1">
+                            Riders can sign in via <strong>guest.html</strong> or <strong>portal.html</strong> after email verification.
+                        </p>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-brandDark mb-1">Username</label>
                         <input id="modal-username" name="guest_reg_username" type="text" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. ali_rider" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-brandDark mb-1">Email Address</label>
+                        <label class="block text-xs font-bold text-brandDark mb-1">Email Address (Verification Link Will Be Sent)</label>
                         <input id="modal-email" name="guest_reg_email" type="email" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly');" placeholder="rider@gmail.com" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
                     </div>
                     <div>
@@ -886,9 +1166,53 @@
                             </button>
                         </div>
                     </div>
-                    <button type="submit" class="w-full py-3.5 rounded-full bg-brandDark hover:bg-black text-white font-bold text-sm shadow-lg transition-all">
-                        Create Account &amp; Continue
+                    <button type="submit" id="modal-signup-submit-btn" class="w-full py-3.5 rounded-full bg-brandDark hover:bg-black text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-paper-plane text-brandYellow"></i>
+                        <span>Create Account &amp; Send Verification Email</span>
                     </button>
+                    <p class="text-center text-xs text-gray-500 pt-1">
+                        Already verified your email?
+                        <button type="button" onclick="setAuthModalMode('signin')" class="font-extrabold text-brandDark underline decoration-brandGreen underline-offset-2 hover:text-brandGreenDark">
+                            Rider/Customer Sign In here
+                        </button>
+                    </p>
+                </form>
+
+                <!-- FORM B: RIDER / CUSTOMER SIGN IN (REQUIRES VERIFIED EMAIL) -->
+                <form id="modal-signin-form" onsubmit="handleDesktopSignIn(event)" autocomplete="off" class="hidden space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Sign In As</label>
+                        <select id="modal-signin-role" onchange="updateAuthRoleHelperText('signin', this.value)" autocomplete="off" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                            <option value="Delivery Partner">Delivery Partner (Courier Rider)</option>
+                            <option value="Customer">Customer</option>
+                        </select>
+                        <p id="modal-signin-role-hint" class="text-[11px] text-gray-500 mt-1">
+                            Riders can also sign in using the same verified email &amp; password on <strong>portal.html</strong>.
+                        </p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1">Verified Email Address</label>
+                        <input id="modal-signin-email" name="guest_signin_email" type="email" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly');" placeholder="rider@gmail.com" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1">Password</label>
+                        <div class="relative">
+                            <input id="modal-signin-password" name="guest_signin_password" type="password" required minlength="6" autocomplete="current-password" readonly onfocus="this.removeAttribute('readonly');" placeholder="Enter your password" class="w-full pl-4 pr-11 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm focus:outline-none focus:border-brandGreen focus:bg-white">
+                            <button type="button" onclick="togglePasswordVisibility('modal-signin-password', 'modal-signin-password-eye')" aria-label="Toggle Password Visibility" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-brandDark p-1 transition-colors">
+                                <i id="modal-signin-password-eye" class="fa-solid fa-eye text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" id="modal-signin-submit-btn" class="w-full py-3.5 rounded-full bg-brandGreen hover:bg-brandGreenDark text-brandDark font-extrabold text-sm shadow-lg transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        <span>Sign In</span>
+                    </button>
+                    <p class="text-center text-xs text-gray-500 pt-1">
+                        Need a new Rider or Customer account?
+                        <button type="button" onclick="setAuthModalMode('signup')" class="font-extrabold text-brandDark underline decoration-brandOrange underline-offset-2 hover:text-brandOrange">
+                            Sign up here
+                        </button>
+                    </p>
                 </form>
             </div>
         </div>
@@ -1061,7 +1385,7 @@
                     />
                 </div>
 
-                <!-- Right: Language Switcher & Admin Login -->
+                <!-- Right: Language Switcher & Admin/Rider Portal Login -->
                 <div class="flex items-center gap-2.5">
                     <div class="hidden sm:inline-flex items-center gap-1 bg-brandSurface border border-gray-200 rounded-full p-1 text-[11px] font-bold">
                         <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-3 py-1 rounded-full bg-brandDark text-white transition-all font-extrabold">EN</button>
@@ -1084,7 +1408,7 @@
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Emerald Green Hero Banner -->
                 <div class="lg:col-span-8 bg-brandGreen rounded-[36px] p-7 sm:p-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative overflow-hidden shadow-card">
-                    <div class="space-y-3.5 max-w-xl z-10">
+                    <div class="space-y-3.5 max-w-2xl z-10">
                         <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brandDark text-white text-xs font-bold">
                             <i class="fa-solid fa-qrcode text-brandYellow"></i> Instant QR &amp; Online Ordering
                         </span>
@@ -1095,20 +1419,29 @@
                             Click a registered store card below to browse their applied menu, check live opening status, and place your order seamlessly.
                         </p>
                         <div class="pt-1 flex flex-wrap items-center gap-2.5">
-                            <span class="px-6 py-3.5 rounded-full bg-brandDark text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm">
+                            <span class="px-5 py-3.5 rounded-full bg-brandDark text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm">
                                 <i class="fa-solid fa-store text-brandYellow"></i>
                                 <span id="guest-active-merchant-badge">2 Stores Available</span>
                             </span>
                             
-                            <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-2.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all items-center justify-center gap-1.5">
+                            <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-3.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all items-center justify-center gap-1.5">
                                 <i class="fa-solid fa-gauge-high"></i>
                                 <span id="hero-open-hub-label">Open My Hub</span>
                             </button>
-                            <button type="button" onclick="openAuthModal()" class="px-6 py-3.5 rounded-full bg-white text-brandDark font-bold text-xs shadow-sm hover:bg-gray-50 transition-all flex items-center gap-2">
+
+                            <button type="button" onclick="openAuthModal('Delivery Partner', 'signup')" class="px-5 py-3.5 rounded-full bg-white text-brandDark font-bold text-xs shadow-sm hover:bg-gray-50 transition-all flex items-center gap-2">
                                 <i class="fa-solid fa-motorcycle text-brandOrange"></i>
                                 <span>Sign Up as Rider/Customer</span>
                             </button>
+
+                            <button type="button" onclick="openAuthModal('Delivery Partner', 'signin')" class="px-5 py-3.5 rounded-full bg-brandYellow hover:brightness-95 text-brandDark font-extrabold text-xs shadow-sm transition-all flex items-center gap-2 border border-brandDark/15">
+                                <i class="fa-solid fa-right-to-bracket text-brandDark"></i>
+                                <span>Rider/Customer</span>
+                            </button>
                         </div>
+                        <p class="text-[11px] font-semibold text-brandDark/80">
+                            Already have an account? Click <button type="button" onclick="openAuthModal('Delivery Partner', 'signin')" class="underline font-extrabold text-brandDark hover:text-black">Rider/Customer</button> above to sign in with your verified email.
+                        </p>
                     </div>
                 </div>
 
@@ -1133,7 +1466,7 @@
                         <h2 data-i18n="selectMerchantHeading" class="text-2xl font-black text-brandDark tracking-tight">Select a Registered Store</h2>
                         <p data-i18n="selectMerchantSub" class="text-xs text-gray-500 mt-0.5">Click an underlined registered store name below to browse their applied menu &amp; place an order</p>
                     </div>
-                    <!-- Filter Pills (All / Open Now + Dynamic Categories from Edit/Add Product & Edit/Add Menu in mystore.html) + Mobile Search -->
+                    <!-- Filter Pills -->
                     <div id="guest-directory-filter-bar" class="flex flex-wrap items-center gap-2">
                         <div class="md:hidden relative w-full sm:w-56">
                             <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
@@ -1247,10 +1580,10 @@
                     </div>
                 </div>
 
-                <!-- Right 6 Cols: Register Delivery Partner or Customer Form (No Duplication) -->
+                <!-- Right 6 Cols: Register Delivery Partner or Customer Form (With Email Verification) -->
                 <div class="lg:col-span-6 bg-white rounded-[32px] p-8 border border-gray-100 shadow-card">
                     <h2 class="text-xl font-black text-brandDark">Register Delivery Partner or Customer</h2>
-                    <p class="text-xs text-gray-500 mt-1 mb-5">Create or switch an account using username, email, and password (prevents duplicate accounts).</p>
+                    <p class="text-xs text-gray-500 mt-1 mb-5">Create an account with email verification so you can sign in across Guest &amp; Portal.</p>
 
                     <form onsubmit="handleInlineRiderSignUp(event)" autocomplete="off" class="space-y-4">
                         <div>
@@ -1295,7 +1628,7 @@
                         </div>
 
                         <button type="submit" class="w-full py-4 rounded-full bg-brandDark hover:bg-black text-white font-bold text-sm shadow-lg transition-all">
-                            Save &amp; Sign In
+                            Register &amp; Send Verification Email
                         </button>
                     </form>
                 </div>
@@ -1362,7 +1695,7 @@
                 </div>
                 <div class="flex items-center gap-5 font-semibold">
                     <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalPage(event)" class="hover:text-brandDark transition-colors">Portal Home</a>
-                    <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalPage(event)" class="hover:text-brandDark transition-colors">Merchant Login</a>
+                    <a href="https://digitalpastel.github.io/cm-order/portal.html" onclick="return goToPortalPage(event)" class="hover:text-brandDark transition-colors">Merchant &amp; Rider Login</a>
                 </div>
             </div>
         </footer>
@@ -1545,7 +1878,11 @@
             lng: 101.711300
         };
 
-        // Default Tracked Orders aligned with store categories & pricing
+        let lastPendingVerificationCreds = {
+            email: '',
+            password: ''
+        };
+
         let trackedOrdersList = [
             {
                 orderNumber: 'ORD-882',
@@ -1582,32 +1919,6 @@
                 etaText: 'Delivered • Yesterday',
                 price: 8.50,
                 image: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=300&q=80',
-                riderUsername: '@ali_rider',
-                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
-                paymentMethod: 'COD (Cash on Delivery)'
-            },
-            {
-                orderNumber: 'ORD-885',
-                itemName: 'Gourmet Club Sandwich',
-                category: 'Sandwiches',
-                storeName: 'My Business cmPOS',
-                status: 'Delivered',
-                etaText: 'Delivered • 2 days ago',
-                price: 11.20,
-                image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=300&q=80',
-                riderUsername: '@ali_rider',
-                destination: '23th Street, Bukit Bintang, Kuala Lumpur',
-                paymentMethod: 'COD (Cash on Delivery)'
-            },
-            {
-                orderNumber: 'ORD-886',
-                itemName: 'Lotus Sushi 6 Piece',
-                category: 'Japanese',
-                storeName: 'My Business cmPOS',
-                status: 'Delivered',
-                etaText: 'Delivered • Dec 10',
-                price: 16.00,
-                image: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=300&q=80',
                 riderUsername: '@ali_rider',
                 destination: '23th Street, Bukit Bintang, Kuala Lumpur',
                 paymentMethod: 'COD (Cash on Delivery)'
@@ -1674,7 +1985,7 @@
                 toast.style.opacity = '0';
                 toast.style.transition = 'opacity 0.25s ease';
                 setTimeout(() => toast.remove(), 260);
-            }, 3200);
+            }, 3400);
         }
 
         function togglePasswordVisibility(inputId, iconId) {
@@ -1703,7 +2014,7 @@
         function switchGuestTab(tabName) {
             if (tabName === 'rider') {
                 if (!currentUserSession.isSignedIn || currentUserSession.role !== 'Delivery Partner') {
-                    openAuthModal('Delivery Partner');
+                    openAuthModal('Delivery Partner', 'signin');
                     return;
                 }
                 window.location.href = RIDER_PORTAL_URL;
@@ -1711,7 +2022,7 @@
             }
             if (tabName === 'customer') {
                 if (!currentUserSession.isSignedIn || currentUserSession.role !== 'Customer') {
-                    openAuthModal('Customer');
+                    openAuthModal('Customer', 'signin');
                     return;
                 }
                 window.location.href = CUSTOMER_PORTAL_URL;
@@ -1727,15 +2038,117 @@
             if (tabName === 'stores') window.renderGuestMerchantDirectory();
         }
 
-        function openAuthModal(defaultRole = 'Delivery Partner') {
+        // =====================================================================
+        // MODAL MODE SWITCHER (SIGN UP vs RIDER/CUSTOMER SIGN IN)
+        // =====================================================================
+        function showAuthModalStatus({ type = 'info', title = '', message = '', showResend = false }) {
+            const box = document.getElementById('auth-modal-status-box');
+            const icon = document.getElementById('auth-modal-status-icon');
+            const titleEl = document.getElementById('auth-modal-status-title');
+            const msgEl = document.getElementById('auth-modal-status-msg');
+            const resendRow = document.getElementById('auth-modal-resend-row');
+            if (!box || !titleEl || !msgEl) return;
+
+            box.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-950', 'bg-amber-50', 'border-amber-200', 'text-amber-950', 'bg-rose-50', 'border-rose-200', 'text-rose-950');
+            if (icon) icon.className = 'fa-solid mt-0.5 text-sm';
+
+            if (type === 'success') {
+                box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-950');
+                if (icon) icon.classList.add('fa-envelope-circle-check', 'text-emerald-600');
+            } else if (type === 'warning') {
+                box.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-950');
+                if (icon) icon.classList.add('fa-triangle-exclamation', 'text-amber-600');
+            } else {
+                box.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-950');
+                if (icon) icon.classList.add('fa-circle-exclamation', 'text-rose-600');
+            }
+
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            if (resendRow) resendRow.classList.toggle('hidden', !showResend);
+        }
+
+        function hideAuthModalStatus() {
+            const box = document.getElementById('auth-modal-status-box');
+            if (box) box.classList.add('hidden');
+        }
+
+        function updateAuthRoleHelperText(mode, roleVal) {
+            const isRider = roleVal === 'Delivery Partner';
+            if (mode === 'signup') {
+                const hint = document.getElementById('modal-signup-role-hint');
+                if (hint) {
+                    hint.innerHTML = isRider
+                        ? 'Riders can sign in via <strong>guest.html</strong> or <strong>portal.html</strong> after verifying their email.'
+                        : 'Customers sign in directly via <strong>guest.html</strong> after verifying their email.';
+                }
+            } else {
+                const hint = document.getElementById('modal-signin-role-hint');
+                if (hint) {
+                    hint.innerHTML = isRider
+                        ? 'Riders can also sign in using the same verified email &amp; password on <strong>portal.html</strong>.'
+                        : 'Customers sign in exclusively through <strong>guest.html</strong> using their verified email.';
+                }
+            }
+        }
+
+        function setAuthModalMode(mode = 'signup') {
+            const signupForm = document.getElementById('modal-signup-form');
+            const signinForm = document.getElementById('modal-signin-form');
+            const tabSignup = document.getElementById('auth-tab-signup');
+            const tabSignin = document.getElementById('auth-tab-signin');
+            const titleEl = document.getElementById('auth-modal-title');
+            const subEl = document.getElementById('auth-modal-subtitle');
+            const badgeEl = document.getElementById('auth-modal-badge');
+
+            const isSignIn = mode === 'signin';
+            if (signupForm) signupForm.classList.toggle('hidden', isSignIn);
+            if (signinForm) signinForm.classList.toggle('hidden', !isSignIn);
+
+            if (tabSignup && tabSignin) {
+                tabSignup.className = !isSignIn
+                    ? 'py-2 px-3 rounded-full text-xs font-extrabold bg-brandDark text-white transition-all'
+                    : 'py-2 px-3 rounded-full text-xs font-extrabold text-gray-600 hover:text-brandDark transition-all';
+                tabSignin.className = isSignIn
+                    ? 'py-2 px-3 rounded-full text-xs font-extrabold bg-brandDark text-white transition-all'
+                    : 'py-2 px-3 rounded-full text-xs font-extrabold text-gray-600 hover:text-brandDark transition-all';
+            }
+
+            if (isSignIn) {
+                if (badgeEl) badgeEl.textContent = 'RIDER & CUSTOMER SIGN IN';
+                if (titleEl) titleEl.textContent = 'Rider / Customer Sign In';
+                if (subEl) subEl.textContent = 'Sign in with your verified email & password to access your Rider or Customer dashboard.';
+            } else {
+                if (badgeEl) badgeEl.textContent = 'EMAIL VERIFICATION REQUIRED';
+                if (titleEl) titleEl.textContent = 'Register Delivery Partner or Customer';
+                if (subEl) subEl.textContent = 'Sign up with your username, email, and password. We will send a verification link to your email before sign in.';
+            }
+        }
+
+        function openAuthModal(defaultRole = 'Delivery Partner', initialMode = 'signup') {
             const modal = document.getElementById('auth-modal');
             if (!modal) return;
+
+            hideAuthModalStatus();
+            setAuthModalMode(initialMode);
+
             const roleSelect = document.getElementById('modal-signup-role');
+            const signinRoleSelect = document.getElementById('modal-signin-role');
             const userInput = document.getElementById('modal-username');
             const emailInput = document.getElementById('modal-email');
             const passInput = document.getElementById('modal-password');
+            const signinEmailInput = document.getElementById('modal-signin-email');
+            const signinPassInput = document.getElementById('modal-signin-password');
 
-            if (roleSelect) roleSelect.value = defaultRole;
+            if (roleSelect) {
+                roleSelect.value = defaultRole;
+                updateAuthRoleHelperText('signup', defaultRole);
+            }
+            if (signinRoleSelect) {
+                signinRoleSelect.value = defaultRole;
+                updateAuthRoleHelperText('signin', defaultRole);
+            }
+
             if (userInput) userInput.value = '';
             if (emailInput) {
                 emailInput.value = '';
@@ -1746,6 +2159,16 @@
                 passInput.type = 'password';
                 passInput.setAttribute('readonly', 'readonly');
             }
+            if (signinEmailInput) {
+                signinEmailInput.value = lastPendingVerificationCreds.email || '';
+                if (!signinEmailInput.value) signinEmailInput.setAttribute('readonly', 'readonly');
+            }
+            if (signinPassInput) {
+                signinPassInput.value = '';
+                signinPassInput.type = 'password';
+                signinPassInput.setAttribute('readonly', 'readonly');
+            }
+
             modal.classList.remove('hidden');
         }
 
@@ -1754,93 +2177,258 @@
             if (modal) modal.classList.add('hidden');
         }
 
-        async function upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore = '', commissionNote = '' }) {
-            const cleanUsername = String(username || '').trim().replace(/^@+/, '');
-            const cleanEmail = String(email || '').trim().toLowerCase();
+        async function syncAccountRecordToLocalAndCloud(record, activateSession = false) {
+            const isRider = record.role === 'Delivery Partner';
+            const cleanUsername = String(record.username || '').trim().replace(/^@+/, '');
+            const cleanEmail = String(record.email || '').trim().toLowerCase();
 
             if (!Array.isArray(window.state.registeredRiders)) window.state.registeredRiders = [];
             if (!Array.isArray(window.state.registeredCustomers)) window.state.registeredCustomers = [];
+            if (!Array.isArray(window.state.admins)) window.state.admins = [];
 
-            const targetList = role === 'Delivery Partner'
-                ? window.state.registeredRiders
-                : window.state.registeredCustomers;
-
-            const record = {
-                role,
-                username: cleanUsername,
-                email: cleanEmail,
-                password: String(password || ''),
-                partnerStore,
-                commissionNote,
-                updatedAt: Date.now()
-            };
-
+            const targetList = isRider ? window.state.registeredRiders : window.state.registeredCustomers;
             const existingIdx = targetList.findIndex(acc =>
                 (acc.email && acc.email.toLowerCase() === cleanEmail) ||
                 (acc.username && acc.username.toLowerCase() === cleanUsername.toLowerCase())
             );
-
             if (existingIdx >= 0) {
                 targetList[existingIdx] = { ...targetList[existingIdx], ...record };
             } else {
                 targetList.push(record);
             }
 
-            currentUserSession = {
-                ...currentUserSession,
-                role,
-                username: cleanUsername,
-                email: cleanEmail,
-                isSignedIn: true,
-                ...(partnerStore ? { partnerStore } : {}),
-                ...(commissionNote ? { commissionNote } : {})
-            };
+            // Mirror Delivery Partner into window.state.admins so portal.html recognizes the Rider account seamlessly
+            if (isRider) {
+                const adminIdx = window.state.admins.findIndex(a =>
+                    a && !a.deleted &&
+                    ((a.email && a.email.toLowerCase() === cleanEmail) ||
+                     (a.username && a.username.toLowerCase() === cleanUsername.toLowerCase()))
+                );
+                const portalCompatibleRider = {
+                    uid: record.uid || '',
+                    username: cleanUsername,
+                    email: cleanEmail,
+                    password: record.password || '',
+                    accessLevel: 'DELIVERY_PARTNER',
+                    role: 'Delivery Partner',
+                    emailVerified: Boolean(record.emailVerified),
+                    businessName: record.partnerStore || `${cleanUsername} Courier`,
+                    workAt: record.partnerStore || '',
+                    codCompany: record.codCompany || `${cleanUsername} Express Rider`,
+                    codRate: Number(record.codRate || 8.00),
+                    updatedAt: Date.now()
+                };
+                if (adminIdx >= 0) {
+                    window.state.admins[adminIdx] = { ...window.state.admins[adminIdx], ...portalCompatibleRider };
+                } else {
+                    window.state.admins.push(portalCompatibleRider);
+                }
+            }
 
-            try {
-                localStorage.setItem(CURRENT_ROLE_SESSION_KEY, JSON.stringify(currentUserSession));
-            } catch (_) {}
+            if (activateSession) {
+                currentUserSession = {
+                    ...currentUserSession,
+                    role: isRider ? 'Delivery Partner' : 'Customer',
+                    username: cleanUsername,
+                    email: cleanEmail,
+                    isSignedIn: true,
+                    ...(record.partnerStore ? { partnerStore: record.partnerStore } : {}),
+                    ...(record.commissionNote ? { commissionNote: record.commissionNote } : {}),
+                    ...(record.codCompany ? { codCompany: record.codCompany } : {}),
+                    ...(record.codRate ? { codRate: Number(record.codRate) } : {})
+                };
 
-            updateHeaderSessionUI();
+                try {
+                    localStorage.setItem(CURRENT_ROLE_SESSION_KEY, JSON.stringify(currentUserSession));
+                    if (isRider) {
+                        localStorage.setItem(RIDER_PORTAL_SESSION_KEY, JSON.stringify({
+                            username: cleanUsername,
+                            email: cleanEmail,
+                            role: 'Delivery Partner',
+                            isSignedIn: true,
+                            emailVerified: true,
+                            updatedAt: Date.now()
+                        }));
+                    } else {
+                        localStorage.setItem(CUSTOMER_PORTAL_SESSION_KEY, JSON.stringify({
+                            username: cleanUsername,
+                            email: cleanEmail,
+                            role: 'Customer',
+                            isSignedIn: true,
+                            emailVerified: true,
+                            updatedAt: Date.now()
+                        }));
+                    }
+                } catch (_) {}
+
+                updateHeaderSessionUI();
+            }
+
             window.persistLocalCacheOnly();
             if (window.cmposCloud && typeof window.cmposCloud.save === 'function') {
                 try {
                     await Promise.race([
                         window.cmposCloud.save(),
-                        new Promise(resolve => setTimeout(resolve, 1200))
+                        new Promise(resolve => setTimeout(resolve, 1400))
                     ]);
                 } catch (_) {}
             }
-            return record;
         }
 
+        // STEP 1: SIGN UP -> SEND EMAIL VERIFICATION LINK -> PROMPT USER TO VERIFY & SIGN IN
         async function handleDesktopSignUp(event) {
             event.preventDefault();
             const role = document.getElementById('modal-signup-role')?.value || 'Delivery Partner';
-            const username = document.getElementById('modal-username')?.value || '';
-            const email = document.getElementById('modal-email')?.value || '';
+            const username = document.getElementById('modal-username')?.value.trim() || '';
+            const email = document.getElementById('modal-email')?.value.trim().toLowerCase() || '';
             const password = document.getElementById('modal-password')?.value || '';
+            const submitBtn = document.getElementById('modal-signup-submit-btn');
 
-            const submitBtn = event.target?.querySelector('button[type="submit"]');
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Creating Account & Redirecting...';
+                submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Creating Account & Sending Verification...</span>`;
             }
 
-            await upsertAccountWithoutDuplicates({ role, username, email, password });
-            closeAuthModal();
+            try {
+                if (window.cmposCloud?.initPromise) await window.cmposCloud.initPromise;
+                const result = await window.cmposCloud.registerWithEmailVerification({
+                    role,
+                    username,
+                    email,
+                    password
+                });
 
-            if (role === 'Delivery Partner') {
-                showToast(`Welcome @${username.replace(/^@+/, '')}! Redirecting to Rider Portal...`);
-                window.location.href = RIDER_PORTAL_URL;
-            } else {
-                showToast(`Welcome @${username.replace(/^@+/, '')}! Redirecting to Customer Portal...`);
-                window.location.href = CUSTOMER_PORTAL_URL;
+                await syncAccountRecordToLocalAndCloud(result.accountRecord, false);
+
+                lastPendingVerificationCreds = { email, password };
+                setAuthModalMode('signin');
+
+                const signinRoleEl = document.getElementById('modal-signin-role');
+                const signinEmailEl = document.getElementById('modal-signin-email');
+                const signinPassEl = document.getElementById('modal-signin-password');
+                if (signinRoleEl) signinRoleEl.value = role;
+                if (signinEmailEl) {
+                    signinEmailEl.removeAttribute('readonly');
+                    signinEmailEl.value = email;
+                }
+                if (signinPassEl) {
+                    signinPassEl.removeAttribute('readonly');
+                    signinPassEl.value = password;
+                }
+
+                showAuthModalStatus({
+                    type: 'success',
+                    title: 'Verification Email Sent! Check Your Inbox',
+                    message: `We sent a confirmation link to ${email}. Please click the link in your email (check Spam/Junk folder too), then click "Sign In" below.`,
+                    showResend: true
+                });
+                showToast(`Verification email sent to ${email}!`);
+            } catch (err) {
+                showAuthModalStatus({
+                    type: 'error',
+                    title: 'Sign Up Notice',
+                    message: err?.message || 'Unable to register account.',
+                    showResend: false
+                });
+                showToast(err?.message || 'Sign up failed.', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane text-brandYellow"></i><span>Create Account &amp; Send Verification Email</span>`;
+                }
+            }
+        }
+
+        // STEP 2: SIGN IN AFTER EMAIL VERIFICATION -> REDIRECT TO RIDER OR CUSTOMER PORTAL
+        async function handleDesktopSignIn(event) {
+            event.preventDefault();
+            const role = document.getElementById('modal-signin-role')?.value || 'Delivery Partner';
+            const email = document.getElementById('modal-signin-email')?.value.trim().toLowerCase() || '';
+            const password = document.getElementById('modal-signin-password')?.value || '';
+            const submitBtn = document.getElementById('modal-signin-submit-btn');
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Verifying & Signing In...</span>`;
+            }
+
+            try {
+                if (window.cmposCloud?.initPromise) await window.cmposCloud.initPromise;
+                const verifiedRecord = await window.cmposCloud.signInWithVerifiedEmail({
+                    role,
+                    email,
+                    password
+                });
+
+                await syncAccountRecordToLocalAndCloud(verifiedRecord, true);
+                closeAuthModal();
+
+                if (verifiedRecord.role === 'Delivery Partner') {
+                    showToast(`Email verified! Welcome Rider @${verifiedRecord.username}. Redirecting...`);
+                    window.location.href = RIDER_PORTAL_URL;
+                } else {
+                    showToast(`Email verified! Welcome @${verifiedRecord.username}. Redirecting...`);
+                    window.location.href = CUSTOMER_PORTAL_URL;
+                }
+            } catch (err) {
+                lastPendingVerificationCreds = { email, password };
+                const isUnverified = err?.code === 'auth/email-not-verified';
+                showAuthModalStatus({
+                    type: isUnverified ? 'warning' : 'error',
+                    title: isUnverified ? 'Email Not Verified Yet' : 'Sign In Failed',
+                    message: err?.message || 'Please check your credentials and try again.',
+                    showResend: isUnverified
+                });
+                showToast(err?.message || 'Sign in failed.', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<i class="fa-solid fa-right-to-bracket"></i><span>Sign In</span>`;
+                }
+            }
+        }
+
+        async function handleResendVerificationEmail() {
+            const email = document.getElementById('modal-signin-email')?.value.trim().toLowerCase() || lastPendingVerificationCreds.email;
+            const password = document.getElementById('modal-signin-password')?.value || lastPendingVerificationCreds.password;
+            const btn = document.getElementById('auth-modal-resend-btn');
+
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Sending...';
+            }
+
+            try {
+                if (window.cmposCloud?.initPromise) await window.cmposCloud.initPromise;
+                const res = await window.cmposCloud.resendVerificationEmail({ email, password });
+                if (res?.alreadyVerified) {
+                    showAuthModalStatus({
+                        type: 'success',
+                        title: 'Email Already Verified!',
+                        message: `${email} is already verified. Click "Sign In" below to continue.`,
+                        showResend: false
+                    });
+                } else {
+                    showAuthModalStatus({
+                        type: 'success',
+                        title: 'Verification Link Resent!',
+                        message: `A fresh verification email was sent to ${email}. Click the link in your inbox, then press Sign In.`,
+                        showResend: true
+                    });
+                }
+            } catch (err) {
+                showToast(err?.message || 'Could not resend verification link.', 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Resend Verification Link';
+                }
             }
         }
 
         function openSignedInRoleHub() {
             if (!currentUserSession.isSignedIn) {
-                openAuthModal();
+                openAuthModal('Delivery Partner', 'signin');
                 return;
             }
             redirectByAccountRole(currentUserSession.role);
@@ -1854,8 +2442,8 @@
         async function handleInlineRiderSignUp(event) {
             event.preventDefault();
             const role = document.getElementById('inline-role')?.value || 'Delivery Partner';
-            const username = document.getElementById('inline-username')?.value || '';
-            const email = document.getElementById('inline-email')?.value || '';
+            const username = document.getElementById('inline-username')?.value.trim() || '';
+            const email = document.getElementById('inline-email')?.value.trim().toLowerCase() || '';
             const password = document.getElementById('inline-password')?.value || '';
             const partnerStore = document.getElementById('inline-partner-store')?.value || '';
             const commissionNote = document.getElementById('inline-commission')?.value || '';
@@ -1863,17 +2451,48 @@
             const submitBtn = event.target?.querySelector('button[type="submit"]');
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Saving & Redirecting...';
+                submitBtn.textContent = 'Sending Verification Email...';
             }
 
-            await upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore, commissionNote });
+            try {
+                if (window.cmposCloud?.initPromise) await window.cmposCloud.initPromise;
+                const result = await window.cmposCloud.registerWithEmailVerification({
+                    role,
+                    username,
+                    email,
+                    password,
+                    partnerStore,
+                    commissionNote
+                });
 
-            if (role === 'Delivery Partner') {
-                showToast(`Rider account @${username.replace(/^@+/, '')} saved! Redirecting to Rider Portal...`);
-                window.location.href = RIDER_PORTAL_URL;
-            } else {
-                showToast(`Customer account @${username.replace(/^@+/, '')} saved! Redirecting to Customer Portal...`);
-                window.location.href = CUSTOMER_PORTAL_URL;
+                await syncAccountRecordToLocalAndCloud(result.accountRecord, false);
+                lastPendingVerificationCreds = { email, password };
+
+                openAuthModal(role, 'signin');
+                const signinEmailEl = document.getElementById('modal-signin-email');
+                const signinPassEl = document.getElementById('modal-signin-password');
+                if (signinEmailEl) {
+                    signinEmailEl.removeAttribute('readonly');
+                    signinEmailEl.value = email;
+                }
+                if (signinPassEl) {
+                    signinPassEl.removeAttribute('readonly');
+                    signinPassEl.value = password;
+                }
+
+                showAuthModalStatus({
+                    type: 'success',
+                    title: 'Verification Email Sent!',
+                    message: `Please click the verification link sent to ${email}, then click "Sign In" below.`,
+                    showResend: true
+                });
+            } catch (err) {
+                showToast(err?.message || 'Registration failed.', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Register & Send Verification Email';
+                }
             }
         }
 
@@ -1881,7 +2500,6 @@
             const openHubBtn = document.getElementById('hero-open-hub-btn');
             const openHubLabel = document.getElementById('hero-open-hub-label');
 
-            // Verify active session exists in localStorage so signed-out riders never see the button
             let hasStoredSession = false;
             try {
                 const rawRole = localStorage.getItem(CURRENT_ROLE_SESSION_KEY);
@@ -3258,7 +3876,7 @@
             renderGlobalUpdateBanner();
         }
 
-        // Listen for cross-tab localStorage updates from home.html, mystore.html, rider.html & regcustomer.html
+        // Listen for cross-tab localStorage updates from portal.html, home.html, mystore.html, rider.html & regcustomer.html
         window.addEventListener('storage', (e) => {
             if (e.key === CURRENT_ROLE_SESSION_KEY || e.key === RIDER_PORTAL_SESSION_KEY || e.key === CUSTOMER_PORTAL_SESSION_KEY) {
                 updateHeaderSessionUI();
@@ -3291,6 +3909,16 @@
             window.renderGuestMerchantDirectory();
             window.renderRiderHub();
             window.renderCustomerHub();
+
+            // Support deep linking directly into Sign In modal via ?auth=signin
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('auth') === 'signin') {
+                    openAuthModal('Delivery Partner', 'signin');
+                } else if (params.get('auth') === 'signup') {
+                    openAuthModal('Delivery Partner', 'signup');
+                }
+            } catch (_) {}
         });
     </script>
 </body>
