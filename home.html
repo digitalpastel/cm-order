@@ -228,86 +228,30 @@
                     }
                 };
 
-                const applyCloudPayload = (data) => {
-                    if (!data || typeof data !== 'object' || !window.state) return;
-                    isApplyingRemote = true;
+                window.cmposCloud.syncMenuCatalogItem = async function (storeName, menuItemObj) {
+                    if (!storeName || !menuItemObj || !storeCatalogColRef) return;
+                    const cleanStore = String(storeName).trim();
+                    const slug = sanitizeStoreSlug(cleanStore);
                     try {
-                        if (Array.isArray(data.admins)) {
-                            window.state.admins = mergeByKey(
-                                window.state.admins,
-                                data.admins,
-                                a => `${(a.username || a.email || '').toLowerCase()}__${(a.businessName || '').toLowerCase()}`
-                            );
-                        }
-                        if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(
-                                window.state.menuItems,
-                                data.menuItems,
-                                m => m.id || `${(m.businessName || m.storeName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
-                            );
-                        }
-                        if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(
-                                window.state.skuProducts,
-                                data.skuProducts,
-                                p => p.id || `${(p.businessName || p.storeName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
-                            );
-                        }
-                        if (typeof window.migrateMisplacedCatalogRecords === 'function') {
-                            window.migrateMisplacedCatalogRecords();
-                        }
-                        if (Array.isArray(data.orders)) {
-                            const deletedSet = new Set(Array.isArray(window.state.deletedOrderNumbers) ? window.state.deletedOrderNumbers : []);
-                            const mergedOrders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
-                            window.state.orders = mergedOrders.filter(o => o && !deletedSet.has(o.orderNumber));
-                        }
-                        if (typeof window.recoverMissingMenuFromOrders === 'function') {
-                            window.recoverMissingMenuFromOrders();
-                        }
-                        if (Array.isArray(data.chatMessages)) {
-                            window.state.chatMessages = mergeByKey(
-                                window.state.chatMessages,
-                                data.chatMessages,
-                                m => m.id || `${m.shopName || ''}_${m.guestSessionId || ''}_${m.time || ''}_${m.text || ''}`
-                            );
-                        }
-                        if (data.roleForms && typeof data.roleForms === 'object') {
-                            window.state.roleForms = mergeStoreRecordMap(window.state.roleForms, data.roleForms);
-                        }
-                        if (data.storeLogos && typeof data.storeLogos === 'object') {
-                            window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, data.storeLogos);
-                        }
-                        if (data.storeCovers && typeof data.storeCovers === 'object') {
-                            window.state.storeCovers = mergeStoreRecordMap(window.state.storeCovers, data.storeCovers);
-                        }
-                        if (data.storeDecorations && typeof data.storeDecorations === 'object') {
-                            window.state.storeDecorations = mergeStoreRecordMap(window.state.storeDecorations, data.storeDecorations);
-                        }
-                        if (data.storeProfiles && typeof data.storeProfiles === 'object') {
-                            window.state.storeProfiles = mergeStoreRecordMap(window.state.storeProfiles, data.storeProfiles);
-                        }
-                        if (data.storeSettings && typeof data.storeSettings === 'object') {
-                            window.state.storeSettings = mergeStoreRecordMap(window.state.storeSettings, data.storeSettings);
-                        }
-                        if (data.portfolios && typeof data.portfolios === 'object') {
-                            window.state.portfolios = mergeStoreRecordMap(window.state.portfolios, data.portfolios);
-                        }
-                        if (data.codSettings && typeof data.codSettings === 'object') {
-                            window.state.codSettings = mergeStoreRecordMap(window.state.codSettings, data.codSettings);
-                        }
-                        if (data.hiredCodPartners && typeof data.hiredCodPartners === 'object') {
-                            window.state.hiredCodPartners = mergeStoreRecordMap(window.state.hiredCodPartners, data.hiredCodPartners);
-                        }
-                        if (data.systemUpdate && typeof data.systemUpdate === 'object') {
-                            window.state.systemUpdate = data.systemUpdate;
-                            if (typeof window.renderGlobalUpdateBanner === 'function') window.renderGlobalUpdateBanner();
-                        }
-
-                        if (typeof window.persistLocalCacheOnly === 'function') window.persistLocalCacheOnly();
-                        if (typeof window.renderAdminDashboard === 'function') window.renderAdminDashboard();
-                        if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
-                    } finally {
-                        isApplyingRemote = false;
+                        await ensureAnonymousAuth();
+                        const enrichedItem = {
+                            ...menuItemObj,
+                            businessName: cleanStore,
+                            storeName: cleanStore,
+                            shopName: cleanStore,
+                            updatedAt: Date.now()
+                        };
+                        await setDoc(doc(storeCatalogColRef, menuItemObj.id), enrichedItem, { merge: true });
+                        await setDoc(doc(storeCatalogColRef, `store_${slug}`), {
+                            businessName: cleanStore,
+                            storeName: cleanStore,
+                            menuItems: (window.state.menuItems || []).filter(m =>
+                                !m.deleted && matchesStoreName(m, cleanStore)
+                            ),
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    } catch (err) {
+                        console.warn('syncMenuCatalogItem notice:', err);
                     }
                 };
 
@@ -574,6 +518,8 @@
                                 storeProfiles: window.state.storeProfiles || {},
                                 storeLogos: window.state.storeLogos || {},
                                 storeDecorations: window.state.storeDecorations || {},
+                                menuItems: window.state.menuItems || [],
+                                skuProducts: window.state.skuProducts || [],
                                 updatedAt: Date.now()
                             }, { merge: true });
                         }
@@ -671,11 +617,11 @@
                         <span class="inline-flex items-center justify-center rounded-full w-6 h-6 bg-emerald-500/15 text-emerald-600 text-xs shrink-0">
                             <i class="fa-solid fa-store"></i>
                         </span>
-                        <span class="text-gray-500 text-[11px] font-medium hidden md:inline">Viewing:</span>
+                        <span data-i18n="viewingLabel" class="text-gray-500 text-[11px] font-medium hidden md:inline">Viewing:</span>
                         <span id="admin-header-store-badge-name" class="font-bold text-slate-900 text-xs max-w-[140px] truncate">Sweetopiashop</span>
                         <span id="admin-header-store-id-badge" class="hidden">Store ID: 0001</span>
                         <button type="button" onclick="openStoreSwitcherModal()" class="ml-0.5 px-2.5 py-0.5 rounded-full bg-white border border-gray-200 hover:border-emerald-300 text-emerald-700 text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition-all cursor-pointer">
-                            <span>Switch</span>
+                            <span data-i18n="btnSwitch">Switch</span>
                             <i class="fa-solid fa-chevron-down text-[9px]"></i>
                         </button>
                     </div>
@@ -826,22 +772,22 @@
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
                         <i class="fa-solid fa-certificate text-emerald-600"></i>
-                        <span>Dietary / Store Status (Shown on Guest Storefront)</span>
+                        <span data-i18n="dietaryStatusTitle">Dietary / Store Status (Shown on Guest Storefront)</span>
                     </span>
                     <span id="home-halal-status-label" class="text-[10px] font-bold text-slate-500">Not Selected (Optional)</span>
                 </div>
                 <div class="grid grid-cols-3 gap-2.5">
                     <button type="button" id="home-btn-no-selected" onclick="setHomeStoreHalalStatus('')" class="py-2.5 px-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-minus-circle text-slate-300"></i>
-                        <span>Not Selected</span>
+                        <span data-i18n="statusNotSelected">Not Selected</span>
                     </button>
                     <button type="button" id="home-btn-halal" onclick="setHomeStoreHalalStatus('HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-emerald-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                        <span>Halal</span>
+                        <span data-i18n="statusHalal">Halal</span>
                     </button>
                     <button type="button" id="home-btn-non-halal" onclick="setHomeStoreHalalStatus('NON_HALAL')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-rose-50 text-xs font-extrabold text-slate-700 transition-all flex items-center justify-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-ban text-rose-600"></i>
-                        <span>Non-Halal</span>
+                        <span data-i18n="statusNonHalal">Non-Halal</span>
                     </button>
                 </div>
             </div>
@@ -856,13 +802,13 @@
                             <button type="button" id="home-tab-btn-MENU" onclick="switchHomeCatalogEditorTab('MENU')"
                                 class="px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
                                 <i class="fa-solid fa-utensils"></i>
-                                <span>Edit/Add Menu</span>
+                                <span data-i18n="tabEditAddMenu">Edit/Add Menu</span>
                                 <span id="dash-linked-menu-badge" class="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-extrabold">0</span>
                             </button>
                             <button type="button" id="home-tab-btn-PRODUCT" onclick="switchHomeCatalogEditorTab('PRODUCT')"
                                 class="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer">
                                 <i class="fa-solid fa-boxes-stacked"></i>
-                                <span>Edit/Add Product</span>
+                                <span data-i18n="tabEditAddProduct">Edit/Add Product</span>
                                 <span id="dash-linked-products-badge" class="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-extrabold">0</span>
                             </button>
                         </div>
@@ -870,7 +816,7 @@
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <a href="https://digitalpastel.github.io/cm-order/products.html" onclick="prepareExternalProductsNavigation('ALL_PRODUCTS');"
                                 class="px-3 py-1.5 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-900 font-extrabold inline-flex items-center gap-1.5 transition">
-                                <i class="fa-solid fa-warehouse"></i> <span>Inventory &amp; Purchases</span>
+                                <i class="fa-solid fa-warehouse"></i> <span data-i18n="btnInventoryPurchases">Inventory &amp; Purchases</span>
                             </a>
                         </div>
                     </div>
@@ -879,23 +825,23 @@
                     <div id="home-catalog-display-mode-bar" class="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
                         <div class="flex items-center gap-2 text-slate-800 font-extrabold">
                             <i class="fa-solid fa-eye text-emerald-600"></i>
-                            <span>Display on <code class="font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200">store.html</code>:</span>
+                            <span data-i18n="displayOnStorefrontLabel">Display on Customer Storefront:</span>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <button type="button" id="home-btn-display-mode-MENU_ONLY" onclick="setHomeStoreCatalogDisplayMode('MENU_ONLY')"
                                 class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-extrabold text-[11px] inline-flex items-center gap-1.5 transition cursor-pointer">
                                 <i id="home-chk-display-mode-MENU_ONLY" class="fa-regular fa-square text-slate-400"></i>
-                                <span>Menu Only</span>
+                                <span data-i18n="displayMenuOnly">Menu Only</span>
                             </button>
                             <button type="button" id="home-btn-display-mode-PRODUCT_ONLY" onclick="setHomeStoreCatalogDisplayMode('PRODUCT_ONLY')"
                                 class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-extrabold text-[11px] inline-flex items-center gap-1.5 transition cursor-pointer">
                                 <i id="home-chk-display-mode-PRODUCT_ONLY" class="fa-regular fa-square text-slate-400"></i>
-                                <span>Product Only</span>
+                                <span data-i18n="displayProductOnly">Product Only</span>
                             </button>
                             <button type="button" id="home-btn-display-mode-BOTH" onclick="setHomeStoreCatalogDisplayMode('BOTH')"
                                 class="px-3 py-1.5 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-extrabold text-[11px] inline-flex items-center gap-1.5 transition cursor-pointer">
                                 <i id="home-chk-display-mode-BOTH" class="fa-solid fa-square-check text-emerald-600"></i>
-                                <span>Both (Menu &amp; Product)</span>
+                                <span data-i18n="displayBoth">Both (Menu &amp; Product)</span>
                             </button>
                         </div>
                     </div>
@@ -910,17 +856,17 @@
                                     <i class="fa-solid fa-utensils"></i>
                                 </div>
                                 <div>
-                                    <h3 id="menu-editor-form-title" class="font-extrabold text-sm text-slate-900">Edit/Add Menu</h3>
-                                    <p class="text-[11px] text-slate-500">Add new menu items, edit existing menu items, or delete menu items below</p>
+                                    <h3 id="menu-editor-form-title" data-i18n="tabEditAddMenu" class="font-extrabold text-sm text-slate-900">Edit/Add Menu</h3>
+                                    <p data-i18n="menuEditorSub" class="text-[11px] text-slate-500">Add new menu items, edit existing menu items, or delete menu items below</p>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
                                 <button type="button" id="btn-toggle-add-new-menu-item" onclick="openNewMenuItemForm()"
                                     class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-2xs inline-flex items-center gap-1.5 cursor-pointer transition">
                                     <i class="fa-solid fa-plus"></i>
-                                    <span>+ Add New Menu</span>
+                                    <span data-i18n="btnAddNewMenu">+ Add New Menu</span>
                                 </button>
-                                <button type="button" id="btn-cancel-edit-menu-item" onclick="resetMenuEditorForm(false)"
+                                <button type="button" id="btn-cancel-edit-menu-item" onclick="resetMenuEditorForm(false)" data-i18n="btnCancel"
                                     class="hidden px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer">
                                     Cancel
                                 </button>
@@ -930,26 +876,26 @@
                         <form id="menu-editor-form-element" onsubmit="handleSaveMenuEditorItem(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
                             <input type="hidden" id="edit-menu-item-id" value="">
                             <div class="sm:col-span-5">
-                                <input type="text" id="edit-menu-item-name" required placeholder="Menu Item Name *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
+                                <input type="text" id="edit-menu-item-name" required data-i18n-placeholder="phMenuItemName" placeholder="Menu Item Name *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500">
                             </div>
                             <div class="sm:col-span-3">
-                                <input type="number" step="0.01" min="0" id="edit-menu-item-price" required placeholder="Price (RM) *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
+                                <input type="number" step="0.01" min="0" id="edit-menu-item-price" required data-i18n-placeholder="phMenuItemPrice" placeholder="Price (RM) *" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold outline-none focus:border-emerald-500">
                             </div>
                             <div class="sm:col-span-4">
-                                <input type="text" id="edit-menu-item-category" placeholder="Category (e.g. Drinks, Cakes)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
+                                <input type="text" id="edit-menu-item-category" data-i18n-placeholder="phMenuItemCategory" placeholder="Category (e.g. Drinks, Cakes)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold outline-none focus:border-emerald-500">
                             </div>
                             <div class="sm:col-span-6">
-                                <input type="text" id="edit-menu-item-desc" placeholder="Short description (optional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
+                                <input type="text" id="edit-menu-item-desc" data-i18n-placeholder="phMenuItemDesc" placeholder="Short description (optional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
                             </div>
                             <div class="sm:col-span-4 flex items-center gap-1.5">
-                                <input type="text" id="edit-menu-item-image" placeholder="Photo URL or upload ->" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
-                                <label title="Upload Item Photo" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
+                                <input type="text" id="edit-menu-item-image" data-i18n-placeholder="phMenuItemImage" placeholder="Photo URL or upload ->" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
+                                <label data-i18n-title="titleUploadPhoto" title="Upload Item Photo" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
                                     <i class="fa-solid fa-camera"></i>
                                     <input type="file" accept="image/*" onchange="handleMenuEditorImageUpload(event)" class="hidden">
                                 </label>
                             </div>
                             <div class="sm:col-span-2">
-                                <button type="submit" class="w-full h-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xs cursor-pointer">
+                                <button type="submit" data-i18n="btnSaveMenu" class="w-full h-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xs cursor-pointer">
                                     Save Menu
                                 </button>
                             </div>
@@ -1196,7 +1142,7 @@
                     <!-- Existing Store Products Quick List -->
                     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                            <h3 class="font-extrabold text-sm text-slate-900">Your Store Products</h3>
+                            <h3 data-i18n="yourStoreProducts" class="font-extrabold text-sm text-slate-900">Your Store Products</h3>
                             <span id="home-product-count-badge" class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-extrabold">0 Products</span>
                         </div>
                         <div id="home-product-list-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
@@ -1214,7 +1160,7 @@
                         <button type="button" onclick="toggleManageAllOrdersMode()" id="btn-manage-all-orders"
                             class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1.5 transition-all cursor-pointer">
                             <i class="fa-solid fa-sliders"></i>
-                            <span id="btn-manage-all-orders-label">Manage All Orders</span>
+                            <span id="btn-manage-all-orders-label" data-i18n="btnManageAllOrders">Manage All Orders</span>
                         </button>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -1240,17 +1186,17 @@
                             <i class="fa-solid fa-trash-can"></i>
                         </span>
                         <div>
-                            <div class="font-extrabold text-rose-950">Manage Receipts Mode Active</div>
-                            <div class="text-[11px] text-rose-700">Click <strong>Delete</strong> on any individual receipt card below, or clear all receipts for this store.</div>
+                            <div data-i18n="manageReceiptsActiveTitle" class="font-extrabold text-rose-950">Manage Receipts Mode Active</div>
+                            <div data-i18n="manageReceiptsActiveSub" class="text-[11px] text-rose-700">Click Delete on any individual receipt card below, or clear all receipts for this store.</div>
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
                         <button type="button" id="btn-clear-all-store-orders" onclick="handleClearAllStoreOrders()"
                             class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-all cursor-pointer">
                             <i class="fa-solid fa-broom"></i>
-                            <span id="btn-clear-all-store-orders-label">Clear All Receipts</span>
+                            <span id="btn-clear-all-store-orders-label" data-i18n="btnClearAllReceipts">Clear All Receipts</span>
                         </button>
-                        <button type="button" onclick="toggleManageAllOrdersMode(false)"
+                        <button type="button" onclick="toggleManageAllOrdersMode(false)" data-i18n="btnDone"
                             class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold cursor-pointer">
                             Done
                         </button>
@@ -1434,10 +1380,10 @@
                 <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-[#52b718] flex items-center justify-center shadow-md shadow-lime-500/20">
                     <i class="fa-solid fa-check text-white text-3xl"></i>
                 </div>
-                <h2 class="text-[24px] font-medium text-[#52b718] tracking-tight mb-2">Order Accepted!</h2>
+                <h2 data-i18n="receiptOrderAccepted" class="text-[24px] font-medium text-[#52b718] tracking-tight mb-2">Order Accepted!</h2>
                 <p id="receipt-timestamp" class="text-[13.5px] text-slate-700 leading-relaxed max-w-[270px] mx-auto mb-4"></p>
                 <div class="mb-5">
-                    <div class="text-[17px] font-medium text-slate-900 mb-1">Your Order Number</div>
+                    <div data-i18n="receiptYourOrderNum" class="text-[17px] font-medium text-slate-900 mb-1">Your Order Number</div>
                     <div id="receipt-order-number" class="text-[17px] font-bold text-slate-900 tracking-tight"></div>
                 </div>
                 <div class="flex items-center justify-between text-[14px] text-slate-800 font-medium pb-4 border-b border-slate-100 gap-2">
@@ -1446,18 +1392,18 @@
                 </div>
                 <div id="receipt-items-list" class="divide-y divide-slate-50 text-[14px] text-slate-800 max-h-60 overflow-y-auto"></div>
                 <div class="mt-3 pt-4 border-t border-slate-200 text-right space-y-1.5 text-[14px] text-slate-800">
-                    <div><span>Sub Total:</span> <span id="receipt-sub-total">RM 0.00</span></div>
+                    <div><span data-i18n="receiptSubTotal">Sub Total:</span> <span id="receipt-sub-total">RM 0.00</span></div>
                     <div id="receipt-cod-fee-row" class="hidden text-amber-800 font-semibold">
-                        <span>COD Delivery Fee:</span> <span id="receipt-cod-fee-val">RM 0.00</span>
+                        <span data-i18n="receiptCodFee">COD Delivery Fee:</span> <span id="receipt-cod-fee-val">RM 0.00</span>
                     </div>
                     <div class="pt-0.5 text-[15px] font-bold text-slate-900">
-                        <span>Grand Total:</span> <span id="receipt-grand-total">RM 0.00</span>
+                        <span data-i18n="receiptGrandTotal">Grand Total:</span> <span id="receipt-grand-total">RM 0.00</span>
                     </div>
                 </div>
                 <div class="mt-6 pt-2 text-[14px] flex items-center justify-between">
                     <span id="receipt-paymethod-val" class="text-slate-900 font-medium">Pay at Counter</span>
                     <div class="flex items-center gap-2">
-                        <button type="button" onclick="deleteActiveReceiptFromModal()" title="Delete Receipt"
+                        <button type="button" onclick="deleteActiveReceiptFromModal()" data-i18n-title="btnDeleteReceipt" title="Delete Receipt"
                             class="w-8 h-8 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition-colors cursor-pointer">
                             <i class="fa-solid fa-trash-can text-xs"></i>
                         </button>
@@ -2086,7 +2032,7 @@
                 <div class="text-center text-slate-400 py-8 text-[11px]">No messages yet. Start the conversation below.</div>
             </div>
             <form onsubmit="handleSendChatMessage(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
-                <input type="text" id="cmpos-chat-input" required placeholder="Message active guest or COD rider..."
+                <input type="text" id="cmpos-chat-input" required data-i18n-placeholder="phChatInput" placeholder="Message active guest or COD rider..."
                     class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500">
                 <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
                     <i class="fa-solid fa-paper-plane"></i>
@@ -2141,6 +2087,9 @@
                 btnUpdate: 'Update',
                 updatingLabel: 'Updating...',
                 btnRestart: 'Restart',
+                viewingLabel: 'Viewing:',
+                btnSwitch: 'Switch',
+                loggedInAs: 'Logged in as',
                 navPosCheckout: 'POS Checkout',
                 navStore: 'Store',
                 storefrontSettings: 'Storefront & Settings',
@@ -2167,11 +2116,69 @@
                 kpiPendingOrders: 'Pending / Counter Pay',
                 kpiCompletedOrders: 'Completed / Paid',
                 kpiTotalRevenue: 'Total Revenue',
+                dietaryStatusTitle: 'Dietary / Store Status (Shown on Guest Storefront)',
+                statusNotSelected: 'Not Selected',
+                statusHalal: 'Halal',
+                statusNonHalal: 'Non-Halal',
+                statusNotSelectedOpt: 'Not Selected (Optional)',
+                statusSelectedPrefix: 'Selected:',
+                tabEditAddMenu: 'Edit/Add Menu',
+                tabEditAddProduct: 'Edit/Add Product',
+                btnInventoryPurchases: 'Inventory & Purchases',
+                displayOnStorefrontLabel: 'Display on Customer Storefront:',
+                displayMenuOnly: 'Menu Only',
+                displayProductOnly: 'Product Only',
+                displayBoth: 'Both (Menu & Product)',
+                menuEditorSub: 'Add new menu items, edit existing menu items, or delete menu items below',
+                btnAddNewMenu: '+ Add New Menu',
+                addNewMenuTitle: 'Add New Menu Item',
+                editingMenuPrefix: 'Editing Menu:',
+                btnCancel: 'Cancel',
+                phMenuItemName: 'Menu Item Name *',
+                phMenuItemPrice: 'Price (RM) *',
+                phMenuItemCategory: 'Category (e.g. Drinks, Cakes)',
+                phMenuItemDesc: 'Short description (optional)',
+                phMenuItemImage: 'Photo URL or upload ->',
+                titleUploadPhoto: 'Upload Item Photo',
+                btnSaveMenu: 'Save Menu',
+                allFilterLabel: 'All',
+                noMenuItemsYet: 'No menu items yet for',
+                noMenuItemsSub: 'Use the form above to add your first menu item.',
+                btnEdit: 'Edit',
+                addProductSub: 'Complete product details, barcode generator, pricing & store sync',
+                cloudSynced: 'Cloud & POS Synced',
+                yourStoreProducts: 'Your Store Products',
+                productsCountSuffix: 'Products',
+                productCountSingle: 'Product',
+                noProductsYet: 'No products added yet for',
+                stockPrefix: 'Stock:',
                 filterAllOrders: 'All Orders',
                 filterPendingPayment: 'Pending Payment',
                 filterPaidCompleted: 'Paid & Completed',
+                btnManageAllOrders: 'Manage All Orders',
+                manageReceiptsActiveTitle: 'Manage Receipts Mode Active',
+                manageReceiptsActiveSub: 'Click Delete on any individual receipt card below, or clear all receipts for this store.',
+                btnClearAllReceipts: 'Clear All Receipts',
+                confirmClearPrefix: 'Confirm Clear',
+                btnDone: 'Done',
                 btnScanBarcode: 'Scan Barcode',
                 btnCreateReceipt: 'Create Guest / COD Receipt',
+                noOrdersFound: 'No orders found in this view',
+                noOrdersFoundSub: 'Orders placed via QR Menu or POS Checkout will appear here live.',
+                statusPaid: 'PAID',
+                statusPending: 'PENDING',
+                btnMarkPaid: 'Mark Paid',
+                btnMarkUnpaid: 'Mark Unpaid',
+                receiptOrderAccepted: 'Order Accepted!',
+                receiptYourOrderNum: 'Your Order Number',
+                receiptSubTotal: 'Sub Total:',
+                receiptCodFee: 'COD Delivery Fee:',
+                receiptGrandTotal: 'Grand Total:',
+                receiptPaid: 'Paid',
+                receiptUnpaid: 'Unpaid',
+                btnDeleteReceipt: 'Delete Receipt',
+                guestLabel: 'Guest',
+                tableLabel: 'Table',
                 codSettingsTitle: 'COD Delivery Settings (Merchant Self-Delivery or Hire COD Partner)',
                 codSettingsSub: 'Adjust your own Merchant COD delivery fee or hire a Registered COD Delivery Partner.',
                 codOptionSelf: '1. Deliver as Merchant COD Delivery (Own Store)',
@@ -2180,13 +2187,20 @@
                 codSaveFeeBtn: 'Save Fee',
                 codOptionPartner: '2. Hire Registered COD Delivery Partner',
                 codPartnerControlled: 'Partner Controlled',
+                codActiveSelfPrefix: 'Active: Merchant Self-Delivery',
+                codActivePartnerPrefix: 'Active: Hired COD Partner',
                 qrMenuTitle: 'Customer QR Menu & Store Link',
                 qrMenuSub: 'Customers can scan this QR code or open your direct link to view your store and place orders directly.',
                 btnCopyLink: 'Copy Link',
                 btnOpen: 'Open',
                 btnDownloadQr: 'Download QR Code (PNG)',
                 btnRefreshQr: 'Refresh QR',
-                scanForStore: 'Scan for Store'
+                scanForStore: 'Scan for Store',
+                chatHeaderTitle: 'Live Chat Threads',
+                chatThreadLabel: 'Thread:',
+                chatAllThreads: 'All Active Threads',
+                chatNoMessages: 'No messages yet. Start the conversation below.',
+                phChatInput: 'Message active guest or COD rider...'
             },
             ms: {
                 liveChat: 'Sembang Langsung',
@@ -2194,6 +2208,9 @@
                 btnUpdate: 'Kemas Kini',
                 updatingLabel: 'Mengemas kini...',
                 btnRestart: 'Mula Semula',
+                viewingLabel: 'Sedang Lihat:',
+                btnSwitch: 'Tukar',
+                loggedInAs: 'Log masuk sebagai',
                 navPosCheckout: 'Kaunter POS',
                 navStore: 'Kedai',
                 storefrontSettings: 'Tetapan Kedai & Paparan',
@@ -2220,11 +2237,69 @@
                 kpiPendingOrders: 'Menunggu / Bayar Kaunter',
                 kpiCompletedOrders: 'Selesai / Dibayar',
                 kpiTotalRevenue: 'Jumlah Hasil',
+                dietaryStatusTitle: 'Status Pemakanan / Kedai (Dipaparkan di Kedai Tetamu)',
+                statusNotSelected: 'Tidak Dipilih',
+                statusHalal: 'Halal',
+                statusNonHalal: 'Tidak Halal',
+                statusNotSelectedOpt: 'Tidak Dipilih (Pilihan)',
+                statusSelectedPrefix: 'Dipilih:',
+                tabEditAddMenu: 'Edit/Tambah Menu',
+                tabEditAddProduct: 'Edit/Tambah Produk',
+                btnInventoryPurchases: 'Inventori & Pembelian',
+                displayOnStorefrontLabel: 'Paparan di Kedai Pelanggan:',
+                displayMenuOnly: 'Menu Sahaja',
+                displayProductOnly: 'Produk Sahaja',
+                displayBoth: 'Kedua-duanya (Menu & Produk)',
+                menuEditorSub: 'Tambah item menu baharu, edit item sedia ada, atau padam item menu di bawah',
+                btnAddNewMenu: '+ Tambah Menu Baharu',
+                addNewMenuTitle: 'Tambah Item Menu Baharu',
+                editingMenuPrefix: 'Mengedit Menu:',
+                btnCancel: 'Batal',
+                phMenuItemName: 'Nama Item Menu *',
+                phMenuItemPrice: 'Harga (RM) *',
+                phMenuItemCategory: 'Kategori (cth. Minuman, Kek)',
+                phMenuItemDesc: 'Penerangan ringkas (pilihan)',
+                phMenuItemImage: 'URL foto atau muat naik ->',
+                titleUploadPhoto: 'Muat Naik Foto Item',
+                btnSaveMenu: 'Simpan Menu',
+                allFilterLabel: 'Semua',
+                noMenuItemsYet: 'Tiada item menu lagi untuk',
+                noMenuItemsSub: 'Gunakan borang di atas untuk menambah item menu pertama anda.',
+                btnEdit: 'Edit',
+                addProductSub: 'Lengkapkan butiran produk, penjana kod bar, harga & penyegerakan kedai',
+                cloudSynced: 'Disegerakkan ke Awan & POS',
+                yourStoreProducts: 'Produk Kedai Anda',
+                productsCountSuffix: 'Produk',
+                productCountSingle: 'Produk',
+                noProductsYet: 'Tiada produk ditambah lagi untuk',
+                stockPrefix: 'Stok:',
                 filterAllOrders: 'Semua Pesanan',
                 filterPendingPayment: 'Menunggu Bayaran',
                 filterPaidCompleted: 'Dibayar & Selesai',
+                btnManageAllOrders: 'Urus Semua Pesanan',
+                manageReceiptsActiveTitle: 'Mod Urus Resit Aktif',
+                manageReceiptsActiveSub: 'Klik Padam pada mana-mana kad resit di bawah, atau kosongkan semua resit untuk kedai ini.',
+                btnClearAllReceipts: 'Padam Semua Resit',
+                confirmClearPrefix: 'Sahkan Padam',
+                btnDone: 'Selesai',
                 btnScanBarcode: 'Imbas Kod Bar',
                 btnCreateReceipt: 'Cipta Resit Tetamu / COD',
+                noOrdersFound: 'Tiada pesanan ditemui dalam paparan ini',
+                noOrdersFoundSub: 'Pesanan melalui Menu QR atau Kaunter POS akan dipaparkan di sini secara langsung.',
+                statusPaid: 'DIBAYAR',
+                statusPending: 'MENUNGGU',
+                btnMarkPaid: 'Tanda Dibayar',
+                btnMarkUnpaid: 'Tanda Belum Bayar',
+                receiptOrderAccepted: 'Pesanan Diterima!',
+                receiptYourOrderNum: 'Nombor Pesanan Anda',
+                receiptSubTotal: 'Jumlah Kecil:',
+                receiptCodFee: 'Caj Penghantaran COD:',
+                receiptGrandTotal: 'Jumlah Keseluruhan:',
+                receiptPaid: 'Dibayar',
+                receiptUnpaid: 'Belum Bayar',
+                btnDeleteReceipt: 'Padam Resit',
+                guestLabel: 'Tetamu',
+                tableLabel: 'Meja',
                 codSettingsTitle: 'Tetapan Penghantaran COD (Penghantaran Sendiri atau Rakan COD)',
                 codSettingsSub: 'Laraskan caj penghantaran COD kedai anda atau upah Rakan Penghantaran COD berdaftar.',
                 codOptionSelf: '1. Hantar Sendiri sebagai Penghantaran COD Kedai',
@@ -2233,13 +2308,20 @@
                 codSaveFeeBtn: 'Simpan Caj',
                 codOptionPartner: '2. Upah Rakan Penghantaran COD Berdaftar',
                 codPartnerControlled: 'Dikawal Rakan COD',
+                codActiveSelfPrefix: 'Aktif: Penghantaran Sendiri Kedai',
+                codActivePartnerPrefix: 'Aktif: Rakan COD Diupah',
                 qrMenuTitle: 'Menu QR Pelanggan & Pautan Kedai',
                 qrMenuSub: 'Pelanggan boleh mengimbas kod QR ini atau membuka pautan terus untuk melihat kedai anda dan membuat pesanan.',
                 btnCopyLink: 'Salin Pautan',
                 btnOpen: 'Buka',
                 btnDownloadQr: 'Muat Turun Kod QR (PNG)',
                 btnRefreshQr: 'Segar Semula QR',
-                scanForStore: 'Imbas untuk Kedai'
+                scanForStore: 'Imbas untuk Kedai',
+                chatHeaderTitle: 'Bebenang Sembang Langsung',
+                chatThreadLabel: 'Bebenang:',
+                chatAllThreads: 'Semua Bebenang Aktif',
+                chatNoMessages: 'Tiada mesej lagi. Mulakan perbualan di bawah.',
+                phChatInput: 'Mesej tetamu aktif atau penghantar COD...'
             },
             zh: {
                 liveChat: '在线客服',
@@ -2247,6 +2329,9 @@
                 btnUpdate: '立即更新',
                 updatingLabel: '正在更新...',
                 btnRestart: '立即重启',
+                viewingLabel: '当前店铺：',
+                btnSwitch: '切换',
+                loggedInAs: '登录账号：',
                 navPosCheckout: 'POS 收银台',
                 navStore: '店铺',
                 storefrontSettings: '店铺前端与设置',
@@ -2273,11 +2358,69 @@
                 kpiPendingOrders: '待付款 / 柜台付款',
                 kpiCompletedOrders: '已完成 / 已付款',
                 kpiTotalRevenue: '总营业额',
+                dietaryStatusTitle: '饮食 / 店铺状态（显示在顾客前端）',
+                statusNotSelected: '未选择',
+                statusHalal: '清真 (Halal)',
+                statusNonHalal: '非清真 (Non-Halal)',
+                statusNotSelectedOpt: '未选择（可选）',
+                statusSelectedPrefix: '已选择：',
+                tabEditAddMenu: '编辑/添加菜单',
+                tabEditAddProduct: '编辑/添加商品',
+                btnInventoryPurchases: '库存与采购',
+                displayOnStorefrontLabel: '顾客前端显示模式：',
+                displayMenuOnly: '仅显示菜单',
+                displayProductOnly: '仅显示商品',
+                displayBoth: '两者都显示（菜单与商品）',
+                menuEditorSub: '在下方添加新菜单项、编辑现有菜单或删除菜单项',
+                btnAddNewMenu: '+ 添加新菜单',
+                addNewMenuTitle: '添加新菜单项',
+                editingMenuPrefix: '正在编辑菜单：',
+                btnCancel: '取消',
+                phMenuItemName: '菜单名称 *',
+                phMenuItemPrice: '价格 (RM) *',
+                phMenuItemCategory: '分类（例如：饮料、蛋糕）',
+                phMenuItemDesc: '简短描述（可选）',
+                phMenuItemImage: '图片链接或上传 ->',
+                titleUploadPhoto: '上传菜单照片',
+                btnSaveMenu: '保存菜单',
+                allFilterLabel: '全部',
+                noMenuItemsYet: '暂无菜单项：',
+                noMenuItemsSub: '使用上方表单添加您的第一个菜单项。',
+                btnEdit: '编辑',
+                addProductSub: '完善商品详情、条码生成器、定价与店铺同步',
+                cloudSynced: '已同步至云端与 POS',
+                yourStoreProducts: '您的店铺商品',
+                productsCountSuffix: '件商品',
+                productCountSingle: '件商品',
+                noProductsYet: '暂无商品：',
+                stockPrefix: '库存：',
                 filterAllOrders: '全部订单',
                 filterPendingPayment: '待付款',
                 filterPaidCompleted: '已付款及完成',
+                btnManageAllOrders: '管理所有订单',
+                manageReceiptsActiveTitle: '收据管理模式已开启',
+                manageReceiptsActiveSub: '点击下方任意收据卡片上的删除按钮，或清空本店所有收据。',
+                btnClearAllReceipts: '清空所有收据',
+                confirmClearPrefix: '确认清空',
+                btnDone: '完成',
                 btnScanBarcode: '扫描条码',
                 btnCreateReceipt: '创建访客 / COD 收据',
+                noOrdersFound: '当前筛选下暂无订单',
+                noOrdersFoundSub: '通过二维码菜单或 POS 收银台提交的订单将实时显示在此处。',
+                statusPaid: '已付款',
+                statusPending: '待付款',
+                btnMarkPaid: '标记已付款',
+                btnMarkUnpaid: '标记未付款',
+                receiptOrderAccepted: '订单已接收！',
+                receiptYourOrderNum: '您的订单编号',
+                receiptSubTotal: '小计：',
+                receiptCodFee: 'COD 配送费：',
+                receiptGrandTotal: '总计：',
+                receiptPaid: '已付款',
+                receiptUnpaid: '未付款',
+                btnDeleteReceipt: '删除收据',
+                guestLabel: '访客',
+                tableLabel: '桌号',
                 codSettingsTitle: 'COD 货到付款配送设置（商家自送或雇用 COD 伙伴）',
                 codSettingsSub: '调整您自己的商家 COD 配送费，或雇用已注册的 COD 配送伙伴。',
                 codOptionSelf: '1. 商家自行提供 COD 配送（本店）',
@@ -2286,15 +2429,30 @@
                 codSaveFeeBtn: '保存费用',
                 codOptionPartner: '2. 雇用已注册的 COD 配送伙伴',
                 codPartnerControlled: '由配送伙伴定价',
+                codActiveSelfPrefix: '当前启用：商家自送',
+                codActivePartnerPrefix: '当前启用：已雇用 COD 伙伴',
                 qrMenuTitle: '顾客二维码菜单与店铺链接',
                 qrMenuSub: '顾客可扫描此二维码或打开直接链接浏览您的店铺并直接下单。',
                 btnCopyLink: '复制链接',
                 btnOpen: '打开',
                 btnDownloadQr: '下载二维码 (PNG)',
                 btnRefreshQr: '刷新二维码',
-                scanForStore: '扫码进入店铺'
+                scanForStore: '扫码进入店铺',
+                chatHeaderTitle: '在线会话列表',
+                chatThreadLabel: '会话：',
+                chatAllThreads: '所有活跃会话',
+                chatNoMessages: '暂无消息，请在下方开始对话。',
+                phChatInput: '发送消息给活跃访客或 COD 骑手...'
             }
         };
+
+        function t(key, fallback = '') {
+            const lang = window.state?.lang || 'en';
+            return (I18N_DICTIONARY[lang] && I18N_DICTIONARY[lang][key]) ||
+                   (I18N_DICTIONARY.en && I18N_DICTIONARY.en[key]) ||
+                   fallback ||
+                   key;
+        }
 
         window.state = {
             lang: 'en',
@@ -2753,24 +2911,41 @@
                         prodMap.set(normalizedProd.id, normalizedProd);
                     }
                 } else {
-                    trueMenus.push({
-                        ...item,
-                        businessName: item.businessName || item.storeName || item.shopName || getCurrentStoreName()
-                    });
+                    trueMenus.push(item);
                 }
             });
 
             window.state.menuItems = trueMenus;
-            window.state.skuProducts = Array.from(prodMap.values()).map(p => ({
-                ...p,
-                businessName: p.businessName || p.storeName || p.shopName || getCurrentStoreName()
-            }));
+            window.state.skuProducts = Array.from(prodMap.values());
         }
         window.migrateMisplacedCatalogRecords = migrateMisplacedCatalogRecords;
 
-        // Auto-recover any menu items ordered by customers if they were missing from menuItems
+        // Auto-recover only real food/menu items ordered by customers (excluding QR/counter payment entries)
+        function isNonMenuPaymentEntry(name) {
+            const lower = String(name || '').trim().toLowerCase();
+            if (!lower) return true;
+            return (
+                lower.startsWith('qr payment') ||
+                lower.includes('qr payment to') ||
+                lower.includes('pay at counter') ||
+                lower.includes('online transfer') ||
+                lower.includes('cod delivery fee') ||
+                lower.includes('payment to ')
+            );
+        }
+
+        function purgeNonMenuPaymentItems() {
+            if (!window.state || !Array.isArray(window.state.menuItems)) return;
+            window.state.menuItems = window.state.menuItems.filter(m => {
+                if (!m) return false;
+                if (isNonMenuPaymentEntry(m.name)) return false;
+                return true;
+            });
+        }
+
         function recoverMissingMenuFromOrders() {
             if (!window.state || !Array.isArray(window.state.orders)) return;
+            purgeNonMenuPaymentItems();
             const existingMenus = Array.isArray(window.state.menuItems) ? window.state.menuItems : [];
             const existingProds = Array.isArray(window.state.skuProducts) ? window.state.skuProducts : [];
             let recoveredCount = 0;
@@ -2782,7 +2957,7 @@
 
                 ord.items.forEach(it => {
                     const itemName = String(it?.name || '').trim();
-                    if (!itemName) return;
+                    if (!itemName || isNonMenuPaymentEntry(itemName)) return;
                     const itemNorm = itemName.toLowerCase();
 
                     const inMenus = existingMenus.some(m =>
@@ -2816,10 +2991,19 @@
 
         function setGuestLanguage(lang) {
             window.state.lang = lang;
+            document.documentElement.lang = lang;
             const dict = I18N_DICTIONARY[lang] || I18N_DICTIONARY.en;
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
                 if (dict[key]) el.textContent = dict[key];
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (dict[key]) el.setAttribute('placeholder', dict[key]);
+            });
+            document.querySelectorAll('[data-i18n-title]').forEach(el => {
+                const key = el.getAttribute('data-i18n-title');
+                if (dict[key]) el.setAttribute('title', dict[key]);
             });
             document.querySelectorAll('[data-lang-btn]').forEach(btn => {
                 const active = btn.getAttribute('data-lang-btn') === lang;
@@ -2830,6 +3014,9 @@
                 btn.classList.toggle('text-gray-500', !active);
             });
             saveState();
+            if (typeof window.renderAdminDashboard === 'function') window.renderAdminDashboard();
+            if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
+            if (activeReceiptOrderNumber) openReceiptModal(activeReceiptOrderNumber);
         }
 
         /* ===================================================================== */
@@ -2871,32 +3058,32 @@
                 ? 'py-2.5 px-3 rounded-xl border-2 border-slate-700 bg-slate-800 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
                 : `${baseClass} hover:bg-slate-100`;
             btnNone.innerHTML = status === ''
-                ? '<i class="fa-solid fa-minus-circle"></i><span>Not Selected</span>'
-                : '<i class="fa-solid fa-minus-circle text-slate-400"></i><span>Not Selected</span>';
+                ? `<i class="fa-solid fa-minus-circle"></i><span>${escapeHtml(t('statusNotSelected'))}</span>`
+                : `<i class="fa-solid fa-minus-circle text-slate-400"></i><span>${escapeHtml(t('statusNotSelected'))}</span>`;
 
             btnHalal.className = status === 'HALAL'
                 ? 'py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
                 : `${baseClass} hover:bg-emerald-50`;
             btnHalal.innerHTML = status === 'HALAL'
-                ? '<i class="fa-solid fa-circle-check"></i><span>Halal</span>'
-                : '<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Halal</span>';
+                ? `<i class="fa-solid fa-circle-check"></i><span>${escapeHtml(t('statusHalal'))}</span>`
+                : `<i class="fa-solid fa-circle-check text-emerald-600"></i><span>${escapeHtml(t('statusHalal'))}</span>`;
 
             btnNonHalal.className = status === 'NON_HALAL'
                 ? 'py-2.5 px-3 rounded-xl border-2 border-rose-600 bg-rose-600 text-white text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs'
                 : `${baseClass} hover:bg-rose-50`;
             btnNonHalal.innerHTML = status === 'NON_HALAL'
-                ? '<i class="fa-solid fa-ban"></i><span>Non-Halal</span>'
-                : '<i class="fa-solid fa-ban text-rose-600"></i><span>Non-Halal</span>';
+                ? `<i class="fa-solid fa-ban"></i><span>${escapeHtml(t('statusNonHalal'))}</span>`
+                : `<i class="fa-solid fa-ban text-rose-600"></i><span>${escapeHtml(t('statusNonHalal'))}</span>`;
 
             if (label) {
                 if (status === 'HALAL') {
-                    label.textContent = 'Selected: Halal';
+                    label.textContent = `${t('statusSelectedPrefix')} ${t('statusHalal')}`;
                     label.className = 'text-[10px] font-extrabold text-emerald-700';
                 } else if (status === 'NON_HALAL') {
-                    label.textContent = 'Selected: Non-Halal';
+                    label.textContent = `${t('statusSelectedPrefix')} ${t('statusNonHalal')}`;
                     label.className = 'text-[10px] font-extrabold text-rose-700';
                 } else {
-                    label.textContent = 'Not Selected (Optional)';
+                    label.textContent = t('statusNotSelectedOpt');
                     label.className = 'text-[10px] font-bold text-slate-500';
                 }
             }
@@ -3088,7 +3275,7 @@
             if (catEl) catEl.value = '';
             if (descEl) descEl.value = '';
             if (imgEl) imgEl.value = '';
-            if (titleEl) titleEl.textContent = showNewBanner ? 'Add New Menu Item' : 'Edit/Add Menu';
+            if (titleEl) titleEl.textContent = showNewBanner ? t('addNewMenuTitle') : t('tabEditAddMenu');
             if (cancelBtn) cancelBtn.classList.toggle('hidden', !showNewBanner);
         }
 
@@ -3103,7 +3290,7 @@
             document.getElementById('edit-menu-item-category').value = item.category || '';
             document.getElementById('edit-menu-item-desc').value = item.desc || item.description || '';
             document.getElementById('edit-menu-item-image').value = extractItemImageSrc(item);
-            document.getElementById('menu-editor-form-title').textContent = `Editing Menu: ${item.name}`;
+            document.getElementById('menu-editor-form-title').textContent = `${t('editingMenuPrefix')} ${item.name}`;
             document.getElementById('btn-cancel-edit-menu-item').classList.remove('hidden');
 
             document.getElementById('home-section-MENU')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3113,17 +3300,18 @@
             const file = event.target?.files?.[0];
             if (!file) return;
             try {
-                const compressed = await compressImageFileToDataUrl(file, 960, 0.84);
+                // Compress to portable JPEG Data URL so it syncs reliably across all devices & guest storefronts
+                const compressed = await compressImageFileToDataUrl(file, 720, 0.78);
                 const imgInput = document.getElementById('edit-menu-item-image');
                 if (imgInput) imgInput.value = compressed;
-                showToast('Menu photo attached!', 'success');
+                showToast('Menu photo ready! Click "Save Menu" to publish across all devices.', 'success');
             } catch (_) {
                 showToast('Unable to process photo.', 'error');
             }
             event.target.value = '';
         }
 
-        function handleSaveMenuEditorItem(event) {
+        async function handleSaveMenuEditorItem(event) {
             event.preventDefault();
             const storeName = getCurrentStoreName();
             const id = document.getElementById('edit-menu-item-id').value.trim();
@@ -3135,50 +3323,67 @@
 
             if (!name) return showToast('Please enter a menu item name.', 'warning');
 
+            let savedMenuItem = null;
+
             if (id) {
                 const idx = (window.state.menuItems || []).findIndex(m => m.id === id);
                 if (idx >= 0) {
-                    window.state.menuItems[idx] = {
+                    savedMenuItem = {
                         ...window.state.menuItems[idx],
                         businessName: storeName,
                         storeName,
+                        shopName: storeName,
                         name,
                         price,
                         category,
                         desc,
                         description: desc,
                         image,
+                        imageUrl: image,
+                        photo: image,
                         updatedAt: Date.now()
                     };
+                    window.state.menuItems[idx] = savedMenuItem;
                 }
-                showToast(`Updated menu item "${name}"!`, 'success');
+                showToast(`Updated menu item "${name}" across all devices!`, 'success');
             } else {
-                window.state.menuItems.unshift({
+                savedMenuItem = {
                     id: `MENU-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
                     businessName: storeName,
                     storeName,
+                    shopName: storeName,
                     name,
                     price,
                     category,
                     desc,
                     description: desc,
                     image,
+                    imageUrl: image,
+                    photo: image,
                     updatedAt: Date.now()
-                });
-                showToast(`Added "${name}" to Menu!`, 'success');
+                };
+                window.state.menuItems.unshift(savedMenuItem);
+                showToast(`Added "${name}" to Menu & synced to Guest Storefront!`, 'success');
             }
 
             resetMenuEditorForm(false);
             saveState();
+            if (savedMenuItem && window.cmposCloud && typeof window.cmposCloud.syncMenuCatalogItem === 'function') {
+                await window.cmposCloud.syncMenuCatalogItem(storeName, savedMenuItem);
+            }
             renderHomeMenuCatalogGrid();
             renderAdminDashboard();
         }
 
-        function deleteMenuEditorItem(itemId) {
+        async function deleteMenuEditorItem(itemId) {
             const target = (window.state.menuItems || []).find(m => m.id === itemId);
             if (!target) return;
+            const storeName = getCurrentStoreName();
             window.state.menuItems = (window.state.menuItems || []).filter(m => m.id !== itemId);
             saveState();
+            if (window.cmposCloud && typeof window.cmposCloud.syncMenuCatalogItem === 'function') {
+                await window.cmposCloud.syncMenuCatalogItem(storeName, { ...target, deleted: true });
+            }
             renderHomeMenuCatalogGrid();
             renderAdminDashboard();
             showToast(`Deleted "${target.name}" from Menu`, 'info');
@@ -3197,7 +3402,9 @@
 
         function getStoreMenuItems(storeName) {
             const target = storeName || getCurrentStoreName();
-            const allMenus = (window.state.menuItems || []).filter(m => !m.deleted && !isProductRecord(m));
+            const allMenus = (window.state.menuItems || []).filter(m =>
+                !m.deleted && !isProductRecord(m) && !isNonMenuPaymentEntry(m.name)
+            );
             const matched = allMenus.filter(m => matchesStoreName(m, target));
             if (matched.length > 0) return matched;
             // Fallback: if single store account has menu items with empty/legacy store field
@@ -3239,7 +3446,7 @@
                         const active = homeCatalogState.selectedCategory === cat;
                         return `<button type="button" onclick="filterHomeCatalogCategory('${escapeHtml(cat)}')"
                             class="px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${active ? 'bg-slate-900 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">
-                            ${cat === 'ALL' ? `All (${storeMenus.length})` : escapeHtml(cat)}
+                            ${cat === 'ALL' ? `${escapeHtml(t('allFilterLabel'))} (${storeMenus.length})` : escapeHtml(cat)}
                         </button>`;
                     }).join('');
                 } else {
@@ -3255,8 +3462,8 @@
                 grid.innerHTML = `
                     <div class="col-span-full bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center">
                         <i class="fa-solid fa-utensils text-3xl text-slate-300 mb-2"></i>
-                        <p class="text-sm font-bold text-slate-700">No menu items yet for ${escapeHtml(storeName)}</p>
-                        <p class="text-xs text-slate-500 mt-0.5">Use the form above to add your first menu item.</p>
+                        <p class="text-sm font-bold text-slate-700">${escapeHtml(t('noMenuItemsYet'))} ${escapeHtml(storeName)}</p>
+                        <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(t('noMenuItemsSub'))}</p>
                     </div>
                 `;
                 if (pagWrap) pagWrap.classList.add('hidden');
@@ -3293,10 +3500,10 @@
                         <div class="px-3 pb-3 pt-1 flex items-center gap-1.5">
                             <button type="button" onclick="editMenuEditorItem('${escapeHtml(item.id)}')"
                                 class="flex-1 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer">
-                                <i class="fa-solid fa-pen"></i> Edit
+                                <i class="fa-solid fa-pen"></i> ${escapeHtml(t('btnEdit'))}
                             </button>
                             <button type="button" onclick="deleteMenuEditorItem('${escapeHtml(item.id)}')"
-                                class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs flex items-center justify-center transition-colors cursor-pointer" title="Delete Menu Item">
+                                class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs flex items-center justify-center transition-colors cursor-pointer" title="${escapeHtml(t('btnDeleteReceipt'))}">
                                 <i class="fa-solid fa-trash-can"></i>
                             </button>
                         </div>
@@ -3635,12 +3842,12 @@
             const storeName = getCurrentStoreName();
             const storeProds = getStoreProductItems(storeName);
 
-            if (badge) badge.textContent = `${storeProds.length} Product${storeProds.length === 1 ? '' : 's'}`;
+            if (badge) badge.textContent = `${storeProds.length} ${storeProds.length === 1 ? t('productCountSingle') : t('productsCountSuffix')}`;
 
             if (storeProds.length === 0) {
                 grid.innerHTML = `
                     <div class="col-span-full text-center py-8 text-slate-400 text-xs">
-                        No products added yet for ${escapeHtml(storeName)}. Fill in the form above to publish your first product!
+                        ${escapeHtml(t('noProductsYet'))} ${escapeHtml(storeName)}
                     </div>
                 `;
                 return;
@@ -3658,7 +3865,7 @@
                                     ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover">`
                                     : `<i class="fa-solid fa-box-open text-3xl text-slate-300"></i>`
                                 }
-                                <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">Stock: ${stock}</span>
+                                <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">${escapeHtml(t('stockPrefix'))} ${stock}</span>
                             </div>
                             <div class="p-3 space-y-1">
                                 <div class="text-[10px] font-mono text-slate-400">${escapeHtml(p.skuCode || p.sku || '')}</div>
@@ -3669,7 +3876,7 @@
                         <div class="px-3 pb-3 flex items-center gap-1.5">
                             <button type="button" onclick="editHomeProductItem('${escapeHtml(p.id)}')"
                                 class="flex-1 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-[11px] font-extrabold cursor-pointer">
-                                <i class="fa-solid fa-pen mr-1"></i>Edit
+                                <i class="fa-solid fa-pen mr-1"></i>${escapeHtml(t('btnEdit'))}
                             </button>
                             <button type="button" onclick="deleteHomeProductItem('${escapeHtml(p.id)}')"
                                 class="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs flex items-center justify-center transition-colors cursor-pointer">
@@ -3946,13 +4153,13 @@
                 cardSelf?.classList.add('border', 'border-slate-200', 'bg-slate-50');
                 cardPartner?.classList.remove('border', 'border-slate-200', 'bg-slate-50');
                 cardPartner?.classList.add('border-2', 'border-amber-500', 'bg-amber-50/50');
-                if (pill) pill.textContent = `Active: Hired COD Partner (RM ${partnerRate})`;
+                if (pill) pill.textContent = `${t('codActivePartnerPrefix')} (RM ${partnerRate})`;
             } else {
                 cardPartner?.classList.remove('border-2', 'border-amber-500', 'bg-amber-50/50');
                 cardPartner?.classList.add('border', 'border-slate-200', 'bg-slate-50');
                 cardSelf?.classList.remove('border', 'border-slate-200', 'bg-slate-50');
                 cardSelf?.classList.add('border-2', 'border-emerald-600', 'bg-emerald-50/40');
-                if (pill) pill.textContent = `Active: Merchant Self-Delivery (RM ${Number(cfg.merchantSelfFee ?? 5).toFixed(2)})`;
+                if (pill) pill.textContent = `${t('codActiveSelfPrefix')} (RM ${Number(cfg.merchantSelfFee ?? 5).toFixed(2)})`;
             }
         }
 
@@ -4486,33 +4693,34 @@
         /* LIVE ORDERS, RECEIPT GUEST / TABLE FORMATTER & MANAGE ALL ORDERS      */
         /* ===================================================================== */
         function formatOrderGuestOrTableLabel(ord) {
-            if (!ord || typeof ord !== 'object') return 'Guest';
+            const guestWord = t('guestLabel', 'Guest');
+            const tableWord = t('tableLabel', 'Table');
+            if (!ord || typeof ord !== 'object') return guestWord;
 
             const rawGuest = String(ord.customerName || ord.guestName || ord.name || '').trim();
             const rawTable = String(ord.tableNumber || ord.tableNo || ord.table || '').trim();
 
-            const isGenericGuest = !rawGuest || /^guest$/i.test(rawGuest);
-            const cleanGuestName = isGenericGuest ? '' : rawGuest.replace(/^guest\s*\((.+)\)$/i, '$1').trim();
+            const isGenericGuest = !rawGuest || /^(guest|tetamu|访客)$/i.test(rawGuest);
+            const cleanGuestName = isGenericGuest ? '' : rawGuest.replace(/^(guest|tetamu|访客)\s*\((.+)\)$/i, '$2').trim();
 
-            // Check if customerName itself was saved as "Table 5" when tableNumber is empty
             let resolvedTable = rawTable;
             let resolvedGuestName = cleanGuestName;
 
-            if (!resolvedTable && /^table\s*#?\s*[a-z0-9-]+$/i.test(resolvedGuestName)) {
-                resolvedTable = resolvedGuestName.replace(/^table\s*#?\s*/i, '').trim();
+            if (!resolvedTable && /^(table|meja|桌号)\s*#?\s*[a-z0-9-]+$/i.test(resolvedGuestName)) {
+                resolvedTable = resolvedGuestName.replace(/^(table|meja|桌号)\s*#?\s*/i, '').trim();
                 resolvedGuestName = '';
             }
 
             const parts = [];
             if (resolvedGuestName) {
-                parts.push(`Guest (${resolvedGuestName})`);
+                parts.push(`${guestWord} (${resolvedGuestName})`);
             }
             if (resolvedTable) {
-                const tableLabel = /^table\b/i.test(resolvedTable) ? resolvedTable : `Table ${resolvedTable}`;
-                parts.push(tableLabel);
+                const cleanTableNum = resolvedTable.replace(/^(table|meja|桌号)\s*#?\s*/i, '').trim();
+                parts.push(`${tableWord} ${cleanTableNum}`);
             }
 
-            return parts.length > 0 ? parts.join(' / ') : 'Guest';
+            return parts.length > 0 ? parts.join(' / ') : guestWord;
         }
 
         function formatOrderReceiptDate(ord) {
@@ -4661,8 +4869,8 @@
                 grid.innerHTML = `
                     <div class="col-span-full bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center">
                         <i class="fa-solid fa-receipt text-3xl text-slate-300 mb-2"></i>
-                        <p class="text-sm font-bold text-slate-700">No orders found in this view</p>
-                        <p class="text-xs text-slate-500 mt-1">Orders placed via QR Menu or POS Checkout will appear here live.</p>
+                        <p class="text-sm font-bold text-slate-700">${escapeHtml(t('noOrdersFound'))}</p>
+                        <p class="text-xs text-slate-500 mt-1">${escapeHtml(t('noOrdersFoundSub'))}</p>
                     </div>
                 `;
                 return;
@@ -4682,9 +4890,9 @@
                                 <span class="font-mono font-extrabold text-xs text-slate-900">#${escapeHtml(o.orderNumber)}</span>
                                 <div class="flex items-center gap-1.5">
                                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                                        ${isPaid ? 'PAID' : 'PENDING'}
+                                        ${escapeHtml(isPaid ? t('statusPaid') : t('statusPending'))}
                                     </span>
-                                    <button type="button" onclick="deleteSingleStoreOrder('${escapeHtml(o.orderNumber)}', event)" title="Delete Receipt"
+                                    <button type="button" onclick="deleteSingleStoreOrder('${escapeHtml(o.orderNumber)}', event)" title="${escapeHtml(t('btnDeleteReceipt'))}"
                                         class="w-7 h-7 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition-colors cursor-pointer">
                                         <i class="fa-solid fa-trash-can text-[11px]"></i>
                                     </button>
@@ -4694,13 +4902,13 @@
                                 <span class="truncate"><i class="fa-solid fa-user text-slate-400 mr-1"></i>${escapeHtml(guestTableLabel)}</span>
                                 <span class="text-slate-500 shrink-0">${escapeHtml(o.orderType || 'Walk In')}</span>
                             </div>
-                            <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(itemsSummary || 'Order items')}</p>
+                            <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(itemsSummary || '')}</p>
                         </div>
                         <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
                             <span class="font-mono font-extrabold text-sm text-slate-900">RM ${total}</span>
                             <button type="button" onclick="event.stopPropagation(); toggleOrderPaidStatus('${escapeHtml(o.orderNumber)}')"
                                 class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${isPaid ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-emerald-600 text-white hover:bg-emerald-500'}">
-                                ${isPaid ? 'Mark Unpaid' : 'Mark Paid'}
+                                ${escapeHtml(isPaid ? t('btnMarkUnpaid') : t('btnMarkPaid'))}
                             </button>
                         </div>
                     </div>
@@ -4754,7 +4962,7 @@
 
             const statusBtn = document.getElementById('receipt-payment-status');
             if (statusBtn) {
-                statusBtn.textContent = isPaid ? 'Paid' : 'Unpaid';
+                statusBtn.textContent = isPaid ? t('receiptPaid') : t('receiptUnpaid');
                 statusBtn.className = `px-5 py-1 rounded-full text-white text-[13px] font-medium transition-all cursor-pointer ${isPaid ? 'bg-emerald-600' : 'bg-[#52b718]'}`;
             }
 
@@ -5082,7 +5290,7 @@
 
             const select = document.getElementById('cmpos-chat-guest-select');
             if (select) {
-                const opts = [`<option value="ALL">All Active Threads (${activeGuests.length})</option>`];
+                const opts = [`<option value="ALL">${escapeHtml(t('chatAllThreads'))} (${activeGuests.length})</option>`];
                 activeGuests.forEach(g => {
                     opts.push(`<option value="${escapeHtml(g.guestSessionId)}">${escapeHtml(g.guestLabel || g.guestSessionId)}</option>`);
                 });
@@ -5100,7 +5308,7 @@
             });
 
             if (msgs.length === 0) {
-                box.innerHTML = '<div class="text-center text-slate-400 py-8 text-[11px]">No messages yet. Start the conversation below.</div>';
+                box.innerHTML = `<div class="text-center text-slate-400 py-8 text-[11px]">${escapeHtml(t('chatNoMessages'))}</div>`;
                 return;
             }
 
