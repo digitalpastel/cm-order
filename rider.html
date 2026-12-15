@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COD Delivery Rider Hub</title>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Leaflet CSS & JS for Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brandGreen: '#10B981',
+                        brandDark: '#111827',
+                        brandYellow: '#FBBF24',
+                        brandOrange: '#F97316',
+                        brandSurface: '#F9FAFB',
+                    },
+                    boxShadow: {
+                        card: '0 10px 30px -5px rgba(17, 24, 39, 0.06)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-view {
+            animation: fadeSlideUp 0.35s ease-out forwards;
+        }
+        .modal-backdrop {
+            background-color: rgba(17, 24, 39, 0.55);
+            backdrop-filter: blur(4px);
+        }
+        .leaflet-container {
+            font-family: 'Inter', sans-serif !important;
+        }
+    </style>
+</head>
+<body class="bg-brandSurface text-brandDark font-sans min-h-screen flex flex-col antialiased selection:bg-brandGreen selection:text-white">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-gray-100 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 shrink-0">
+                <div class="w-9 h-9 rounded-xl bg-brandDark text-brandGreen flex items-center justify-center font-black text-base shadow-xs">
+                    <i class="fa-solid fa-motorcycle"></i>
+                </div>
+                <div>
+                    <span class="font-black text-sm sm:text-base tracking-tight text-brandDark block leading-none">CM-ORDER</span>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-brandGreen">Rider Portal</span>
+                </div>
+            </div>
+
+            <!-- Store Search Bar -->
+            <div class="hidden md:flex items-center relative w-80 lg:w-96">
+                <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-4"></i>
+                <input type="text" id="guest-store-search" oninput="handleStoreSearch(this.value)" placeholder="Search registered stores..." class="w-full pl-10 pr-4 py-2.5 rounded-full bg-brandSurface border border-gray-200 text-xs font-medium text-brandDark placeholder:text-gray-400 focus:outline-none focus:border-brandGreen focus:bg-white transition-all">
+            </div>
+
+            <!-- Right Controls: Language Switcher & Sign Out -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <div class="hidden sm:inline-flex items-center gap-1 bg-brandSurface border border-gray-200 rounded-full p-1 text-[11px] font-bold">
+                    <button type="button" onclick="setGuestLanguage('en')" data-lang-btn="en" class="px-3 py-1 rounded-full bg-brandDark text-white transition-all font-extrabold">EN</button>
+                    <button type="button" onclick="setGuestLanguage('ms')" data-lang-btn="ms" class="px-3 py-1 rounded-full text-gray-500 hover:text-brandDark transition-all">BM</button>
+                    <button type="button" onclick="setGuestLanguage('zh')" data-lang-btn="zh" class="px-3 py-1 rounded-full text-gray-500 hover:text-brandDark transition-all">中文</button>
+                </div>
+
+                <button type="button" onclick="handleRiderSignOut()" class="px-4 py-2 rounded-full bg-brandSurface hover:bg-red-50 border border-gray-200 hover:border-red-200 text-brandDark hover:text-red-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-right-from-bracket text-[11px]"></i>
+                    <span>Sign Out</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Rider Hub Content -->
+    <main id="tab-content-rider" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-view">
+        <!-- Header & Action Buttons -->
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <a href="https://digitalpastel.github.io/cm-order/guest.html" class="px-4 py-2 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors">
+                    <i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Stores
+                </a>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-black text-brandDark">COD Delivery Rider Hub</h1>
+                    <p class="text-xs text-gray-500">Manage duty status, partnered store assignments, and delivery earnings</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" onclick="openAccountSettingsModal()" class="px-4 py-2.5 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-brandDark text-xs font-bold inline-flex items-center gap-2 shadow-2xs transition-colors">
+                    <i class="fa-solid fa-user-gear text-brandDark"></i> Account Settings
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            <!-- Left 7 Cols: Rider Profile & Duty Status -->
+            <div class="lg:col-span-7 flex">
+                <div class="bg-brandGreen rounded-[32px] p-6 sm:p-8 text-white shadow-card w-full flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-4">
+                            <div class="flex items-center gap-4 min-w-0">
+                                <div id="rider-avatar-initials" class="w-16 h-16 shrink-0 rounded-2xl bg-brandDark text-brandYellow flex items-center justify-center text-2xl font-black uppercase">GU</div>
+                                <div class="min-w-0 flex-1">
+                                    <span id="rider-role-badge" class="px-3 py-1 rounded-full bg-brandDark/20 text-[11px] font-bold uppercase tracking-wider">
+                                        Delivery Partner
+                                    </span>
+                                    <h2 id="rider-display-username" class="text-2xl font-black mt-1 truncate">@guntur rider</h2>
+                                    <p id="rider-display-email" class="text-xs text-white/90 truncate">rider@gmail.com</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="openAccountSettingsModal()" title="Edit or Delete Rider Account" class="w-10 h-10 shrink-0 rounded-2xl bg-brandDark/20 hover:bg-brandDark/35 text-white flex items-center justify-center transition-colors">
+                                <i class="fa-solid fa-sliders text-sm"></i>
+                            </button>
+                        </div>
+
+                        <!-- Partner Store & Location Summary -->
+                        <div class="mt-5 p-4 rounded-2xl bg-brandDark/15 space-y-1.5 text-xs">
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Courier Company:</span>
+                                <span id="rider-company-display" class="font-extrabold text-right">Kilat Express Rider (KL/Selangor)</span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Partnered Store:</span>
+                                <span id="rider-partner-store-display" class="font-extrabold text-brandYellow text-right">All Nearby Registered Stores</span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Store Pickup Address:</span>
+                                <span id="rider-store-pickup-display" class="font-bold text-right truncate max-w-[260px]">Lot 12, Jalan Bukit Bintang, KL</span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-white/80">Rider GPS Pin:</span>
+                                <span id="rider-city-display" class="font-bold text-right">Kuala Lumpur (3.1478, 101.7113)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-5 border-t border-white/25 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-extrabold">Delivery Duty Status</p>
+                            <p id="rider-duty-subtext" class="text-xs text-white/85">Online &amp; accepting nearby orders</p>
+                        </div>
+                        <button type="button" id="rider-status-toggle-btn" onclick="toggleRiderStatus()" class="px-5 py-2.5 rounded-full text-xs font-extrabold bg-brandDark text-brandGreen transition-all shadow-sm">ONLINE</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right 5 Cols: Earnings, Stats & Session Info -->
+            <div class="lg:col-span-5 flex flex-col justify-between gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3.5 flex-1">
+                    <div class="p-5 rounded-3xl bg-brandYellow/25 border border-brandYellow/40 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-brandDark/70">Today's Deliveries</p>
+                            <p id="rider-trips-count" class="text-2xl sm:text-3xl font-black text-brandDark mt-0.5">0 Trips</p>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-brandYellow/40 text-brandDark flex items-center justify-center">
+                            <i class="fa-solid fa-box-open text-base"></i>
+                        </div>
+                    </div>
+                    <div class="p-5 rounded-3xl bg-brandOrange/15 border border-brandOrange/30 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-brandDark/70">Rider Earnings</p>
+                            <p id="rider-earnings-amount" class="text-2xl sm:text-3xl font-black text-brandDark mt-0.5">0.00</p>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-brandOrange/25 text-brandDark flex items-center justify-center">
+                            <i class="fa-solid fa-wallet text-base"></i>
+                        </div>
+                    </div>
+                    <div class="p-5 rounded-3xl bg-emerald-50 border border-emerald-200 cursor-pointer hover:border-emerald-400 transition-colors flex items-center justify-between" onclick="openAccountSettingsModal()" title="Click to adjust your COD Delivery Rate">
+                        <div>
+                            <p class="text-xs font-bold text-emerald-900/70">Your COD Rate</p>
+                            <p id="rider-cod-rate-display" class="text-2xl sm:text-3xl font-black text-emerald-700 mt-0.5">8.00</p>
+                        </div>
+                        <div class="w-11 h-11 rounded-2xl bg-emerald-200/70 text-emerald-800 flex items-center justify-center">
+                            <i class="fa-solid fa-tag text-base"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LIVE DELIVERY ORDERS & INTERACTIVE ROUTE MAP (Rider Hub Only — Not Inside Settings) -->
+        <section id="rider-live-dispatch-section" class="bg-white rounded-[32px] p-6 sm:p-8 border border-gray-100 shadow-card space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-brandDark text-brandGreen flex items-center justify-center text-lg shadow-xs">
+                        <i class="fa-solid fa-route"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-lg sm:text-xl font-black text-brandDark">Partnered Store &amp; Customer Delivery Dispatch</h2>
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider">Live GPS Route</span>
+                        </div>
+                        <p class="text-xs text-gray-500">Tap a registered customer order to update store prep status (Cooking / Prepare Drink / Ready to Pick Up) and send live arrival ETA</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="syncRiderCurrentGpsPin()" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors">
+                        <i class="fa-solid fa-location-crosshairs"></i> Use Current Device GPS Pin
+                    </button>
+                    <button type="button" onclick="openRiderSetupModal()" class="px-4 py-2.5 rounded-full bg-brandSurface hover:bg-gray-100 border border-gray-200 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-store text-brandOrange"></i> Store Pickup Pin
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Left 5 Cols: Registered Customer Orders List & Preparation Controls -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-black uppercase tracking-wider text-gray-500">Registered Customer Orders</h3>
+                        <span id="active-orders-badge" class="text-[11px] font-extrabold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full">0 Registered Customers</span>
+                    </div>
+
+                    <!-- Customer Order Cards Container (Empty until real registered customers place orders) -->
+                    <div id="customer-orders-list" class="space-y-3"></div>
+
+                    <!-- Selected Order Action & Prep Status Panel (Hidden when no registered customers exist yet) -->
+                    <div id="selected-order-process-panel" class="hidden p-4 sm:p-5 rounded-3xl bg-brandSurface border border-gray-200 space-y-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-brandGreen">Delivery Process Control</span>
+                                <h4 id="proc-customer-name" class="text-base font-black text-brandDark mt-0.5">-</h4>
+                                <p id="proc-customer-address" class="text-xs text-gray-500 mt-0.5">-</p>
+                            </div>
+                            <span id="proc-order-id" class="px-2.5 py-1 rounded-xl bg-brandDark text-white font-mono text-[11px] font-bold">#ORD-0000</span>
+                        </div>
+
+                        <!-- Store Preparation Icons (Cooking / Prepare Drink / Done Prepared Ready to Pick Up) -->
+                        <div>
+                            <label class="block text-[11px] font-extrabold text-brandDark mb-2">Mark Store Preparation &amp; Pickup Status:</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" id="btn-status-cooking" onclick="setOrderPrepStatus('cooking')" class="p-2.5 rounded-2xl border text-center transition-all flex flex-col items-center justify-center gap-1">
+                                    <i class="fa-solid fa-fire-burner text-base text-orange-500"></i>
+                                    <span class="text-[11px] font-extrabold leading-tight">Cooking</span>
+                                    <span class="text-[9px] text-gray-500">Still cooking</span>
+                                </button>
+
+                                <button type="button" id="btn-status-drink" onclick="setOrderPrepStatus('drink')" class="p-2.5 rounded-2xl border text-center transition-all flex flex-col items-center justify-center gap-1">
+                                    <i class="fa-solid fa-mug-hot text-base text-sky-500"></i>
+                                    <span class="text-[11px] font-extrabold leading-tight">Prepare Drink</span>
+                                    <span class="text-[9px] text-gray-500">Making drinks</span>
+                                </button>
+
+                                <button type="button" id="btn-status-ready" onclick="setOrderPrepStatus('ready')" class="p-2.5 rounded-2xl border text-center transition-all flex flex-col items-center justify-center gap-1">
+                                    <i class="fa-solid fa-bag-shopping text-base text-emerald-600"></i>
+                                    <span class="text-[11px] font-extrabold leading-tight">Done Prepared</span>
+                                    <span class="text-[9px] text-gray-500">Ready to pick up</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Rider Estimated Minutes to Customer Input (Auto-calculated from Map Duration) -->
+                        <div class="p-3.5 rounded-2xl bg-white border border-gray-200 space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="rider-eta-minutes-input" class="text-[11px] font-extrabold text-brandDark">
+                                    Minutes to Arrive at Customer:
+                                </label>
+                                <button type="button" onclick="applyMapCalculatedEta()" class="text-[10px] font-extrabold text-brandGreen hover:underline flex items-center gap-1">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> Sync Map Time (<span id="suggested-map-eta-text">0</span> min)
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="relative flex-1">
+                                    <input type="number" id="rider-eta-minutes-input" min="1" max="180" value="0" class="w-full pl-3.5 pr-16 py-2.5 rounded-xl bg-brandSurface border border-gray-200 text-sm font-black text-brandDark focus:outline-none focus:border-brandGreen">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gray-400">mins</span>
+                                </div>
+                                <button type="button" onclick="confirmRiderArrivalEta()" class="px-4 py-2.5 rounded-xl bg-brandDark hover:bg-black text-white text-xs font-extrabold transition-colors shrink-0">
+                                    Notify Customer
+                                </button>
+                            </div>
+                            <p id="eta-broadcast-status" class="text-[11px] text-gray-500">
+                                Based on Rider GPS &rarr; Store Pickup &rarr; Customer Delivery route.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right 7 Cols: Interactive Leaflet Map & 3-Point Duration Breakdown -->
+                <div class="lg:col-span-7 flex flex-col justify-between space-y-4">
+                    <!-- 3-Leg Duration & Distance Telemetry Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200">
+                            <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-blue-800">
+                                <span>1. Rider &rarr; Store</span>
+                                <i class="fa-solid fa-motorcycle"></i>
+                            </div>
+                            <p id="leg-rider-to-store-time" class="text-lg font-black text-brandDark mt-1">2 mins</p>
+                            <p id="leg-rider-to-store-dist" class="text-[11px] text-blue-700 font-semibold">0.3 km to pickup</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200">
+                            <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
+                                <span>2. Store &rarr; Customer</span>
+                                <i class="fa-solid fa-store"></i>
+                            </div>
+                            <p id="leg-store-to-cust-time" class="text-lg font-black text-brandDark mt-1">-- mins</p>
+                            <p id="leg-store-to-cust-dist" class="text-[11px] text-amber-800 font-semibold">Waiting for customer</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                            <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                                <span>Total Arrival ETA</span>
+                                <i class="fa-solid fa-clock"></i>
+                            </div>
+                            <p id="leg-total-eta-time" class="text-lg font-black text-emerald-700 mt-1">-- mins</p>
+                            <p id="leg-total-eta-status" class="text-[11px] text-emerald-800 font-semibold truncate">No customer order yet</p>
+                        </div>
+                    </div>
+
+                    <!-- Requested Interactive Leaflet Map Pin Box -->
+                    <div class="space-y-2 pt-1 border-t border-slate-200/80">
+                        <div class="flex flex-wrap items-center justify-between gap-1">
+                            <label for="es-business-coords" class="block text-[11px] font-bold text-slate-600">
+                                Location Coordinates / Google Map Pin (Rider GPS &amp; Admin Store Pickup)
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="searchAddressOnEditStoreMap()" class="text-[11px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Address
+                                </button>
+                                <a id="es-open-gmaps-link" href="https://www.google.com/maps/search/?api=1&amp;query=3.147800%2C%20101.711300" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1">
+                                    <i class="fa-brands fa-google"></i> Open Google Maps
+                                </a>
+                            </div>
+                        </div>
+
+                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or paste Google Maps link" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
+
+                        <!-- Interactive Leaflet Map Pin Box -->
+                        <div class="rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-100 relative">
+                            <div id="es-location-map" class="w-full h-72 z-0" tabindex="0"></div>
+                            <div class="px-3 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Tap map or drag pin to mark exact Rider GPS location</span>
+                                <div class="flex items-center gap-3">
+                                    <span class="inline-flex items-center gap-1 font-bold text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Rider</span>
+                                    <span class="inline-flex items-center gap-1 font-bold text-amber-700"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> Store Admin Pin</span>
+                                    <span id="es-map-coord-badge" class="font-mono font-bold text-slate-700">3.147800, 101.711300</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL 1: Account Settings (Edit Account, COD Delivery Rate & Delete Account) -->
+    <div id="account-settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-[32px] max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 animate-view max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-brandDark text-brandYellow flex items-center justify-center">
+                        <i class="fa-solid fa-user-gear"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-brandDark">Rider Account Settings</h3>
+                        <p class="text-xs text-gray-500">Edit your profile details, COD rate, or permanently delete your account</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAccountSettingsModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Edit Account Form -->
+            <form onsubmit="handleEditAccountSubmit(event)" class="mt-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Username</label>
+                    <input id="edit-username" type="text" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Email Address</label>
+                    <input id="edit-email" type="email" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Courier Company</label>
+                        <input id="edit-company" type="text" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-semibold focus:outline-none focus:border-brandGreen">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Partnered Store</label>
+                        <select id="edit-partner-store" class="w-full px-3 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                            <option value="All Nearby Registered Stores">All Nearby Registered Stores</option>
+                            <option value="Sweetopiashop">Sweetopiashop (Tatau)</option>
+                            <option value="Brandworkz Co.">Brandworkz Co.</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Your COD Delivery Rate — Controlled Only By You * -->
+                <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="edit-cod-rate" class="block text-xs font-extrabold text-emerald-950">
+                            Your COD Delivery Rate — Controlled Only By You <span class="text-red-500">*</span>
+                        </label>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold uppercase tracking-wider">100% Yours</span>
+                    </div>
+                    <div class="relative">
+                        <input id="edit-cod-rate" type="number" step="0.50" min="1.00" max="500.00" required placeholder="8.00" class="w-full pl-4 pr-24 py-3 rounded-xl bg-white border border-emerald-300 text-sm font-black text-emerald-800 focus:outline-none focus:border-brandGreen">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-emerald-700">/ delivery</span>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <p class="text-[11px] text-emerald-800/80">Set your own flat COD delivery fee per trip.</p>
+                        <div class="inline-flex items-center gap-1.5">
+                            <button type="button" onclick="setQuickCodRate('5.00')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-[10px] font-extrabold text-emerald-800 transition-colors">5.00</button>
+                            <button type="button" onclick="setQuickCodRate('8.00')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-[10px] font-extrabold text-emerald-800 transition-colors">8.00</button>
+                            <button type="button" onclick="setQuickCodRate('12.00')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-[10px] font-extrabold text-emerald-800 transition-colors">12.00</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeAccountSettingsModal()" class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold shadow-md transition-colors">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+
+            <!-- Danger Zone: Delete Account -->
+            <div class="mt-6 pt-5 border-t border-red-100">
+                <div class="p-4 rounded-2xl bg-red-50/80 border border-red-200">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h4 class="text-xs font-black text-red-700 uppercase tracking-wider">Danger Zone — Delete Account</h4>
+                            <p class="text-[11px] text-red-600/90 mt-1">Permanently remove this rider profile, assigned store partner data, and login credentials from this device.</p>
+                        </div>
+                    </div>
+
+                    <div id="delete-confirm-box" class="mt-3">
+                        <button type="button" id="init-delete-btn" onclick="revealDeleteConfirmation()" class="px-4 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-trash-can text-[11px]"></i> Delete Rider Account
+                        </button>
+
+                        <div id="confirm-delete-actions" class="hidden mt-3 p-3 rounded-xl bg-white border border-red-200 space-y-2.5">
+                            <p class="text-xs font-bold text-brandDark">Are you sure you want to delete <span id="delete-target-label" class="text-red-600">@guntur rider</span>? This cannot be undone.</p>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="confirmDeleteAccount()" class="px-4 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition-colors">
+                                    Yes, Delete Permanently
+                                </button>
+                                <button type="button" onclick="cancelDeleteConfirmation()" class="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold transition-colors">
+                                    Keep Account
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Edit Location Pin, Partnered Store Pickup Address & Store Partner -->
+    <div id="rider-setup-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-[32px] max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 animate-view max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div>
+                    <h3 class="text-lg font-black text-brandDark">Location Pin &amp; Store Pickup</h3>
+                    <p class="text-xs text-gray-500">Partnered Store Pickup Address (Store Admin Pin) &amp; Rider GPS</p>
+                </div>
+                <button type="button" onclick="closeRiderSetupModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleSetupSubmit(event)" class="mt-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Partnered Store</label>
+                    <select id="setup-partner-store" onchange="handlePartnerStorePresetChange(this.value)" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                        <option value="All Nearby Registered Stores">All Nearby Registered Stores</option>
+                        <option value="Sweetopiashop">Sweetopiashop (Tatau)</option>
+                        <option value="Brandworkz Co.">Brandworkz Co.</option>
+                    </select>
+                </div>
+
+                <!-- Partnered Store Pickup Address (Marked by Store Admin) -->
+                <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-extrabold text-amber-950">
+                            <i class="fa-solid fa-store text-amber-600 mr-1"></i> Partnered Store Pickup Address
+                        </label>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-extrabold uppercase">Marked by Store Admin</span>
+                    </div>
+                    <input id="setup-store-pickup-address" type="text" required placeholder="e.g. Lot 12, Jalan Bukit Bintang, 55100 KL" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-amber-300 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-amber-900 mb-1">Store Admin Lat</label>
+                            <input id="setup-store-lat" type="text" required placeholder="3.1492" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-mono focus:outline-none focus:border-brandGreen">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-amber-900 mb-1">Store Admin Lng</label>
+                            <input id="setup-store-lng" type="text" required placeholder="101.7138" class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-mono focus:outline-none focus:border-brandGreen">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Rider Current Location Pin -->
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Base City</label>
+                    <input id="setup-city" type="text" required placeholder="e.g. Kuala Lumpur" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Rider GPS Latitude</label>
+                        <input id="setup-lat" type="text" required placeholder="3.1478" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Rider GPS Longitude</label>
+                        <input id="setup-lng" type="text" required placeholder="101.7113" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
+                    </div>
+                </div>
+                <button type="button" onclick="detectGpsPin()" class="w-full py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
+                    <i class="fa-solid fa-crosshairs"></i> Use Current Device GPS Pin
+                </button>
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeRiderSetupModal()" class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold">Cancel</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold">Update Pin &amp; Store</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Storage keys scoped specifically to Rider Portal
+        const STORAGE_ACCOUNTS_KEY = 'cm_order_rider_accounts_v1';
+        const STORAGE_ACTIVE_ID_KEY = 'cm_order_active_rider_id_v1';
+
+        const STORE_ADMIN_PRESETS = {
+            'All Nearby Registered Stores': {
+                address: 'Lot 12, Jalan Bukit Bintang, 55100 Kuala Lumpur (Store Admin Pin)',
+                lat: '3.1492',
+                lng: '101.7138'
+            },
+            'Sweetopiashop': {
+                address: 'No. 45, Pekan Tatau, 97200 Bintulu, Sarawak (Store Admin Pin)',
+                lat: '2.8789',
+                lng: '112.8583'
+            },
+            'Brandworkz Co.': {
+                address: 'Level 2, Menara Solaris, Mont Kiara, 50480 KL (Store Admin Pin)',
+                lat: '3.1754',
+                lng: '101.6599'
+            }
+        };
+
+        const DEFAULT_RIDER = {
+            id: 'rider-default-1',
+            username: '@guntur rider',
+            email: 'rider@gmail.com',
+            emailVerified: true,
+            password: 'password123',
+            company: 'Kilat Express Rider (KL/Selangor)',
+            partnerStore: 'All Nearby Registered Stores',
+            storePickupAddress: 'Lot 12, Jalan Bukit Bintang, 55100 Kuala Lumpur (Store Admin Pin)',
+            storeLat: '3.1492',
+            storeLng: '101.7138',
+            city: 'Kuala Lumpur',
+            lat: '3.1478',
+            lng: '101.7113',
+            online: true,
+            trips: 0,
+            earnings: '0.00',
+            codRate: '8.00'
+        };
+
+        // No registered customers yet — starts empty until real customers register & place COD orders
+        let customerOrders = [];
+
+        let selectedOrderId = null;
+        let riderAccounts = [];
+        let activeRiderId = null;
+
+        // Leaflet Map instances
+        let riderLeafletMap = null;
+        let riderPinMarker = null;
+        let storeAdminMarker = null;
+        let customerPinMarker = null;
+        let routePolyline = null;
+        let routeDurationPopup = null;
+
+        // Initialize state from localStorage
+        function initRiderState() {
+            try {
+                const savedAccounts = JSON.parse(localStorage.getItem(STORAGE_ACCOUNTS_KEY));
+                if (Array.isArray(savedAccounts) && savedAccounts.length > 0) {
+                    riderAccounts = savedAccounts;
+                } else {
+                    riderAccounts = [{ ...DEFAULT_RIDER }];
+                    saveAccountsToStorage();
+                }
+
+                const savedActiveId = localStorage.getItem(STORAGE_ACTIVE_ID_KEY);
+                const found = riderAccounts.find(acc => acc.id === savedActiveId);
+                activeRiderId = found ? found.id : riderAccounts[0].id;
+                localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRiderId);
+            } catch (e) {
+                riderAccounts = [{ ...DEFAULT_RIDER }];
+                activeRiderId = DEFAULT_RIDER.id;
+            }
+            renderRiderDashboard();
+        }
+
+        function saveAccountsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_ACCOUNTS_KEY, JSON.stringify(riderAccounts));
+                if (activeRiderId) {
+                    localStorage.setItem(STORAGE_ACTIVE_ID_KEY, activeRiderId);
+                }
+            } catch (e) {
+                console.warn('Storage unavailable', e);
+            }
+        }
+
+        function getActiveRider() {
+            return riderAccounts.find(acc => acc.id === activeRiderId) || riderAccounts[0];
+        }
+
+        // Render active rider profile, map, and customer orders onto the dashboard
+        function renderRiderDashboard() {
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            const cleanHandle = rider.username.startsWith('@') ? rider.username : `@${rider.username}`;
+            const rawLetters = cleanHandle.replace(/^@/, '').trim();
+            const initials = rawLetters.slice(0, 2).toUpperCase() || 'RD';
+
+            document.getElementById('rider-avatar-initials').textContent = initials;
+            document.getElementById('rider-display-username').textContent = cleanHandle;
+            document.getElementById('rider-display-email').textContent = rider.email;
+            document.getElementById('rider-company-display').textContent = rider.company || 'Kilat Express Rider (KL/Selangor)';
+            document.getElementById('rider-partner-store-display').textContent = rider.partnerStore || 'All Nearby Registered Stores';
+            document.getElementById('rider-store-pickup-display').textContent = rider.storePickupAddress || STORE_ADMIN_PRESETS['All Nearby Registered Stores'].address;
+            document.getElementById('rider-city-display').textContent = `${rider.city} (${rider.lat}, ${rider.lng})`;
+
+            // Update Duty Status UI
+            const statusBtn = document.getElementById('rider-status-toggle-btn');
+            const dutySubtext = document.getElementById('rider-duty-subtext');
+            if (rider.online) {
+                statusBtn.textContent = 'ONLINE';
+                statusBtn.className = 'px-5 py-2.5 rounded-full text-xs font-extrabold bg-brandDark text-brandGreen transition-all shadow-sm';
+                dutySubtext.textContent = 'Online & accepting nearby orders';
+            } else {
+                statusBtn.textContent = 'OFFLINE';
+                statusBtn.className = 'px-5 py-2.5 rounded-full text-xs font-extrabold bg-white/20 text-white transition-all shadow-sm';
+                dutySubtext.textContent = 'Offline — not receiving delivery requests';
+            }
+
+            // Update Stats Cards (0 Trips & 0.00 Earnings by default)
+            document.getElementById('rider-trips-count').textContent = `${rider.trips ?? 0} Trips`;
+            document.getElementById('rider-earnings-amount').textContent = rider.earnings || '0.00';
+            document.getElementById('rider-cod-rate-display').textContent = rider.codRate || '8.00';
+
+            // Sync Map Coordinates & Customer Dispatch List
+            syncMapCoordinateInputs(rider);
+            renderCustomerOrdersList();
+            updateLiveMapAndDurations();
+        }
+
+        // Toggle Online / Offline Duty Status
+        function toggleRiderStatus() {
+            const rider = getActiveRider();
+            if (!rider) return;
+            rider.online = !rider.online;
+            saveAccountsToStorage();
+            renderRiderDashboard();
+            showToast(
+                rider.online ? 'You are now ONLINE and accepting COD deliveries.' : 'You are now OFFLINE.',
+                rider.online ? 'success' : 'info'
+            );
+        }
+
+        // Handle Rider Sign Out -> Redirect back to CM-ORDER Portal
+        function handleRiderSignOut() {
+            const rider = getActiveRider();
+            if (rider && rider.online) {
+                rider.online = false;
+                saveAccountsToStorage();
+                renderRiderDashboard();
+            }
+            showToast('Signed out of your Rider session. Redirecting to portal...', 'info');
+            setTimeout(() => {
+                window.location.href = 'https://digitalpastel.github.io/cm-order/portal.html';
+            }, 600);
+        }
+
+        // Header Store Search Filter (syncs with Partner Store dropdowns)
+        function handleStoreSearch(query) {
+            const q = (query || '').trim().toLowerCase();
+            const selectIds = ['edit-partner-store', 'setup-partner-store'];
+            let matchedLabel = '';
+
+            selectIds.forEach(id => {
+                const select = document.getElementById(id);
+                if (!select) return;
+                Array.from(select.options).forEach(opt => {
+                    const text = opt.textContent.toLowerCase();
+                    const matches = !q || text.includes(q);
+                    opt.hidden = !matches;
+                    if (matches && q && !matchedLabel) {
+                        matchedLabel = opt.textContent;
+                    }
+                });
+            });
+
+            if (q && matchedLabel) {
+                showToast(`Matching store: ${matchedLabel}`, 'info');
+            }
+        }
+
+        // Header Language Switcher (EN / BM / 中文)
+        function setGuestLanguage(lang) {
+            const buttons = document.querySelectorAll('[data-lang-btn]');
+            buttons.forEach(btn => {
+                const isSelected = btn.getAttribute('data-lang-btn') === lang;
+                if (isSelected) {
+                    btn.className = 'px-3 py-1 rounded-full bg-brandDark text-white transition-all font-extrabold';
+                } else {
+                    btn.className = 'px-3 py-1 rounded-full text-gray-500 hover:text-brandDark transition-all';
+                }
+            });
+
+            const labels = { en: 'English (EN)', ms: 'Bahasa Melayu (BM)', zh: '中文 (ZH)' };
+            showToast(`Language switched to ${labels[lang] || lang.toUpperCase()}`, 'info');
+        }
+
+        // Toggle Password Visibility
+        function togglePasswordVisibility(inputId, iconId) {
+            const input = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
+            if (!input || !icon) return;
+
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.remove('fa-eye');
+                icon.classList.add('fa-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.remove('fa-eye-slash');
+                icon.classList.add('fa-eye');
+            }
+        }
+
+        // Quick preset button helper for COD Delivery Rate inside Account Settings
+        function setQuickCodRate(rateValue) {
+            const input = document.getElementById('edit-cod-rate');
+            if (input) {
+                input.value = rateValue;
+                input.focus();
+            }
+        }
+
+        // Account Settings Modal (Edit & Delete Account)
+        function openAccountSettingsModal() {
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            document.getElementById('edit-username').value = rider.username.replace(/^@/, '');
+            document.getElementById('edit-email').value = rider.email;
+            document.getElementById('edit-company').value = rider.company;
+            document.getElementById('edit-partner-store').value = rider.partnerStore || 'All Nearby Registered Stores';
+            document.getElementById('edit-cod-rate').value = parseFloat(rider.codRate || 8.00).toFixed(2);
+            document.getElementById('delete-target-label').textContent = rider.username;
+
+            cancelDeleteConfirmation();
+            const modal = document.getElementById('account-settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAccountSettingsModal() {
+            const modal = document.getElementById('account-settings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleEditAccountSubmit(event) {
+            event.preventDefault();
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            const rawUsername = document.getElementById('edit-username').value.trim();
+            const formattedUsername = rawUsername.startsWith('@') ? rawUsername : `@${rawUsername}`;
+            const email = document.getElementById('edit-email').value.trim().toLowerCase();
+            const company = document.getElementById('edit-company').value.trim();
+            const partnerStore = document.getElementById('edit-partner-store').value;
+            const rawCodRate = parseFloat(document.getElementById('edit-cod-rate').value);
+
+            if (isNaN(rawCodRate) || rawCodRate < 1) {
+                showToast('Please enter a valid COD Delivery Rate (minimum 1.00).', 'error');
+                return;
+            }
+
+            // Check collisions with other accounts
+            const emailTaken = riderAccounts.some(acc => acc.id !== rider.id && acc.email.toLowerCase() === email);
+            if (emailTaken) {
+                showToast('Another rider account already uses this email.', 'error');
+                return;
+            }
+
+            const userTaken = riderAccounts.some(acc => acc.id !== rider.id && acc.username.toLowerCase() === formattedUsername.toLowerCase());
+            if (userTaken) {
+                showToast('Another rider account already uses this username.', 'error');
+                return;
+            }
+
+            rider.username = formattedUsername;
+            rider.email = email;
+            rider.company = company;
+            rider.partnerStore = partnerStore;
+            rider.codRate = rawCodRate.toFixed(2);
+
+            saveAccountsToStorage();
+            renderRiderDashboard();
+            closeAccountSettingsModal();
+            showToast(`Account updated! Your COD Delivery Rate is set to ${rider.codRate}.`, 'success');
+        }
+
+        function revealDeleteConfirmation() {
+            document.getElementById('init-delete-btn').classList.add('hidden');
+            document.getElementById('confirm-delete-actions').classList.remove('hidden');
+        }
+
+        function cancelDeleteConfirmation() {
+            document.getElementById('init-delete-btn').classList.remove('hidden');
+            document.getElementById('confirm-delete-actions').classList.add('hidden');
+        }
+
+        function confirmDeleteAccount() {
+            const current = getActiveRider();
+            if (!current) return;
+
+            const deletedName = current.username;
+            riderAccounts = riderAccounts.filter(acc => acc.id !== current.id);
+
+            // If no accounts remain, restore fresh default guest rider profile so UI stays usable
+            if (riderAccounts.length === 0) {
+                riderAccounts = [{ ...DEFAULT_RIDER }];
+            }
+
+            activeRiderId = riderAccounts[0].id;
+            saveAccountsToStorage();
+            renderRiderDashboard();
+            closeAccountSettingsModal();
+            showToast(`Account ${deletedName} has been permanently deleted. Redirecting to portal...`, 'info');
+            setTimeout(() => {
+                window.location.href = 'https://digitalpastel.github.io/cm-order/portal.html';
+            }, 800);
+        }
+
+        // Location Pin & Store Partner Modal
+        function openRiderSetupModal() {
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            const preset = STORE_ADMIN_PRESETS[rider.partnerStore] || STORE_ADMIN_PRESETS['All Nearby Registered Stores'];
+            document.getElementById('setup-partner-store').value = rider.partnerStore || 'All Nearby Registered Stores';
+            document.getElementById('setup-store-pickup-address').value = rider.storePickupAddress || preset.address;
+            document.getElementById('setup-store-lat').value = rider.storeLat || preset.lat;
+            document.getElementById('setup-store-lng').value = rider.storeLng || preset.lng;
+            document.getElementById('setup-city').value = rider.city || 'Kuala Lumpur';
+            document.getElementById('setup-lat').value = rider.lat || '3.1478';
+            document.getElementById('setup-lng').value = rider.lng || '101.7113';
+
+            const modal = document.getElementById('rider-setup-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function handlePartnerStorePresetChange(storeName) {
+            const preset = STORE_ADMIN_PRESETS[storeName];
+            if (!preset) return;
+            document.getElementById('setup-store-pickup-address').value = preset.address;
+            document.getElementById('setup-store-lat').value = preset.lat;
+            document.getElementById('setup-store-lng').value = preset.lng;
+        }
+
+        function closeRiderSetupModal() {
+            const modal = document.getElementById('rider-setup-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function detectGpsPin() {
+            if (!navigator.geolocation) {
+                showToast('Geolocation is not supported by your browser.', 'error');
+                return;
+            }
+            showToast('Requesting GPS coordinates...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    document.getElementById('setup-lat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('setup-lng').value = pos.coords.longitude.toFixed(6);
+                    showToast('GPS pin updated from your device.', 'success');
+                },
+                () => {
+                    showToast('Unable to fetch GPS location. Please enter coordinates manually.', 'error');
+                }
+            );
+        }
+
+        // Direct 1-click GPS sync on Rider Hub page
+        function syncRiderCurrentGpsPin() {
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            if (!navigator.geolocation) {
+                showToast('Geolocation is not supported by your browser.', 'error');
+                return;
+            }
+
+            showToast('Locking onto your current device GPS pin...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    rider.lat = pos.coords.latitude.toFixed(6);
+                    rider.lng = pos.coords.longitude.toFixed(6);
+                    saveAccountsToStorage();
+                    renderRiderDashboard();
+                    showToast(`Precise Rider GPS pin updated (${rider.lat}, ${rider.lng}).`, 'success');
+                },
+                () => {
+                    showToast('GPS access denied or unavailable. Drag the green Rider pin on the map to set your location.', 'error');
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        }
+
+        function handleSetupSubmit(event) {
+            event.preventDefault();
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            rider.partnerStore = document.getElementById('setup-partner-store').value;
+            rider.storePickupAddress = document.getElementById('setup-store-pickup-address').value.trim() || STORE_ADMIN_PRESETS['All Nearby Registered Stores'].address;
+            rider.storeLat = document.getElementById('setup-store-lat').value.trim() || '3.1492';
+            rider.storeLng = document.getElementById('setup-store-lng').value.trim() || '101.7138';
+            rider.city = document.getElementById('setup-city').value.trim() || 'Kuala Lumpur';
+            rider.lat = document.getElementById('setup-lat').value.trim() || '3.1478';
+            rider.lng = document.getElementById('setup-lng').value.trim() || '101.7113';
+
+            saveAccountsToStorage();
+            renderRiderDashboard();
+            closeRiderSetupModal();
+            showToast('Store Pickup Pin & Rider GPS location updated.', 'success');
+        }
+
+        // =========================================================================
+        // INTERACTIVE LEAFLET MAP, DURATION CALCULATOR & CUSTOMER ORDER PROCESS
+        // =========================================================================
+
+        function getSelectedOrder() {
+            return customerOrders.find(o => o.id === selectedOrderId) || customerOrders[0];
+        }
+
+        function syncMapCoordinateInputs(rider) {
+            const lat = parseFloat(rider.lat) || 3.1478;
+            const lng = parseFloat(rider.lng) || 101.7113;
+            const formatted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+
+            const coordsInput = document.getElementById('es-business-coords');
+            const badge = document.getElementById('es-map-coord-badge');
+            const gmapsLink = document.getElementById('es-open-gmaps-link');
+
+            if (coordsInput) coordsInput.value = formatted;
+            if (badge) badge.textContent = formatted;
+            if (gmapsLink) {
+                gmapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatted)}`;
+            }
+        }
+
+        // Haversine distance in km
+        function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return Math.max(0.2, R * c * 1.25); // 1.25 road winding factor
+        }
+
+        // Convert km to realistic urban motorbike ride minutes (avg ~26 km/h + 2 min traffic buffer)
+        function estimateRideMinutes(distanceKm) {
+            return Math.max(2, Math.round((distanceKm / 26) * 60 + 2));
+        }
+
+        function getPrepStatusMeta(status) {
+            if (status === 'cooking') {
+                return {
+                    label: 'Store is Cooking',
+                    shortLabel: 'Cooking',
+                    icon: 'fa-fire-burner',
+                    badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+                    iconColor: 'text-orange-500',
+                    prepBufferMins: 6
+                };
+            }
+            if (status === 'drink') {
+                return {
+                    label: 'Preparing Drink',
+                    shortLabel: 'Prepare Drink',
+                    icon: 'fa-mug-hot',
+                    badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+                    iconColor: 'text-sky-500',
+                    prepBufferMins: 4
+                };
+            }
+            return {
+                label: 'Done Prepared — Ready to Pick Up',
+                shortLabel: 'Ready to Pick Up',
+                icon: 'fa-bag-shopping',
+                badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                iconColor: 'text-emerald-600',
+                prepBufferMins: 0
+            };
+        }
+
+        function renderCustomerOrdersList() {
+            const listEl = document.getElementById('customer-orders-list');
+            const badgeEl = document.getElementById('active-orders-badge');
+            const processPanel = document.getElementById('selected-order-process-panel');
+            if (!listEl) return;
+
+            if (!Array.isArray(customerOrders) || customerOrders.length === 0) {
+                if (badgeEl) {
+                    badgeEl.textContent = '0 Registered Customers';
+                    badgeEl.className = 'text-[11px] font-extrabold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full';
+                }
+                if (processPanel) {
+                    processPanel.classList.add('hidden');
+                }
+                listEl.innerHTML = `
+                    <div class="p-6 rounded-3xl bg-brandSurface border border-dashed border-gray-300 text-center space-y-2">
+                        <div class="w-11 h-11 rounded-2xl bg-white border border-gray-200 text-gray-400 flex items-center justify-center mx-auto shadow-2xs">
+                            <i class="fa-solid fa-user-clock text-base"></i>
+                        </div>
+                        <p class="text-sm font-black text-brandDark">No Registered Customers Yet</p>
+                        <p class="text-xs text-gray-500 leading-relaxed">
+                            Customer delivery orders, cooking/drink prep controls, and customer destination pins will appear here automatically once registered customers place an order.
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            if (badgeEl) {
+                badgeEl.textContent = `${customerOrders.length} Active Orders`;
+                badgeEl.className = 'text-[11px] font-extrabold text-brandDark bg-brandYellow/30 px-2.5 py-0.5 rounded-full';
+            }
+            if (processPanel) {
+                processPanel.classList.remove('hidden');
+            }
+
+            const rider = getActiveRider();
+            const riderLat = parseFloat(rider?.lat) || 3.1478;
+            const riderLng = parseFloat(rider?.lng) || 101.7113;
+            const storeLat = parseFloat(rider?.storeLat) || 3.1492;
+            const storeLng = parseFloat(rider?.storeLng) || 101.7138;
+
+            listEl.innerHTML = customerOrders.map(order => {
+                const isSelected = order.id === selectedOrderId;
+                const meta = getPrepStatusMeta(order.prepStatus);
+                const distToStore = calculateDistanceKm(riderLat, riderLng, storeLat, storeLng);
+                const distToCust = calculateDistanceKm(storeLat, storeLng, order.lat, order.lng);
+                const rideMins = estimateRideMinutes(distToStore) + estimateRideMinutes(distToCust);
+
+                return `
+                    <div onclick="selectCustomerOrder('${order.id}')" class="p-4 rounded-2xl border cursor-pointer transition-all ${isSelected ? 'bg-brandDark text-white border-brandDark shadow-md' : 'bg-white hover:bg-brandSurface text-brandDark border-gray-200'}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-xl ${isSelected ? 'bg-white/15 text-brandYellow' : 'bg-brandSurface text-brandDark'} flex items-center justify-center shrink-0">
+                                    <i class="fa-solid ${meta.icon} text-sm"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-sm font-black truncate">${order.customerName}</p>
+                                    <p class="text-[11px] ${isSelected ? 'text-white/75' : 'text-gray-500'} truncate">${order.customerAddress}</p>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full border text-[10px] font-extrabold shrink-0 ${meta.badgeClass}">
+                                <i class="fa-solid ${meta.icon} mr-1"></i>${meta.shortLabel}
+                            </span>
+                        </div>
+                        <div class="mt-3 pt-2.5 border-t ${isSelected ? 'border-white/15' : 'border-gray-100'} flex items-center justify-between text-[11px]">
+                            <span class="${isSelected ? 'text-white/80' : 'text-gray-500'} font-semibold">
+                                <i class="fa-solid fa-clock mr-1 text-brandGreen"></i> Ride: <strong>${rideMins} mins</strong> (${(distToStore + distToCust).toFixed(1)} km)
+                            </span>
+                            <span class="font-black ${isSelected ? 'text-brandYellow' : 'text-brandDark'}">COD RM ${order.codAmount}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateSelectedOrderProcessPanel();
+        }
+
+        function selectCustomerOrder(orderId) {
+            selectedOrderId = orderId;
+            renderCustomerOrdersList();
+            updateLiveMapAndDurations();
+        }
+
+        function updateSelectedOrderProcessPanel() {
+            const order = getSelectedOrder();
+            if (!order) return;
+
+            document.getElementById('proc-customer-name').textContent = order.customerName;
+            document.getElementById('proc-customer-address').textContent = order.customerAddress;
+            document.getElementById('proc-order-id').textContent = `#${order.id}`;
+
+            const statuses = ['cooking', 'drink', 'ready'];
+            statuses.forEach(st => {
+                const btn = document.getElementById(`btn-status-${st}`);
+                if (!btn) return;
+                if (order.prepStatus === st) {
+                    btn.className = 'p-2.5 rounded-2xl border-2 border-brandDark bg-white text-brandDark shadow-xs text-center transition-all flex flex-col items-center justify-center gap-1';
+                } else {
+                    btn.className = 'p-2.5 rounded-2xl border border-gray-200 bg-white/60 hover:bg-white text-gray-600 text-center transition-all flex flex-col items-center justify-center gap-1';
+                }
+            });
+        }
+
+        function setOrderPrepStatus(newStatus) {
+            const order = getSelectedOrder();
+            if (!order) return;
+
+            order.prepStatus = newStatus;
+            const meta = getPrepStatusMeta(newStatus);
+            renderCustomerOrdersList();
+            updateLiveMapAndDurations();
+
+            if (newStatus === 'ready') {
+                showToast(`Marked Done Prepared! Order #${order.id} is ready for pickup for ${order.customerName}.`, 'success');
+            } else {
+                showToast(`Updated #${order.id}: ${meta.label}.`, 'info');
+            }
+        }
+
+        function applyMapCalculatedEta() {
+            const suggested = document.getElementById('suggested-map-eta-text').textContent;
+            const input = document.getElementById('rider-eta-minutes-input');
+            if (input) input.value = suggested;
+        }
+
+        function confirmRiderArrivalEta() {
+            const order = getSelectedOrder();
+            const mins = parseInt(document.getElementById('rider-eta-minutes-input').value, 10);
+            if (!order || isNaN(mins) || mins < 1) {
+                showToast('Please enter valid arrival minutes.', 'error');
+                return;
+            }
+            order.riderEtaMinutes = mins;
+            const statusText = document.getElementById('eta-broadcast-status');
+            if (statusText) {
+                statusText.innerHTML = `<span class="text-emerald-700 font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Sent to ${order.customerName}:</span> Rider arriving in <strong>${mins} mins</strong>.`;
+            }
+            updateLiveMapAndDurations();
+            showToast(`Customer ${order.customerName} notified: Arriving in ${mins} mins.`, 'success');
+        }
+
+        // Create colored custom divIcon pins for Leaflet
+        function createPinIcon(bgHex, faIconClass) {
+            return L.divIcon({
+                className: 'custom-rider-pin',
+                html: `<div style="background:${bgHex};width:32px;height:32px;border-radius:9999px;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;color:#ffffff;font-size:13px;">
+                        <i class="fa-solid ${faIconClass}"></i>
+                       </div>`,
+                iconSize: [32, 32],
+                iconAnchor: [16, 16],
+                popupAnchor: [0, -16]
+            });
+        }
+
+        function initOrUpdateLeafletMap(riderLat, riderLng, storeLat, storeLng, order, totalRideMins, distStoreToCust, storeToCustMins) {
+            const mapContainer = document.getElementById('es-location-map');
+            if (!mapContainer || typeof L === 'undefined') return;
+
+            const rider = getActiveRider();
+
+            if (!riderLeafletMap) {
+                riderLeafletMap = L.map('es-location-map', { zoomControl: true }).setView([riderLat, riderLng], 15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(riderLeafletMap);
+
+                // Tap map to set precise Rider GPS Pin
+                riderLeafletMap.on('click', function (e) {
+                    updateRiderCoordsFromMap(e.latlng.lat, e.latlng.lng);
+                });
+            }
+
+            // 1. Draggable Rider GPS Marker
+            if (!riderPinMarker) {
+                riderPinMarker = L.marker([riderLat, riderLng], {
+                    draggable: true,
+                    icon: createPinIcon('#10B981', 'fa-motorcycle')
+                }).addTo(riderLeafletMap);
+
+                riderPinMarker.on('dragend', function () {
+                    const pos = riderPinMarker.getLatLng();
+                    updateRiderCoordsFromMap(pos.lat, pos.lng);
+                });
+            } else {
+                riderPinMarker.setLatLng([riderLat, riderLng]);
+            }
+            riderPinMarker.bindPopup(`<b>Your Rider GPS Pin</b><br>${rider.username}<br>${riderLat.toFixed(5)}, ${riderLng.toFixed(5)}`);
+
+            // 2. Partnered Store Admin Pickup Marker
+            if (!storeAdminMarker) {
+                storeAdminMarker = L.marker([storeLat, storeLng], {
+                    icon: createPinIcon('#F59E0B', 'fa-store')
+                }).addTo(riderLeafletMap);
+            } else {
+                storeAdminMarker.setLatLng([storeLat, storeLng]);
+            }
+            storeAdminMarker.bindPopup(`
+                <div style="font-size:12px;line-height:1.4;">
+                    <b>${rider.partnerStore}</b> (Store Admin Pin)<br>
+                    <span>${rider.storePickupAddress}</span>
+                </div>
+            `);
+
+            // Handle case when there is NO registered customer order yet
+            if (!order) {
+                if (customerPinMarker) {
+                    riderLeafletMap.removeLayer(customerPinMarker);
+                    customerPinMarker = null;
+                }
+                if (routeDurationPopup) {
+                    riderLeafletMap.removeLayer(routeDurationPopup);
+                    routeDurationPopup = null;
+                }
+
+                const riderToStorePoints = [
+                    [riderLat, riderLng],
+                    [storeLat, storeLng]
+                ];
+
+                if (!routePolyline) {
+                    routePolyline = L.polyline(riderToStorePoints, {
+                        color: '#111827',
+                        weight: 4,
+                        opacity: 0.75,
+                        dashArray: '8, 8'
+                    }).addTo(riderLeafletMap);
+                } else {
+                    routePolyline.setLatLngs(riderToStorePoints);
+                }
+
+                const bounds = L.latLngBounds(riderToStorePoints);
+                riderLeafletMap.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 });
+                return;
+            }
+
+            const meta = getPrepStatusMeta(order.prepStatus);
+
+            // 3. Registered Customer Delivery Marker
+            if (!customerPinMarker) {
+                customerPinMarker = L.marker([order.lat, order.lng], {
+                    icon: createPinIcon('#E11D48', 'fa-house-user')
+                }).addTo(riderLeafletMap);
+            } else {
+                customerPinMarker.setLatLng([order.lat, order.lng]);
+            }
+            customerPinMarker.bindPopup(`
+                <div style="font-size:12px;line-height:1.4;">
+                    <b>Customer: ${order.customerName}</b><br>
+                    <span>${order.customerAddress}</span><br>
+                    <span style="display:inline-block;margin-top:4px;font-weight:800;color:#111827;">
+                        <i class="fa-solid ${meta.icon}"></i> ${meta.shortLabel} &bull; Arrives in ~${totalRideMins} mins
+                    </span>
+                </div>
+            `);
+
+            // 4. Polyline Route: Rider -> Store Pickup -> Customer Delivery
+            const routePoints = [
+                [riderLat, riderLng],
+                [storeLat, storeLng],
+                [order.lat, order.lng]
+            ];
+
+            if (!routePolyline) {
+                routePolyline = L.polyline(routePoints, {
+                    color: '#111827',
+                    weight: 4,
+                    opacity: 0.8,
+                    dashArray: '8, 8'
+                }).addTo(riderLeafletMap);
+            } else {
+                routePolyline.setLatLngs(routePoints);
+            }
+
+            // Midpoint Tooltip/Popup showing Store -> Customer ride duration & prep icon directly inside map
+            const midLat = (storeLat + order.lat) / 2;
+            const midLng = (storeLng + order.lng) / 2;
+            if (!routeDurationPopup) {
+                routeDurationPopup = L.tooltip({
+                    permanent: true,
+                    direction: 'top',
+                    className: 'font-sans text-[11px] font-extrabold shadow-md rounded-xl px-2.5 py-1'
+                })
+                    .setLatLng([midLat, midLng])
+                    .addTo(riderLeafletMap);
+            } else {
+                routeDurationPopup.setLatLng([midLat, midLng]);
+            }
+            routeDurationPopup.setContent(
+                `<i class="fa-solid ${meta.icon} ${meta.iconColor} mr-1"></i> ${meta.shortLabel} &bull; Store &rarr; Customer: ${storeToCustMins} min (${distStoreToCust.toFixed(1)} km) &bull; ETA ${totalRideMins} mins`
+            );
+
+            const bounds = L.latLngBounds(routePoints);
+            riderLeafletMap.fitBounds(bounds, { padding: [36, 36] });
+        }
+
+        function updateRiderCoordsFromMap(lat, lng) {
+            const rider = getActiveRider();
+            if (!rider) return;
+            rider.lat = lat.toFixed(6);
+            rider.lng = lng.toFixed(6);
+            saveAccountsToStorage();
+            renderRiderDashboard();
+            showToast(`Rider pin moved to ${rider.lat}, ${rider.lng}`, 'info');
+        }
+
+        function updateLiveMapAndDurations() {
+            const rider = getActiveRider();
+            if (!rider) return;
+
+            const riderLat = parseFloat(rider.lat) || 3.1478;
+            const riderLng = parseFloat(rider.lng) || 101.7113;
+            const storeLat = parseFloat(rider.storeLat) || 3.1492;
+            const storeLng = parseFloat(rider.storeLng) || 101.7138;
+
+            const distRiderToStore = calculateDistanceKm(riderLat, riderLng, storeLat, storeLng);
+            const minsRiderToStore = estimateRideMinutes(distRiderToStore);
+
+            document.getElementById('leg-rider-to-store-time').textContent = `${minsRiderToStore} mins`;
+            document.getElementById('leg-rider-to-store-dist').textContent = `${distRiderToStore.toFixed(1)} km to store`;
+
+            const order = getSelectedOrder();
+            if (!order) {
+                document.getElementById('leg-store-to-cust-time').textContent = '-- mins';
+                document.getElementById('leg-store-to-cust-dist').textContent = 'Waiting for customer';
+                document.getElementById('leg-total-eta-time').textContent = '-- mins';
+                document.getElementById('leg-total-eta-status').textContent = 'No customer order yet';
+
+                initOrUpdateLeafletMap(riderLat, riderLng, storeLat, storeLng, null, 0, 0, 0);
+                return;
+            }
+
+            const distStoreToCust = calculateDistanceKm(storeLat, storeLng, order.lat, order.lng);
+            const minsStoreToCust = estimateRideMinutes(distStoreToCust);
+
+            const meta = getPrepStatusMeta(order.prepStatus);
+            const totalArrivalMins = minsRiderToStore + minsStoreToCust + meta.prepBufferMins;
+
+            // Update Telemetry Cards
+            document.getElementById('leg-store-to-cust-time').textContent = `${minsStoreToCust} mins`;
+            document.getElementById('leg-store-to-cust-dist').textContent = `${distStoreToCust.toFixed(1)} km to customer`;
+
+            document.getElementById('leg-total-eta-time').textContent = `${totalArrivalMins} mins`;
+            document.getElementById('leg-total-eta-status').textContent =
+                meta.prepBufferMins > 0 ? `Includes +${meta.prepBufferMins}m ${meta.shortLabel}` : 'Packed & Ready to Pick Up';
+
+            document.getElementById('suggested-map-eta-text').textContent = totalArrivalMins;
+            const etaInput = document.getElementById('rider-eta-minutes-input');
+            if (etaInput) etaInput.value = totalArrivalMins;
+
+            initOrUpdateLeafletMap(
+                riderLat,
+                riderLng,
+                storeLat,
+                storeLng,
+                order,
+                totalArrivalMins,
+                distStoreToCust,
+                minsStoreToCust
+            );
+        }
+
+        // Manual Coordinate / Google Maps Link Parser for #es-business-coords
+        function handleEditStoreManualCoordsInput(rawValue) {
+            const val = (rawValue || '').trim();
+            const match = val.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            if (!match) {
+                showToast('Enter valid coordinates like 3.147800, 101.711300', 'error');
+                return;
+            }
+            const lat = parseFloat(match[1]);
+            const lng = parseFloat(match[2]);
+            if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+                showToast('Coordinates out of valid latitude/longitude range.', 'error');
+                return;
+            }
+            updateRiderCoordsFromMap(lat, lng);
+        }
+
+        // Locate Address button on Map Box
+        function searchAddressOnEditStoreMap() {
+            const rider = getActiveRider();
+            if (!rider) return;
+            const storeLat = parseFloat(rider.storeLat) || 3.1492;
+            const storeLng = parseFloat(rider.storeLng) || 101.7138;
+            if (riderLeafletMap) {
+                riderLeafletMap.setView([storeLat, storeLng], 16);
+                if (storeAdminMarker) storeAdminMarker.openPopup();
+            }
+            showToast(`Centered on Partnered Store Pickup Pin: ${rider.storePickupAddress}`, 'info');
+        }
+
+        // Custom Toast Notification Helper
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: 'bg-brandDark text-white border-brandGreen',
+                error: 'bg-red-600 text-white border-red-400',
+                info: 'bg-brandDark text-white border-gray-700'
+            };
+
+            const icons = {
+                success: 'fa-circle-check text-brandGreen',
+                error: 'fa-circle-exclamation text-white',
+                info: 'fa-circle-info text-brandYellow'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3.5 rounded-2xl border shadow-xl text-xs font-bold transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icons[type] || icons.info} text-sm shrink-0"></i>
+                <span class="flex-1 leading-snug">${message}</span>
+            `;
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+
+        window.addEventListener('DOMContentLoaded', initRiderState);
+    </script>
+</body>
+</html>
