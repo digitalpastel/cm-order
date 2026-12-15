@@ -1396,6 +1396,10 @@
                         <i class="fa-solid fa-user-shield text-brandYellow"></i>
                         <span id="guest-header-admin-btn-label" data-i18n="adminLogin">Admin Login</span>
                     </a>
+                    <button type="button" id="guest-header-signout-btn" onclick="handleRiderSignOut()" class="hidden px-4 py-2 rounded-full bg-brandSurface hover:bg-red-50 border border-gray-200 hover:border-red-200 text-brandDark hover:text-red-600 text-xs font-bold items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-right-from-bracket text-[11px]"></i>
+                        <span>Sign Out</span>
+                    </button>
                 </div>
             </div>
         </header>
@@ -1946,6 +1950,11 @@
                 sessionStorage.removeItem(CUSTOMER_PORTAL_SESSION_KEY);
             } catch (_) {}
             updateHeaderSessionUI();
+        }
+
+        function handleRiderSignOut() {
+            clearSignedInRoleSession();
+            showToast('You have been signed out.');
         }
 
         function checkSignOutRedirectParams() {
@@ -2503,6 +2512,7 @@
             const heroSignInBtn = document.getElementById('hero-signin-btn');
             const heroAuthHelperText = document.getElementById('hero-auth-helper-text');
             const headerAdminBtn = document.getElementById('guest-header-admin-btn');
+            const headerSignOutBtn = document.getElementById('guest-header-signout-btn');
 
             let hasStoredSession = false;
             try {
@@ -2552,15 +2562,18 @@
             }
 
             const isSignedIn = Boolean(currentUserSession && currentUserSession.isSignedIn && currentUserSession.username);
-            const isRiderSignedIn = isSignedIn && currentUserSession.role === 'Delivery Partner';
 
-            if (headerAdminBtn) {
-                if (isRiderSignedIn) {
+            if (headerAdminBtn && headerSignOutBtn) {
+                if (isSignedIn) {
                     headerAdminBtn.classList.add('hidden');
                     headerAdminBtn.classList.remove('inline-flex');
+                    headerSignOutBtn.classList.remove('hidden');
+                    headerSignOutBtn.classList.add('inline-flex');
                 } else {
                     headerAdminBtn.classList.remove('hidden');
                     headerAdminBtn.classList.add('inline-flex');
+                    headerSignOutBtn.classList.add('hidden');
+                    headerSignOutBtn.classList.remove('inline-flex');
                 }
             }
 
