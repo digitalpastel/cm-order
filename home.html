@@ -124,6 +124,7 @@
         let cloudDocRef = null;
         let storeMediaDocRef = null;
         let storeProfilesColRef = null;
+        let storeCatalogColRef = null;
         let usersCollectionRef = null;
         let chatThreadsCollectionRef = null;
         let activeChatThreadsUnsubscribe = null;
@@ -132,6 +133,8 @@
         function parseTimestamp(val) {
             if (!val) return 0;
             if (typeof val === 'number') return val;
+            if (val && typeof val.toMillis === 'function') return val.toMillis();
+            if (val && typeof val.seconds === 'number') return val.seconds * 1000;
             const t = Date.parse(val);
             return Number.isNaN(t) ? 0 : t;
         }
@@ -215,6 +218,7 @@
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 storeMediaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'store_media');
                 storeProfilesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_profiles');
+                storeCatalogColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_catalog');
                 usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
                 chatThreadsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads');
 
@@ -236,10 +240,18 @@
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || `${m.businessName}_${m.name}`);
+                            window.state.menuItems = mergeByKey(
+                                window.state.menuItems,
+                                data.menuItems,
+                                m => m.id || `${(m.businessName || m.storeName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
+                            );
                         }
                         if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                            window.state.skuProducts = mergeByKey(
+                                window.state.skuProducts,
+                                data.skuProducts,
+                                p => p.id || `${(p.businessName || p.storeName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                            );
                         }
                         if (typeof window.migrateMisplacedCatalogRecords === 'function') {
                             window.migrateMisplacedCatalogRecords();
@@ -248,6 +260,9 @@
                             const deletedSet = new Set(Array.isArray(window.state.deletedOrderNumbers) ? window.state.deletedOrderNumbers : []);
                             const mergedOrders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
                             window.state.orders = mergedOrders.filter(o => o && !deletedSet.has(o.orderNumber));
+                        }
+                        if (typeof window.recoverMissingMenuFromOrders === 'function') {
+                            window.recoverMissingMenuFromOrders();
                         }
                         if (Array.isArray(data.chatMessages)) {
                             window.state.chatMessages = mergeByKey(
@@ -445,10 +460,11 @@
                 };
 
                 try {
-                    const [initialSnap, mediaSnap, profilesSnap] = await Promise.all([
+                    const [initialSnap, mediaSnap, profilesSnap, catalogSnap] = await Promise.all([
                         getDoc(cloudDocRef).catch(() => null),
                         getDoc(storeMediaDocRef).catch(() => null),
-                        getDocs(storeProfilesColRef).catch(() => null)
+                        getDocs(storeProfilesColRef).catch(() => null),
+                        getDocs(storeCatalogColRef).catch(() => null)
                     ]);
                     if (initialSnap && initialSnap.exists()) applyCloudPayload(initialSnap.data());
                     if (mediaSnap && mediaSnap.exists()) applyCloudPayload(mediaSnap.data());
@@ -463,6 +479,23 @@
                         });
                         if (Object.keys(incomingProfiles).length > 0) {
                             applyCloudPayload({ storeProfiles: incomingProfiles });
+                        }
+                    }
+                    if (catalogSnap) {
+                        const remoteMenus = [];
+                        const remoteProds = [];
+                        catalogSnap.forEach(d => {
+                            if (!d.exists()) return;
+                            const data = d.data();
+                            if (Array.isArray(data.menuItems)) remoteMenus.push(...data.menuItems);
+                            if (Array.isArray(data.skuProducts)) remoteProds.push(...data.skuProducts);
+                            if (data.name && (data.price !== undefined || data.sellPrice !== undefined)) {
+                                if (data.skuCode || data.barcode || data.itemType === 'PRODUCT') remoteProds.push(data);
+                                else remoteMenus.push(data);
+                            }
+                        });
+                        if (remoteMenus.length > 0 || remoteProds.length > 0) {
+                            applyCloudPayload({ menuItems: remoteMenus, skuProducts: remoteProds });
                         }
                     }
 
@@ -615,7 +648,6 @@
                 
                 <!-- Left: Brand Identity & Store Switcher -->
                 <div class="flex items-center gap-3.5 flex-wrap">
-                    <!-- Brand Logo Block (Matches BkBite's Hub Style: Orange initial fallback or uploaded logo/profile picture) -->
                     <div class="flex items-center gap-3 cursor-pointer shrink-0">
                         <div id="admin-header-avatar-wrap" class="w-11 h-11 rounded-2xl bg-brandOrange text-white font-black text-xl flex items-center justify-center shadow-md overflow-hidden shrink-0">
                             <span id="admin-header-avatar-initial" class="hidden">s</span>
@@ -651,10 +683,7 @@
 
                 <!-- Right: Clean Navigation Pill Group & Actions -->
                 <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
-                    
-                    <!-- Pill Navigation Container -->
                     <div class="flex items-center gap-1 bg-slate-50 p-1.5 rounded-full border border-gray-100">
-                        <!-- POS Checkout Primary Pill -->
                         <button type="button" id="nav-btn-pos-checkout" onclick="openPosCheckoutWorkspaceModal()" class="px-4 py-2 rounded-full bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer">
                             <i class="fa-solid fa-cash-register text-emerald-400"></i>
                             <span data-i18n="navPosCheckout">POS Checkout</span>
@@ -821,7 +850,6 @@
             <!-- EDIT/ADD MENU & EDIT/ADD PRODUCT WORKSPACE (SAME DESIGN AS mystore.html) -->
             <!-- ===================================================================== -->
             <section id="home-catalog-editor-workspace" class="space-y-4">
-                <!-- Mode Switcher & Storefront Display Mode Bar -->
                 <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2.5">
                         <div class="flex flex-wrap items-center gap-2">
@@ -873,7 +901,7 @@
                     </div>
                 </div>
 
-                <!-- TAB A: EDIT/ADD MENU SECTION (MATCHING mystore.html DESIGN) -->
+                <!-- TAB A: EDIT/ADD MENU SECTION -->
                 <div id="home-section-MENU" class="space-y-4">
                     <div class="bg-white rounded-3xl border border-emerald-200 shadow-sm p-5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -947,7 +975,7 @@
                     </div>
                 </div>
 
-                <!-- TAB B: EDIT/ADD PRODUCT SECTION (MATCHING mystore.html DESIGN) -->
+                <!-- TAB B: EDIT/ADD PRODUCT SECTION -->
                 <div id="home-section-PRODUCT" class="hidden space-y-4">
                     <section id="sec-ADD_PRODUCT" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5 text-xs animate-pop-in">
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1205,7 +1233,7 @@
                     </div>
                 </div>
 
-                <!-- Manage All Orders Action Bar (Delete any receipt or Clear All) -->
+                <!-- Manage All Orders Action Bar -->
                 <div id="manage-orders-toolbar" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs animate-pop-in">
                     <div class="flex items-center gap-2.5">
                         <span class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
@@ -1232,7 +1260,7 @@
                 <div id="admin-orders-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
             </section>
 
-            <!-- COD Partner Self-Rate Control (Visible when logged in as COD_PARTNER) -->
+            <!-- COD Partner Self-Rate Control -->
             <section id="cod-partner-self-rate-section" class="hidden bg-white rounded-3xl border-2 border-lime-400 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
@@ -1308,7 +1336,7 @@
                 </div>
             </section>
 
-            <!-- 1. COD DELIVERY SETTINGS SECTION (MERCHANT SELF-DELIVERY OR HIRE COD PARTNER) -->
+            <!-- 1. COD DELIVERY SETTINGS SECTION -->
             <section id="merchant-cod-delivery-section" class="bg-white rounded-3xl border border-lime-300 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div class="flex items-center gap-3">
@@ -1412,9 +1440,9 @@
                     <div class="text-[17px] font-medium text-slate-900 mb-1">Your Order Number</div>
                     <div id="receipt-order-number" class="text-[17px] font-bold text-slate-900 tracking-tight"></div>
                 </div>
-                <div class="flex items-center justify-between text-[14px] text-slate-800 font-medium pb-4 border-b border-slate-100">
-                    <span id="receipt-table-or-name"></span>
-                    <span id="receipt-order-type">Dine In</span>
+                <div class="flex items-center justify-between text-[14px] text-slate-800 font-medium pb-4 border-b border-slate-100 gap-2">
+                    <span id="receipt-table-or-name" class="text-left font-bold text-slate-900">Guest</span>
+                    <span id="receipt-order-type" class="shrink-0">Dine In</span>
                 </div>
                 <div id="receipt-items-list" class="divide-y divide-slate-50 text-[14px] text-slate-800 max-h-60 overflow-y-auto"></div>
                 <div class="mt-3 pt-4 border-t border-slate-200 text-right space-y-1.5 text-[14px] text-slate-800">
@@ -1532,8 +1560,9 @@
                 <button type="button" onclick="closeAdminCreateReceiptModal()" class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form onsubmit="handleSubmitAdminCreatedReceipt(event)" class="p-5 space-y-3 text-xs">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <input type="text" id="cr-guest-name" required placeholder="Guest Name / Table No *" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <input type="text" id="cr-guest-name" placeholder="Guest Name (optional)" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
+                    <input type="text" id="cr-table-number" placeholder="Table No (optional)" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
                     <select id="cr-order-type" class="px-3 py-2 rounded-xl border border-slate-300 font-bold bg-white">
                         <option value="Walk In">Walk In</option>
                         <option value="Dine In">Dine In</option>
@@ -1560,7 +1589,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- EDIT STORE PROFILE MODAL (FULL PROFILE, HOURS, MAP & HALAL STATUS)    -->
+    <!-- EDIT STORE PROFILE MODAL                                              -->
     <!-- ===================================================================== -->
     <div id="modal-edit-store" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-pop-in my-4">
@@ -1599,7 +1628,6 @@
                             <option value="CUSTOMER">Customer</option>
                             <option value="STAFF">Staff</option>
                         </select>
-                        <!-- Custom Chevron Icon for cleaner UI -->
                         <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-500">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
@@ -2158,17 +2186,7 @@
                 btnOpen: 'Open',
                 btnDownloadQr: 'Download QR Code (PNG)',
                 btnRefreshQr: 'Refresh QR',
-                scanForStore: 'Scan for Store',
-                portfolioTitle: 'Portfolio & Work Showcase',
-                portfolioSub: 'Upload artwork, event flyers, or menu posters to showcase on your storefront',
-                pfCarousel: 'Carousel',
-                uploadJpgPng: 'Upload JPG/PNG',
-                btnAddShort: '+ Add',
-                roleFormTitle: 'Role-Tailored Guest Intake / Booking Form',
-                roleFormSub: 'Edit, delete, add section subjects or blank fill-in bars, and publish live to guests',
-                btnAddSubject: '+ Add Subject',
-                btnAddFillBar: '+ Add Fill Bar',
-                btnSavePublishLive: 'Save & Publish Live'
+                scanForStore: 'Scan for Store'
             },
             ms: {
                 liveChat: 'Sembang Langsung',
@@ -2221,17 +2239,7 @@
                 btnOpen: 'Buka',
                 btnDownloadQr: 'Muat Turun Kod QR (PNG)',
                 btnRefreshQr: 'Segar Semula QR',
-                scanForStore: 'Imbas untuk Kedai',
-                portfolioTitle: 'Portfolio & Pameran Hasil Kerja',
-                portfolioSub: 'Muat naik karya seni, risalah acara atau poster menu untuk dipaparkan di kedai anda',
-                pfCarousel: 'Karusel',
-                uploadJpgPng: 'Muat Naik JPG/PNG',
-                btnAddShort: '+ Tambah',
-                roleFormTitle: 'Borang Tempahan / Pendaftaran Tetamu',
-                roleFormSub: 'Edit, padam, tambah tajuk bahagian atau ruangan isian dan terbitkan secara langsung kepada tetamu',
-                btnAddSubject: '+ Tambah Tajuk',
-                btnAddFillBar: '+ Tambah Ruangan',
-                btnSavePublishLive: 'Simpan & Terbitkan'
+                scanForStore: 'Imbas untuk Kedai'
             },
             zh: {
                 liveChat: '在线客服',
@@ -2284,17 +2292,7 @@
                 btnOpen: '打开',
                 btnDownloadQr: '下载二维码 (PNG)',
                 btnRefreshQr: '刷新二维码',
-                scanForStore: '扫码进入店铺',
-                portfolioTitle: '作品集与展示橱窗',
-                portfolioSub: '上传作品、活动传单或菜单海报以在您的店铺前端展示',
-                pfCarousel: '轮播展示',
-                uploadJpgPng: '上传 JPG/PNG',
-                btnAddShort: '+ 添加',
-                roleFormTitle: '角色定制访客登记 / 预约表单',
-                roleFormSub: '编辑、删除、添加栏目标题或填写框，并实时发布给访客',
-                btnAddSubject: '+ 添加标题',
-                btnAddFillBar: '+ 添加填写栏',
-                btnSavePublishLive: '保存并实时发布'
+                scanForStore: '扫码进入店铺'
             }
         };
 
@@ -2323,7 +2321,7 @@
         };
 
         let homeCatalogState = {
-            activeTab: 'MENU', // 'MENU' | 'PRODUCT'
+            activeTab: 'MENU',
             selectedCategory: 'ALL',
             currentPage: 1,
             itemsPerPage: 8
@@ -2353,6 +2351,30 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        function normalizeStoreKey(name) {
+            return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        }
+
+        function matchesStoreName(record, targetStoreName) {
+            if (!record || !targetStoreName) return false;
+            const targetNorm = normalizeStoreKey(targetStoreName);
+            const targetSlug = slugifyStoreName(targetStoreName);
+            const candidates = [
+                record.businessName,
+                record.storeName,
+                record.shopName,
+                record.store,
+                record.merchantName
+            ].map(v => String(v || '').trim()).filter(Boolean);
+
+            if (candidates.length === 0) return false;
+            return candidates.some(c => {
+                const cNorm = normalizeStoreKey(c);
+                const cSlug = slugifyStoreName(c);
+                return cNorm === targetNorm || cSlug === targetSlug;
+            });
         }
 
         function resolveValidImageSrc(rawSrc) {
@@ -2441,9 +2463,10 @@
         function getStoreMapEntry(mapObj, storeName) {
             if (!mapObj || typeof mapObj !== 'object' || !storeName) return null;
             if (Object.prototype.hasOwnProperty.call(mapObj, storeName) && mapObj[storeName]) return mapObj[storeName];
-            const targetKey = String(storeName).trim().toLowerCase();
+            const targetKey = normalizeStoreKey(storeName);
+            const targetSlug = slugifyStoreName(storeName);
             for (const [k, v] of Object.entries(mapObj)) {
-                if (String(k).trim().toLowerCase() === targetKey && v) return v;
+                if ((normalizeStoreKey(k) === targetKey || slugifyStoreName(k) === targetSlug) && v) return v;
             }
             return null;
         }
@@ -2635,6 +2658,7 @@
                 }
 
                 migrateMisplacedCatalogRecords();
+                recoverMissingMenuFromOrders();
 
                 const regProfiles = readDedicatedStoreProfilesRegistry();
                 if (regProfiles && typeof regProfiles === 'object') {
@@ -2719,6 +2743,7 @@
                 if (isProductRecord(item)) {
                     const normalizedProd = {
                         ...item,
+                        businessName: item.businessName || item.storeName || item.shopName || getCurrentStoreName(),
                         sellPrice: Number(item.sellPrice ?? item.price ?? 0),
                         storePrice: Number(item.storePrice ?? item.sellPrice ?? item.price ?? 0),
                         stock: Number(item.stock ?? item.qty ?? 0),
@@ -2728,14 +2753,66 @@
                         prodMap.set(normalizedProd.id, normalizedProd);
                     }
                 } else {
-                    trueMenus.push(item);
+                    trueMenus.push({
+                        ...item,
+                        businessName: item.businessName || item.storeName || item.shopName || getCurrentStoreName()
+                    });
                 }
             });
 
             window.state.menuItems = trueMenus;
-            window.state.skuProducts = Array.from(prodMap.values());
+            window.state.skuProducts = Array.from(prodMap.values()).map(p => ({
+                ...p,
+                businessName: p.businessName || p.storeName || p.shopName || getCurrentStoreName()
+            }));
         }
         window.migrateMisplacedCatalogRecords = migrateMisplacedCatalogRecords;
+
+        // Auto-recover any menu items ordered by customers if they were missing from menuItems
+        function recoverMissingMenuFromOrders() {
+            if (!window.state || !Array.isArray(window.state.orders)) return;
+            const existingMenus = Array.isArray(window.state.menuItems) ? window.state.menuItems : [];
+            const existingProds = Array.isArray(window.state.skuProducts) ? window.state.skuProducts : [];
+            let recoveredCount = 0;
+
+            window.state.orders.forEach(ord => {
+                if (!ord || !Array.isArray(ord.items)) return;
+                const bName = String(ord.businessName || ord.storeName || ord.shopName || getCurrentStoreName()).trim();
+                const bNorm = normalizeStoreKey(bName);
+
+                ord.items.forEach(it => {
+                    const itemName = String(it?.name || '').trim();
+                    if (!itemName) return;
+                    const itemNorm = itemName.toLowerCase();
+
+                    const inMenus = existingMenus.some(m =>
+                        !m.deleted && matchesStoreName(m, bName) && String(m.name || '').trim().toLowerCase() === itemNorm
+                    );
+                    const inProds = existingProds.some(p =>
+                        !p.deleted && matchesStoreName(p, bName) && String(p.name || '').trim().toLowerCase() === itemNorm
+                    );
+
+                    if (!inMenus && !inProds) {
+                        existingMenus.push({
+                            id: it.id || `MENU-REC-${bNorm.replace(/[^a-z0-9]/g, '')}-${itemNorm.replace(/[^a-z0-9]/g, '')}`,
+                            businessName: bName,
+                            name: itemName,
+                            price: Number(it.price || 0),
+                            category: it.category || 'General',
+                            desc: it.desc || it.description || '',
+                            image: extractItemImageSrc(it),
+                            updatedAt: Date.now()
+                        });
+                        recoveredCount++;
+                    }
+                });
+            });
+
+            if (recoveredCount > 0) {
+                window.state.menuItems = existingMenus;
+            }
+        }
+        window.recoverMissingMenuFromOrders = recoverMissingMenuFromOrders;
 
         function setGuestLanguage(lang) {
             window.state.lang = lang;
@@ -2759,7 +2836,6 @@
         /* DIETARY / STORE STATUS (NOT SELECTED / HALAL / NON-HALAL)             */
         /* ===================================================================== */
         function getSavedHomeStoreHalalStatus(storeName) {
-            const key = String(storeName || '').trim().toLowerCase();
             const regProfiles = readDedicatedStoreProfilesRegistry();
             const profile = {
                 ...(getStoreMapEntry(window.state.storeProfiles, storeName) || {}),
@@ -2767,7 +2843,7 @@
             };
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
             const adminObj = (window.state.admins || []).find(a =>
-                !a.deleted && (a.businessName || '').trim().toLowerCase() === key
+                !a.deleted && matchesStoreName(a, storeName)
             ) || {};
 
             const raw = String(
@@ -2831,7 +2907,6 @@
             if (!storeName) return;
             const validStatus = (statusVal === 'HALAL' || statusVal === 'NON_HALAL') ? statusVal : '';
             const nowTs = Date.now();
-            const storeLower = storeName.trim().toLowerCase();
 
             const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const nextProf = {
@@ -2853,14 +2928,14 @@
             });
 
             (window.state.admins || []).forEach(a => {
-                if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === storeLower) {
+                if (a && !a.deleted && matchesStoreName(a, storeName)) {
                     a.halalStatus = validStatus;
                     if (a.storeProfile && typeof a.storeProfile === 'object') {
                         a.storeProfile.halalStatus = validStatus;
                     }
                 }
             });
-            if (window.state.currentAdmin && (window.state.currentAdmin.businessName || '').trim().toLowerCase() === storeLower) {
+            if (window.state.currentAdmin && matchesStoreName(window.state.currentAdmin, storeName)) {
                 window.state.currentAdmin.halalStatus = validStatus;
                 if (window.state.currentAdmin.storeProfile && typeof window.state.currentAdmin.storeProfile === 'object') {
                     window.state.currentAdmin.storeProfile.halalStatus = validStatus;
@@ -2882,14 +2957,13 @@
         }
 
         /* ===================================================================== */
-        /* EDIT/ADD MENU & EDIT/ADD PRODUCT WORKSPACE (MATCHING mystore.html)    */
+        /* EDIT/ADD MENU & EDIT/ADD PRODUCT WORKSPACE                            */
         /* ===================================================================== */
         function getSavedHomeCatalogDisplayMode(storeName) {
-            const key = String(storeName || '').trim().toLowerCase();
             const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
             const adminObj = (window.state.admins || []).find(a =>
-                !a.deleted && (a.businessName || '').trim().toLowerCase() === key
+                !a.deleted && matchesStoreName(a, storeName)
             ) || {};
 
             const rawMode = String(
@@ -2923,7 +2997,6 @@
             const storeName = getCurrentStoreName();
             if (!storeName) return;
             const nowTs = Date.now();
-            const storeLower = storeName.trim().toLowerCase();
 
             const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const nextProf = {
@@ -2945,7 +3018,7 @@
             });
 
             (window.state.admins || []).forEach(a => {
-                if (a && !a.deleted && (a.businessName || '').trim().toLowerCase() === storeLower) {
+                if (a && !a.deleted && matchesStoreName(a, storeName)) {
                     a.catalogDisplayMode = validMode;
                 }
             });
@@ -3068,6 +3141,7 @@
                     window.state.menuItems[idx] = {
                         ...window.state.menuItems[idx],
                         businessName: storeName,
+                        storeName,
                         name,
                         price,
                         category,
@@ -3082,6 +3156,7 @@
                 window.state.menuItems.unshift({
                     id: `MENU-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
                     businessName: storeName,
+                    storeName,
                     name,
                     price,
                     category,
@@ -3120,6 +3195,31 @@
             renderHomeMenuCatalogGrid();
         }
 
+        function getStoreMenuItems(storeName) {
+            const target = storeName || getCurrentStoreName();
+            const allMenus = (window.state.menuItems || []).filter(m => !m.deleted && !isProductRecord(m));
+            const matched = allMenus.filter(m => matchesStoreName(m, target));
+            if (matched.length > 0) return matched;
+            // Fallback: if single store account has menu items with empty/legacy store field
+            const activeStores = getActiveMerchantStores();
+            if (activeStores.length <= 1) {
+                return allMenus.filter(m => !m.businessName && !m.storeName && !m.shopName);
+            }
+            return [];
+        }
+
+        function getStoreProductItems(storeName) {
+            const target = storeName || getCurrentStoreName();
+            const allProds = (window.state.skuProducts || []).filter(p => !p.deleted);
+            const matched = allProds.filter(p => matchesStoreName(p, target));
+            if (matched.length > 0) return matched;
+            const activeStores = getActiveMerchantStores();
+            if (activeStores.length <= 1) {
+                return allProds.filter(p => !p.businessName && !p.storeName && !p.shopName);
+            }
+            return [];
+        }
+
         function renderHomeMenuCatalogGrid() {
             const grid = document.getElementById('home-catalog-grid');
             const pillsWrap = document.getElementById('home-menu-category-pills');
@@ -3127,10 +3227,7 @@
             if (!grid) return;
 
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
-            const storeMenus = (window.state.menuItems || []).filter(m =>
-                !m.deleted && !isProductRecord(m) && (m.businessName || '').trim().toLowerCase() === storeLower
-            );
+            const storeMenus = getStoreMenuItems(storeName);
 
             // Render Category Filter Pills
             if (pillsWrap) {
@@ -3216,20 +3313,15 @@
         }
 
         /* ===================================================================== */
-        /* EDIT/ADD PRODUCT WORKSPACE FUNCTIONS (SAME DESIGN AS mystore.html)    */
+        /* EDIT/ADD PRODUCT WORKSPACE FUNCTIONS                                  */
         /* ===================================================================== */
         function populateHomeProductCategoryDropdown() {
             const select = document.getElementById('pm-prod-category');
             if (!select) return;
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
             const cats = new Set(['Not Applicable', 'General', 'Retail', 'Food & Beverage', 'Accessories', 'Services']);
-            (window.state.skuProducts || []).forEach(p => {
-                if ((p.businessName || '').trim().toLowerCase() === storeLower && p.category) cats.add(p.category);
-            });
-            (window.state.menuItems || []).forEach(m => {
-                if ((m.businessName || '').trim().toLowerCase() === storeLower && m.category) cats.add(m.category);
-            });
+            getStoreProductItems(storeName).forEach(p => { if (p.category) cats.add(p.category); });
+            getStoreMenuItems(storeName).forEach(m => { if (m.category) cats.add(m.category); });
             const prev = select.value;
             select.innerHTML = Array.from(cats).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
             if (prev && Array.from(cats).includes(prev)) select.value = prev;
@@ -3490,6 +3582,7 @@
             const productObj = {
                 id: editingId || `PROD-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
                 businessName: storeName,
+                storeName,
                 name,
                 quantityType: document.getElementById('pm-quantity-type').value,
                 skuCode,
@@ -3540,10 +3633,7 @@
             if (!grid) return;
 
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
-            const storeProds = (window.state.skuProducts || []).filter(p =>
-                !p.deleted && (p.businessName || '').trim().toLowerCase() === storeLower
-            );
+            const storeProds = getStoreProductItems(storeName);
 
             if (badge) badge.textContent = `${storeProds.length} Product${storeProds.length === 1 ? '' : 's'}`;
 
@@ -4393,8 +4483,61 @@
         }
 
         /* ===================================================================== */
-        /* LIVE ORDERS, MANAGE ALL ORDERS (DELETE / CLEAR ALL) & RECEIPTS        */
+        /* LIVE ORDERS, RECEIPT GUEST / TABLE FORMATTER & MANAGE ALL ORDERS      */
         /* ===================================================================== */
+        function formatOrderGuestOrTableLabel(ord) {
+            if (!ord || typeof ord !== 'object') return 'Guest';
+
+            const rawGuest = String(ord.customerName || ord.guestName || ord.name || '').trim();
+            const rawTable = String(ord.tableNumber || ord.tableNo || ord.table || '').trim();
+
+            const isGenericGuest = !rawGuest || /^guest$/i.test(rawGuest);
+            const cleanGuestName = isGenericGuest ? '' : rawGuest.replace(/^guest\s*\((.+)\)$/i, '$1').trim();
+
+            // Check if customerName itself was saved as "Table 5" when tableNumber is empty
+            let resolvedTable = rawTable;
+            let resolvedGuestName = cleanGuestName;
+
+            if (!resolvedTable && /^table\s*#?\s*[a-z0-9-]+$/i.test(resolvedGuestName)) {
+                resolvedTable = resolvedGuestName.replace(/^table\s*#?\s*/i, '').trim();
+                resolvedGuestName = '';
+            }
+
+            const parts = [];
+            if (resolvedGuestName) {
+                parts.push(`Guest (${resolvedGuestName})`);
+            }
+            if (resolvedTable) {
+                const tableLabel = /^table\b/i.test(resolvedTable) ? resolvedTable : `Table ${resolvedTable}`;
+                parts.push(tableLabel);
+            }
+
+            return parts.length > 0 ? parts.join(' / ') : 'Guest';
+        }
+
+        function formatOrderReceiptDate(ord) {
+            if (!ord) return new Date().toLocaleString();
+            const rawTs = ord.timestamp || ord.createdAt || ord.updatedAt;
+            if (typeof rawTs === 'number' && !Number.isNaN(rawTs) && rawTs > 0) {
+                return new Date(rawTs).toLocaleString();
+            }
+            if (rawTs && typeof rawTs.toDate === 'function') {
+                return rawTs.toDate().toLocaleString();
+            }
+            if (rawTs && typeof rawTs.seconds === 'number') {
+                return new Date(rawTs.seconds * 1000).toLocaleString();
+            }
+            const parsedMs = Date.parse(String(ord.timeStr || rawTs || ''));
+            if (!Number.isNaN(parsedMs)) {
+                return new Date(parsedMs).toLocaleString();
+            }
+            const cleanStr = String(ord.timeStr || '').trim();
+            if (cleanStr && !/invalid\s*date/i.test(cleanStr)) {
+                return cleanStr;
+            }
+            return new Date().toLocaleString();
+        }
+
         function setAdminFilter(filter) {
             window.state.adminOrderFilter = filter;
             ['ALL', 'PENDING', 'COMPLETED'].forEach(f => {
@@ -4452,10 +4595,7 @@
 
         function handleClearAllStoreOrders() {
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
-            const storeOrders = (window.state.orders || []).filter(o =>
-                (o.businessName || '').trim().toLowerCase() === storeLower
-            );
+            const storeOrders = (window.state.orders || []).filter(o => matchesStoreName(o, storeName));
 
             if (storeOrders.length === 0) {
                 return showToast('No receipts to clear for this store.', 'info');
@@ -4489,9 +4629,7 @@
                 }
             });
 
-            window.state.orders = (window.state.orders || []).filter(o =>
-                (o.businessName || '').trim().toLowerCase() !== storeLower
-            );
+            window.state.orders = (window.state.orders || []).filter(o => !matchesStoreName(o, storeName));
 
             closeReceiptModal();
             saveState();
@@ -4509,12 +4647,9 @@
             if (!grid) return;
 
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
             const filter = window.state.adminOrderFilter || 'ALL';
 
-            const storeOrders = (window.state.orders || []).filter(o =>
-                (o.businessName || '').trim().toLowerCase() === storeLower
-            );
+            const storeOrders = (window.state.orders || []).filter(o => matchesStoreName(o, storeName));
 
             const filtered = storeOrders.filter(o => {
                 if (filter === 'PENDING') return o.status !== 'COMPLETED';
@@ -4537,6 +4672,8 @@
                 const isPaid = o.status === 'COMPLETED';
                 const total = Number(o.grandTotal ?? o.subTotal ?? 0).toFixed(2);
                 const itemsSummary = (o.items || []).map(it => `${it.qty}x ${it.name}`).join(', ');
+                const guestTableLabel = formatOrderGuestOrTableLabel(o);
+
                 return `
                     <div onclick="openReceiptModal('${escapeHtml(o.orderNumber)}')"
                         class="bg-white rounded-3xl border ${isManageAllOrdersMode ? 'border-rose-300 ring-2 ring-rose-100' : 'border-slate-200'} p-5 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between space-y-4">
@@ -4553,9 +4690,9 @@
                                     </button>
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between text-xs font-bold text-slate-700">
-                                <span><i class="fa-solid fa-user text-slate-400 mr-1"></i>${escapeHtml(o.customerName || 'Guest')}</span>
-                                <span class="text-slate-500">${escapeHtml(o.orderType || 'Walk In')}</span>
+                            <div class="flex items-center justify-between text-xs font-bold text-slate-700 gap-2">
+                                <span class="truncate"><i class="fa-solid fa-user text-slate-400 mr-1"></i>${escapeHtml(guestTableLabel)}</span>
+                                <span class="text-slate-500 shrink-0">${escapeHtml(o.orderType || 'Walk In')}</span>
                             </div>
                             <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(itemsSummary || 'Order items')}</p>
                         </div>
@@ -4587,9 +4724,9 @@
             activeReceiptOrderNumber = orderNumber;
             const isPaid = ord.status === 'COMPLETED';
 
-            document.getElementById('receipt-timestamp').textContent = ord.timeStr || new Date(ord.timestamp || Date.now()).toLocaleString();
+            document.getElementById('receipt-timestamp').textContent = formatOrderReceiptDate(ord);
             document.getElementById('receipt-order-number').textContent = ord.orderNumber;
-            document.getElementById('receipt-table-or-name').textContent = ord.customerName || 'Guest';
+            document.getElementById('receipt-table-or-name').textContent = formatOrderGuestOrTableLabel(ord);
             document.getElementById('receipt-order-type').textContent = ord.orderType || 'Walk In';
 
             const listEl = document.getElementById('receipt-items-list');
@@ -4639,12 +4776,11 @@
         function openAdminCreateReceiptModal() {
             createReceiptItems = [];
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
             const sel = document.getElementById('cr-catalog-select');
             if (sel) {
                 const items = [
-                    ...(window.state.menuItems || []).filter(m => (m.businessName || '').trim().toLowerCase() === storeLower),
-                    ...(window.state.skuProducts || []).filter(p => (p.businessName || '').trim().toLowerCase() === storeLower)
+                    ...getStoreMenuItems(storeName),
+                    ...getStoreProductItems(storeName)
                 ];
                 sel.innerHTML = items.length
                     ? items.map(it => `<option value="${escapeHtml(it.name)}" data-price="${Number(it.storePrice ?? it.sellPrice ?? it.price ?? 0)}">${escapeHtml(it.name)} — RM ${Number(it.storePrice ?? it.sellPrice ?? it.price ?? 0).toFixed(2)}</option>`).join('')
@@ -4669,7 +4805,8 @@
 
         function handleSubmitAdminCreatedReceipt(event) {
             event.preventDefault();
-            const guestName = document.getElementById('cr-guest-name').value.trim();
+            const guestName = document.getElementById('cr-guest-name')?.value.trim() || '';
+            const tableNumber = document.getElementById('cr-table-number')?.value.trim() || '';
             const orderType = document.getElementById('cr-order-type').value;
             const status = document.getElementById('cr-payment-status').value;
             const customName = document.getElementById('cr-custom-item-name').value.trim();
@@ -4688,6 +4825,7 @@
                 orderNumber,
                 businessName: getCurrentStoreName(),
                 customerName: guestName,
+                tableNumber,
                 orderType,
                 status,
                 items: [...createReceiptItems],
@@ -4707,7 +4845,7 @@
         }
 
         /* ===================================================================== */
-        /* POS CHECKOUT WORKSPACE MODAL (SAME AS home.html)                      */
+        /* POS CHECKOUT WORKSPACE MODAL                                          */
         /* ===================================================================== */
         function openPosCheckoutWorkspaceModal() {
             const storeName = getCurrentStoreName();
@@ -4738,10 +4876,7 @@
         }
 
         function getStorePosProducts() {
-            const storeLower = getCurrentStoreName().trim().toLowerCase();
-            return (window.state.skuProducts || []).filter(p =>
-                !p.deleted && (p.businessName || '').trim().toLowerCase() === storeLower
-            );
+            return getStoreProductItems(getCurrentStoreName());
         }
 
         function renderPosBarcodeShelfAndDb() {
@@ -4891,6 +5026,7 @@
             window.state.skuProducts.unshift({
                 id: `PROD-${Date.now()}`,
                 businessName: storeName,
+                storeName,
                 barcode,
                 skuCode: barcode,
                 sku: barcode,
@@ -4937,9 +5073,8 @@
 
         window.renderChatMessages = function () {
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
             const activeGuests = (window.state.activeChatGuests || []).filter(g =>
-                (g.shopName || '').trim().toLowerCase() === storeLower
+                matchesStoreName(g, storeName)
             );
 
             const countBadge = document.getElementById('chat-active-guest-count');
@@ -4959,7 +5094,7 @@
             if (!box) return;
 
             const msgs = (window.state.chatMessages || []).filter(m => {
-                if ((m.shopName || '').trim().toLowerCase() !== storeLower) return false;
+                if (!matchesStoreName(m, storeName)) return false;
                 if (selectedAdminChatGuestId !== 'ALL' && m.guestSessionId !== selectedAdminChatGuestId) return false;
                 return true;
             });
@@ -5019,7 +5154,6 @@
         /* ===================================================================== */
         window.renderAdminDashboard = function () {
             const storeName = getCurrentStoreName();
-            const storeLower = storeName.trim().toLowerCase();
             const user = window.state.currentAdmin || { username: 'sasa', accessLevel: 'ADMIN' };
 
             const titleEl = document.getElementById('admin-business-title');
@@ -5031,14 +5165,11 @@
 
             updateAdminHeaderAvatar(storeName);
 
-            // Update My Store link dynamically
             const myStoreLink = document.getElementById('store-dropdown-mystore-link');
             if (myStoreLink) myStoreLink.href = `${MYSTORE_PAGE_URL}?${encodeURIComponent(storeName)}`;
 
             // Update KPIs
-            const storeOrders = (window.state.orders || []).filter(o =>
-                (o.businessName || '').trim().toLowerCase() === storeLower
-            );
+            const storeOrders = (window.state.orders || []).filter(o => matchesStoreName(o, storeName));
             const pendingCount = storeOrders.filter(o => o.status !== 'COMPLETED').length;
             const completedCount = storeOrders.filter(o => o.status === 'COMPLETED').length;
             const totalRev = storeOrders
@@ -5051,12 +5182,8 @@
             document.getElementById('stat-total-revenue').textContent = `RM ${totalRev.toFixed(2)}`;
 
             // Update Menu & Product Badges
-            const storeMenus = (window.state.menuItems || []).filter(m =>
-                !m.deleted && !isProductRecord(m) && (m.businessName || '').trim().toLowerCase() === storeLower
-            );
-            const storeProds = (window.state.skuProducts || []).filter(p =>
-                !p.deleted && (p.businessName || '').trim().toLowerCase() === storeLower
-            );
+            const storeMenus = getStoreMenuItems(storeName);
+            const storeProds = getStoreProductItems(storeName);
             const menuBadge = document.getElementById('dash-linked-menu-badge');
             const prodBadge = document.getElementById('dash-linked-products-badge');
             if (menuBadge) menuBadge.textContent = storeMenus.length;
