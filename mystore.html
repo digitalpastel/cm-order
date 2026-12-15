@@ -170,6 +170,7 @@
             ready: false,
             save: async function () {},
             syncStoreMedia: async function () {},
+            syncCatalogItemMedia: async function () {},
             syncStoreStatusAndProfile: async function () {},
             saveChatThread: async function () {},
             markGuestOffline: async function () {}
@@ -371,14 +372,17 @@
 
                             const targetItemId = String(entry.itemId || entry.productId || '').trim();
                             const targetItemName = String(entry.itemName || entry.productName || entry.name || '').trim().toLowerCase();
+                            const entryTs = Number(entry.updatedAt || 0);
                             if (dataUrl && (targetItemId || targetItemName) && (!mediaType || mediaType === 'product' || mediaType === 'menu')) {
                                 (window.state.menuItems || []).forEach(m => {
                                     if (!m) return;
                                     const storeMatch = !bName || (m.businessName || '').trim().toLowerCase() === bName.toLowerCase();
                                     const idMatch = targetItemId && m.id === targetItemId;
                                     const nameMatch = targetItemName && (m.name || '').trim().toLowerCase() === targetItemName;
-                                    if (storeMatch && (idMatch || nameMatch)) {
+                                    const localTs = Number(m.updatedAt || 0);
+                                    if (storeMatch && (idMatch || nameMatch) && (entryTs >= localTs || !m.image)) {
                                         m.image = dataUrl;
+                                        m.imageUrl = dataUrl;
                                         didUpdateMedia = true;
                                     }
                                 });
@@ -387,8 +391,17 @@
                                     const storeMatch = !bName || (p.businessName || '').trim().toLowerCase() === bName.toLowerCase();
                                     const idMatch = targetItemId && p.id === targetItemId;
                                     const nameMatch = targetItemName && (p.name || '').trim().toLowerCase() === targetItemName;
-                                    if (storeMatch && (idMatch || nameMatch)) {
+                                    const localTs = Number(p.updatedAt || 0);
+                                    if (storeMatch && (idMatch || nameMatch) && (entryTs >= localTs || !p.image)) {
                                         p.image = dataUrl;
+                                        p.imageUrl = dataUrl;
+                                        if (Array.isArray(entry.images) && entry.images.length) {
+                                            p.images = entry.images.map(stripBlobUrl).filter(Boolean);
+                                        } else if (!Array.isArray(p.images) || !p.images.length) {
+                                            p.images = [dataUrl];
+                                        } else {
+                                            p.images[0] = dataUrl;
+                                        }
                                         didUpdateMedia = true;
                                     }
                                 });
@@ -713,15 +726,63 @@
                     }
                 };
 
+                /* Dedicated Menu & Product Image Vault Sync so home.html & store.html immediately receive updated photos */
+                window.cmposCloud.syncCatalogItemMedia = async function ({ storeName, mediaType, itemId, itemName, dataUrl, images }) {
+                    const cleanStoreName = String(storeName || '').trim();
+                    const portableUrl = stripBlobUrl(dataUrl);
+                    const cleanImages = Array.isArray(images) ? images.map(stripBlobUrl).filter(Boolean) : (portableUrl ? [portableUrl] : []);
+                    if (!cleanStoreName || (!itemId && !itemName)) return;
+
+                    const kind = String(mediaType || 'product').toLowerCase() === 'menu' ? 'menu' : 'product';
+                    const storeSlug = sanitizeThreadDocId(cleanStoreName);
+                    const itemSlug = sanitizeThreadDocId(itemId || itemName);
+                    const vaultDocId = `${storeSlug}_${kind}_${itemSlug}`;
+                    const now = Date.now();
+
+                    try {
+                        await ensureAuthReady();
+                        const vaultDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'product_images', vaultDocId);
+                        await setDoc(vaultDocRef, {
+                            vaultId: vaultDocId,
+                            storeName: cleanStoreName,
+                            businessName: cleanStoreName,
+                            shopName: cleanStoreName,
+                            storeKey: cleanStoreName.toLowerCase(),
+                            mediaType: kind,
+                            itemId: String(itemId || ''),
+                            productId: String(itemId || ''),
+                            itemName: String(itemName || ''),
+                            productName: String(itemName || ''),
+                            imageDataUrl: portableUrl,
+                            dataUrl: portableUrl,
+                            image: portableUrl,
+                            imageUrl: portableUrl,
+                            images: cleanImages,
+                            updatedAt: now,
+                            serverUpdatedAt: serverTimestamp()
+                        }, { merge: true });
+                    } catch (err) {
+                        console.warn('Catalog item media vault sync notice:', err);
+                    }
+                };
+
                 window.cmposCloud.syncStoreStatusAndProfile = async function (storeName) {
                     const cleanStoreName = String(storeName || '').trim();
                     if (!cleanStoreName) return;
                     const storeSlug = sanitizeThreadDocId(cleanStoreName);
                     const now = Date.now();
+                    const storeLower = cleanStoreName.toLowerCase();
                     const profileObj = window.state?.storeProfiles?.[cleanStoreName] || {};
                     const settingsObj = window.state?.storeSettings?.[cleanStoreName] || {};
                     const isOpen = settingsObj.isStoreOpen !== false && profileObj.isStoreOpen !== false;
                     const holidayNote = settingsObj.holidayNote || profileObj.holidayNote || '';
+
+                    const storeMenuItems = (window.state?.menuItems || []).filter(m =>
+                        m && (m.businessName || '').trim().toLowerCase() === storeLower
+                    );
+                    const storeSkuProducts = (window.state?.skuProducts || []).filter(p =>
+                        p && (p.businessName || '').trim().toLowerCase() === storeLower
+                    );
 
                     try {
                         await ensureAuthReady();
@@ -737,6 +798,8 @@
                             isStoreOpen: isOpen,
                             storeStatus: isOpen ? 'OPEN' : 'CLOSED',
                             holidayNote,
+                            menuItems: storeMenuItems,
+                            skuProducts: storeSkuProducts,
                             statusUpdatedAt: now,
                             updatedAt: now
                         }, { merge: true }));
@@ -750,7 +813,6 @@
                             updatedAt: now
                         }, { merge: true }));
 
-                        const storeLower = cleanStoreName.toLowerCase();
                         const matchingAdmins = (window.state?.admins || []).filter(a =>
                             a && !a.deleted &&
                             ((a.businessName || '').trim().toLowerCase() === storeLower ||
@@ -775,6 +837,8 @@
                                 businessName: acc.businessName || cleanStoreName,
                                 isStoreOpen: isOpen,
                                 holidayNote,
+                                menuItems: storeMenuItems,
+                                skuProducts: storeSkuProducts,
                                 statusUpdatedAt: now,
                                 storeProfile: {
                                     ...(acc.storeProfile || {}),
@@ -793,6 +857,8 @@
                                 businessName: cleanStoreName,
                                 isStoreOpen: isOpen,
                                 holidayNote,
+                                menuItems: storeMenuItems,
+                                skuProducts: storeSkuProducts,
                                 statusUpdatedAt: now,
                                 storeProfile: profileObj,
                                 updatedAt: now
@@ -1286,7 +1352,7 @@
                                 </div>
                                 <div>
                                     <h3 id="menu-editor-form-title" class="font-extrabold text-sm text-slate-900">Edit/Add Menu</h3>
-                                    <p class="text-[11px] text-slate-500">Add new menu items, edit existing menu items, or delete menu items below</p>
+                                    <p class="text-[11px] text-slate-500">Add new menu items, edit existing menu items, or upload menu photos (syncs to home.html &amp; store.html)</p>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
@@ -1295,7 +1361,7 @@
                                     <i class="fa-solid fa-plus"></i>
                                     <span>+ Add New Menu</span>
                                 </button>
-                                <button type="button" id="btn-cancel-edit-menu-item" onclick="resetMenuEditorForm(true)"
+                                <button type="button" id="btn-cancel-edit-menu-item" onclick="resetMenuEditorForm(false)"
                                     class="hidden px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer">
                                     Cancel
                                 </button>
@@ -1317,7 +1383,7 @@
                                 <input type="text" id="edit-menu-item-desc" placeholder="Short description (optional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
                             </div>
                             <div class="sm:col-span-4 flex items-center gap-1.5">
-                                <input type="text" id="edit-menu-item-image" placeholder="Photo URL or upload ->" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
+                                <input type="text" id="edit-menu-item-image" oninput="updateMenuEditorImagePreview(this.value)" placeholder="Photo URL or upload ->" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:border-emerald-500">
                                 <label title="Upload Item Photo" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
                                     <i class="fa-solid fa-camera"></i>
                                     <input type="file" accept="image/*" onchange="handleMenuEditorImageUpload(event)" class="hidden">
@@ -1326,6 +1392,20 @@
                             <div class="sm:col-span-2">
                                 <button type="submit" class="w-full h-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xs cursor-pointer">
                                     Save Menu
+                                </button>
+                            </div>
+
+                            <!-- Live Menu Item Photo Preview Bar -->
+                            <div id="edit-menu-item-preview-wrap" class="hidden sm:col-span-12 flex items-center justify-between gap-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl p-2.5">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <img id="edit-menu-item-preview-img" src="" alt="Menu Preview" class="w-14 h-14 rounded-xl object-cover border border-emerald-300 bg-white shrink-0">
+                                    <div class="min-w-0">
+                                        <div class="font-extrabold text-emerald-950 text-xs">Menu Item Photo Attached</div>
+                                        <div class="text-[11px] text-emerald-700 truncate">Click "Save Menu" to publish to home.html &amp; store.html</div>
+                                    </div>
+                                </div>
+                                <button type="button" onclick="clearMenuEditorImage()" class="px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-extrabold shrink-0 cursor-pointer">
+                                    <i class="fa-solid fa-trash-can mr-1"></i>Remove Photo
                                 </button>
                             </div>
                         </form>
@@ -2350,6 +2430,24 @@
             startPosY: 50
         };
 
+        function syncStoreContextToLocalStorage(storeName) {
+            const cleanStore = String(storeName || guestState.selectedShop || window.state.activeStoreName || '').trim();
+            if (!cleanStore) return;
+            const storeLower = cleanStore.toLowerCase();
+            try {
+                const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                const ctx = ctxRaw ? JSON.parse(ctxRaw) : {};
+                ctx.activeStoreName = cleanStore;
+                ctx.products = (window.state.skuProducts || []).filter(p =>
+                    p && (p.businessName || '').trim().toLowerCase() === storeLower
+                );
+                ctx.menuItems = (window.state.menuItems || []).filter(m =>
+                    m && (m.businessName || '').trim().toLowerCase() === storeLower
+                );
+                localStorage.setItem('cmpos_active_account_context', JSON.stringify(ctx));
+            } catch (_) {}
+        }
+
         /* ===================================================================== */
         /* STOREFRONT DISPLAY MODE (MENU ONLY / PRODUCT ONLY / BOTH) SYNC        */
         /* ===================================================================== */
@@ -2743,12 +2841,22 @@
             const name = document.getElementById('pm-prod-name').value.trim();
             if (!name) return;
 
+            const pendingUrlInput = resolveValidImageSrc(document.getElementById('pm-image-url')?.value.trim() || '');
+            if (pendingUrlInput && !peGalleryImages.includes(pendingUrlInput) && peGalleryImages.length < 10) {
+                peGalleryImages.push(pendingUrlInput);
+                const urlInputEl = document.getElementById('pm-image-url');
+                if (urlInputEl) urlInputEl.value = '';
+            }
+
             const sellPrice = parseFloat(document.getElementById('pm-prod-sell-price').value || '0') || 0;
             const storePrice = parseFloat(document.getElementById('pm-store-price').value || String(sellPrice)) || sellPrice;
             const skuVal = document.getElementById('pm-sku-input').value.trim() || ('SKU-' + Math.floor(1000 + Math.random() * 9000));
+            const cleanImages = peGalleryImages.map(resolveValidImageSrc).filter(Boolean);
+            const mainImage = cleanImages[0] || '';
+            const now = Date.now();
 
             const productRecord = {
-                id: editId || ('prod_' + Date.now()),
+                id: editId || ('prod_' + now),
                 businessName: storeName,
                 name,
                 quantityType: document.getElementById('pm-quantity-type').value || 'Set',
@@ -2760,33 +2868,51 @@
                 cost: parseFloat(document.getElementById('pm-prod-cost').value || '0') || 0,
                 sellPrice,
                 storePrice,
+                price: storePrice,
                 commissionRate: document.getElementById('pm-commission-rate').value.trim(),
                 limitNum: parseInt(document.getElementById('pm-limit-num').value || '5', 10) || 5,
                 category: document.getElementById('pm-prod-category').value || 'Not Applicable',
                 notes: document.getElementById('pm-prod-notes').value.trim(),
                 shortDesc: document.getElementById('pm-short-desc').value.trim(),
                 detailDesc: document.getElementById('pm-detail-desc').value.trim(),
-                images: [...peGalleryImages],
-                image: peGalleryImages[0] || '',
-                updatedAt: Date.now()
+                images: cleanImages,
+                image: mainImage,
+                imageUrl: mainImage,
+                updatedAt: now
             };
 
             if (!Array.isArray(window.state.skuProducts)) window.state.skuProducts = [];
             const existingIdx = window.state.skuProducts.findIndex(p => p.id === productRecord.id);
             if (existingIdx >= 0) {
                 window.state.skuProducts[existingIdx] = { ...window.state.skuProducts[existingIdx], ...productRecord };
-                showToast(`Updated product "${name}" & synced to store.html!`, 'success');
+                showToast(`Updated product "${name}" & synced to home.html & store.html!`, 'success');
             } else {
                 window.state.skuProducts.unshift(productRecord);
-                showToast(`Published product "${name}" & synced to store.html!`, 'success');
+                showToast(`Published product "${name}" & synced to home.html & store.html!`, 'success');
             }
 
+            syncStoreContextToLocalStorage(storeName);
             openNewProductEditorForm();
             window.persistLocalCacheOnly();
             window.renderMyStorePage();
             renderStoreProductsEditorList();
+
+            const syncTasks = [];
+            if (window.cmposCloud && typeof window.cmposCloud.syncCatalogItemMedia === 'function') {
+                syncTasks.push(window.cmposCloud.syncCatalogItemMedia({
+                    storeName,
+                    mediaType: 'product',
+                    itemId: productRecord.id,
+                    itemName: productRecord.name,
+                    dataUrl: mainImage,
+                    images: cleanImages
+                }));
+            }
             if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
-                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+                syncTasks.push(window.cmposCloud.syncStoreStatusAndProfile(storeName));
+            }
+            if (syncTasks.length) {
+                await Promise.all(syncTasks);
             } else {
                 saveState();
             }
@@ -2796,6 +2922,7 @@
             if (!prodId) return;
             const storeName = guestState.selectedShop;
             window.state.skuProducts = (window.state.skuProducts || []).filter(p => p.id !== prodId);
+            syncStoreContextToLocalStorage(storeName);
             window.persistLocalCacheOnly();
             window.renderMyStorePage();
             renderStoreProductsEditorList();
@@ -2854,6 +2981,30 @@
         /* ===================================================================== */
         /* TAB 1: EDIT/ADD MENU HANDLERS (+ ADD NEW MENU, EDIT, REMOVE/DELETE)   */
         /* ===================================================================== */
+        function updateMenuEditorImagePreview(rawSrc) {
+            const wrap = document.getElementById('edit-menu-item-preview-wrap');
+            const img = document.getElementById('edit-menu-item-preview-img');
+            const valid = resolveValidImageSrc(rawSrc);
+            if (!wrap || !img) return;
+            if (valid) {
+                img.onerror = () => {
+                    wrap.classList.add('hidden');
+                    img.removeAttribute('src');
+                };
+                img.src = valid;
+                wrap.classList.remove('hidden');
+            } else {
+                img.removeAttribute('src');
+                wrap.classList.add('hidden');
+            }
+        }
+
+        function clearMenuEditorImage() {
+            const imgInput = document.getElementById('edit-menu-item-image');
+            if (imgInput) imgInput.value = '';
+            updateMenuEditorImagePreview('');
+        }
+
         function openNewMenuItemForm() {
             resetMenuEditorForm(false);
             const formEl = document.getElementById('menu-editor-form-element');
@@ -2872,7 +3023,8 @@
                 const dataUrl = await compressImageFileToDataUrl(file, 720, 0.82);
                 const imgInput = document.getElementById('edit-menu-item-image');
                 if (imgInput) imgInput.value = dataUrl;
-                showToast('Menu item photo attached!', 'success');
+                updateMenuEditorImagePreview(dataUrl);
+                showToast('Menu item photo attached! Click "Save Menu" to publish.', 'success');
             } catch (_) {
                 showToast('Could not read item photo.', 'error');
             }
@@ -2882,19 +3034,21 @@
         function startEditMenuItem(itemId) {
             const item = (window.state.menuItems || []).find(m => m.id === itemId);
             if (!item) {
-                showToast('Products are managed on products.html. Click "Edit Product" above.', 'info');
+                showToast('Products are managed on the Product tab. Click "Edit/Add Product" above.', 'info');
                 return;
             }
 
             const formEl = document.getElementById('menu-editor-form-element');
             if (formEl) formEl.classList.remove('hidden');
 
+            const existingImg = extractItemImageSrc(item) || '';
             document.getElementById('edit-menu-item-id').value = item.id || '';
             document.getElementById('edit-menu-item-name').value = item.name || '';
             document.getElementById('edit-menu-item-price').value = Number(item.price ?? 0);
             document.getElementById('edit-menu-item-category').value = item.category || '';
             document.getElementById('edit-menu-item-desc').value = item.desc || item.shortDesc || '';
-            document.getElementById('edit-menu-item-image').value = extractItemImageSrc(item) || '';
+            document.getElementById('edit-menu-item-image').value = existingImg;
+            updateMenuEditorImagePreview(existingImg);
 
             document.getElementById('menu-editor-form-title').textContent = `Editing Menu Item: ${item.name}`;
             document.getElementById('btn-cancel-edit-menu-item')?.classList.remove('hidden');
@@ -2908,6 +3062,7 @@
             document.getElementById('edit-menu-item-category').value = '';
             document.getElementById('edit-menu-item-desc').value = '';
             document.getElementById('edit-menu-item-image').value = '';
+            updateMenuEditorImagePreview('');
             document.getElementById('menu-editor-form-title').textContent = 'Edit/Add Menu';
             document.getElementById('btn-cancel-edit-menu-item')?.classList.add('hidden');
             if (hideForm) {
@@ -2930,6 +3085,8 @@
             if (!name) return;
 
             if (!Array.isArray(window.state.menuItems)) window.state.menuItems = [];
+            const now = Date.now();
+            let savedItemId = editId;
 
             if (editId) {
                 const mIdx = window.state.menuItems.findIndex(m => m.id === editId);
@@ -2941,30 +3098,48 @@
                         category,
                         desc,
                         image,
-                        updatedAt: Date.now()
+                        imageUrl: image,
+                        updatedAt: now
                     };
                 }
-                showToast(`Updated menu item "${name}" & synced to store.html!`, 'success');
+                showToast(`Updated menu item "${name}" & synced to home.html & store.html!`, 'success');
             } else {
+                savedItemId = 'menu-' + now + '-' + Math.random().toString(36).slice(2, 6);
                 window.state.menuItems.push({
-                    id: 'menu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                    id: savedItemId,
                     businessName: storeName,
                     name,
                     price,
                     category,
                     desc,
                     image,
+                    imageUrl: image,
                     icon: '🍽️',
-                    updatedAt: Date.now()
+                    updatedAt: now
                 });
-                showToast(`Added "${name}" to menu & synced to store.html!`, 'success');
+                showToast(`Added "${name}" to menu & synced to home.html & store.html!`, 'success');
             }
 
+            syncStoreContextToLocalStorage(storeName);
             resetMenuEditorForm(false);
             window.persistLocalCacheOnly();
             window.renderMyStorePage();
+
+            const syncTasks = [];
+            if (window.cmposCloud && typeof window.cmposCloud.syncCatalogItemMedia === 'function') {
+                syncTasks.push(window.cmposCloud.syncCatalogItemMedia({
+                    storeName,
+                    mediaType: 'menu',
+                    itemId: savedItemId,
+                    itemName: name,
+                    dataUrl: image
+                }));
+            }
             if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function') {
-                await window.cmposCloud.syncStoreStatusAndProfile(storeName);
+                syncTasks.push(window.cmposCloud.syncStoreStatusAndProfile(storeName));
+            }
+            if (syncTasks.length) {
+                await Promise.all(syncTasks);
             } else {
                 saveState();
             }
@@ -2974,6 +3149,7 @@
             if (!itemId) return;
             const storeName = guestState.selectedShop;
             window.state.menuItems = (window.state.menuItems || []).filter(m => m.id !== itemId);
+            syncStoreContextToLocalStorage(storeName);
             window.persistLocalCacheOnly();
             window.renderMyStorePage();
             if (window.cmposCloud && typeof window.cmposCloud.syncStoreStatusAndProfile === 'function' && storeName) {
@@ -4827,6 +5003,7 @@
             if (window.state) {
                 window.state.isMyStoreGuestView = false;
                 window.state.lastViewId = 'view-admin-dashboard';
+                syncStoreContextToLocalStorage(guestState.selectedShop);
                 window.persistLocalCacheOnly();
             }
             return true;
