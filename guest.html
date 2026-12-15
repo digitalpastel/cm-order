@@ -1425,21 +1425,21 @@
                             </span>
                             
                             <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-3.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all items-center justify-center gap-1.5">
-                                <i class="fa-solid fa-gauge-high"></i>
-                                <span id="hero-open-hub-label">Open My Hub</span>
+                                <i class="fa-solid fa-arrow-left"></i>
+                                <span id="hero-open-hub-label">Back to Rider Hub</span>
                             </button>
 
-                            <button type="button" onclick="openAuthModal('Delivery Partner', 'signup')" class="px-5 py-3.5 rounded-full bg-white text-brandDark font-bold text-xs shadow-sm hover:bg-gray-50 transition-all flex items-center gap-2">
+                            <button type="button" id="hero-signup-btn" onclick="openAuthModal('Delivery Partner', 'signup')" class="px-5 py-3.5 rounded-full bg-white text-brandDark font-bold text-xs shadow-sm hover:bg-gray-50 transition-all flex items-center gap-2">
                                 <i class="fa-solid fa-motorcycle text-brandOrange"></i>
                                 <span>Sign Up as Rider/Customer</span>
                             </button>
 
-                            <button type="button" onclick="openAuthModal('Delivery Partner', 'signin')" class="px-5 py-3.5 rounded-full bg-brandYellow hover:brightness-95 text-brandDark font-extrabold text-xs shadow-sm transition-all flex items-center gap-2 border border-brandDark/15">
+                            <button type="button" id="hero-signin-btn" onclick="openAuthModal('Delivery Partner', 'signin')" class="px-5 py-3.5 rounded-full bg-brandYellow hover:brightness-95 text-brandDark font-extrabold text-xs shadow-sm transition-all flex items-center gap-2 border border-brandDark/15">
                                 <i class="fa-solid fa-right-to-bracket text-brandDark"></i>
                                 <span>Rider/Customer</span>
                             </button>
                         </div>
-                        <p class="text-[11px] font-semibold text-brandDark/80">
+                        <p id="hero-auth-helper-text" class="text-[11px] font-semibold text-brandDark/80">
                             Already have an account? Click <button type="button" onclick="openAuthModal('Delivery Partner', 'signin')" class="underline font-extrabold text-brandDark hover:text-black">Rider/Customer</button> above to sign in with your verified email.
                         </p>
                     </div>
@@ -2499,6 +2499,10 @@
         function updateHeaderSessionUI() {
             const openHubBtn = document.getElementById('hero-open-hub-btn');
             const openHubLabel = document.getElementById('hero-open-hub-label');
+            const heroSignUpBtn = document.getElementById('hero-signup-btn');
+            const heroSignInBtn = document.getElementById('hero-signin-btn');
+            const heroAuthHelperText = document.getElementById('hero-auth-helper-text');
+            const headerAdminBtn = document.getElementById('guest-header-admin-btn');
 
             let hasStoredSession = false;
             try {
@@ -2547,19 +2551,40 @@
                 currentUserSession.role = '';
             }
 
-            if (currentUserSession && currentUserSession.isSignedIn && currentUserSession.username) {
+            const isSignedIn = Boolean(currentUserSession && currentUserSession.isSignedIn && currentUserSession.username);
+            const isRiderSignedIn = isSignedIn && currentUserSession.role === 'Delivery Partner';
+
+            if (headerAdminBtn) {
+                if (isRiderSignedIn) {
+                    headerAdminBtn.classList.add('hidden');
+                    headerAdminBtn.classList.remove('inline-flex');
+                } else {
+                    headerAdminBtn.classList.remove('hidden');
+                    headerAdminBtn.classList.add('inline-flex');
+                }
+            }
+
+            if (isSignedIn) {
                 if (openHubBtn) {
                     openHubBtn.classList.remove('hidden');
                     openHubBtn.classList.add('inline-flex');
                 }
                 if (openHubLabel) {
                     openHubLabel.textContent = currentUserSession.role === 'Delivery Partner'
-                        ? `Rider Portal (@${currentUserSession.username})`
-                        : `Customer Portal (@${currentUserSession.username})`;
+                        ? 'Back to Rider Hub'
+                        : 'Back to Customer Hub';
                 }
-            } else if (openHubBtn) {
-                openHubBtn.classList.remove('inline-flex');
-                openHubBtn.classList.add('hidden');
+                if (heroSignUpBtn) heroSignUpBtn.classList.add('hidden');
+                if (heroSignInBtn) heroSignInBtn.classList.add('hidden');
+                if (heroAuthHelperText) heroAuthHelperText.classList.add('hidden');
+            } else {
+                if (openHubBtn) {
+                    openHubBtn.classList.remove('inline-flex');
+                    openHubBtn.classList.add('hidden');
+                }
+                if (heroSignUpBtn) heroSignUpBtn.classList.remove('hidden');
+                if (heroSignInBtn) heroSignInBtn.classList.remove('hidden');
+                if (heroAuthHelperText) heroAuthHelperText.classList.remove('hidden');
             }
         }
 
