@@ -104,9 +104,9 @@
         }
     </style>
 
-    <!-- Firebase SDK v13.4.0 -->
+    <!-- Firebase SDK v11.6.1 (Stable Release) -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import {
             getAuth,
             signInAnonymously,
@@ -117,7 +117,7 @@
             sendPasswordResetEmail,
             signOut,
             reload
-        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import {
             getFirestore,
             doc,
@@ -126,7 +126,7 @@
             getDocs,
             collection,
             onSnapshot
-        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
@@ -138,6 +138,7 @@
         };
 
         let auth = null;
+        let userAuth = null;
         let db = null;
         let lastAccountUser = null;
         let isApplyingRemote = false;
@@ -288,7 +289,12 @@
                 window.cmposCloud.hasFirebaseConfig = true;
                 const appId = typeof __app_id !== 'undefined' ? __app_id : 'cmpos-95d95';
                 const app = initializeApp(firebaseConfig);
+                // Separate secondary Firebase App instance specifically for User Email/Password Auth
+                // so anonymous Firestore sync never collides with or signs out the registering user!
+                const userAuthApp = initializeApp(firebaseConfig, 'cmposUserAuthApp');
                 auth = getAuth(app);
+                userAuth = getAuth(userAuthApp);
+                userAuth.useDeviceLanguage();
                 db = getFirestore(app);
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -478,24 +484,24 @@
         })();
 
         window.cmposCloud.accountAuth = {
-            // 1. Reset any existing auth session cleanly, create user in Firebase Auth, and dispatch verification email using Firebase's default authorized domain
+            lastEmailDispatchInfo: { sent: false, error: null, provider: 'firebase' },
+
+            // 1. Create user on dedicated userAuth instance & dispatch verification email
             registerWithEmailVerification: async function (email, password) {
                 const ok = await window.cmposCloud.initPromise;
-                if (!ok || !auth) throw new Error('Authentication service unavailable. Please check your internet connection.');
+                if (!ok || !userAuth) throw new Error('Authentication service unavailable. Please check your internet connection.');
 
-                // Clear any existing anonymous or prior Firebase Auth session before registration
-                if (auth.currentUser) {
-                    try { await signOut(auth); } catch (_) {}
+                if (userAuth.currentUser) {
+                    try { await signOut(userAuth); } catch (_) {}
                 }
 
                 let cred;
                 try {
-                    cred = await createUserWithEmailAndPassword(auth, email, password);
+                    cred = await createUserWithEmailAndPassword(userAuth, email, password);
                 } catch (err) {
                     if (err?.code === 'auth/email-already-in-use') {
-                        // Sign in to check if that existing Firebase Auth user is still unverified
                         try {
-                            cred = await signInWithEmailAndPassword(auth, email, password);
+                            cred = await signInWithEmailAndPassword(userAuth, email, password);
                         } catch (signInErr) {
                             throw new Error('This email is already registered with a different password. Please Sign In or reset your password.');
                         }
@@ -504,7 +510,7 @@
                     } else if (err?.code === 'auth/invalid-email') {
                         throw new Error('Please enter a valid email address.');
                     } else if (err?.code === 'auth/operation-not-allowed') {
-                        throw new Error('Email/Password sign-up is disabled in Firebase Console. Please enable Email/Password provider.');
+                        throw new Error('Email/Password sign-up is disabled in Firebase Console. Enable Email/Password under Authentication -> Sign-in method.');
                     } else {
                         throw err;
                     }
@@ -513,63 +519,67 @@
                 lastAccountUser = cred.user;
                 await reload(cred.user);
 
+                window.cmposCloud.accountAuth.lastEmailDispatchInfo = { sent: false, error: null, email };
+
                 if (!cred.user.emailVerified) {
                     try {
-                        // Direct call without custom continueUrl so Firebase uses pre-authorized cmpos-95d95.firebaseapp.com
                         await sendEmailVerification(cred.user);
+                        window.cmposCloud.accountAuth.lastEmailDispatchInfo = { sent: true, error: null, email };
                     } catch (verifyErr) {
-                        throw new Error(`Account created, but verification email failed to send (${verifyErr?.code || verifyErr?.message || 'unknown error'}). Please tap Resend Confirmation Link.`);
+                        const errMsg = `${verifyErr?.code || 'send-failed'}: ${verifyErr?.message || 'Firebase blocked email dispatch'}`;
+                        window.cmposCloud.accountAuth.lastEmailDispatchInfo = { sent: false, error: errMsg, email };
+                        console.error('sendEmailVerification error:', verifyErr);
                     }
                 }
                 return cred.user;
             },
 
-            // 2. Sign in strictly with Firebase Auth (NO auto-create fallback) and reload verification status
+            // 2. Sign in strictly with Firebase Auth & reload verification status
             signInWithEmailAccount: async function (email, password) {
                 const ok = await window.cmposCloud.initPromise;
-                if (!ok || !auth) throw new Error('Authentication service unavailable. Please check your internet connection.');
-                const cred = await signInWithEmailAndPassword(auth, email, password);
+                if (!ok || !userAuth) throw new Error('Authentication service unavailable. Please check your internet connection.');
+                const cred = await signInWithEmailAndPassword(userAuth, email, password);
                 lastAccountUser = cred.user;
                 await reload(cred.user);
                 return cred.user;
             },
 
-            // 3. Resend email verification link directly without custom URL override
+            // 3. Resend email verification link
             resendVerification: async function () {
                 await window.cmposCloud.initPromise;
-                const targetUser = lastAccountUser || auth?.currentUser;
-                if (!targetUser || targetUser.isAnonymous) {
+                const targetUser = lastAccountUser || userAuth?.currentUser;
+                if (!targetUser) {
                     throw new Error('No pending email session found. Please sign in with your email and password to resend.');
                 }
                 await sendEmailVerification(targetUser);
+                window.cmposCloud.accountAuth.lastEmailDispatchInfo = { sent: true, error: null, email: targetUser.email };
             },
 
             // 4. Reload Firebase user profile and check live emailVerified flag
             checkVerifiedStatus: async function () {
                 await window.cmposCloud.initPromise;
-                const targetUser = lastAccountUser || auth?.currentUser;
-                if (targetUser && !targetUser.isAnonymous) {
+                const targetUser = lastAccountUser || userAuth?.currentUser;
+                if (targetUser) {
                     await reload(targetUser);
                     return Boolean(targetUser.emailVerified);
                 }
                 return false;
             },
 
-            // 5. Sign out unverified Firebase Auth user so anonymous cloud sync works cleanly
+            // 5. Sign out userAuth cleanly
             signOutCurrentUser: async function () {
                 try {
-                    if (auth && auth.currentUser && !auth.currentUser.isAnonymous) {
-                        await signOut(auth);
-                        await signInAnonymously(auth);
+                    if (userAuth && userAuth.currentUser) {
+                        await signOut(userAuth);
                     }
                 } catch (_) {}
             },
 
-            // 6. Send password reset email directly without custom URL override
+            // 6. Send password reset email
             sendResetPasswordEmail: async function (email) {
                 const ok = await window.cmposCloud.initPromise;
-                if (!ok || !auth) throw new Error('Authentication service unavailable.');
-                await sendPasswordResetEmail(auth, email);
+                if (!ok || !userAuth) throw new Error('Authentication service unavailable.');
+                await sendPasswordResetEmail(userAuth, email);
                 return true;
             }
         };
@@ -795,13 +805,22 @@
                     <h3 class="text-base font-extrabold text-slate-900">Email Verification Required</h3>
                     <p id="account-verify-status-text" class="text-slate-600 leading-relaxed">
                         We sent a confirmation link to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong> from <strong>noreply@cmpos-95d95.firebaseapp.com</strong>.
-                        Please check your Inbox, Promotions, or Spam folder and click the confirmation link before continuing.
+                        Please check your <strong>Spam / Junk / Promotions</strong> folder and click the confirmation link before continuing.
                     </p>
+                    <div id="firebase-dispatch-diagnostic-box" class="mt-2 p-2.5 rounded-xl bg-white border border-amber-200 text-[11px] text-left text-slate-700 space-y-1">
+                        <div class="font-extrabold text-slate-900 flex items-center justify-between">
+                            <span><i class="fa-solid fa-satellite-dish text-emerald-600 mr-1"></i> Email Dispatch Status:</span>
+                            <span id="firebase-dispatch-badge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Dispatched by Firebase</span>
+                        </div>
+                        <p id="firebase-dispatch-detail" class="text-[10px] text-slate-500">
+                            Note: Gmail/Yahoo often filter default Firebase emails into <strong>Spam</strong> or <strong>All Mail</strong>, and delivery can take 1–3 minutes.
+                        </p>
+                    </div>
                 </div>
 
                 <div id="account-verify-unverified-alert" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800 font-semibold text-center">
                     <i class="fa-solid fa-circle-exclamation mr-1"></i>
-                    Your email is not verified yet. Please click the link inside your email first (check Spam/Promotions), then tap the button below.
+                    Your email is not verified yet. Please click the link inside your email first (check Spam/Junk), then tap the button below.
                 </div>
 
                 <button type="button" id="btn-verify-check-continue" onclick="confirmAccountEmailVerificationAndEnter()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2">
@@ -1494,6 +1513,21 @@
             document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
             const targetSpan = document.getElementById('account-verify-email-target');
             if (targetSpan) targetSpan.textContent = account?.email || 'your email';
+
+            const diagInfo = window.cmposCloud?.accountAuth?.lastEmailDispatchInfo;
+            const badge = document.getElementById('firebase-dispatch-badge');
+            const detail = document.getElementById('firebase-dispatch-detail');
+            if (badge && detail && diagInfo) {
+                if (diagInfo.error) {
+                    badge.className = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]';
+                    badge.textContent = 'Firebase Reject / Quota';
+                    detail.textContent = `Firebase returned: ${diagInfo.error}. Check Firebase Console -> Authentication -> Templates / Usage limits.`;
+                } else {
+                    badge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]';
+                    badge.textContent = 'Accepted by Firebase Auth';
+                    detail.textContent = `Sent to ${account?.email || 'your inbox'} from noreply@cmpos-95d95.firebaseapp.com. Please check Spam / Junk / All Mail.`;
+                }
+            }
         }
 
         async function handleAccountForgotPassword(e) {
