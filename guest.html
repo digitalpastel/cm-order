@@ -895,7 +895,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- RIDER ONBOARDING & LOCATION PIN SETUP MODAL (AFTER RIDER SIGN UP)     -->
+    <!-- RIDER ONBOARDING & LOCATION PIN SETUP MODAL                           -->
     <!-- ===================================================================== -->
     <div id="rider-setup-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-brandDark/60 backdrop-blur-xs overflow-y-auto">
         <div class="bg-white rounded-[32px] max-w-2xl w-full overflow-hidden shadow-2xl animate-view my-auto max-h-[92vh] flex flex-col">
@@ -1160,7 +1160,7 @@
         </main>
 
         <!-- ================================================================= -->
-        <!-- TAB 2: RIDER HUB (SHOWN AFTER RIDER SIGN UP / SIGN IN)            -->
+        <!-- TAB 2: RIDER HUB                                                  -->
         <!-- ================================================================= -->
         <main id="tab-content-rider" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-view">
             <div class="flex flex-wrap items-center justify-between gap-4">
@@ -1173,9 +1173,14 @@
                         <p class="text-xs text-gray-500">Manage duty status, partnered store assignments, and delivery earnings</p>
                     </div>
                 </div>
-                <button type="button" onclick="openRiderSetupModal()" class="px-5 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 shadow-sm">
-                    <i class="fa-solid fa-location-dot text-brandGreen"></i> Edit Location Pin &amp; Store Partner
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="https://digitalpastel.github.io/cm-order/rider.html" class="px-5 py-2.5 rounded-full bg-brandGreen hover:bg-brandGreenDark text-brandDark text-xs font-extrabold inline-flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-motorcycle"></i> Open Rider Portal
+                    </a>
+                    <button type="button" onclick="openRiderSetupModal()" class="px-5 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold inline-flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-location-dot text-brandGreen"></i> Edit Location Pin &amp; Store Partner
+                    </button>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -1298,7 +1303,7 @@
         </main>
 
         <!-- ================================================================= -->
-        <!-- TAB 3: CUSTOMER HUB (SHOWN AFTER CUSTOMER SIGN UP / SIGN IN)      -->
+        <!-- TAB 3: CUSTOMER HUB                                               -->
         <!-- ================================================================= -->
         <main id="tab-content-customer" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-view">
             <div class="max-w-5xl mx-auto space-y-6">
@@ -1315,6 +1320,9 @@
 
                     <!-- Filter Tracked Orders by Store & Admin Store Categories -->
                     <div class="flex flex-wrap items-center gap-2">
+                        <a href="https://digitalpastel.github.io/cm-order/regcustomer.html" class="px-4 py-2 rounded-full bg-brandDark hover:bg-black text-brandYellow text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-all">
+                            <i class="fa-solid fa-user-check"></i> Open Customer Portal
+                        </a>
                         <select id="customer-store-filter" onchange="renderCustomerHub()" class="px-3.5 py-2 rounded-full bg-white border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
                             <option value="ALL">All Registered Stores</option>
                         </select>
@@ -1411,6 +1419,8 @@
         const PORTAL_GUEST_SESSION_KEY = 'cmpos_active_guest_session';
         const CURRENT_ROLE_SESSION_KEY = 'cmpos_guest_rider_customer_session_v1';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
+        const RIDER_PORTAL_URL = 'https://digitalpastel.github.io/cm-order/rider.html';
+        const CUSTOMER_PORTAL_URL = 'https://digitalpastel.github.io/cm-order/regcustomer.html';
         const GUEST_STORE_PAGE_URL = 'https://digitalpastel.github.io/cm-order/guest/store.html';
         const REMOVED_LEGACY_SAMPLE_STORE = 'kopi & nasi lemak heritage';
 
@@ -1637,19 +1647,38 @@
             }
         }
 
+        function redirectByAccountRole(role) {
+            if (role === 'Delivery Partner') {
+                window.location.href = RIDER_PORTAL_URL;
+            } else {
+                window.location.href = CUSTOMER_PORTAL_URL;
+            }
+        }
+
         function switchGuestTab(tabName) {
-            if ((tabName === 'rider' || tabName === 'customer') && !currentUserSession.isSignedIn) {
-                openAuthModal(tabName === 'rider' ? 'Delivery Partner' : 'Customer');
+            if (tabName === 'rider') {
+                if (!currentUserSession.isSignedIn || currentUserSession.role !== 'Delivery Partner') {
+                    openAuthModal('Delivery Partner');
+                    return;
+                }
+                window.location.href = RIDER_PORTAL_URL;
                 return;
             }
+            if (tabName === 'customer') {
+                if (!currentUserSession.isSignedIn || currentUserSession.role !== 'Customer') {
+                    openAuthModal('Customer');
+                    return;
+                }
+                window.location.href = CUSTOMER_PORTAL_URL;
+                return;
+            }
+
             guestState.activeTab = tabName;
             ['stores', 'rider', 'customer'].forEach(t => {
                 const contentEl = document.getElementById(`tab-content-${t}`);
                 if (contentEl) contentEl.classList.toggle('hidden', t !== tabName);
             });
 
-            if (tabName === 'rider') window.renderRiderHub();
-            if (tabName === 'customer') window.renderCustomerHub();
             if (tabName === 'stores') window.renderGuestMerchantDirectory();
         }
 
@@ -1680,7 +1709,7 @@
             if (modal) modal.classList.add('hidden');
         }
 
-        function upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore = '', commissionNote = '' }) {
+        async function upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore = '', commissionNote = '' }) {
             const cleanUsername = String(username || '').trim().replace(/^@+/, '');
             const cleanEmail = String(email || '').trim().toLowerCase();
 
@@ -1727,27 +1756,40 @@
             } catch (_) {}
 
             updateHeaderSessionUI();
-            saveState();
+            window.persistLocalCacheOnly();
+            if (window.cmposCloud && typeof window.cmposCloud.save === 'function') {
+                try {
+                    await Promise.race([
+                        window.cmposCloud.save(),
+                        new Promise(resolve => setTimeout(resolve, 1200))
+                    ]);
+                } catch (_) {}
+            }
             return record;
         }
 
-        function handleDesktopSignUp(event) {
+        async function handleDesktopSignUp(event) {
             event.preventDefault();
             const role = document.getElementById('modal-signup-role')?.value || 'Delivery Partner';
             const username = document.getElementById('modal-username')?.value || '';
             const email = document.getElementById('modal-email')?.value || '';
             const password = document.getElementById('modal-password')?.value || '';
 
-            upsertAccountWithoutDuplicates({ role, username, email, password });
+            const submitBtn = event.target?.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Creating Account & Redirecting...';
+            }
+
+            await upsertAccountWithoutDuplicates({ role, username, email, password });
             closeAuthModal();
 
             if (role === 'Delivery Partner') {
-                showToast(`Welcome @${username.replace(/^@+/, '')}! Complete your COD Rider & Location Pin setup.`);
-                switchGuestTab('rider');
-                openRiderSetupModal();
+                showToast(`Welcome @${username.replace(/^@+/, '')}! Redirecting to Rider Portal...`);
+                window.location.href = RIDER_PORTAL_URL;
             } else {
-                showToast(`Welcome @${username.replace(/^@+/, '')}! Signed in as Customer.`);
-                switchGuestTab('customer');
+                showToast(`Welcome @${username.replace(/^@+/, '')}! Redirecting to Customer Portal...`);
+                window.location.href = CUSTOMER_PORTAL_URL;
             }
         }
 
@@ -1756,11 +1798,7 @@
                 openAuthModal();
                 return;
             }
-            if (currentUserSession.role === 'Delivery Partner') {
-                switchGuestTab('rider');
-            } else {
-                switchGuestTab('customer');
-            }
+            redirectByAccountRole(currentUserSession.role);
         }
 
         function toggleInlineRiderFields(roleVal) {
@@ -1768,7 +1806,7 @@
             if (box) box.classList.toggle('hidden', roleVal !== 'Delivery Partner');
         }
 
-        function handleInlineRiderSignUp(event) {
+        async function handleInlineRiderSignUp(event) {
             event.preventDefault();
             const role = document.getElementById('inline-role')?.value || 'Delivery Partner';
             const username = document.getElementById('inline-username')?.value || '';
@@ -1777,15 +1815,20 @@
             const partnerStore = document.getElementById('inline-partner-store')?.value || '';
             const commissionNote = document.getElementById('inline-commission')?.value || '';
 
-            upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore, commissionNote });
+            const submitBtn = event.target?.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Saving & Redirecting...';
+            }
+
+            await upsertAccountWithoutDuplicates({ role, username, email, password, partnerStore, commissionNote });
 
             if (role === 'Delivery Partner') {
-                showToast(`Rider account @${username} saved & signed in!`);
-                window.renderRiderHub();
-                openRiderSetupModal();
+                showToast(`Rider account @${username.replace(/^@+/, '')} saved! Redirecting to Rider Portal...`);
+                window.location.href = RIDER_PORTAL_URL;
             } else {
-                showToast(`Customer account @${username} saved & signed in!`);
-                switchGuestTab('customer');
+                showToast(`Customer account @${username.replace(/^@+/, '')} saved! Redirecting to Customer Portal...`);
+                window.location.href = CUSTOMER_PORTAL_URL;
             }
         }
 
@@ -1797,8 +1840,8 @@
                 if (openHubBtn) openHubBtn.classList.remove('hidden');
                 if (openHubLabel) {
                     openHubLabel.textContent = currentUserSession.role === 'Delivery Partner'
-                        ? `Rider Hub (@${currentUserSession.username})`
-                        : `Customer Hub (@${currentUserSession.username})`;
+                        ? `Rider Portal (@${currentUserSession.username})`
+                        : `Customer Portal (@${currentUserSession.username})`;
                 }
             } else if (openHubBtn) {
                 openHubBtn.classList.add('hidden');
@@ -2138,8 +2181,7 @@
             updateHeaderSessionUI();
             saveState();
             closeRiderSetupModal();
-            window.renderRiderHub();
-            showToast(`COD Rider profile saved${partnerStore ? ' & partnered with ' + partnerStore : ''}!`);
+            window.location.href = RIDER_PORTAL_URL;
         }
 
         function toggleRiderStatus() {
