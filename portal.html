@@ -115,6 +115,7 @@
             signInWithEmailAndPassword,
             sendEmailVerification,
             sendPasswordResetEmail,
+            signOut,
             reload
         } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
         import {
@@ -478,20 +479,31 @@
         })();
 
         window.cmposCloud.accountAuth = {
+            // 1. Register user in Firebase Auth and strictly send verification email
             registerWithEmailVerification: async function (email, password) {
                 const ok = await window.cmposCloud.initPromise;
-                if (!ok || !auth) throw new Error('Authentication service unavailable.');
+                if (!ok || !auth) throw new Error('Authentication service unavailable. Please check your internet connection.');
                 let cred;
                 try {
                     cred = await createUserWithEmailAndPassword(auth, email, password);
                 } catch (err) {
                     if (err?.code === 'auth/email-already-in-use') {
-                        cred = await signInWithEmailAndPassword(auth, email, password);
+                        // Sign in to check if that existing Firebase Auth user is still unverified
+                        try {
+                            cred = await signInWithEmailAndPassword(auth, email, password);
+                        } catch (signInErr) {
+                            throw new Error('This email is already registered with a different password. Please Sign In or reset your password.');
+                        }
+                    } else if (err?.code === 'auth/weak-password') {
+                        throw new Error('Password must be at least 6 characters long.');
+                    } else if (err?.code === 'auth/invalid-email') {
+                        throw new Error('Please enter a valid email address.');
                     } else {
                         throw err;
                     }
                 }
                 lastAccountUser = cred.user;
+                await reload(cred.user);
                 if (!cred.user.emailVerified) {
                     try {
                         await sendEmailVerification(cred.user, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
@@ -501,38 +513,32 @@
                 }
                 return cred.user;
             },
+
+            // 2. Sign in strictly with Firebase Auth (NO auto-create fallback) and reload verification status
             signInWithEmailAccount: async function (email, password) {
                 const ok = await window.cmposCloud.initPromise;
-                if (!ok || !auth) throw new Error('Authentication service unavailable.');
-                let cred;
-                try {
-                    cred = await signInWithEmailAndPassword(auth, email, password);
-                } catch (err) {
-                    if (err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential') {
-                        try {
-                            cred = await createUserWithEmailAndPassword(auth, email, password);
-                        } catch (createErr) {
-                            throw err;
-                        }
-                    } else {
-                        throw err;
-                    }
-                }
+                if (!ok || !auth) throw new Error('Authentication service unavailable. Please check your internet connection.');
+                const cred = await signInWithEmailAndPassword(auth, email, password);
                 lastAccountUser = cred.user;
                 await reload(cred.user);
                 return cred.user;
             },
+
+            // 3. Resend email verification link
             resendVerification: async function () {
                 await window.cmposCloud.initPromise;
                 const targetUser = lastAccountUser || auth?.currentUser;
-                if (targetUser && !targetUser.isAnonymous) {
-                    try {
-                        await sendEmailVerification(targetUser, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
-                    } catch (_) {
-                        await sendEmailVerification(targetUser);
-                    }
+                if (!targetUser || targetUser.isAnonymous) {
+                    throw new Error('No pending email session found. Please sign in with your email and password to resend.');
+                }
+                try {
+                    await sendEmailVerification(targetUser, { url: FIREBASE_AUTH_CONTINUE_URL, handleCodeInApp: false });
+                } catch (_) {
+                    await sendEmailVerification(targetUser);
                 }
             },
+
+            // 4. Reload Firebase user profile and check live emailVerified flag
             checkVerifiedStatus: async function () {
                 await window.cmposCloud.initPromise;
                 const targetUser = lastAccountUser || auth?.currentUser;
@@ -542,6 +548,18 @@
                 }
                 return false;
             },
+
+            // 5. Sign out unverified Firebase Auth user so anonymous cloud sync works cleanly
+            signOutCurrentUser: async function () {
+                try {
+                    if (auth && auth.currentUser && !auth.currentUser.isAnonymous) {
+                        await signOut(auth);
+                        await signInAnonymously(auth);
+                    }
+                } catch (_) {}
+            },
+
+            // 6. Send password reset email
             sendResetPasswordEmail: async function (email) {
                 const ok = await window.cmposCloud.initPromise;
                 if (!ok || !auth) throw new Error('Authentication service unavailable.');
@@ -772,16 +790,21 @@
                     <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl">
                         <i class="fa-solid fa-envelope-circle-check"></i>
                     </div>
-                    <h3 class="text-base font-extrabold text-slate-900">Check Your Email &amp; Click the Confirmation Link</h3>
+                    <h3 class="text-base font-extrabold text-slate-900">Email Verification Required</h3>
                     <p id="account-verify-status-text" class="text-slate-600 leading-relaxed">
                         We sent a confirmation link to <strong id="account-verify-email-target" class="text-emerald-800">your email</strong>.
-                        Please check your inbox, promotions, or spam folder and click the confirmation link in your email. After verifying, you can sign in via the Admin/Rider/Staff Portal.
+                        You must open your inbox, promotions, or spam folder and click the confirmation link before you can access your dashboard.
                     </p>
                 </div>
 
-                <button type="button" onclick="confirmAccountEmailVerificationAndEnter()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2">
+                <div id="account-verify-unverified-alert" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800 font-semibold text-center">
+                    <i class="fa-solid fa-circle-exclamation mr-1"></i>
+                    Your email is not verified yet. Please click the link inside your email first, then tap the button below.
+                </div>
+
+                <button type="button" id="btn-verify-check-continue" onclick="confirmAccountEmailVerificationAndEnter()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2">
                     <i class="fa-solid fa-check-double"></i>
-                    <span>I Have Clicked the Link in My Email — Continue</span>
+                    <span>I Have Clicked the Link in My Email — Verify &amp; Continue</span>
                 </button>
 
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -789,7 +812,7 @@
                         <i class="fa-solid fa-paper-plane mr-1"></i> Resend Confirmation Link
                     </button>
                     <button type="button" onclick="backFromAccountVerificationToSignIn()" class="text-slate-500 hover:text-slate-800 font-semibold">
-                        Sign In at Admin/Rider/Staff Portal
+                        Back to Sign In
                     </button>
                 </div>
             </div>
@@ -1010,16 +1033,16 @@
                 </div>
 
                 <div>
-                    <label for="signup-password" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password *</label>
+                    <label for="signup-password" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Password * (Min. 6 characters)</label>
                     <div class="relative">
-                        <input type="password" id="signup-password" name="cmpos_signup_pass" value="" required autocomplete="new-password" placeholder="Create a strong password" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
+                        <input type="password" id="signup-password" name="cmpos_signup_pass" value="" minlength="6" required autocomplete="new-password" placeholder="Create a strong password" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-semibold">
                         <button type="button" onclick="togglePasswordVisibility('signup-password', this)" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
                             <i class="fa-solid fa-eye"></i>
                         </button>
                     </div>
                 </div>
 
-                <button type="submit" data-i18n="completeReg" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all">Complete Registration</button>
+                <button type="submit" id="signup-submit-btn" data-i18n="completeReg" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md transition-all">Complete Registration</button>
             </form>
         </div>
     </div>
@@ -1171,6 +1194,8 @@
                 jobRole: 'Restaurant Owner',
                 merchantTypes: ['Physical Merchant', 'Online Shop'],
                 serviceModes: ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'],
+                isDemoAccount: true,
+                emailVerified: true,
                 deleted: false
             },
             {
@@ -1181,6 +1206,8 @@
                 businessName: 'Kilat Express Rider (KL/Selangor)',
                 codCompanyName: 'Kilat Express Rider (KL/Selangor)',
                 codRate: 8.00,
+                isDemoAccount: true,
+                emailVerified: true,
                 deleted: false
             }
         ];
@@ -1282,7 +1309,7 @@
                 toast.style.transform = 'translateY(-6px)';
                 toast.style.transition = 'all 0.2s ease';
                 setTimeout(() => toast.remove(), 220);
-            }, 3200);
+            }, 3400);
         }
 
         function showView(viewId) {
@@ -1440,6 +1467,7 @@
             document.getElementById('form-signup')?.classList.toggle('hidden', isSignIn);
             document.getElementById('account-forgot-password-panel')?.classList.add('hidden');
             document.getElementById('account-email-verification-panel')?.classList.add('hidden');
+            document.getElementById('account-verify-unverified-alert')?.classList.add('hidden');
 
             const tabSignIn = document.getElementById('tab-signin');
             const tabSignUp = document.getElementById('tab-signup');
@@ -1458,6 +1486,17 @@
             document.getElementById('form-signup')?.classList.add('hidden');
             document.getElementById('account-email-verification-panel')?.classList.add('hidden');
             document.getElementById('account-forgot-password-panel')?.classList.remove('hidden');
+        }
+
+        function showVerificationRequiredScreen(account) {
+            pendingVerificationAccount = account;
+            document.getElementById('form-signin')?.classList.add('hidden');
+            document.getElementById('form-signup')?.classList.add('hidden');
+            document.getElementById('account-forgot-password-panel')?.classList.add('hidden');
+            document.getElementById('account-verify-unverified-alert')?.classList.add('hidden');
+            document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
+            const targetSpan = document.getElementById('account-verify-email-target');
+            if (targetSpan) targetSpan.textContent = account?.email || 'your email';
         }
 
         async function handleAccountForgotPassword(e) {
@@ -1486,139 +1525,165 @@
             const username = document.getElementById('signup-username').value.trim();
             const password = document.getElementById('signup-password').value;
 
+            if (password.length < 6) {
+                showToast('Password must be at least 6 characters.', 'error');
+                return;
+            }
+
             if (window.state.admins.some(a => (a.username || '').toLowerCase() === username.toLowerCase())) {
                 showToast('Username is already taken. Choose another.', 'error');
                 return;
             }
 
-            let businessName = document.getElementById('signup-business')?.value.trim() || `${username}'s Store`;
-            let newAccount = {
-                username,
-                email,
-                password,
-                accessLevel: signupSelectedAccessLevel,
-                deleted: false,
-                createdAt: new Date().toISOString()
-            };
-
-            if (signupSelectedAccessLevel === 'COD_PARTNER' || signupSelectedAccessLevel === 'RIDER') {
-                const company = document.getElementById('signup-cod-company').value.trim() || `${username} Rider Express`;
-                const rate = parseFloat(document.getElementById('signup-cod-rate').value) || 8.00;
-                newAccount.accessLevel = 'COD_PARTNER';
-                newAccount.role = 'RIDER';
-                newAccount.businessName = company;
-                newAccount.codCompanyName = company;
-                newAccount.codRate = rate;
-            } else if (signupSelectedAccessLevel === 'STAFF') {
-                const workAt = document.getElementById('signup-work-at-select')?.value || getAllPublicMerchantStores()[0] || 'Kopi & Nasi Lemak Heritage';
-                newAccount.businessName = workAt;
-                newAccount.workAt = workAt;
-            } else if (signupSelectedAccessLevel === 'CUSTOMER') {
-                newAccount.businessName = '';
-            } else {
-                // Collect Business Address, City, State & Postal Code
-                const businessAddress = document.getElementById('signup-business-address')?.value.trim() || '';
-                const businessCity = document.getElementById('signup-business-city')?.value.trim() || '';
-                const businessState = document.getElementById('signup-business-state')?.value.trim() || '';
-                const businessPostal = document.getElementById('signup-business-postal')?.value.trim() || '';
-
-                const fullFormattedAddress = [businessAddress, businessPostal, businessCity, businessState]
-                    .filter(Boolean)
-                    .join(', ');
-
-                const industry = document.getElementById('signup-industry')?.value || 'Business & Information';
-                const industryName = document.getElementById('signup-industry-name')?.value.trim() || 'Store';
-                const roleVal = document.getElementById('signup-job-role')?.value || 'Ownership';
-                const customRole = document.getElementById('signup-other-role-input')?.value.trim();
-                const merchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(c => c.value);
-
-                // Deduplicate selected Customer Order / Service Modes
-                const rawCheckedModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(c => c.value);
-                const otherChecked = document.getElementById('signup-service-mode-other-cb')?.checked;
-                const customMode = document.getElementById('signup-custom-service-mode')?.value.trim();
-
-                const modeSet = new Set();
-                const normalizedSeen = new Set();
-                rawCheckedModes.forEach(m => {
-                    if (m === 'Other') return;
-                    const norm = m.toLowerCase().replace(/\s+/g, '');
-                    if (!normalizedSeen.has(norm)) {
-                        normalizedSeen.add(norm);
-                        modeSet.add(m);
-                    }
-                });
-
-                if (otherChecked) {
-                    if (customMode) {
-                        customMode.split(',').map(s => s.trim()).filter(Boolean).forEach(entry => {
-                            const norm = entry.toLowerCase().replace(/\s+/g, '');
-                            if (!normalizedSeen.has(norm)) {
-                                normalizedSeen.add(norm);
-                                modeSet.add(entry);
-                            }
-                        });
-                    } else if (!normalizedSeen.has('other')) {
-                        normalizedSeen.add('other');
-                        modeSet.add('Other');
-                    }
-                }
-
-                const finalServiceModes = modeSet.size
-                    ? Array.from(modeSet)
-                    : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
-
-                newAccount = {
-                    ...newAccount,
-                    businessName,
-                    ownedStores: [businessName],
-                    businessAddress,
-                    businessCity,
-                    businessState,
-                    businessPostal,
-                    industry,
-                    industryName,
-                    jobRole: roleVal === 'Other' && customRole ? customRole : roleVal,
-                    merchantTypes: merchantTypes.length ? merchantTypes : ['Physical Merchant'],
-                    serviceModes: finalServiceModes
-                };
-
-                if (!window.state.storeProfiles[businessName]) {
-                    window.state.storeProfiles[businessName] = {
-                        bio: `${industryName} (${industry})`,
-                        address: fullFormattedAddress,
-                        streetAddress: businessAddress,
-                        city: businessCity,
-                        state: businessState,
-                        postalCode: businessPostal,
-                        contact: email,
-                        website: '',
-                        instagram: '',
-                        tiktok: '',
-                        facebook: '',
-                        whatsapp: ''
-                    };
-                }
+            if (window.state.admins.some(a => (a.email || '').toLowerCase() === email.toLowerCase())) {
+                showToast('Email address is already registered. Please Sign In instead.', 'error');
+                return;
             }
 
-            window.state.admins.push(newAccount);
-            saveState();
+            const submitBtn = document.getElementById('signup-submit-btn');
+            const origBtnText = submitBtn?.textContent || 'Complete Registration';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Sending Verification Email...';
+            }
 
             try {
-                if (window.cmposCloud?.accountAuth) {
-                    const user = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
-                    if (user && !user.emailVerified) {
-                        pendingVerificationAccount = newAccount;
-                        document.getElementById('form-signup')?.classList.add('hidden');
-                        document.getElementById('account-email-verification-panel')?.classList.remove('hidden');
-                        const targetSpan = document.getElementById('account-verify-email-target');
-                        if (targetSpan) targetSpan.textContent = email;
-                        showToast('Confirmation link sent to your email! Please verify to sign in.', 'success');
-                        return;
+                if (!window.cmposCloud?.accountAuth) {
+                    throw new Error('Firebase Authentication is not ready. Please refresh and try again.');
+                }
+
+                // Step 1: Strictly create user in Firebase Auth and dispatch confirmation link
+                const firebaseUser = await window.cmposCloud.accountAuth.registerWithEmailVerification(email, password);
+
+                // Step 2: Build profile record with live emailVerified status
+                let businessName = document.getElementById('signup-business')?.value.trim() || `${username}'s Store`;
+                let newAccount = {
+                    uid: firebaseUser.uid,
+                    username,
+                    email,
+                    password,
+                    accessLevel: signupSelectedAccessLevel,
+                    emailVerified: Boolean(firebaseUser.emailVerified),
+                    deleted: false,
+                    createdAt: new Date().toISOString()
+                };
+
+                if (signupSelectedAccessLevel === 'COD_PARTNER' || signupSelectedAccessLevel === 'RIDER') {
+                    const company = document.getElementById('signup-cod-company').value.trim() || `${username} Rider Express`;
+                    const rate = parseFloat(document.getElementById('signup-cod-rate').value) || 8.00;
+                    newAccount.accessLevel = 'COD_PARTNER';
+                    newAccount.role = 'RIDER';
+                    newAccount.businessName = company;
+                    newAccount.codCompanyName = company;
+                    newAccount.codRate = rate;
+                } else if (signupSelectedAccessLevel === 'STAFF') {
+                    const workAt = document.getElementById('signup-work-at-select')?.value || getAllPublicMerchantStores()[0] || 'Kopi & Nasi Lemak Heritage';
+                    newAccount.businessName = workAt;
+                    newAccount.workAt = workAt;
+                } else if (signupSelectedAccessLevel === 'CUSTOMER') {
+                    newAccount.businessName = '';
+                } else {
+                    const businessAddress = document.getElementById('signup-business-address')?.value.trim() || '';
+                    const businessCity = document.getElementById('signup-business-city')?.value.trim() || '';
+                    const businessState = document.getElementById('signup-business-state')?.value.trim() || '';
+                    const businessPostal = document.getElementById('signup-business-postal')?.value.trim() || '';
+
+                    const fullFormattedAddress = [businessAddress, businessPostal, businessCity, businessState]
+                        .filter(Boolean)
+                        .join(', ');
+
+                    const industry = document.getElementById('signup-industry')?.value || 'Business & Information';
+                    const industryName = document.getElementById('signup-industry-name')?.value.trim() || 'Store';
+                    const roleVal = document.getElementById('signup-job-role')?.value || 'Ownership';
+                    const customRole = document.getElementById('signup-other-role-input')?.value.trim();
+                    const merchantTypes = Array.from(document.querySelectorAll('input[name="signup-merchant-types"]:checked')).map(c => c.value);
+
+                    const rawCheckedModes = Array.from(document.querySelectorAll('input[name="signup-service-modes"]:checked')).map(c => c.value);
+                    const otherChecked = document.getElementById('signup-service-mode-other-cb')?.checked;
+                    const customMode = document.getElementById('signup-custom-service-mode')?.value.trim();
+
+                    const modeSet = new Set();
+                    const normalizedSeen = new Set();
+                    rawCheckedModes.forEach(m => {
+                        if (m === 'Other') return;
+                        const norm = m.toLowerCase().replace(/\s+/g, '');
+                        if (!normalizedSeen.has(norm)) {
+                            normalizedSeen.add(norm);
+                            modeSet.add(m);
+                        }
+                    });
+
+                    if (otherChecked) {
+                        if (customMode) {
+                            customMode.split(',').map(s => s.trim()).filter(Boolean).forEach(entry => {
+                                const norm = entry.toLowerCase().replace(/\s+/g, '');
+                                if (!normalizedSeen.has(norm)) {
+                                    normalizedSeen.add(norm);
+                                    modeSet.add(entry);
+                                }
+                            });
+                        } else if (!normalizedSeen.has('other')) {
+                            normalizedSeen.add('other');
+                            modeSet.add('Other');
+                        }
+                    }
+
+                    const finalServiceModes = modeSet.size
+                        ? Array.from(modeSet)
+                        : ['Dine In', 'Take Away', 'COD Delivery', 'Online Ordering'];
+
+                    newAccount = {
+                        ...newAccount,
+                        businessName,
+                        ownedStores: [businessName],
+                        businessAddress,
+                        businessCity,
+                        businessState,
+                        businessPostal,
+                        industry,
+                        industryName,
+                        jobRole: roleVal === 'Other' && customRole ? customRole : roleVal,
+                        merchantTypes: merchantTypes.length ? merchantTypes : ['Physical Merchant'],
+                        serviceModes: finalServiceModes
+                    };
+
+                    if (!window.state.storeProfiles[businessName]) {
+                        window.state.storeProfiles[businessName] = {
+                            bio: `${industryName} (${industry})`,
+                            address: fullFormattedAddress,
+                            streetAddress: businessAddress,
+                            city: businessCity,
+                            state: businessState,
+                            postalCode: businessPostal,
+                            contact: email,
+                            website: '',
+                            instagram: '',
+                            tiktok: '',
+                            facebook: '',
+                            whatsapp: ''
+                        };
                     }
                 }
-            } catch (_) {}
 
-            await completeLoginIntoDashboard(newAccount);
+                window.state.admins.push(newAccount);
+                saveState();
+
+                // Step 3: Gate entry until email is verified
+                if (!firebaseUser.emailVerified) {
+                    showVerificationRequiredScreen(newAccount);
+                    showToast('Confirmation link sent! Check your email and click the link before signing in.', 'success');
+                    return;
+                }
+
+                await completeLoginIntoDashboard(newAccount);
+            } catch (err) {
+                showToast(err?.message || 'Registration failed. Please check your email and password.', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = origBtnText;
+                }
+            }
         }
 
         async function handleAdminSignIn(e) {
@@ -1626,64 +1691,154 @@
             const identifier = document.getElementById('signin-username').value.trim();
             const password = document.getElementById('signin-password').value;
 
-            let matched = window.state.admins.find(a =>
-                ((a.username || '').toLowerCase() === identifier.toLowerCase() ||
-                 (a.email || '').toLowerCase() === identifier.toLowerCase()) &&
-                a.password === password
-            );
+            const signInBtn = document.getElementById('signin-submit-btn');
+            if (signInBtn) signInBtn.disabled = true;
 
-            if (!matched && window.cmposCloud?.lookupRemoteAccount) {
-                const remote = await window.cmposCloud.lookupRemoteAccount(identifier);
-                if (remote && remote.password === password) matched = remote;
+            try {
+                let matched = window.state.admins.find(a =>
+                    ((a.username || '').toLowerCase() === identifier.toLowerCase() ||
+                     (a.email || '').toLowerCase() === identifier.toLowerCase()) &&
+                    a.password === password
+                );
+
+                if (!matched && window.cmposCloud?.lookupRemoteAccount) {
+                    const remote = await window.cmposCloud.lookupRemoteAccount(identifier);
+                    if (remote && remote.password === password) matched = remote;
+                }
+
+                // Determine email to authenticate against Firebase Auth
+                const targetEmail = matched?.email || (identifier.includes('@') ? identifier : '');
+                if (!targetEmail) {
+                    showToast('Invalid username/email or password.', 'error');
+                    return;
+                }
+
+                // Allow built-in demo accounts to sign in without real inbox verification
+                if (matched?.isDemoAccount) {
+                    await completeLoginIntoDashboard(matched);
+                    return;
+                }
+
+                // Authenticate against Firebase Auth & reload live emailVerified flag
+                if (!window.cmposCloud?.accountAuth) {
+                    showToast('Authentication service unavailable. Please refresh.', 'error');
+                    return;
+                }
+
+                let firebaseUser;
+                try {
+                    firebaseUser = await window.cmposCloud.accountAuth.signInWithEmailAccount(targetEmail, password);
+                } catch (authErr) {
+                    if (authErr?.code === 'auth/invalid-credential' || authErr?.code === 'auth/wrong-password' || authErr?.code === 'auth/user-not-found') {
+                        showToast('Invalid email/username or password.', 'error');
+                    } else if (authErr?.code === 'auth/too-many-requests') {
+                        showToast('Too many failed attempts. Please try again later or reset your password.', 'error');
+                    } else {
+                        showToast(authErr?.message || 'Sign in failed.', 'error');
+                    }
+                    return;
+                }
+
+                // If account exists in Firebase Auth but wasn't cached locally yet, create minimal profile record
+                if (!matched) {
+                    matched = {
+                        uid: firebaseUser.uid,
+                        username: targetEmail.split('@')[0],
+                        email: targetEmail,
+                        password,
+                        accessLevel: 'ADMIN',
+                        businessName: `${targetEmail.split('@')[0]}'s Store`,
+                        ownedStores: [`${targetEmail.split('@')[0]}'s Store`],
+                        emailVerified: Boolean(firebaseUser.emailVerified),
+                        deleted: false
+                    };
+                    window.state.admins.push(matched);
+                }
+
+                // STRICT GATE: Block sign-in if emailVerified is false
+                if (!firebaseUser.emailVerified) {
+                    matched.emailVerified = false;
+                    saveState();
+                    // Resend verification link automatically if user tries signing in unverified
+                    try { await window.cmposCloud.accountAuth.resendVerification(); } catch (_) {}
+                    showVerificationRequiredScreen(matched);
+                    showToast('Email not verified yet! Please click the confirmation link sent to your email.', 'warning');
+                    return;
+                }
+
+                // Mark verified and proceed
+                matched.emailVerified = true;
+                saveState();
+
+                if (matched.deleted) {
+                    pendingRestoreAccount = matched;
+                    const label = document.getElementById('restore-account-name-label');
+                    if (label) label.textContent = matched.businessName || matched.username;
+                    document.getElementById('modal-confirm-restore-account')?.classList.remove('hidden');
+                    return;
+                }
+
+                await completeLoginIntoDashboard(matched);
+            } finally {
+                if (signInBtn) signInBtn.disabled = false;
             }
-
-            if (!matched) {
-                showToast('Invalid username/email or password.', 'error');
-                return;
-            }
-
-            if (matched.deleted) {
-                pendingRestoreAccount = matched;
-                const label = document.getElementById('restore-account-name-label');
-                if (label) label.textContent = matched.businessName || matched.username;
-                document.getElementById('modal-confirm-restore-account')?.classList.remove('hidden');
-                return;
-            }
-
-            await completeLoginIntoDashboard(matched);
         }
 
         async function confirmAccountEmailVerificationAndEnter() {
-            if (!pendingVerificationAccount) {
-                switchAuthTab('signin');
-                return;
-            }
+            const alertBox = document.getElementById('account-verify-unverified-alert');
+            const btn = document.getElementById('btn-verify-check-continue');
+            if (btn) btn.disabled = true;
+
             try {
-                if (window.cmposCloud?.accountAuth) {
-                    const verified = await window.cmposCloud.accountAuth.checkVerifiedStatus();
-                    if (!verified) {
-                        showToast('Email link not clicked yet — proceeding to your dashboard.', 'warning');
-                    }
+                if (!window.cmposCloud?.accountAuth) {
+                    showToast('Authentication service unavailable.', 'error');
+                    return;
                 }
-            } catch (_) {}
-            const acc = pendingVerificationAccount;
-            pendingVerificationAccount = null;
-            await completeLoginIntoDashboard(acc);
+
+                const verified = await window.cmposCloud.accountAuth.checkVerifiedStatus();
+                if (!verified) {
+                    alertBox?.classList.remove('hidden');
+                    showToast('Email still not verified. Please click the link in your email first!', 'error');
+                    return;
+                }
+
+                alertBox?.classList.add('hidden');
+                if (!pendingVerificationAccount) {
+                    showToast('Email verified! You can now Sign In.', 'success');
+                    switchAuthTab('signin');
+                    return;
+                }
+
+                const acc = pendingVerificationAccount;
+                acc.emailVerified = true;
+                pendingVerificationAccount = null;
+                saveState();
+
+                showToast('Email verified! Entering your dashboard...', 'success');
+                await completeLoginIntoDashboard(acc);
+            } catch (err) {
+                showToast(err?.message || 'Could not verify status. Please try again.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         async function resendAccountEmailVerification() {
             try {
                 if (window.cmposCloud?.accountAuth) {
                     await window.cmposCloud.accountAuth.resendVerification();
-                    showToast('Confirmation link resent! Check Inbox or Spam.', 'success');
+                    showToast('Confirmation link resent! Check Inbox, Promotions, or Spam.', 'success');
                 }
             } catch (err) {
                 showToast(err.message || 'Could not resend email.', 'error');
             }
         }
 
-        function backFromAccountVerificationToSignIn() {
+        async function backFromAccountVerificationToSignIn() {
             pendingVerificationAccount = null;
+            if (window.cmposCloud?.accountAuth?.signOutCurrentUser) {
+                await window.cmposCloud.accountAuth.signOutCurrentUser();
+            }
             switchAuthTab('signin');
         }
 
@@ -1699,7 +1854,6 @@
                 ? account.ownedStores
                 : (storeName ? [storeName] : []);
 
-            // Ensure account-level store assets are hydrated into window.state
             if (storeName) {
                 if (account?.storeLogo && !window.state.storeLogos[storeName]) {
                     window.state.storeLogos[storeName] = account.storeLogo;
