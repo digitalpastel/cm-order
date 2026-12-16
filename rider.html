@@ -53,7 +53,7 @@
         }
     </style>
 
-    <!-- Firebase SDK v11.6.1 (Synced with portal.html) -->
+    <!-- Firebase SDK v11.6.1 (Synced with portal.html & guest.html) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -85,7 +85,6 @@
                     try { await signInAnonymously(auth); } catch (_) {}
                 }
 
-                const cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 const usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
 
                 window.riderCloud.pullLatestPortalData = async function () {
@@ -104,7 +103,7 @@
                     }
                 };
 
-                window.riderCloud.syncRiderAccount = async function (portalAdminRecord, allPortalAdmins) {
+                window.riderCloud.syncRiderAccount = async function (portalAdminRecord) {
                     try {
                         if (!auth.currentUser) {
                             try { await signInAnonymously(auth); } catch (_) {}
@@ -117,18 +116,17 @@
                             const docKey = `rider_${portalAdminRecord.username || portalAdminRecord.email || 'partner'}_${portalAdminRecord.codCompanyName || Date.now()}`
                                 .toLowerCase()
                                 .replace(/[^a-z0-9@._-]/g, '_');
-                            await setDoc(doc(usersCollectionRef, docKey), {
+                            const cleanRiderPayload = {
                                 ...portalAdminRecord,
                                 accessLevel: 'COD_PARTNER',
                                 role: 'RIDER',
+                                isRiderOnly: true,
+                                redirectTarget: 'rider.html',
                                 syncedAt: Date.now()
-                            }, { merge: true });
-                        }
-                        if (Array.isArray(allPortalAdmins)) {
-                            await setDoc(cloudDocRef, {
-                                admins: allPortalAdmins,
-                                updatedAt: Date.now()
-                            }, { merge: true });
+                            };
+                            delete cleanRiderPayload.businessName;
+                            delete cleanRiderPayload.ownedStores;
+                            await setDoc(doc(usersCollectionRef, docKey), cleanRiderPayload, { merge: true });
                         }
                     } catch (err) {
                         console.warn('Rider cloud sync notice:', err);
@@ -145,7 +143,7 @@
 </head>
 <body class="bg-brandSurface text-brandDark font-sans min-h-screen flex flex-col antialiased selection:bg-brandGreen selection:text-white">
 
-    <!-- Toast Notification Container (Replaces alert()) -->
+    <!-- Toast Notification Container -->
     <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
     <!-- Top Navigation Bar -->
@@ -157,7 +155,7 @@
                 </div>
                 <div>
                     <span class="font-black text-sm sm:text-base tracking-tight text-brandDark block leading-none">CM-ORDER</span>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-brandGreen">Rider Portal</span>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-brandGreen">Rider Portal &bull; Direct Hub</span>
                 </div>
             </div>
 
@@ -189,15 +187,23 @@
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3">
                 <a href="https://digitalpastel.github.io/cm-order/guest.html" class="px-4 py-2 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors">
-                    <i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Stores
+                    <i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Guest Storefront
                 </a>
                 <div>
-                    <h1 class="text-xl sm:text-2xl font-black text-brandDark">COD Delivery Rider Hub</h1>
-                    <p class="text-xs text-gray-500">Manage duty status, partnered store assignments, and delivery earnings</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="text-xl sm:text-2xl font-black text-brandDark">COD Delivery Rider Hub</h1>
+                        <span id="rider-signin-origin-pill" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">
+                            <i class="fa-solid fa-shield-halved mr-1"></i>Rider-Only Direct Access
+                        </span>
+                    </div>
+                    <p class="text-xs text-gray-500">Rider accounts signed in from Portal or Guest Hub route directly here (never Store Admin Home)</p>
                 </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" onclick="openRiderSwitchSignInModal()" class="px-4 py-2.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold inline-flex items-center gap-2 shadow-2xs transition-colors" title="Sign in as a Rider from Portal or Guest account">
+                    <i class="fa-solid fa-id-badge"></i> Rider Sign In / Switch
+                </button>
                 <button type="button" onclick="openRiderDirection()" class="px-4 py-2.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold inline-flex items-center gap-2 shadow-2xs transition-colors" title="Optional navigation directions">
                     <i class="fa-solid fa-diamond-turn-right"></i> Get Direction
                 </button>
@@ -493,7 +499,7 @@
                     </div>
                     <div>
                         <h3 class="text-lg font-black text-brandDark">Rider Account Settings</h3>
-                        <p class="text-xs text-gray-500">Synced with your portal.html registration profile</p>
+                        <p class="text-xs text-gray-500">Synced with your portal.html &amp; guest.html rider profile</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeAccountSettingsModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">
@@ -504,11 +510,11 @@
             <!-- Edit Account Form -->
             <form id="edit-account-form" novalidate onsubmit="handleEditAccountSubmit(event)" class="mt-5 space-y-4">
                 <div>
-                    <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Username (Portal Login)</label>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Username (Portal &amp; Guest Login)</label>
                     <input id="edit-username" type="text" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-brandDark mb-1.5">Email Address (Portal Login)</label>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Email Address (Portal &amp; Guest Login)</label>
                     <input id="edit-email" type="email" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -553,7 +559,6 @@
                         </div>
                     </div>
 
-                    <!-- Optional Get Direction Button after filling Business Address -->
                     <div class="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-blue-200/80">
                         <span class="text-[11px] text-blue-900/80">Optional navigation for rider or customer:</span>
                         <button type="button" onclick="openDirectionFromSettingsAddress()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-colors">
@@ -694,13 +699,67 @@
         </div>
     </div>
 
+    <!-- MODAL 3: Direct Rider Sign-In (Portal & Guest Rider Verification -> Stays on rider.html, never home.html) -->
+    <div id="rider-signin-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-[32px] max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 animate-view max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-brandDark text-brandGreen flex items-center justify-center">
+                        <i class="fa-solid fa-motorcycle"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-brandDark">Rider Direct Sign In</h3>
+                        <p class="text-xs text-gray-500">From Portal.html or Guest.html &rarr; Routes strictly to Rider Hub</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeRiderSwitchSignInModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleDirectRiderSignInSubmit(event)" class="mt-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Select Registered Rider Account (Portal / Guest)</label>
+                    <select id="rider-signin-account-select" onchange="prefillRiderSignInFields(this.value)" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                        <option value="">-- Enter username/email or pick registered rider --</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Username or Email</label>
+                    <input id="rider-signin-identifier" type="text" required placeholder="e.g. kilat_rider or rider@cmpos.my" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-brandDark mb-1.5">Sign-In Source</label>
+                    <select id="rider-signin-source" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
+                        <option value="portal.html">Portal Login (portal.html &rarr; rider.html)</option>
+                        <option value="guest.html">Guest Storefront Login (guest.html &rarr; rider.html)</option>
+                    </select>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900">
+                    <i class="fa-solid fa-route text-emerald-600 mr-1"></i>
+                    <strong>Rider-Only Routing Active:</strong> Rider accounts never open <code>home.html</code>. Both <code>portal.html</code> and <code>guest.html</code> rider logins land directly on <code>rider.html</code>.
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeRiderSwitchSignInModal()" class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold">Cancel</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold shadow-md">Sign In to Rider Hub</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
-        // Shared Storage Keys matching portal.html
+        // Shared Storage Keys matching portal.html & guest.html
         const PORTAL_STORAGE_KEY = 'my_business_cmpos_v1';
         const ACTIVE_CONTEXT_KEY = 'cmpos_active_account_context';
         const RIDER_ACTIVE_SESSION_KEY = 'cmpos_active_rider_session_v1';
+        const GUEST_AUTH_SESSION_KEY = 'cm_order_guest_session_v1';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_URL  = 'https://digitalpastel.github.io/cm-order/guest.html';
+        const RIDER_URL  = 'https://digitalpastel.github.io/cm-order/rider.html';
 
         // Rider-specific telemetry keys (trips, earnings, business address, optional GPS pin, partner store)
         const RIDER_EXTRAS_KEY = 'cm_order_rider_extras_v1';
@@ -723,6 +782,7 @@
         let riderExtrasMap = {};
         let customerOrders = [];
         let selectedOrderId = null;
+        let lastSignInOrigin = 'portal.html';
 
         // Leaflet Map instances
         let riderLeafletMap = null;
@@ -743,17 +803,229 @@
 
         function isStrictRiderAccount(acc) {
             if (!acc) return false;
-            const lvl = String(acc.accessLevel || acc.role || '').toUpperCase();
+            const lvl = String(acc.accessLevel || acc.role || acc.accountType || '').toUpperCase();
             if (lvl === 'ADMIN' || lvl === 'STORE_ADMIN' || lvl === 'SUPERADMIN') return false;
-            return lvl === 'COD_PARTNER' || lvl === 'RIDER';
+            if (Array.isArray(acc.ownedStores) && acc.ownedStores.length > 0) return false;
+            if (acc.businessName && !acc.codCompanyName && lvl !== 'COD_PARTNER' && lvl !== 'RIDER') return false;
+            return (
+                lvl === 'COD_PARTNER' ||
+                lvl === 'RIDER' ||
+                lvl === 'DELIVERY_PARTNER' ||
+                acc.isRiderOnly === true ||
+                Boolean(acc.codCompanyName)
+            );
         }
 
         function isAdminRecord(acc) {
-            const lvl = String(acc?.accessLevel || acc?.role || '').toUpperCase();
-            return lvl === 'ADMIN' || lvl === 'STORE_ADMIN' || lvl === 'SUPERADMIN';
+            if (!acc) return false;
+            const lvl = String(acc?.accessLevel || acc?.role || acc?.accountType || '').toUpperCase();
+            return (
+                lvl === 'ADMIN' ||
+                lvl === 'STORE_ADMIN' ||
+                lvl === 'SUPERADMIN' ||
+                (Array.isArray(acc.ownedStores) && acc.ownedStores.length > 0)
+            );
+        }
+
+        /**
+         * Enforces strict 1-username / 1-email isolation between Store Admins (e.g., sasa -> sweetopiashop)
+         * and Rider accounts so a Store Admin is NEVER converted into a COD_PARTNER or stuck in rider state.
+         */
+        function scrubAdminContaminationFromRiderState(stateObj) {
+            if (!stateObj || !Array.isArray(stateObj.admins)) return;
+
+            const adminUsernames = new Set();
+            const adminEmails = new Set();
+
+            // 1. Collect all Store Admin usernames & emails and lock their roles to ADMIN
+            stateObj.admins.forEach(acc => {
+                if (!acc) return;
+                if (isAdminRecord(acc)) {
+                    acc.accessLevel = 'ADMIN';
+                    acc.role = 'ADMIN';
+                    delete acc.isRiderOnly;
+                    delete acc.codCompanyName;
+                    delete acc.redirectTarget;
+                    if (Array.isArray(acc.ownedStores) && acc.ownedStores.length > 1 && !acc._multiBranchEnabled) {
+                        acc.ownedStores = [acc.ownedStores[0]];
+                    }
+                    const u = (acc.username || '').trim().toLowerCase().replace(/^@/, '');
+                    const e = (acc.email || '').trim().toLowerCase();
+                    if (u) adminUsernames.add(u);
+                    if (e) adminEmails.add(e);
+                }
+            });
+
+            // 2. Remove any duplicate/polluted COD_PARTNER or RIDER record that shares a Store Admin's username or email
+            stateObj.admins = stateObj.admins.filter(acc => {
+                if (!acc) return false;
+                if (isAdminRecord(acc)) return true;
+                const u = (acc.username || '').trim().toLowerCase().replace(/^@/, '');
+                const e = (acc.email || '').trim().toLowerCase();
+                if ((u && adminUsernames.has(u)) || (e && adminEmails.has(e))) {
+                    return false;
+                }
+                return true;
+            });
+
+            // 3. If currentAdmin in portalState is a Store Admin, keep it strictly ADMIN and never view-rider
+            if (stateObj.currentAdmin) {
+                const curU = (stateObj.currentAdmin.username || '').trim().toLowerCase().replace(/^@/, '');
+                const curE = (stateObj.currentAdmin.email || '').trim().toLowerCase();
+                if (isAdminRecord(stateObj.currentAdmin) || adminUsernames.has(curU) || adminEmails.has(curE)) {
+                    stateObj.currentAdmin.accessLevel = 'ADMIN';
+                    stateObj.currentAdmin.role = 'ADMIN';
+                    delete stateObj.currentAdmin.isRiderOnly;
+                    delete stateObj.currentAdmin.codCompanyName;
+                    if (stateObj.lastViewId === 'view-rider') {
+                        stateObj.lastViewId = 'view-home';
+                    }
+                    if (stateObj.redirectTarget === 'rider.html') {
+                        delete stateObj.redirectTarget;
+                    }
+                }
+            }
+
+            // 4. Purge any leaked Store Admin username/email from rider-only session keys
+            [RIDER_ACTIVE_SESSION_KEY, ACTIVE_CONTEXT_KEY, GUEST_AUTH_SESSION_KEY].forEach(storageKey => {
+                try {
+                    const raw = localStorage.getItem(storageKey);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    const sU = (parsed?.username || '').trim().toLowerCase().replace(/^@/, '');
+                    const sE = (parsed?.email || '').trim().toLowerCase();
+                    if ((sU && adminUsernames.has(sU)) || (sE && adminEmails.has(sE))) {
+                        if (storageKey === RIDER_ACTIVE_SESSION_KEY) {
+                            localStorage.removeItem(storageKey);
+                        } else if (isStrictRiderAccount(parsed)) {
+                            localStorage.removeItem(storageKey);
+                        }
+                    }
+                } catch (_) {}
+            });
+        }
+
+        /**
+         * Captures rider sign-in handoff passed from portal.html or guest.html via URL parameters
+         * (e.g., ?riderUser=...&riderEmail=...&from=portal.html or ?from=guest.html) or shared storage,
+         * locking the active rider route to rider.html (never home.html).
+         */
+        function captureIncomingRiderSignInHandoff() {
+            try {
+                // Load existing portalState first so we can verify whether a username/email belongs to a Store Admin
+                let knownAdminUsers = new Set();
+                let knownAdminEmails = new Set();
+                try {
+                    const rawP = localStorage.getItem(PORTAL_STORAGE_KEY);
+                    if (rawP) {
+                        const parsedP = JSON.parse(rawP);
+                        (parsedP?.admins || []).forEach(a => {
+                            if (isAdminRecord(a)) {
+                                if (a.username) knownAdminUsers.add(a.username.trim().toLowerCase().replace(/^@/, ''));
+                                if (a.email) knownAdminEmails.add(a.email.trim().toLowerCase());
+                            }
+                        });
+                    }
+                } catch (_) {}
+
+                const isKnownStoreAdmin = (u, e) => {
+                    const cu = (u || '').trim().toLowerCase().replace(/^@/, '');
+                    const ce = (e || '').trim().toLowerCase();
+                    return (cu && knownAdminUsers.has(cu)) || (ce && knownAdminEmails.has(ce));
+                };
+
+                const params = new URLSearchParams(window.location.search);
+                const qUser = (params.get('riderUser') || params.get('username') || params.get('user') || '').trim().replace(/^@/, '');
+                const qEmail = (params.get('riderEmail') || params.get('email') || '').trim().toLowerCase();
+                const qCompany = (params.get('company') || params.get('codCompanyName') || '').trim();
+                const qRate = parseFloat(params.get('codRate') || params.get('rate') || '');
+                const qFrom = (params.get('from') || params.get('source') || '').trim();
+
+                if (qFrom) {
+                    lastSignInOrigin = qFrom;
+                } else if (document.referrer) {
+                    if (document.referrer.includes('guest.html')) lastSignInOrigin = 'guest.html';
+                    else if (document.referrer.includes('portal.html')) lastSignInOrigin = 'portal.html';
+                }
+
+                // Also inspect guest.html session storage if user signed in as a Rider inside guest.html
+                let guestSession = null;
+                try {
+                    const rawGuest = localStorage.getItem(GUEST_AUTH_SESSION_KEY);
+                    if (rawGuest) guestSession = JSON.parse(rawGuest);
+                } catch (_) {}
+
+                let activeCtx = null;
+                try {
+                    const rawCtx = localStorage.getItem(ACTIVE_CONTEXT_KEY);
+                    if (rawCtx) activeCtx = JSON.parse(rawCtx);
+                } catch (_) {}
+
+                let handoffCandidate = null;
+
+                if ((qUser || qEmail) && !isKnownStoreAdmin(qUser, qEmail)) {
+                    handoffCandidate = {
+                        username: qUser || (qEmail ? qEmail.split('@')[0] : 'rider'),
+                        email: qEmail || `${qUser || 'rider'}@cmpos.my`,
+                        accessLevel: 'COD_PARTNER',
+                        role: 'RIDER',
+                        isRiderOnly: true,
+                        codCompanyName: qCompany || 'COD Delivery Partner',
+                        codRate: !isNaN(qRate) && qRate >= 0 ? qRate : 8.00,
+                        signedInFrom: lastSignInOrigin,
+                        redirectTarget: 'rider.html',
+                        updatedAt: Date.now()
+                    };
+                } else if (guestSession && isStrictRiderAccount(guestSession) && !isKnownStoreAdmin(guestSession.username, guestSession.email)) {
+                    handoffCandidate = {
+                        username: (guestSession.username || '').replace(/^@/, ''),
+                        email: (guestSession.email || '').toLowerCase(),
+                        accessLevel: 'COD_PARTNER',
+                        role: 'RIDER',
+                        isRiderOnly: true,
+                        codCompanyName: guestSession.codCompanyName || 'COD Delivery Partner',
+                        codRate: parseFloat(guestSession.codRate ?? 8.00),
+                        signedInFrom: 'guest.html',
+                        redirectTarget: 'rider.html',
+                        updatedAt: Date.now()
+                    };
+                } else if (activeCtx && isStrictRiderAccount(activeCtx) && !isKnownStoreAdmin(activeCtx.username, activeCtx.email)) {
+                    handoffCandidate = {
+                        username: (activeCtx.username || '').replace(/^@/, ''),
+                        email: (activeCtx.email || '').toLowerCase(),
+                        accessLevel: 'COD_PARTNER',
+                        role: 'RIDER',
+                        isRiderOnly: true,
+                        codCompanyName: activeCtx.codCompanyName || activeCtx.activeStoreName || 'COD Delivery Partner',
+                        codRate: parseFloat(activeCtx.codRate ?? 8.00),
+                        signedInFrom: activeCtx.signedInFrom || lastSignInOrigin,
+                        redirectTarget: 'rider.html',
+                        updatedAt: Date.now()
+                    };
+                }
+
+                if (handoffCandidate && (handoffCandidate.username || handoffCandidate.email)) {
+                    lastSignInOrigin = handoffCandidate.signedInFrom || lastSignInOrigin;
+                    localStorage.setItem(RIDER_ACTIVE_SESSION_KEY, JSON.stringify(handoffCandidate));
+                    localStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify({
+                        ...handoffCandidate,
+                        redirectTarget: 'rider.html',
+                        blockHomeRedirect: true
+                    }));
+
+                    // Clean query params from URL without reloading so bookmarking stays clean
+                    if (window.location.search && window.history && window.history.replaceState) {
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                    }
+                }
+            } catch (e) {
+                console.warn('Rider handoff capture notice:', e);
+            }
         }
 
         function loadPortalAndRiderState() {
+            captureIncomingRiderSignInHandoff();
+
             try {
                 const rawPortal = localStorage.getItem(PORTAL_STORAGE_KEY);
                 portalState = rawPortal ? JSON.parse(rawPortal) : { admins: [], storeProfiles: {} };
@@ -765,6 +1037,9 @@
             if (!portalState.storeProfiles || typeof portalState.storeProfiles !== 'object') {
                 portalState.storeProfiles = {};
             }
+
+            // Immediately scrub any Store Admin account (like sasa / sweetopiashop) from ever being treated as COD_PARTNER / Rider
+            scrubAdminContaminationFromRiderState(portalState);
 
             try {
                 const rawExtras = localStorage.getItem(RIDER_EXTRAS_KEY);
@@ -779,6 +1054,7 @@
                 const rawRiderSession = localStorage.getItem(RIDER_ACTIVE_SESSION_KEY);
                 if (rawRiderSession) {
                     contextObj = JSON.parse(rawRiderSession);
+                    if (contextObj?.signedInFrom) lastSignInOrigin = contextObj.signedInFrom;
                 } else {
                     const rawCtx = localStorage.getItem(ACTIVE_CONTEXT_KEY);
                     if (rawCtx) contextObj = JSON.parse(rawCtx);
@@ -788,30 +1064,29 @@
             const candidateCurrent = portalState.currentAdmin;
             let matched = null;
 
-            if (isStrictRiderAccount(candidateCurrent)) {
+            if (contextObj && isStrictRiderAccount(contextObj)) {
                 matched = portalState.admins.find(a =>
                     isStrictRiderAccount(a) && (
-                        (a.username || '').toLowerCase() === (candidateCurrent.username || '').toLowerCase() ||
-                        (a.email || '').toLowerCase() === (candidateCurrent.email || '').toLowerCase()
-                    )
-                ) || candidateCurrent;
-            } else if (contextObj && isStrictRiderAccount(contextObj)) {
-                matched = portalState.admins.find(a =>
-                    isStrictRiderAccount(a) && (
-                        (a.username || '').toLowerCase() === (contextObj.username || '').toLowerCase() ||
-                        (a.email || '').toLowerCase() === (contextObj.email || '').toLowerCase()
+                        (contextObj.username && (a.username || '').toLowerCase() === (contextObj.username || '').toLowerCase()) ||
+                        (contextObj.email && (a.email || '').toLowerCase() === (contextObj.email || '').toLowerCase())
                     )
                 ) || {
                     username: contextObj.username,
                     email: contextObj.email,
                     accessLevel: 'COD_PARTNER',
                     role: 'RIDER',
-                    businessName: contextObj.activeStoreName || 'Kilat Express Rider (KL/Selangor)',
-                    codCompanyName: contextObj.activeStoreName || 'Kilat Express Rider (KL/Selangor)',
-                    codRate: 8.00,
+                    codCompanyName: contextObj.codCompanyName || contextObj.activeStoreName || 'Kilat Express Rider (KL/Selangor)',
+                    codRate: parseFloat(contextObj.codRate ?? 8.00),
                     emailVerified: true,
                     deleted: false
                 };
+            } else if (isStrictRiderAccount(candidateCurrent)) {
+                matched = portalState.admins.find(a =>
+                    isStrictRiderAccount(a) && (
+                        (a.username || '').toLowerCase() === (candidateCurrent.username || '').toLowerCase() ||
+                        (a.email || '').toLowerCase() === (candidateCurrent.email || '').toLowerCase()
+                    )
+                ) || candidateCurrent;
             } else {
                 const existingRider = portalState.admins.find(a => !a.deleted && isStrictRiderAccount(a));
                 matched = existingRider || {
@@ -819,7 +1094,6 @@
                     email: 'rider@cmpos.my',
                     accessLevel: 'COD_PARTNER',
                     role: 'RIDER',
-                    businessName: 'Kilat Express Rider (KL/Selangor)',
                     codCompanyName: 'Kilat Express Rider (KL/Selangor)',
                     codRate: 8.00,
                     emailVerified: true,
@@ -828,24 +1102,61 @@
                 };
             }
 
+            // Guarantee portal.html / guest.html never leave lastViewId pointing to home.html for a rider account
+            if (isStrictRiderAccount(portalState.currentAdmin)) {
+                portalState.lastViewId = 'view-rider';
+                portalState.redirectTarget = 'rider.html';
+            }
+
             if (!matched._isDemoPreview) {
+                const sanitizedMatched = {
+                    ...matched,
+                    accessLevel: 'COD_PARTNER',
+                    role: 'RIDER',
+                    isRiderOnly: true,
+                    redirectTarget: 'rider.html'
+                };
+                delete sanitizedMatched.businessName;
+                delete sanitizedMatched.ownedStores;
+
                 const existingIdx = portalState.admins.findIndex(a =>
                     isStrictRiderAccount(a) &&
-                    (a.username || '').toLowerCase() === (matched.username || '').toLowerCase() &&
-                    (a.email || '').toLowerCase() === (matched.email || '').toLowerCase()
+                    ((a.username || '').toLowerCase() === (sanitizedMatched.username || '').toLowerCase() ||
+                     (a.email || '').toLowerCase() === (sanitizedMatched.email || '').toLowerCase())
                 );
                 if (existingIdx >= 0) {
-                    portalState.admins[existingIdx] = { ...portalState.admins[existingIdx], ...matched };
+                    portalState.admins[existingIdx] = { ...portalState.admins[existingIdx], ...sanitizedMatched };
+                    delete portalState.admins[existingIdx].businessName;
+                    delete portalState.admins[existingIdx].ownedStores;
                     activePortalAccount = portalState.admins[existingIdx];
                 } else {
-                    portalState.admins.push(matched);
-                    activePortalAccount = matched;
+                    portalState.admins.push(sanitizedMatched);
+                    activePortalAccount = sanitizedMatched;
                 }
             } else {
                 activePortalAccount = matched;
             }
 
+            // Sanitize any existing rider entries in local storage so they never carry businessName / ownedStores into home.html or portal.html
+            portalState.admins = portalState.admins.map(entry => {
+                if (isStrictRiderAccount(entry)) {
+                    const cleaned = {
+                        ...entry,
+                        accessLevel: 'COD_PARTNER',
+                        role: 'RIDER',
+                        isRiderOnly: true,
+                        redirectTarget: 'rider.html'
+                    };
+                    delete cleaned.businessName;
+                    delete cleaned.ownedStores;
+                    return cleaned;
+                }
+                return entry;
+            });
+
+            persistSharedPortalState(false);
             populatePartnerStoreDropdowns();
+            populateRiderSignInDropdown();
             renderRiderDashboard();
         }
 
@@ -855,23 +1166,40 @@
             remoteAccounts.forEach(rem => {
                 if (!rem) return;
                 const remIsAdmin = isAdminRecord(rem);
+                const sanitizedRem = { ...rem };
+                if (remIsAdmin) {
+                    sanitizedRem.accessLevel = 'ADMIN';
+                    sanitizedRem.role = 'ADMIN';
+                    delete sanitizedRem.isRiderOnly;
+                    delete sanitizedRem.codCompanyName;
+                    delete sanitizedRem.redirectTarget;
+                } else {
+                    delete sanitizedRem.businessName;
+                    delete sanitizedRem.ownedStores;
+                    sanitizedRem.accessLevel = 'COD_PARTNER';
+                    sanitizedRem.role = 'RIDER';
+                    sanitizedRem.isRiderOnly = true;
+                    sanitizedRem.redirectTarget = 'rider.html';
+                }
                 const idx = portalState.admins.findIndex(a =>
                     isAdminRecord(a) === remIsAdmin &&
-                    (a.username || '').toLowerCase() === (rem.username || '').toLowerCase() &&
-                    (a.email || '').toLowerCase() === (rem.email || '').toLowerCase()
+                    (a.username || '').toLowerCase() === (sanitizedRem.username || '').toLowerCase() &&
+                    (a.email || '').toLowerCase() === (sanitizedRem.email || '').toLowerCase()
                 );
                 if (idx >= 0) {
-                    portalState.admins[idx] = { ...portalState.admins[idx], ...rem };
+                    portalState.admins[idx] = { ...portalState.admins[idx], ...sanitizedRem };
                 } else {
-                    portalState.admins.push(rem);
+                    portalState.admins.push(sanitizedRem);
                 }
             });
+
+            scrubAdminContaminationFromRiderState(portalState);
 
             if (activePortalAccount && !isAdminRecord(activePortalAccount)) {
                 const updatedActive = portalState.admins.find(a =>
                     !isAdminRecord(a) &&
-                    (a.username || '').toLowerCase() === (activePortalAccount.username || '').toLowerCase() &&
-                    (a.email || '').toLowerCase() === (activePortalAccount.email || '').toLowerCase()
+                    ((a.username || '').toLowerCase() === (activePortalAccount.username || '').toLowerCase() ||
+                     (a.email || '').toLowerCase() === (activePortalAccount.email || '').toLowerCase())
                 );
                 if (updatedActive) {
                     activePortalAccount = updatedActive;
@@ -880,6 +1208,7 @@
 
             persistSharedPortalState(false);
             populatePartnerStoreDropdowns();
+            populateRiderSignInDropdown();
             renderRiderDashboard();
         };
 
@@ -932,26 +1261,50 @@
                 activePortalAccount.state = extras.state || '';
                 activePortalAccount.postalCode = extras.postalCode || '';
                 activePortalAccount.fullBusinessAddress = getFormattedRiderAddress(extras);
+                activePortalAccount.redirectTarget = 'rider.html';
 
-                // Save rider session in its own isolated key so Store Admin context (sweetopiashop) is never overwritten
-                const companyName = activePortalAccount.codCompanyName || activePortalAccount.businessName || '';
-                localStorage.setItem(RIDER_ACTIVE_SESSION_KEY, JSON.stringify({
+                // Save rider session in its own isolated key AND enforce rider.html target in shared context
+                const companyName = activePortalAccount.codCompanyName || '';
+                delete activePortalAccount.businessName;
+                delete activePortalAccount.ownedStores;
+
+                const riderSessionPayload = {
                     username: activePortalAccount.username || '',
                     email: activePortalAccount.email || '',
                     accessLevel: 'COD_PARTNER',
                     role: 'RIDER',
-                    activeStoreName: companyName,
+                    isRiderOnly: true,
+                    redirectTarget: 'rider.html',
+                    blockHomeRedirect: true,
+                    signedInFrom: lastSignInOrigin,
+                    codCompanyName: companyName,
                     codRate: parseFloat(activePortalAccount.codRate ?? 8.00),
                     businessAddress: extras.businessAddress || '',
                     city: extras.city || '',
                     state: extras.state || '',
                     postalCode: extras.postalCode || '',
                     updatedAt: Date.now()
-                }));
+                };
 
-                // Only update portalState.currentAdmin if NO Store Admin is currently signed in
-                if (!portalState?.currentAdmin || !isAdminRecord(portalState.currentAdmin)) {
-                    portalState.currentAdmin = activePortalAccount;
+                localStorage.setItem(RIDER_ACTIVE_SESSION_KEY, JSON.stringify(riderSessionPayload));
+
+                // Also update ACTIVE_CONTEXT_KEY if no Store Admin is currently occupying it, or if current context is a rider
+                try {
+                    const existingCtx = JSON.parse(localStorage.getItem(ACTIVE_CONTEXT_KEY) || 'null');
+                    if (!existingCtx || isStrictRiderAccount(existingCtx)) {
+                        localStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify(riderSessionPayload));
+                    }
+                } catch (_) {}
+
+                // If portalState.currentAdmin is a rider, ensure its target is rider.html (never home.html)
+                if (portalState.currentAdmin && isStrictRiderAccount(portalState.currentAdmin)) {
+                    portalState.currentAdmin = {
+                        ...portalState.currentAdmin,
+                        ...activePortalAccount,
+                        redirectTarget: 'rider.html'
+                    };
+                    portalState.lastViewId = 'view-rider';
+                    portalState.redirectTarget = 'rider.html';
                 }
 
                 localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
@@ -994,6 +1347,92 @@
             });
         }
 
+        function populateRiderSignInDropdown() {
+            const sel = document.getElementById('rider-signin-account-select');
+            if (!sel) return;
+            const riders = (portalState?.admins || []).filter(a => !a.deleted && isStrictRiderAccount(a));
+            const baseOpt = `<option value="">-- Enter username/email or pick registered rider (${riders.length}) --</option>`;
+            const riderOpts = riders.map((r, i) => {
+                const label = `@${(r.username || 'rider').replace(/^@/, '')} (${r.email || 'no-email'}) — ${r.codCompanyName || 'Rider Partner'}`;
+                return `<option value="${i}">${escapeHtml(label)}</option>`;
+            }).join('');
+            sel.innerHTML = baseOpt + riderOpts;
+        }
+
+        function prefillRiderSignInFields(indexVal) {
+            if (indexVal === '') return;
+            const riders = (portalState?.admins || []).filter(a => !a.deleted && isStrictRiderAccount(a));
+            const chosen = riders[parseInt(indexVal, 10)];
+            if (chosen) {
+                document.getElementById('rider-signin-identifier').value = chosen.username || chosen.email || '';
+            }
+        }
+
+        function openRiderSwitchSignInModal() {
+            populateRiderSignInDropdown();
+            document.getElementById('rider-signin-identifier').value = activePortalAccount?.username || '';
+            document.getElementById('rider-signin-source').value = lastSignInOrigin.includes('guest') ? 'guest.html' : 'portal.html';
+            const modal = document.getElementById('rider-signin-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeRiderSwitchSignInModal() {
+            const modal = document.getElementById('rider-signin-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleDirectRiderSignInSubmit(event) {
+            event.preventDefault();
+            const rawId = (document.getElementById('rider-signin-identifier')?.value || '').trim().replace(/^@/, '');
+            const source = document.getElementById('rider-signin-source')?.value || 'portal.html';
+            if (!rawId) {
+                showToast('Please enter a Rider username or email.', 'error');
+                return;
+            }
+
+            const lowerId = rawId.toLowerCase();
+            // Ensure this account is NOT a Store Admin account
+            const adminMatch = (portalState?.admins || []).find(a =>
+                !a.deleted && isAdminRecord(a) &&
+                ((a.username || '').toLowerCase() === lowerId || (a.email || '').toLowerCase() === lowerId)
+            );
+            if (adminMatch) {
+                showToast('This is a Store Admin account. Only Rider accounts sign in here.', 'error');
+                return;
+            }
+
+            let riderMatch = (portalState?.admins || []).find(a =>
+                !a.deleted && isStrictRiderAccount(a) &&
+                ((a.username || '').toLowerCase() === lowerId || (a.email || '').toLowerCase() === lowerId)
+            );
+
+            if (!riderMatch) {
+                const isEmail = lowerId.includes('@');
+                riderMatch = {
+                    username: isEmail ? lowerId.split('@')[0] : rawId,
+                    email: isEmail ? lowerId : `${lowerId}@cmpos.my`,
+                    accessLevel: 'COD_PARTNER',
+                    role: 'RIDER',
+                    isRiderOnly: true,
+                    redirectTarget: 'rider.html',
+                    codCompanyName: 'COD Delivery Partner',
+                    codRate: 8.00,
+                    emailVerified: true,
+                    deleted: false
+                };
+                portalState.admins.push(riderMatch);
+            }
+
+            lastSignInOrigin = source;
+            activePortalAccount = riderMatch;
+            persistSharedPortalState(true);
+            renderRiderDashboard();
+            closeRiderSwitchSignInModal();
+            showToast(`Signed in as Rider @${riderMatch.username} from ${source} (Direct Rider Hub).`, 'success');
+        }
+
         // Render active rider profile onto the dashboard
         function renderRiderDashboard() {
             if (!activePortalAccount) return;
@@ -1004,9 +1443,15 @@
             const rawLetters = cleanHandle.replace(/^@/, '').trim();
             const initials = rawLetters.slice(0, 2).toUpperCase() || 'RD';
 
-            const companyName = activePortalAccount.codCompanyName || activePortalAccount.businessName || `${rawLetters} Rider Express`;
+            const companyName = activePortalAccount.codCompanyName || `${rawLetters} Rider Express`;
             const codRateFormatted = parseFloat(activePortalAccount.codRate ?? 8.00).toFixed(2);
             const fullRiderAddress = getFormattedRiderAddress(extras);
+
+            const originPill = document.getElementById('rider-signin-origin-pill');
+            if (originPill) {
+                const originText = lastSignInOrigin.includes('guest') ? 'Guest Hub → Rider.html' : 'Portal → Rider.html';
+                originPill.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i>${escapeHtml(originText)}`;
+            }
 
             document.getElementById('rider-avatar-initials').textContent = initials;
             document.getElementById('rider-display-username').textContent = cleanHandle;
@@ -1072,7 +1517,7 @@
             );
         }
 
-        // Handle Rider Sign Out -> Clear active rider session without disturbing Store Admin data and redirect to portal.html
+        // Handle Rider Sign Out -> Clear active rider session without disturbing Store Admin data and redirect back to origin (portal.html or guest.html)
         function handleRiderSignOut() {
             const extras = getRiderExtras();
             if (extras && extras.online) {
@@ -1080,18 +1525,32 @@
             }
             try {
                 localStorage.removeItem(RIDER_ACTIVE_SESSION_KEY);
+                const rawGuest = localStorage.getItem(GUEST_AUTH_SESSION_KEY);
+                if (rawGuest) {
+                    const parsedGuest = JSON.parse(rawGuest);
+                    if (isStrictRiderAccount(parsedGuest)) {
+                        localStorage.removeItem(GUEST_AUTH_SESSION_KEY);
+                    }
+                }
+                const rawCtx = localStorage.getItem(ACTIVE_CONTEXT_KEY);
+                if (rawCtx) {
+                    const parsedCtx = JSON.parse(rawCtx);
+                    if (isStrictRiderAccount(parsedCtx)) {
+                        localStorage.removeItem(ACTIVE_CONTEXT_KEY);
+                    }
+                }
                 if (portalState?.currentAdmin && isStrictRiderAccount(portalState.currentAdmin)) {
                     portalState.currentAdmin = null;
                     portalState.lastViewId = 'view-landing';
                     localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
-                    localStorage.removeItem(ACTIVE_CONTEXT_KEY);
                 }
                 localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
             } catch (_) {}
 
-            showToast('Signed out of your Rider session. Redirecting to portal...', 'info');
+            const targetUrl = lastSignInOrigin.includes('guest') ? GUEST_URL : PORTAL_URL;
+            showToast(`Signed out of your Rider session. Returning to ${lastSignInOrigin}...`, 'info');
             setTimeout(() => {
-                window.location.href = PORTAL_URL;
+                window.location.href = targetUrl;
             }, 500);
         }
 
@@ -1144,7 +1603,7 @@
             }
         }
 
-        // Optional Get Direction Action (Works with Business Address or GPS Pin, plus Store/Customer Destination)
+        // Optional Get Direction Action
         function buildGoogleMapsDirectionUrl(originText) {
             const extras = getRiderExtras();
             const origin = (originText || '').trim() || (
@@ -1188,17 +1647,16 @@
             openRiderDirection(typedAddress);
         }
 
-        // Account Settings Modal (Edits sync directly back to portal.html rider account record)
+        // Account Settings Modal
         function openAccountSettingsModal() {
             if (!activePortalAccount) return;
             const extras = getRiderExtras();
 
             document.getElementById('edit-username').value = (activePortalAccount.username || '').replace(/^@/, '');
             document.getElementById('edit-email').value = activePortalAccount.email || '';
-            document.getElementById('edit-company').value = activePortalAccount.codCompanyName || activePortalAccount.businessName || '';
+            document.getElementById('edit-company').value = activePortalAccount.codCompanyName || '';
             document.getElementById('edit-partner-store').value = extras.partnerStore || 'All Nearby Registered Stores';
 
-            // Populate Business Address, City, State, Postal Code
             document.getElementById('edit-business-address').value = extras.businessAddress || activePortalAccount.businessAddress || '';
             document.getElementById('edit-business-city').value = extras.city || activePortalAccount.city || '';
             document.getElementById('edit-business-state').value = extras.state || activePortalAccount.state || '';
@@ -1234,7 +1692,8 @@
                         email: 'rider@cmpos.my',
                         accessLevel: 'COD_PARTNER',
                         role: 'RIDER',
-                        businessName: 'Kilat Express Rider',
+                        isRiderOnly: true,
+                        redirectTarget: 'rider.html',
                         codCompanyName: 'Kilat Express Rider',
                         codRate: 8.00,
                         emailVerified: true,
@@ -1249,7 +1708,7 @@
 
                 const cleanUsername = (document.getElementById('edit-username')?.value || '').trim().replace(/^@/, '') || activePortalAccount.username || 'rider';
                 const email = (document.getElementById('edit-email')?.value || '').trim().toLowerCase() || activePortalAccount.email || 'rider@cmpos.my';
-                const company = (document.getElementById('edit-company')?.value || '').trim() || activePortalAccount.codCompanyName || activePortalAccount.businessName || 'COD Rider Express';
+                const company = (document.getElementById('edit-company')?.value || '').trim() || activePortalAccount.codCompanyName || 'COD Rider Express';
                 const partnerStore = document.getElementById('edit-partner-store')?.value || 'All Nearby Registered Stores';
                 const businessAddress = (document.getElementById('edit-business-address')?.value || '').trim();
                 const businessCity = (document.getElementById('edit-business-city')?.value || '').trim();
@@ -1263,7 +1722,6 @@
                     return;
                 }
 
-                // Match ONLY against non-admin rider records so Store Admin accounts (like sasa / sweetopiashop) are NEVER touched
                 const isSameRiderRecord = (acc) => {
                     if (!acc || isAdminRecord(acc)) return false;
                     if (acc === activePortalAccount) return true;
@@ -1297,8 +1755,9 @@
                     email: email,
                     accessLevel: 'COD_PARTNER',
                     role: 'RIDER',
+                    isRiderOnly: true,
+                    redirectTarget: 'rider.html',
                     codCompanyName: company,
-                    businessName: company,
                     businessAddress: businessAddress,
                     city: businessCity,
                     state: businessState,
@@ -1307,17 +1766,20 @@
                 };
 
                 Object.assign(activePortalAccount, updatedFields);
+                delete activePortalAccount.businessName;
+                delete activePortalAccount.ownedStores;
                 delete activePortalAccount._isDemoPreview;
 
                 const riderIdx = portalState.admins.findIndex(acc => isSameRiderRecord(acc));
                 if (riderIdx >= 0) {
                     portalState.admins[riderIdx] = { ...portalState.admins[riderIdx], ...updatedFields };
+                    delete portalState.admins[riderIdx].businessName;
+                    delete portalState.admins[riderIdx].ownedStores;
                     activePortalAccount = portalState.admins[riderIdx];
                 } else {
                     portalState.admins.push(activePortalAccount);
                 }
 
-                // Migrate rider extras if username/email changed
                 const newStorageKey = getAccountStorageKey(activePortalAccount);
                 if (oldStorageKey !== newStorageKey && riderExtrasMap[oldStorageKey]) {
                     riderExtrasMap[newStorageKey] = { ...riderExtrasMap[oldStorageKey] };
@@ -1332,6 +1794,7 @@
                 extras.useGpsPin = false;
 
                 persistSharedPortalState(true);
+                populateRiderSignInDropdown();
                 renderRiderDashboard();
                 closeAccountSettingsModal();
                 showToast(`Saved! Business Address: ${getFormattedRiderAddress(extras)}`, 'success');
@@ -1995,6 +2458,13 @@
                 setTimeout(() => toast.remove(), 300);
             }, 3400);
         }
+
+        // Listen for cross-tab storage sign-ins from portal.html or guest.html so rider accounts always stay locked to rider.html
+        window.addEventListener('storage', function (e) {
+            if (e.key === RIDER_ACTIVE_SESSION_KEY || e.key === GUEST_AUTH_SESSION_KEY || e.key === ACTIVE_CONTEXT_KEY || e.key === PORTAL_STORAGE_KEY) {
+                loadPortalAndRiderState();
+            }
+        });
 
         window.addEventListener('DOMContentLoaded', loadPortalAndRiderState);
     </script>
