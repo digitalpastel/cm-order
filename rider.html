@@ -496,7 +496,7 @@
             </div>
 
             <!-- Edit Account Form -->
-            <form onsubmit="handleEditAccountSubmit(event)" class="mt-5 space-y-4">
+            <form id="edit-account-form" novalidate onsubmit="handleEditAccountSubmit(event)" class="mt-5 space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Username (Portal Login)</label>
                     <input id="edit-username" type="text" required class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
@@ -529,21 +529,21 @@
 
                     <div>
                         <label for="edit-business-address" class="block text-[11px] font-bold text-brandDark mb-1">Business Address</label>
-                        <input id="edit-business-address" type="text" required placeholder="e.g. No. 25, Jalan Bukit Bintang" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                        <input id="edit-business-address" type="text" placeholder="e.g. No. 25, Jalan Bukit Bintang" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
                             <label for="edit-business-city" class="block text-[11px] font-bold text-brandDark mb-1">City</label>
-                            <input id="edit-business-city" type="text" required placeholder="e.g. Kuala Lumpur" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                            <input id="edit-business-city" type="text" placeholder="e.g. Kuala Lumpur" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
                         </div>
                         <div>
                             <label for="edit-business-state" class="block text-[11px] font-bold text-brandDark mb-1">State</label>
-                            <input id="edit-business-state" type="text" required placeholder="e.g. Selangor / KL" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                            <input id="edit-business-state" type="text" placeholder="e.g. Selangor / KL" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
                         </div>
                         <div>
                             <label for="edit-business-postal" class="block text-[11px] font-bold text-brandDark mb-1">Postal Code</label>
-                            <input id="edit-business-postal" type="text" required placeholder="e.g. 55100" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-mono font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                            <input id="edit-business-postal" type="text" placeholder="e.g. 55100" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-mono font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
                         </div>
                     </div>
 
@@ -582,7 +582,7 @@
                     <button type="button" onclick="closeAccountSettingsModal()" class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold transition-colors">
                         Cancel
                     </button>
-                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold shadow-md transition-colors">
+                    <button type="submit" id="save-account-settings-btn" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold shadow-md transition-colors cursor-pointer">
                         Save Changes
                     </button>
                 </div>
@@ -1180,258 +1180,120 @@
         }
 
         function handleEditAccountSubmit(event) {
-            event.preventDefault();
-            if (!activePortalAccount) return;
-
-            const oldStorageKey = getAccountStorageKey(activePortalAccount);
-            const cleanUsername = document.getElementById('edit-username').value.trim().replace(/^@/, '');
-            const email = document.getElementById('edit-email').value.trim().toLowerCase();
-            const company = document.getElementById('edit-company').value.trim();
-            const partnerStore = document.getElementById('edit-partner-store').value;
-            const businessAddress = document.getElementById('edit-business-address').value.trim();
-            const businessCity = document.getElementById('edit-business-city').value.trim();
-            const businessState = document.getElementById('edit-business-state').value.trim();
-            const businessPostal = document.getElementById('edit-business-postal').value.trim();
-            const rawCodRate = parseFloat(document.getElementById('edit-cod-rate').value);
-
-            if (!cleanUsername) {
-                showToast('Please enter a valid username.', 'error');
-                return;
-            }
-            if (!businessAddress || !businessCity || !businessState || !businessPostal) {
-                showToast('Please complete Business Address, City, State, and Postal Code.', 'error');
-                return;
-            }
-            if (isNaN(rawCodRate) || rawCodRate < 0) {
-                showToast('Please enter a valid COD Delivery Rate.', 'error');
-                return;
-            }
-
-            // Check collisions across portalState.admins
-            const emailTaken = portalState.admins.some(acc =>
-                acc !== activePortalAccount &&
-                (acc.email || '').toLowerCase() === email
-            );
-            if (emailTaken) {
-                showToast('Another registered account already uses this email.', 'error');
-                return;
-            }
-
-            const userTaken = portalState.admins.some(acc =>
-                acc !== activePortalAccount &&
-                (acc.username || '').toLowerCase() === cleanUsername.toLowerCase()
-            );
-            if (userTaken) {
-                showToast('Another registered account already uses this username.', 'error');
-                return;
-            }
-
-            // Update exact portal.html fields
-            activePortalAccount.username = cleanUsername;
-            activePortalAccount.email = email;
-            activePortalAccount.codCompanyName = company;
-            activePortalAccount.businessName = company;
-            activePortalAccount.businessAddress = businessAddress;
-            activePortalAccount.city = businessCity;
-            activePortalAccount.state = businessState;
-            activePortalAccount.postalCode = businessPostal;
-            activePortalAccount.codRate = parseFloat(rawCodRate.toFixed(2));
-
-            // Migrate rider extras if username/email changed
-            const newStorageKey = getAccountStorageKey(activePortalAccount);
-            if (oldStorageKey !== newStorageKey && riderExtrasMap[oldStorageKey]) {
-                riderExtrasMap[newStorageKey] = { ...riderExtrasMap[oldStorageKey] };
-                delete riderExtrasMap[oldStorageKey];
-            }
-            const extras = getRiderExtras();
-            extras.partnerStore = partnerStore;
-            extras.businessAddress = businessAddress;
-            extras.city = businessCity;
-            extras.state = businessState;
-            extras.postalCode = businessPostal;
-
-            persistSharedPortalState(true);
-            renderRiderDashboard();
-            closeAccountSettingsModal();
-            showToast(`Business Address & Profile saved! COD Rate: RM ${activePortalAccount.codRate.toFixed(2)}`, 'success');
-        }
-
-        function revealDeleteConfirmation() {
-            document.getElementById('init-delete-btn').classList.add('hidden');
-            document.getElementById('confirm-delete-actions').classList.remove('hidden');
-        }
-
-        function cancelDeleteConfirmation() {
-            document.getElementById('init-delete-btn').classList.remove('hidden');
-            document.getElementById('confirm-delete-actions').classList.add('hidden');
-        }
-
-        function confirmDeleteAccount() {
-            if (!activePortalAccount) return;
-            const deletedName = activePortalAccount.username || 'Rider';
-
-            // Mark account deleted in portalState.admins (matching portal.html restore flow)
-            activePortalAccount.deleted = true;
-            portalState.currentAdmin = null;
-            portalState.lastViewId = 'view-landing';
-
+            if (event) event.preventDefault();
             try {
-                localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
-                localStorage.removeItem(ACTIVE_CONTEXT_KEY);
-            } catch (_) {}
-
-            if (window.riderCloud && typeof window.riderCloud.syncRiderAccount === 'function') {
-                window.riderCloud.syncRiderAccount(activePortalAccount, portalState.admins);
-            }
-
-            closeAccountSettingsModal();
-            showToast(`Account ${deletedName} deleted. Redirecting to portal...`, 'info');
-            setTimeout(() => {
-                window.location.href = PORTAL_URL;
-            }, 700);
-        }
-
-        // Location Pin & Store Partner Modal
-        function openRiderSetupModal() {
-            const extras = getRiderExtras();
-            const preset = getStoreAddressDetails(extras.partnerStore);
-
-            document.getElementById('setup-partner-store').value = extras.partnerStore || 'All Nearby Registered Stores';
-            document.getElementById('setup-store-pickup-address').value = extras.storePickupAddress || preset.address;
-            document.getElementById('setup-store-lat').value = extras.storeLat || preset.lat;
-            document.getElementById('setup-store-lng').value = extras.storeLng || preset.lng;
-            document.getElementById('setup-city').value = extras.city || 'Kuala Lumpur';
-            document.getElementById('setup-lat').value = extras.useGpsPin ? (extras.lat || '') : '';
-            document.getElementById('setup-lng').value = extras.useGpsPin ? (extras.lng || '') : '';
-
-            const modal = document.getElementById('rider-setup-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function getStoreAddressDetails(storeName) {
-            if (DEFAULT_STORE_PRESETS[storeName]) {
-                return DEFAULT_STORE_PRESETS[storeName];
-            }
-            const profile = portalState?.storeProfiles?.[storeName];
-            if (profile && profile.address) {
-                return {
-                    address: profile.address,
-                    lat: '3.1492',
-                    lng: '101.7138'
-                };
-            }
-            return DEFAULT_STORE_PRESETS['All Nearby Registered Stores'];
-        }
-
-        function handlePartnerStorePresetChange(storeName) {
-            const preset = getStoreAddressDetails(storeName);
-            document.getElementById('setup-store-pickup-address').value = preset.address;
-            document.getElementById('setup-store-lat').value = preset.lat;
-            document.getElementById('setup-store-lng').value = preset.lng;
-        }
-
-        function closeRiderSetupModal() {
-            const modal = document.getElementById('rider-setup-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function detectGpsPin() {
-            if (!navigator.geolocation) {
-                showToast('Geolocation is not supported by your browser.', 'error');
-                return;
-            }
-            showToast('Requesting optional GPS coordinates...', 'info');
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    document.getElementById('setup-lat').value = pos.coords.latitude.toFixed(6);
-                    document.getElementById('setup-lng').value = pos.coords.longitude.toFixed(6);
-                    showToast('Optional GPS pin updated from your device.', 'success');
-                },
-                () => {
-                    showToast('Unable to fetch GPS location. You can continue using your Business Address.', 'info');
+                if (!portalState) {
+                    portalState = { admins: [], storeProfiles: {} };
                 }
-            );
-        }
+                if (!Array.isArray(portalState.admins)) {
+                    portalState.admins = [];
+                }
+                if (!activePortalAccount) {
+                    activePortalAccount = {
+                        username: 'kilat_rider',
+                        email: 'rider@cmpos.my',
+                        accessLevel: 'COD_PARTNER',
+                        role: 'RIDER',
+                        businessName: 'Kilat Express Rider',
+                        codCompanyName: 'Kilat Express Rider',
+                        codRate: 8.00,
+                        emailVerified: true,
+                        deleted: false
+                    };
+                    portalState.admins.push(activePortalAccount);
+                }
 
-        function syncRiderCurrentGpsPin() {
-            const extras = getRiderExtras();
-            if (!navigator.geolocation) {
-                showToast('Geolocation is not supported. Your Business Address remains active.', 'info');
-                return;
-            }
+                const oldStorageKey = getAccountStorageKey(activePortalAccount);
+                const prevUsername = (activePortalAccount.username || '').trim().toLowerCase();
+                const prevEmail = (activePortalAccount.email || '').trim().toLowerCase();
 
-            showToast('Locking onto your optional device GPS pin...', 'info');
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    extras.useGpsPin = true;
-                    extras.lat = pos.coords.latitude.toFixed(6);
-                    extras.lng = pos.coords.longitude.toFixed(6);
-                    persistSharedPortalState(false);
-                    renderRiderDashboard();
-                    showToast(`Optional Rider GPS pin updated (${extras.lat}, ${extras.lng}).`, 'success');
-                },
-                () => {
-                    showToast('GPS unavailable. Continuing with your Business Address.', 'info');
-                },
-                { enableHighAccuracy: true, timeout: 8000 }
-            );
-        }
+                const cleanUsername = (document.getElementById('edit-username')?.value || '').trim().replace(/^@/, '') || activePortalAccount.username || 'rider';
+                const email = (document.getElementById('edit-email')?.value || '').trim().toLowerCase() || activePortalAccount.email || 'rider@cmpos.my';
+                const company = (document.getElementById('edit-company')?.value || '').trim() || activePortalAccount.codCompanyName || activePortalAccount.businessName || 'COD Rider Express';
+                const partnerStore = document.getElementById('edit-partner-store')?.value || 'All Nearby Registered Stores';
+                const businessAddress = (document.getElementById('edit-business-address')?.value || '').trim();
+                const businessCity = (document.getElementById('edit-business-city')?.value || '').trim();
+                const businessState = (document.getElementById('edit-business-state')?.value || '').trim();
+                const businessPostal = (document.getElementById('edit-business-postal')?.value || '').trim();
+                const parsedRate = parseFloat(document.getElementById('edit-cod-rate')?.value);
+                const rawCodRate = isNaN(parsedRate) || parsedRate < 0 ? parseFloat(activePortalAccount.codRate ?? 8.00) : parsedRate;
 
-        function handleSetupSubmit(event) {
-            event.preventDefault();
-            const extras = getRiderExtras();
+                if (!businessAddress && !businessCity && !businessState && !businessPostal) {
+                    showToast('Please enter at least your Business Address or City.', 'error');
+                    return;
+                }
 
-            extras.partnerStore = document.getElementById('setup-partner-store').value;
-            extras.storePickupAddress = document.getElementById('setup-store-pickup-address').value.trim() || DEFAULT_STORE_PRESETS['All Nearby Registered Stores'].address;
-            extras.storeLat = document.getElementById('setup-store-lat').value.trim() || '3.1492';
-            extras.storeLng = document.getElementById('setup-store-lng').value.trim() || '101.7138';
-            extras.city = document.getElementById('setup-city').value.trim() || 'Kuala Lumpur';
+                // Only block if a DIFFERENT non-deleted account uses the exact same email/username
+                const isSameAccountRecord = (acc) => {
+                    if (!acc || acc === activePortalAccount) return true;
+                    const accUser = (acc.username || '').trim().toLowerCase();
+                    const accMail = (acc.email || '').trim().toLowerCase();
+                    return (prevUsername && accUser === prevUsername) || (prevEmail && accMail === prevEmail);
+                };
 
-            const inputLat = document.getElementById('setup-lat').value.trim();
-            const inputLng = document.getElementById('setup-lng').value.trim();
-            if (inputLat && inputLng && !isNaN(parseFloat(inputLat)) && !isNaN(parseFloat(inputLng))) {
-                extras.useGpsPin = true;
-                extras.lat = inputLat;
-                extras.lng = inputLng;
-            } else {
+                const emailTaken = portalState.admins.some(acc =>
+                    !acc.deleted &&
+                    !isSameAccountRecord(acc) &&
+                    (acc.email || '').trim().toLowerCase() === email
+                );
+                if (emailTaken) {
+                    showToast('Another active account already uses this email.', 'error');
+                    return;
+                }
+
+                const userTaken = portalState.admins.some(acc =>
+                    !acc.deleted &&
+                    !isSameAccountRecord(acc) &&
+                    (acc.username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
+                );
+                if (userTaken) {
+                    showToast('Another active account already uses this username.', 'error');
+                    return;
+                }
+
+                // Update active account & sync matching record in portalState.admins
+                const updatedFields = {
+                    username: cleanUsername,
+                    email: email,
+                    codCompanyName: company,
+                    businessName: company,
+                    businessAddress: businessAddress,
+                    city: businessCity,
+                    state: businessState,
+                    postalCode: businessPostal,
+                    codRate: parseFloat(rawCodRate.toFixed(2))
+                };
+
+                Object.assign(activePortalAccount, updatedFields);
+                const adminIdx = portalState.admins.findIndex(acc => isSameAccountRecord(acc));
+                if (adminIdx >= 0) {
+                    portalState.admins[adminIdx] = { ...portalState.admins[adminIdx], ...updatedFields };
+                    activePortalAccount = portalState.admins[adminIdx];
+                } else {
+                    portalState.admins.push(activePortalAccount);
+                }
+
+                // Migrate rider extras if username/email changed
+                const newStorageKey = getAccountStorageKey(activePortalAccount);
+                if (oldStorageKey !== newStorageKey && riderExtrasMap[oldStorageKey]) {
+                    riderExtrasMap[newStorageKey] = { ...riderExtrasMap[oldStorageKey] };
+                    delete riderExtrasMap[oldStorageKey];
+                }
+                const extras = getRiderExtras();
+                extras.partnerStore = partnerStore;
+                extras.businessAddress = businessAddress;
+                extras.city = businessCity;
+                extras.state = businessState;
+                extras.postalCode = businessPostal;
                 extras.useGpsPin = false;
-            }
 
-            persistSharedPortalState(false);
-            renderRiderDashboard();
-            closeRiderSetupModal();
-            showToast('Store Pickup & Rider location updated.', 'success');
-        }
-
-        // =========================================================================
-        // INTERACTIVE LEAFLET MAP, DURATION CALCULATOR & CUSTOMER ORDER PROCESS
-        // =========================================================================
-
-        function getSelectedOrder() {
-            return customerOrders.find(o => o.id === selectedOrderId) || customerOrders[0];
-        }
-
-        function syncMapCoordinateInputs(extras) {
-            const lat = parseFloat(extras.lat) || 3.1478;
-            const lng = parseFloat(extras.lng) || 101.7113;
-            const formatted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-            const fullAddress = getFormattedRiderAddress(extras);
-
-            const coordsInput = document.getElementById('es-business-coords');
-            const badge = document.getElementById('es-map-coord-badge');
-            const gmapsLink = document.getElementById('es-open-gmaps-link');
-
-            if (coordsInput) {
-                coordsInput.value = extras.useGpsPin ? formatted : fullAddress;
-            }
-            if (badge) {
-                badge.textContent = extras.useGpsPin ? formatted : `${extras.city || 'Address Mode'}`;
-            }
-            if (gmapsLink) {
-                const queryTarget = extras.useGpsPin ? formatted : fullAddress;
-                gmapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryTarget)}`;
+                persistSharedPortalState(true);
+                renderRiderDashboard();
+                closeAccountSettingsModal();
+                showToast(`Saved! Business Address: ${getFormattedRiderAddress(extras)}`, 'success');
+            } catch (err) {
+                console.error('Error saving rider account settings:', err);
+                showToast('Could not save changes. Please check your inputs and try again.', 'error');
             }
         }
 
