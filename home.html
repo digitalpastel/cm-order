@@ -182,6 +182,70 @@
             return Array.from(map.values());
         }
 
+        function applyCloudPayload(data) {
+            if (!data || typeof data !== 'object' || !window.state) return;
+            isApplyingRemote = true;
+            try {
+                if (Array.isArray(data.admins)) {
+                    window.state.admins = mergeByKey(
+                        window.state.admins,
+                        data.admins,
+                        a => `${(a.username || '').toLowerCase()}_${(a.email || '').toLowerCase()}_${(a.businessName || '').toLowerCase()}`
+                    );
+                }
+                if (Array.isArray(data.menuItems)) {
+                    window.state.menuItems = mergeByKey(
+                        window.state.menuItems,
+                        data.menuItems,
+                        m => m.id || `${m.businessName || ''}_${m.name || ''}`
+                    );
+                }
+                if (Array.isArray(data.skuProducts)) {
+                    window.state.skuProducts = mergeByKey(
+                        window.state.skuProducts,
+                        data.skuProducts,
+                        p => p.id || `${p.businessName || ''}_${p.skuCode || p.name || ''}`
+                    );
+                }
+                if (Array.isArray(data.orders)) {
+                    const deletedSet = new Set(window.state.deletedOrderNumbers || []);
+                    const mergedOrders = mergeByKey(
+                        window.state.orders,
+                        data.orders,
+                        o => o.orderNumber || `${o.businessName || ''}_${o.timestamp || ''}`
+                    ).filter(o => !deletedSet.has(o.orderNumber));
+                    window.state.orders = mergedOrders.sort((a, b) => parseTimestamp(b.timestamp) - parseTimestamp(a.timestamp));
+                }
+                if (Array.isArray(data.chatMessages)) {
+                    window.state.chatMessages = mergeByKey(
+                        window.state.chatMessages,
+                        data.chatMessages,
+                        m => m.id || `${m.shopName || ''}_${m.guestSessionId || ''}_${m.timestamp || ''}_${m.text || ''}`
+                    ).sort((a, b) => parseTimestamp(a.timestamp) - parseTimestamp(b.timestamp));
+                }
+                if (data.storeLogos) window.state.storeLogos = mergeStoreRecordMap(window.state.storeLogos, data.storeLogos);
+                if (data.storeCovers) window.state.storeCovers = mergeStoreRecordMap(window.state.storeCovers, data.storeCovers);
+                if (data.storeDecorations) window.state.storeDecorations = mergeStoreRecordMap(window.state.storeDecorations, data.storeDecorations);
+                if (data.storeProfiles) window.state.storeProfiles = mergeStoreRecordMap(window.state.storeProfiles, data.storeProfiles);
+                if (data.storeSettings) window.state.storeSettings = mergeStoreRecordMap(window.state.storeSettings, data.storeSettings);
+                if (data.codSettings) window.state.codSettings = mergeStoreRecordMap(window.state.codSettings, data.codSettings);
+                if (data.systemUpdate && typeof data.systemUpdate === 'object') {
+                    window.state.systemUpdate = { ...window.state.systemUpdate, ...data.systemUpdate };
+                }
+
+                // Keep activeStoreName strictly bound to the current user's own stores
+                if (typeof window.enforceCurrentUserStoreIsolation === 'function') {
+                    window.enforceCurrentUserStoreIsolation();
+                }
+
+                if (typeof window.persistLocalCacheOnly === 'function') window.persistLocalCacheOnly();
+                if (typeof window.renderAdminDashboard === 'function') window.renderAdminDashboard();
+                if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
+            } finally {
+                isApplyingRemote = false;
+            }
+        }
+
         window.cmposCloud = {
             ready: false,
             hasFirebaseConfig: true,
@@ -262,10 +326,13 @@
                     const slug = sanitizeStoreSlug(cleanStore);
                     try {
                         await ensureAnonymousAuth();
+                        const currentUser = window.state?.currentAdmin || {};
                         const enriched = {
                             ...profileObj,
                             businessName: cleanStore,
                             storeName: cleanStore,
+                            ownerUsername: profileObj.ownerUsername || currentUser.username || '',
+                            ownerEmail: profileObj.ownerEmail || currentUser.email || '',
                             updatedAt: Date.now()
                         };
                         if (storeProfilesColRef) {
@@ -612,7 +679,7 @@
                         </div>
                     </div>
 
-                    <!-- Store Switcher Pill -->
+                    <!-- Store Switcher Pill (Strictly isolated to logged-in user's own stores) -->
                     <div id="admin-header-store-switcher-wrap" class="inline-flex items-center gap-2 px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 rounded-full border border-gray-200 transition-colors">
                         <span class="inline-flex items-center justify-center rounded-full w-6 h-6 bg-emerald-500/15 text-emerald-600 text-xs shrink-0">
                             <i class="fa-solid fa-store"></i>
@@ -1983,7 +2050,7 @@
             <div class="flex items-center justify-between px-6 py-5 bg-white border-b border-slate-100">
                 <div>
                     <h3 class="font-bold text-slate-900 text-lg leading-tight">Select Store</h3>
-                    <p class="text-slate-500 text-xs mt-0.5">Choose which store location you want to work with</p>
+                    <p id="store-switcher-subtitle" class="text-slate-500 text-xs mt-0.5">Choose which of your own stores you want to work with</p>
                 </div>
                 <button type="button" onclick="closeStoreSwitcherModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -2683,45 +2750,130 @@
             return Array.from(set);
         }
 
+        /* ===================================================================== */
+        /* STRICT SINGLE-USER STORE ISOLATION (ONLY THIS USER'S OWN STORES)       */
+        /* ===================================================================== */
+        function addUniqueStoreName(targetList, seenKeys, rawName) {
+            const clean = String(rawName || '').trim();
+            if (!clean) return;
+            const norm = normalizeStoreKey(clean);
+            if (seenKeys.has(norm)) return;
+            seenKeys.add(norm);
+            targetList.push(clean);
+        }
+
+        function doesAdminRecordBelongToUser(accountRecord, user) {
+            if (!accountRecord || !user) return false;
+            const uName = String(user.username || '').trim().toLowerCase();
+            const uEmail = String(user.email || '').trim().toLowerCase();
+            const uId = String(user.id || user.uid || '').trim();
+
+            const aName = String(accountRecord.username || '').trim().toLowerCase();
+            const aEmail = String(accountRecord.email || '').trim().toLowerCase();
+            const aId = String(accountRecord.id || accountRecord.uid || '').trim();
+
+            // Strict exact single-user match (never match different users even if they share a store name)
+            if (uId && aId) return uId === aId;
+            if (uEmail && aEmail) return uEmail === aEmail;
+            if (uName && aName) return uName === aName;
+            return false;
+        }
+
         function getActiveMerchantStores() {
             const currentUser = window.state.currentAdmin;
-            if (!currentUser) return getAllPublicMerchantStores();
+            if (!currentUser) {
+                const fallback = String(window.state.activeStoreName || 'Sweetopiashop').trim();
+                return fallback ? [fallback] : ['Sweetopiashop'];
+            }
+
             if (currentUser.accessLevel === 'STAFF') {
-                const assigned = currentUser.workAt || currentUser.businessName;
+                const assigned = String(currentUser.workAt || currentUser.businessName || '').trim();
                 return assigned ? [assigned] : [];
             }
+
             if (currentUser.accessLevel === 'COD_PARTNER') {
-                return currentUser.businessName ? [currentUser.businessName] : [];
+                const partnerStore = String(currentUser.businessName || '').trim();
+                return partnerStore ? [partnerStore] : [];
             }
-            const ownerUsername = (currentUser.username || '').trim().toLowerCase();
-            const ownerEmail = (currentUser.email || '').trim().toLowerCase();
-            const myStores = new Set();
-            if (currentUser.businessName) myStores.add(currentUser.businessName);
-            if (Array.isArray(currentUser.ownedStores)) currentUser.ownedStores.forEach(s => { if (s) myStores.add(s); });
+
+            // Collect ONLY stores belonging to this exact single logged-in user
+            const myStores = [];
+            const seenKeys = new Set();
+
+            if (currentUser.businessName) {
+                addUniqueStoreName(myStores, seenKeys, currentUser.businessName);
+            }
+            if (Array.isArray(currentUser.ownedStores)) {
+                currentUser.ownedStores.forEach(s => addUniqueStoreName(myStores, seenKeys, s));
+            }
+
+            // Check matching admin records for THIS exact user only
             (window.state.admins || []).forEach(a => {
                 if (!a || a.deleted || a.accessLevel === 'STAFF' || a.accessLevel === 'COD_PARTNER') return;
-                const matchesOwner = (ownerUsername && (a.username || '').toLowerCase() === ownerUsername) ||
-                                     (ownerEmail && (a.email || '').toLowerCase() === ownerEmail);
-                if (matchesOwner) {
-                    if (a.businessName) myStores.add(a.businessName);
-                    if (Array.isArray(a.ownedStores)) a.ownedStores.forEach(s => { if (s) myStores.add(s); });
+                if (!doesAdminRecordBelongToUser(a, currentUser)) return;
+
+                if (a.businessName) {
+                    addUniqueStoreName(myStores, seenKeys, a.businessName);
+                }
+                if (Array.isArray(a.ownedStores)) {
+                    a.ownedStores.forEach(s => addUniqueStoreName(myStores, seenKeys, s));
                 }
             });
-            return Array.from(myStores);
+
+            // Include store profiles explicitly stamped with this exact user's uid/username/email
+            const uId = String(currentUser.uid || currentUser.id || '').trim();
+            const uName = String(currentUser.username || '').trim().toLowerCase();
+            const uEmail = String(currentUser.email || '').trim().toLowerCase();
+            Object.values(window.state.storeProfiles || {}).forEach(prof => {
+                if (!prof || typeof prof !== 'object') return;
+                const pOwnerUid = String(prof.ownerUid || '').trim();
+                const pOwnerUser = String(prof.ownerUsername || '').trim().toLowerCase();
+                const pOwnerEmail = String(prof.ownerEmail || '').trim().toLowerCase();
+                const matchesProfileOwner = (uId && pOwnerUid && pOwnerUid === uId) ||
+                                            (uName && pOwnerUser && pOwnerUser === uName) ||
+                                            (uEmail && pOwnerEmail && pOwnerEmail === uEmail);
+                if (matchesProfileOwner) {
+                    addUniqueStoreName(myStores, seenKeys, prof.businessName || prof.storeName);
+                }
+            });
+
+            // Keep currentUser.ownedStores synchronized with the clean deduplicated list
+            if (myStores.length > 0) {
+                currentUser.ownedStores = [...myStores];
+            } else {
+                const defaultStore = String(currentUser.businessName || 'Sweetopiashop').trim() || 'Sweetopiashop';
+                addUniqueStoreName(myStores, seenKeys, defaultStore);
+                currentUser.businessName = defaultStore;
+                currentUser.ownedStores = [...myStores];
+            }
+
+            return myStores;
         }
+
+        function enforceCurrentUserStoreIsolation() {
+            const allowed = getActiveMerchantStores();
+            if (!allowed || allowed.length === 0) return;
+            const currentNorm = normalizeStoreKey(window.state.activeStoreName);
+            const matched = allowed.find(s => normalizeStoreKey(s) === currentNorm);
+            window.state.activeStoreName = matched || allowed[0];
+        }
+        window.enforceCurrentUserStoreIsolation = enforceCurrentUserStoreIsolation;
 
         function getCurrentStoreName() {
             const currentUser = window.state.currentAdmin;
             const allowed = getActiveMerchantStores();
-            if (currentUser && allowed.length > 0) {
-                if (window.state.activeStoreName && allowed.includes(window.state.activeStoreName)) {
-                    return window.state.activeStoreName;
+            if (allowed.length > 0) {
+                const activeNorm = normalizeStoreKey(window.state.activeStoreName);
+                const matched = allowed.find(s => normalizeStoreKey(s) === activeNorm);
+                if (matched) {
+                    window.state.activeStoreName = matched;
+                    return matched;
                 }
                 window.state.activeStoreName = allowed[0];
                 return allowed[0];
             }
             if (currentUser && currentUser.businessName) return currentUser.businessName;
-            return window.state.activeStoreName || getAllPublicMerchantStores()[0] || 'Sweetopiashop';
+            return window.state.activeStoreName || 'Sweetopiashop';
         }
 
         function normalizeAccountKey(user) {
@@ -2833,24 +2985,44 @@
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
                     if (ctx) {
-                        if (ctx.activeStoreName) window.state.activeStoreName = ctx.activeStoreName.trim();
-                        if (!window.state.currentAdmin && (ctx.username || ctx.email)) {
+                        const ctxStoreName = String(ctx.activeStoreName || '').trim();
+                        if (ctxStoreName) window.state.activeStoreName = ctxStoreName;
+
+                        if (ctx.uid || ctx.username || ctx.email) {
                             const found = (window.state.admins || []).find(a =>
                                 !a.deleted &&
-                                ((ctx.username && (a.username || '').toLowerCase() === ctx.username.toLowerCase()) ||
-                                 (ctx.email && (a.email || '').toLowerCase() === ctx.email.toLowerCase()))
+                                ((ctx.uid && (a.uid === ctx.uid || a.id === ctx.uid)) ||
+                                 (ctx.email && (a.email || '').toLowerCase() === ctx.email.toLowerCase()) ||
+                                 (ctx.username && (a.username || '').toLowerCase() === ctx.username.toLowerCase()))
                             );
-                            window.state.currentAdmin = found || {
-                                username: ctx.username || 'sasa',
-                                email: ctx.email || '',
-                                accessLevel: ctx.accessLevel || 'ADMIN',
-                                businessName: ctx.activeStoreName || 'Sweetopiashop'
-                            };
+
+                            const basePrimaryStore = found?.businessName || ctxStoreName || 'Sweetopiashop';
+                            const isolatedOwned = [];
+                            const seenOwned = new Set();
+                            addUniqueStoreName(isolatedOwned, seenOwned, basePrimaryStore);
+                            if (Array.isArray(found?.ownedStores)) {
+                                found.ownedStores.forEach(s => addUniqueStoreName(isolatedOwned, seenOwned, s));
+                            }
+                            if (Array.isArray(ctx.ownedStores)) {
+                                ctx.ownedStores.forEach(s => addUniqueStoreName(isolatedOwned, seenOwned, s));
+                            }
+
+                            window.state.currentAdmin = found
+                                ? { ...found, uid: ctx.uid || found.uid || found.id || '', businessName: basePrimaryStore, ownedStores: isolatedOwned }
+                                : {
+                                    uid: ctx.uid || '',
+                                    username: ctx.username || 'sasa',
+                                    email: ctx.email || '',
+                                    accessLevel: ctx.accessLevel || 'ADMIN',
+                                    businessName: basePrimaryStore,
+                                    ownedStores: isolatedOwned
+                                };
                         }
-                        if (ctx.activeStoreName && ctx.storeProfile && typeof ctx.storeProfile === 'object') {
-                            const prev = getStoreMapEntry(window.state.storeProfiles, ctx.activeStoreName) || {};
+
+                        if (ctxStoreName && ctx.storeProfile && typeof ctx.storeProfile === 'object') {
+                            const prev = getStoreMapEntry(window.state.storeProfiles, ctxStoreName) || {};
                             if ((ctx.storeProfile.updatedAt || ctx.updatedAt || 0) >= (prev.updatedAt || 0)) {
-                                setStoreMapEntryCaseInsensitive(window.state.storeProfiles, ctx.activeStoreName, {
+                                setStoreMapEntryCaseInsensitive(window.state.storeProfiles, ctxStoreName, {
                                     ...prev,
                                     ...ctx.storeProfile,
                                     ...(ctx.halalStatus !== undefined ? { halalStatus: ctx.halalStatus } : {})
@@ -2859,6 +3031,26 @@
                         }
                     }
                 }
+
+                // Ensure default fallback user 'sasa' is strictly scoped to 'Sweetopiashop'
+                if (!window.state.currentAdmin) {
+                    const sasaAdmin = (window.state.admins || []).find(a =>
+                        !a.deleted && (a.username || '').trim().toLowerCase() === 'sasa'
+                    );
+                    if (sasaAdmin) {
+                        window.state.currentAdmin = { ...sasaAdmin };
+                    } else {
+                        window.state.currentAdmin = {
+                            username: 'sasa',
+                            email: '',
+                            accessLevel: 'ADMIN',
+                            businessName: 'Sweetopiashop',
+                            ownedStores: ['Sweetopiashop']
+                        };
+                    }
+                }
+
+                enforceCurrentUserStoreIsolation();
             } catch (e) {
                 console.warn('Local cache load error:', e);
             }
@@ -3094,12 +3286,15 @@
             if (!storeName) return;
             const validStatus = (statusVal === 'HALAL' || statusVal === 'NON_HALAL') ? statusVal : '';
             const nowTs = Date.now();
+            const currentUser = window.state.currentAdmin || {};
 
             const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const nextProf = {
                 ...prevProf,
                 businessName: storeName,
                 storeName,
+                ownerUsername: prevProf.ownerUsername || currentUser.username || '',
+                ownerEmail: prevProf.ownerEmail || currentUser.email || '',
                 halalStatus: validStatus,
                 updatedAt: nowTs
             };
@@ -3115,7 +3310,7 @@
             });
 
             (window.state.admins || []).forEach(a => {
-                if (a && !a.deleted && matchesStoreName(a, storeName)) {
+                if (a && !a.deleted && doesAdminRecordBelongToUser(a, currentUser) && matchesStoreName(a, storeName)) {
                     a.halalStatus = validStatus;
                     if (a.storeProfile && typeof a.storeProfile === 'object') {
                         a.storeProfile.halalStatus = validStatus;
@@ -3184,12 +3379,15 @@
             const storeName = getCurrentStoreName();
             if (!storeName) return;
             const nowTs = Date.now();
+            const currentUser = window.state.currentAdmin || {};
 
             const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
             const nextProf = {
                 ...prevProf,
                 businessName: storeName,
                 storeName,
+                ownerUsername: prevProf.ownerUsername || currentUser.username || '',
+                ownerEmail: prevProf.ownerEmail || currentUser.email || '',
                 catalogDisplayMode: validMode,
                 updatedAt: nowTs
             };
@@ -3205,7 +3403,7 @@
             });
 
             (window.state.admins || []).forEach(a => {
-                if (a && !a.deleted && matchesStoreName(a, storeName)) {
+                if (a && !a.deleted && doesAdminRecordBelongToUser(a, currentUser) && matchesStoreName(a, storeName)) {
                     a.catalogDisplayMode = validMode;
                 }
             });
@@ -3300,7 +3498,6 @@
             const file = event.target?.files?.[0];
             if (!file) return;
             try {
-                // Compress to portable JPEG Data URL so it syncs reliably across all devices & guest storefronts
                 const compressed = await compressImageFileToDataUrl(file, 720, 0.78);
                 const imgInput = document.getElementById('edit-menu-item-image');
                 if (imgInput) imgInput.value = compressed;
@@ -3407,7 +3604,6 @@
             );
             const matched = allMenus.filter(m => matchesStoreName(m, target));
             if (matched.length > 0) return matched;
-            // Fallback: if single store account has menu items with empty/legacy store field
             const activeStores = getActiveMerchantStores();
             if (activeStores.length <= 1) {
                 return allMenus.filter(m => !m.businessName && !m.storeName && !m.shopName);
@@ -3436,7 +3632,6 @@
             const storeName = getCurrentStoreName();
             const storeMenus = getStoreMenuItems(storeName);
 
-            // Render Category Filter Pills
             if (pillsWrap) {
                 const categories = Array.from(new Set(storeMenus.map(m => (m.category || '').trim()).filter(Boolean)));
                 if (categories.length > 0) {
@@ -4212,17 +4407,24 @@
         }
 
         /* ===================================================================== */
-        /* STORE SWITCHER & BRANCH MANAGEMENT                                    */
+        /* STORE SWITCHER & BRANCH MANAGEMENT (STRICTLY SINGLE-USER ISOLATED)    */
         /* ===================================================================== */
         function openStoreSwitcherModal() {
             const grid = document.getElementById('store-switcher-cards-grid');
             const modal = document.getElementById('modal-store-switcher');
+            const subEl = document.getElementById('store-switcher-subtitle');
             if (!grid || !modal) return;
 
+            const user = window.state.currentAdmin || { username: 'sasa' };
             const stores = getActiveMerchantStores();
             const current = getCurrentStoreName();
+
+            if (subEl) {
+                subEl.textContent = `Account: ${user.username || 'sasa'} • ${stores.length} ${stores.length === 1 ? 'store' : 'stores'} linked to your account`;
+            }
+
             grid.innerHTML = stores.map((st, i) => {
-                const isActive = st === current;
+                const isActive = normalizeStoreKey(st) === normalizeStoreKey(current);
                 return `
                     <button type="button" onclick="switchActiveStore('${escapeHtml(st)}')"
                         class="p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${isActive ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200 hover:border-slate-300 bg-white'}">
@@ -4231,6 +4433,7 @@
                             ${isActive ? '<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold">ACTIVE</span>' : ''}
                         </div>
                         <div class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(st)}</div>
+                        <div class="text-[10px] text-slate-500 mt-1 truncate">Owner: ${escapeHtml(user.username || 'sasa')}</div>
                     </button>
                 `;
             }).join('');
@@ -4243,7 +4446,12 @@
         }
 
         function switchActiveStore(storeName) {
-            window.state.activeStoreName = storeName;
+            const allowed = getActiveMerchantStores();
+            const matched = allowed.find(s => normalizeStoreKey(s) === normalizeStoreKey(storeName));
+            if (!matched) {
+                return showToast('Store not linked to your account.', 'warning');
+            }
+            window.state.activeStoreName = matched;
             homeCatalogState.selectedCategory = 'ALL';
             homeCatalogState.currentPage = 1;
             isManageAllOrdersMode = false;
@@ -4251,24 +4459,49 @@
             closeStoreSwitcherModal();
             saveState();
             renderAdminDashboard();
-            showToast(`Switched to ${storeName}`, 'success');
+            showToast(`Switched to ${matched}`, 'success');
         }
 
         function handleAddNewBranchStore(event) {
             event.preventDefault();
             const branchName = document.getElementById('new-branch-store-name').value.trim();
             if (!branchName) return;
+
             const user = window.state.currentAdmin;
             if (user) {
-                if (!Array.isArray(user.ownedStores)) user.ownedStores = [user.businessName || 'Sweetopiashop'];
-                if (!user.ownedStores.includes(branchName)) user.ownedStores.push(branchName);
+                const existingStores = getActiveMerchantStores();
+                if (!existingStores.some(s => normalizeStoreKey(s) === normalizeStoreKey(branchName))) {
+                    existingStores.push(branchName);
+                }
+                user.ownedStores = [...existingStores];
+
+                // Sync this new branch strictly onto THIS user's admin record(s) only
+                (window.state.admins || []).forEach(a => {
+                    if (a && !a.deleted && doesAdminRecordBelongToUser(a, user)) {
+                        a.ownedStores = [...existingStores];
+                    }
+                });
+
+                // Stamp the store profile with this user's ownership
+                const prevProf = getStoreMapEntry(window.state.storeProfiles, branchName) || {};
+                const nextProf = {
+                    ...prevProf,
+                    businessName: branchName,
+                    storeName: branchName,
+                    ownerUsername: user.username || '',
+                    ownerEmail: user.email || '',
+                    updatedAt: Date.now()
+                };
+                setStoreMapEntryCaseInsensitive(window.state.storeProfiles, branchName, nextProf);
+                writeDedicatedStoreProfileToRegistry(branchName, nextProf);
             }
+
             window.state.activeStoreName = branchName;
             document.getElementById('new-branch-store-name').value = '';
             document.getElementById('modal-admin-store-manager')?.classList.add('hidden');
             saveState();
             renderAdminDashboard();
-            showToast(`Branch "${branchName}" created!`, 'success');
+            showToast(`Branch "${branchName}" created for your account!`, 'success');
         }
 
         /* ===================================================================== */
@@ -4616,6 +4849,7 @@
             const oldStoreName = getCurrentStoreName();
             const newStoreName = document.getElementById('es-business-name').value.trim() || oldStoreName;
             const nowTs = Date.now();
+            const currentUser = window.state.currentAdmin || {};
 
             const businessHours = {};
             DAYS_OF_WEEK.forEach(day => {
@@ -4636,6 +4870,8 @@
                 ...prevProf,
                 businessName: newStoreName,
                 storeName: newStoreName,
+                ownerUsername: currentUser.username || prevProf.ownerUsername || '',
+                ownerEmail: currentUser.email || prevProf.ownerEmail || '',
                 halalStatus: editStoreHalalStatus,
                 ssmNo: document.getElementById('es-ssm-no').value.trim(),
                 regNo: document.getElementById('es-reg-no').value.trim(),
@@ -4671,11 +4907,31 @@
             };
             nextProf.fullAddress = buildFormattedFullAddress(nextProf);
 
+            // Replace oldStoreName with newStoreName strictly within THIS user's ownedStores
+            const existingOwned = getActiveMerchantStores().map(s =>
+                normalizeStoreKey(s) === normalizeStoreKey(oldStoreName) ? newStoreName : s
+            );
+            const dedupedOwned = [];
+            const seenOwned = new Set();
+            existingOwned.forEach(s => addUniqueStoreName(dedupedOwned, seenOwned, s));
+
             window.state.activeStoreName = newStoreName;
             if (window.state.currentAdmin) {
-                window.state.currentAdmin.businessName = newStoreName;
+                if (normalizeStoreKey(window.state.currentAdmin.businessName) === normalizeStoreKey(oldStoreName)) {
+                    window.state.currentAdmin.businessName = newStoreName;
+                }
+                window.state.currentAdmin.ownedStores = [...dedupedOwned];
                 window.state.currentAdmin.accessLevel = editStoreSelectedAccessLevel;
             }
+            (window.state.admins || []).forEach(a => {
+                if (a && !a.deleted && doesAdminRecordBelongToUser(a, currentUser)) {
+                    if (normalizeStoreKey(a.businessName) === normalizeStoreKey(oldStoreName)) {
+                        a.businessName = newStoreName;
+                    }
+                    a.ownedStores = [...dedupedOwned];
+                }
+            });
+
             setStoreMapEntryCaseInsensitive(window.state.storeProfiles, newStoreName, nextProf);
             writeDedicatedStoreProfileToRegistry(newStoreName, nextProf);
 
@@ -5361,6 +5617,7 @@
         /* MAIN DASHBOARD RENDERER                                               */
         /* ===================================================================== */
         window.renderAdminDashboard = function () {
+            enforceCurrentUserStoreIsolation();
             const storeName = getCurrentStoreName();
             const user = window.state.currentAdmin || { username: 'sasa', accessLevel: 'ADMIN' };
 
