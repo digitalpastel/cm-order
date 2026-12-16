@@ -138,6 +138,7 @@
             const t = Date.parse(val);
             return Number.isNaN(t) ? 0 : t;
         }
+        window.parseTimestamp = parseTimestamp;
 
         function sanitizeStoreSlug(name) {
             return String(name || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_') || 'default_store';
@@ -154,7 +155,9 @@
             if (!remoteMap || typeof remoteMap !== 'object') return out;
             Object.entries(remoteMap).forEach(([key, val]) => {
                 if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
-                    out[key] = { ...out[key], ...val };
+                    const localTime = parseTimestamp(out[key].updatedAt || out[key].timestamp);
+                    const remoteTime = parseTimestamp(val.updatedAt || val.timestamp);
+                    out[key] = localTime > remoteTime ? { ...val, ...out[key] } : { ...out[key], ...val };
                 } else if (val !== undefined && val !== null && val !== '') {
                     out[key] = val;
                 }
@@ -2718,6 +2721,15 @@
         const ACTIVE_GUEST_WINDOW_MS = 90 * 1000;
         const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+        function parseTimestamp(val) {
+            if (!val) return 0;
+            if (typeof val === 'number') return val;
+            if (val && typeof val.toMillis === 'function') return val.toMillis();
+            if (val && typeof val.seconds === 'number') return val.seconds * 1000;
+            const parsed = Date.parse(val);
+            return Number.isNaN(parsed) ? 0 : parsed;
+        }
+
         function escapeHtml(str) {
             return String(str ?? '')
                 .replace(/&/g, '&amp;')
@@ -3392,22 +3404,25 @@
         /* DIETARY / STORE STATUS (NOT SELECTED / HALAL / NON-HALAL)             */
         /* ===================================================================== */
         function getSavedHomeStoreHalalStatus(storeName) {
+            const target = storeName || getCurrentStoreName();
             const regProfiles = readDedicatedStoreProfilesRegistry();
-            const profile = {
-                ...(getStoreMapEntry(window.state.storeProfiles, storeName) || {}),
-                ...(getStoreMapEntry(regProfiles, storeName) || {})
-            };
-            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const stateProf = getStoreMapEntry(window.state.storeProfiles, target) || {};
+            const regProf = getStoreMapEntry(regProfiles, target) || {};
+            const settings = getStoreMapEntry(window.state.storeSettings, target) || {};
             const adminObj = (window.state.admins || []).find(a =>
-                !a.deleted && matchesStoreName(a, storeName)
+                !a.deleted && matchesStoreName(a, target)
             ) || {};
 
-            const raw = String(
-                profile.halalStatus ??
-                settings.halalStatus ??
-                adminObj.halalStatus ??
-                ''
-            ).toUpperCase().trim();
+            // Pick the freshest record by updatedAt so clearing to '' ("Not Selected") is never overwritten by stale values
+            const candidates = [
+                { val: stateProf.halalStatus, ts: parseTimestamp(stateProf.updatedAt) },
+                { val: regProf.halalStatus, ts: parseTimestamp(regProf.updatedAt) },
+                { val: settings.halalStatus, ts: parseTimestamp(settings.updatedAt) },
+                { val: adminObj.halalStatus, ts: parseTimestamp(adminObj.syncedAt || adminObj.updatedAt) }
+            ].filter(c => c.val !== undefined && c.val !== null);
+
+            candidates.sort((a, b) => b.ts - a.ts);
+            const raw = String(candidates[0]?.val ?? '').toUpperCase().trim();
 
             return (raw === 'HALAL' || raw === 'NON_HALAL') ? raw : '';
         }
@@ -3459,60 +3474,78 @@
         }
 
         async function setHomeStoreHalalStatus(statusVal) {
-            const storeName = getCurrentStoreName();
-            if (!storeName) return;
-            const validStatus = (statusVal === 'HALAL' || statusVal === 'NON_HALAL') ? statusVal : '';
-            const nowTs = Date.now();
-            const currentUser = window.state.currentAdmin || {};
+            try {
+                const storeName = getCurrentStoreName();
+                if (!storeName) return;
+                const validStatus = (statusVal === 'HALAL' || statusVal === 'NON_HALAL') ? statusVal : '';
+                const nowTs = Date.now();
+                const currentUser = window.state.currentAdmin || {};
 
-            const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
-            const nextProf = {
-                ...prevProf,
-                businessName: storeName,
-                storeName,
-                ownerUsername: prevProf.ownerUsername || currentUser.username || '',
-                ownerEmail: prevProf.ownerEmail || currentUser.email || '',
-                halalStatus: validStatus,
-                updatedAt: nowTs
-            };
-            setStoreMapEntryCaseInsensitive(window.state.storeProfiles, storeName, nextProf);
-            writeDedicatedStoreProfileToRegistry(storeName, nextProf);
+                if (!window.state.storeProfiles || typeof window.state.storeProfiles !== 'object') {
+                    window.state.storeProfiles = {};
+                }
+                if (!window.state.storeSettings || typeof window.state.storeSettings !== 'object') {
+                    window.state.storeSettings = {};
+                }
 
-            const prevSet = getStoreMapEntry(window.state.storeSettings, storeName) || {};
-            setStoreMapEntryCaseInsensitive(window.state.storeSettings, storeName, {
-                ...prevSet,
-                businessName: storeName,
-                halalStatus: validStatus,
-                updatedAt: nowTs
-            });
+                const prevProf = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
+                const nextProf = {
+                    ...prevProf,
+                    businessName: storeName,
+                    storeName,
+                    ownerUsername: prevProf.ownerUsername || currentUser.username || '',
+                    ownerEmail: prevProf.ownerEmail || currentUser.email || '',
+                    halalStatus: validStatus,
+                    updatedAt: nowTs
+                };
+                setStoreMapEntryCaseInsensitive(window.state.storeProfiles, storeName, nextProf);
+                writeDedicatedStoreProfileToRegistry(storeName, nextProf);
 
-            (window.state.admins || []).forEach(a => {
-                if (a && !a.deleted && doesAdminRecordBelongToUser(a, currentUser) && matchesStoreName(a, storeName)) {
-                    a.halalStatus = validStatus;
-                    if (a.storeProfile && typeof a.storeProfile === 'object') {
-                        a.storeProfile.halalStatus = validStatus;
+                const prevSet = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+                setStoreMapEntryCaseInsensitive(window.state.storeSettings, storeName, {
+                    ...prevSet,
+                    businessName: storeName,
+                    halalStatus: validStatus,
+                    updatedAt: nowTs
+                });
+
+                (window.state.admins || []).forEach(a => {
+                    if (a && !a.deleted && (doesAdminRecordBelongToUser(a, currentUser) || matchesStoreName(a, storeName))) {
+                        a.halalStatus = validStatus;
+                        a.updatedAt = nowTs;
+                        if (a.storeProfile && typeof a.storeProfile === 'object') {
+                            a.storeProfile.halalStatus = validStatus;
+                            a.storeProfile.updatedAt = nowTs;
+                        }
+                    }
+                });
+                if (window.state.currentAdmin && matchesStoreName(window.state.currentAdmin, storeName)) {
+                    window.state.currentAdmin.halalStatus = validStatus;
+                    window.state.currentAdmin.updatedAt = nowTs;
+                    if (window.state.currentAdmin.storeProfile && typeof window.state.currentAdmin.storeProfile === 'object') {
+                        window.state.currentAdmin.storeProfile.halalStatus = validStatus;
+                        window.state.currentAdmin.storeProfile.updatedAt = nowTs;
                     }
                 }
-            });
-            if (window.state.currentAdmin && matchesStoreName(window.state.currentAdmin, storeName)) {
-                window.state.currentAdmin.halalStatus = validStatus;
-                if (window.state.currentAdmin.storeProfile && typeof window.state.currentAdmin.storeProfile === 'object') {
-                    window.state.currentAdmin.storeProfile.halalStatus = validStatus;
+
+                editStoreHalalStatus = validStatus;
+                renderHomeHalalStatusButtons(storeName);
+                renderEditStoreHalalButtons();
+                syncPerAccountScopedStorage();
+                saveState();
+
+                const statusLabel = validStatus === 'HALAL'
+                    ? t('statusHalal', 'Halal')
+                    : (validStatus === 'NON_HALAL' ? t('statusNonHalal', 'Non-Halal') : t('statusNotSelected', 'Not Selected'));
+                showToast(`Dietary / Store Status updated to "${statusLabel}"`, 'success');
+
+                if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
+                    await window.cmposCloud.syncStoreProfileDoc(storeName, nextProf);
                 }
+            } catch (err) {
+                console.warn('Dietary status update error:', err);
+                showToast('Unable to update dietary status. Please try again.', 'error');
             }
-
-            editStoreHalalStatus = validStatus;
-            renderHomeHalalStatusButtons(storeName);
-            renderEditStoreHalalButtons();
-            syncPerAccountScopedStorage();
-            saveState();
-
-            if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
-                await window.cmposCloud.syncStoreProfileDoc(storeName, nextProf);
-            }
-
-            const statusLabel = validStatus === 'HALAL' ? 'Halal' : (validStatus === 'NON_HALAL' ? 'Non-Halal' : 'Not Selected');
-            showToast(`Dietary / Store Status updated to "${statusLabel}"`, 'success');
         }
 
         /* ===================================================================== */
