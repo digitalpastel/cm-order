@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -192,6 +193,9 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" onclick="openRiderDirection()" class="px-4 py-2.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold inline-flex items-center gap-2 shadow-2xs transition-colors" title="Optional navigation directions">
+                    <i class="fa-solid fa-diamond-turn-right"></i> Get Direction
+                </button>
                 <button type="button" onclick="openAccountSettingsModal()" class="px-4 py-2.5 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-brandDark text-xs font-bold inline-flex items-center gap-2 shadow-2xs transition-colors">
                     <i class="fa-solid fa-user-gear text-brandDark"></i> Account Settings
                 </button>
@@ -219,7 +223,7 @@
                                     <p id="rider-display-email" class="text-xs text-white/90 truncate">rider@cmpos.my</p>
                                 </div>
                             </div>
-                            <button type="button" onclick="openAccountSettingsModal()" title="Edit or Delete Rider Account" class="w-10 h-10 shrink-0 rounded-2xl bg-brandDark/20 hover:bg-brandDark/35 text-white flex items-center justify-center transition-colors">
+                            <button type="button" onclick="openAccountSettingsModal()" title="Edit Business Address or Account" class="w-10 h-10 shrink-0 rounded-2xl bg-brandDark/20 hover:bg-brandDark/35 text-white flex items-center justify-center transition-colors">
                                 <i class="fa-solid fa-sliders text-sm"></i>
                             </button>
                         </div>
@@ -238,9 +242,14 @@
                                 <span class="text-white/80">Store Pickup Address:</span>
                                 <span id="rider-store-pickup-display" class="font-bold text-right truncate max-w-[260px]">Lot 12, Jalan Bukit Bintang, KL</span>
                             </div>
-                            <div class="flex justify-between gap-2">
-                                <span class="text-white/80">Rider GPS Pin:</span>
-                                <span id="rider-city-display" class="font-bold text-right">Kuala Lumpur (3.1478, 101.7113)</span>
+                            <div class="flex justify-between gap-2 items-start">
+                                <span class="text-white/80 shrink-0" id="rider-location-mode-label">Business Address:</span>
+                                <div class="text-right">
+                                    <span id="rider-city-display" class="font-bold block">Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur 55100</span>
+                                    <button type="button" onclick="openRiderDirection()" class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[10px] font-extrabold transition-colors">
+                                        <i class="fa-solid fa-diamond-turn-right"></i> Get Direction (Optional)
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -299,15 +308,21 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h2 class="text-lg sm:text-xl font-black text-brandDark">Partnered Store &amp; Customer Delivery Dispatch</h2>
-                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider">Live GPS Route</span>
+                            <span id="dispatch-mode-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider">Address / GPS Ready</span>
                         </div>
-                        <p class="text-xs text-gray-500">Tap a registered customer order to update store prep status (Cooking / Prepare Drink / Ready to Pick Up) and send live arrival ETA</p>
+                        <p class="text-xs text-gray-500">Use Business Address (no GPS required) or optional GPS pin, manage order prep status, and open optional Get Direction anytime</p>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="openRiderDirection()" class="px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors">
+                        <i class="fa-solid fa-diamond-turn-right"></i> Get Direction (Optional)
+                    </button>
+                    <button type="button" onclick="openAccountSettingsModal()" class="px-4 py-2.5 rounded-full bg-brandSurface hover:bg-gray-100 border border-gray-200 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-location-dot text-brandGreen"></i> Edit Business Address
+                    </button>
                     <button type="button" onclick="syncRiderCurrentGpsPin()" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors">
-                        <i class="fa-solid fa-location-crosshairs"></i> Use Current Device GPS Pin
+                        <i class="fa-solid fa-location-crosshairs"></i> Optional GPS Pin
                     </button>
                     <button type="button" onclick="openRiderSetupModal()" class="px-4 py-2.5 rounded-full bg-brandSurface hover:bg-gray-100 border border-gray-200 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
                         <i class="fa-solid fa-store text-brandOrange"></i> Store Pickup Pin
@@ -334,7 +349,12 @@
                                 <h4 id="proc-customer-name" class="text-base font-black text-brandDark mt-0.5">-</h4>
                                 <p id="proc-customer-address" class="text-xs text-gray-500 mt-0.5">-</p>
                             </div>
-                            <span id="proc-order-id" class="px-2.5 py-1 rounded-xl bg-brandDark text-white font-mono text-[11px] font-bold">#ORD-0000</span>
+                            <div class="flex flex-col items-end gap-1.5">
+                                <span id="proc-order-id" class="px-2.5 py-1 rounded-xl bg-brandDark text-white font-mono text-[11px] font-bold">#ORD-0000</span>
+                                <button type="button" onclick="openRiderDirection()" class="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors">
+                                    <i class="fa-solid fa-diamond-turn-right"></i> Get Direction
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Store Preparation Icons -->
@@ -381,7 +401,7 @@
                                 </button>
                             </div>
                             <p id="eta-broadcast-status" class="text-[11px] text-gray-500">
-                                Based on Rider GPS &rarr; Store Pickup &rarr; Customer Delivery route.
+                                Based on Rider Address/GPS &rarr; Store Pickup &rarr; Customer Delivery route.
                             </p>
                         </div>
                     </div>
@@ -423,11 +443,14 @@
                     <div class="space-y-2 pt-1 border-t border-slate-200/80">
                         <div class="flex flex-wrap items-center justify-between gap-1">
                             <label for="es-business-coords" class="block text-[11px] font-bold text-slate-600">
-                                Location Coordinates / Google Map Pin (Rider GPS &amp; Admin Store Pickup)
+                                Location Coordinates / Business Address (Optional GPS Pin)
                             </label>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-3">
+                                <button type="button" onclick="openRiderDirection()" class="text-[11px] font-bold text-blue-700 hover:underline flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-diamond-turn-right"></i> Get Direction (Optional)
+                                </button>
                                 <button type="button" onclick="searchAddressOnEditStoreMap()" class="text-[11px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
-                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Address
+                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Store
                                 </button>
                                 <a id="es-open-gmaps-link" href="https://www.google.com/maps/search/?api=1&amp;query=3.147800%2C%20101.711300" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1">
                                     <i class="fa-brands fa-google"></i> Open Google Maps
@@ -435,13 +458,13 @@
                             </div>
                         </div>
 
-                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or paste Google Maps link" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
+                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or use Business Address in Account Settings" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
 
                         <!-- Interactive Leaflet Map Pin Box -->
                         <div class="rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-100 relative">
                             <div id="es-location-map" class="w-full h-72 z-0" tabindex="0"></div>
                             <div class="px-3 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Tap map or drag pin to mark exact Rider GPS location</span>
+                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Optional: tap map/drag pin or rely solely on Business Address</span>
                                 <div class="flex items-center gap-3">
                                     <span class="inline-flex items-center gap-1 font-bold text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Rider</span>
                                     <span class="inline-flex items-center gap-1 font-bold text-amber-700"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> Store Admin Pin</span>
@@ -455,7 +478,7 @@
         </section>
     </main>
 
-    <!-- MODAL 1: Account Settings (Edit Account, COD Delivery Rate & Delete Account) -->
+    <!-- MODAL 1: Account Settings (Edit Account, Business Address, COD Delivery Rate & Delete Account) -->
     <div id="account-settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
         <div class="bg-white rounded-[32px] max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 animate-view max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between pb-4 border-b border-gray-100">
@@ -493,6 +516,44 @@
                         <select id="edit-partner-store" class="w-full px-3 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-bold text-brandDark focus:outline-none focus:border-brandGreen">
                             <option value="All Nearby Registered Stores">All Nearby Registered Stores</option>
                         </select>
+                    </div>
+                </div>
+
+                <!-- Rider Business Address (Use Address Instead of GPS Pin) -->
+                <div class="p-4 rounded-2xl bg-blue-50/75 border border-blue-200 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-xs font-extrabold text-blue-950">
+                            <i class="fa-solid fa-location-dot text-blue-600 mr-1"></i> Rider Business Address (No GPS Pin Needed)
+                        </label>
+                        <span class="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-extrabold uppercase tracking-wider">Address Mode</span>
+                    </div>
+
+                    <div>
+                        <label for="edit-business-address" class="block text-[11px] font-bold text-brandDark mb-1">Business Address</label>
+                        <input id="edit-business-address" type="text" required placeholder="e.g. No. 25, Jalan Bukit Bintang" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label for="edit-business-city" class="block text-[11px] font-bold text-brandDark mb-1">City</label>
+                            <input id="edit-business-city" type="text" required placeholder="e.g. Kuala Lumpur" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                        </div>
+                        <div>
+                            <label for="edit-business-state" class="block text-[11px] font-bold text-brandDark mb-1">State</label>
+                            <input id="edit-business-state" type="text" required placeholder="e.g. Selangor / KL" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                        </div>
+                        <div>
+                            <label for="edit-business-postal" class="block text-[11px] font-bold text-brandDark mb-1">Postal Code</label>
+                            <input id="edit-business-postal" type="text" required placeholder="e.g. 55100" class="w-full px-3 py-2.5 rounded-xl bg-white border border-blue-200 text-xs font-mono font-semibold text-brandDark focus:outline-none focus:border-brandGreen">
+                        </div>
+                    </div>
+
+                    <!-- Optional Get Direction Button after filling Business Address -->
+                    <div class="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-blue-200/80">
+                        <span class="text-[11px] text-blue-900/80">Optional navigation for rider or customer:</span>
+                        <button type="button" onclick="openDirectionFromSettingsAddress()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-colors">
+                            <i class="fa-solid fa-diamond-turn-right"></i> Get Direction
+                        </button>
                     </div>
                 </div>
 
@@ -565,8 +626,8 @@
         <div class="bg-white rounded-[32px] max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 animate-view max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between pb-4 border-b border-gray-100">
                 <div>
-                    <h3 class="text-lg font-black text-brandDark">Location Pin &amp; Store Pickup</h3>
-                    <p class="text-xs text-gray-500">Partnered Store Pickup Address (Store Admin Pin) &amp; Rider GPS</p>
+                    <h3 class="text-lg font-black text-brandDark">Store Pickup &amp; Optional GPS Pin</h3>
+                    <p class="text-xs text-gray-500">Partnered Store Pickup Address &amp; Optional Rider GPS Coordinates</p>
                 </div>
                 <button type="button" onclick="closeRiderSetupModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">
                     <i class="fa-solid fa-xmark text-xs"></i>
@@ -602,27 +663,27 @@
                     </div>
                 </div>
 
-                <!-- Rider Current Location Pin -->
+                <!-- Optional Rider Current Location Pin -->
                 <div>
                     <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Base City</label>
                     <input id="setup-city" type="text" required placeholder="e.g. Kuala Lumpur" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-bold text-brandDark mb-1.5">Rider GPS Latitude</label>
-                        <input id="setup-lat" type="text" required placeholder="3.1478" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Optional GPS Latitude</label>
+                        <input id="setup-lat" type="text" placeholder="3.1478" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-brandDark mb-1.5">Rider GPS Longitude</label>
-                        <input id="setup-lng" type="text" required placeholder="101.7113" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Optional GPS Longitude</label>
+                        <input id="setup-lng" type="text" placeholder="101.7113" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
                     </div>
                 </div>
                 <button type="button" onclick="detectGpsPin()" class="w-full py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
-                    <i class="fa-solid fa-crosshairs"></i> Use Current Device GPS Pin
+                    <i class="fa-solid fa-crosshairs"></i> Use Current Device GPS Pin (Optional)
                 </button>
                 <div class="pt-2 flex items-center justify-end gap-2.5">
                     <button type="button" onclick="closeRiderSetupModal()" class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold">Cancel</button>
-                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold">Update Pin &amp; Store</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold">Update Store &amp; Pin</button>
                 </div>
             </form>
         </div>
@@ -635,7 +696,7 @@
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_URL  = 'https://digitalpastel.github.io/cm-order/guest.html';
 
-        // Rider-specific telemetry keys (trips, earnings, GPS pin, partner store)
+        // Rider-specific telemetry keys (trips, earnings, business address, optional GPS pin, partner store)
         const RIDER_EXTRAS_KEY = 'cm_order_rider_extras_v1';
 
         const DEFAULT_STORE_PRESETS = {
@@ -804,7 +865,11 @@
                     storePickupAddress: DEFAULT_STORE_PRESETS['All Nearby Registered Stores'].address,
                     storeLat: DEFAULT_STORE_PRESETS['All Nearby Registered Stores'].lat,
                     storeLng: DEFAULT_STORE_PRESETS['All Nearby Registered Stores'].lng,
-                    city: 'Kuala Lumpur',
+                    businessAddress: activePortalAccount?.businessAddress || 'Lot 12, Jalan Bukit Bintang',
+                    city: activePortalAccount?.city || 'Kuala Lumpur',
+                    state: activePortalAccount?.state || 'Wilayah Persekutuan Kuala Lumpur',
+                    postalCode: activePortalAccount?.postalCode || '55100',
+                    useGpsPin: false,
                     lat: '3.1478',
                     lng: '101.7113',
                     online: true,
@@ -815,8 +880,26 @@
             return riderExtrasMap[key];
         }
 
+        function getFormattedRiderAddress(extras) {
+            const addr = (extras?.businessAddress || activePortalAccount?.businessAddress || '').trim();
+            const city = (extras?.city || activePortalAccount?.city || '').trim();
+            const state = (extras?.state || activePortalAccount?.state || '').trim();
+            const postal = (extras?.postalCode || activePortalAccount?.postalCode || '').trim();
+            const locality = [postal, city, state].filter(Boolean).join(' ');
+            return [addr, locality].filter(Boolean).join(', ') || 'Kuala Lumpur, Malaysia';
+        }
+
         function persistSharedPortalState(pushToCloud = true) {
             try {
+                const extras = getRiderExtras();
+                if (activePortalAccount) {
+                    activePortalAccount.businessAddress = extras.businessAddress || '';
+                    activePortalAccount.city = extras.city || '';
+                    activePortalAccount.state = extras.state || '';
+                    activePortalAccount.postalCode = extras.postalCode || '';
+                    activePortalAccount.fullBusinessAddress = getFormattedRiderAddress(extras);
+                }
+
                 portalState.currentAdmin = activePortalAccount;
                 localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
                 localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
@@ -830,6 +913,10 @@
                         activeStoreName: companyName,
                         ownedStores: companyName ? [companyName] : [],
                         codRate: parseFloat(activePortalAccount.codRate ?? 8.00),
+                        businessAddress: extras.businessAddress || '',
+                        city: extras.city || '',
+                        state: extras.state || '',
+                        postalCode: extras.postalCode || '',
                         updatedAt: Date.now()
                     }));
                 }
@@ -883,6 +970,7 @@
 
             const companyName = activePortalAccount.codCompanyName || activePortalAccount.businessName || `${rawLetters} Rider Express`;
             const codRateFormatted = parseFloat(activePortalAccount.codRate ?? 8.00).toFixed(2);
+            const fullRiderAddress = getFormattedRiderAddress(extras);
 
             document.getElementById('rider-avatar-initials').textContent = initials;
             document.getElementById('rider-display-username').textContent = cleanHandle;
@@ -890,7 +978,18 @@
             document.getElementById('rider-company-display').textContent = companyName;
             document.getElementById('rider-partner-store-display').textContent = extras.partnerStore || 'All Nearby Registered Stores';
             document.getElementById('rider-store-pickup-display').textContent = extras.storePickupAddress || DEFAULT_STORE_PRESETS['All Nearby Registered Stores'].address;
-            document.getElementById('rider-city-display').textContent = `${extras.city} (${extras.lat}, ${extras.lng})`;
+
+            const modeLabel = document.getElementById('rider-location-mode-label');
+            const dispatchBadge = document.getElementById('dispatch-mode-badge');
+            if (extras.useGpsPin) {
+                if (modeLabel) modeLabel.textContent = 'Address & GPS Pin:';
+                if (dispatchBadge) dispatchBadge.textContent = 'GPS Pin + Address';
+                document.getElementById('rider-city-display').textContent = `${fullRiderAddress} (${extras.lat}, ${extras.lng})`;
+            } else {
+                if (modeLabel) modeLabel.textContent = 'Business Address:';
+                if (dispatchBadge) dispatchBadge.textContent = 'Business Address Mode';
+                document.getElementById('rider-city-display').textContent = fullRiderAddress;
+            }
 
             const verifiedBadge = document.getElementById('rider-verified-badge');
             if (verifiedBadge) {
@@ -1006,6 +1105,50 @@
             }
         }
 
+        // Optional Get Direction Action (Works with Business Address or GPS Pin, plus Store/Customer Destination)
+        function buildGoogleMapsDirectionUrl(originText) {
+            const extras = getRiderExtras();
+            const origin = (originText || '').trim() || (
+                extras.useGpsPin && extras.lat && extras.lng
+                    ? `${extras.lat},${extras.lng}`
+                    : getFormattedRiderAddress(extras)
+            );
+
+            const activeOrder = getSelectedOrder();
+            const storeDest = (extras.storePickupAddress || '').trim();
+            const customerDest = activeOrder ? (activeOrder.customerAddress || `${activeOrder.lat},${activeOrder.lng}`) : '';
+
+            if (activeOrder && storeDest && customerDest) {
+                return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&waypoints=${encodeURIComponent(storeDest)}&destination=${encodeURIComponent(customerDest)}&travelmode=driving`;
+            }
+            if (storeDest) {
+                return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(storeDest)}&travelmode=driving`;
+            }
+            return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(origin)}`;
+        }
+
+        function openRiderDirection(customOrigin) {
+            const url = buildGoogleMapsDirectionUrl(customOrigin);
+            window.open(url, '_blank', 'noopener,noreferrer');
+            showToast('Opened optional Google Maps directions.', 'info');
+        }
+
+        function openDirectionFromSettingsAddress() {
+            const addr = document.getElementById('edit-business-address')?.value.trim() || '';
+            const city = document.getElementById('edit-business-city')?.value.trim() || '';
+            const state = document.getElementById('edit-business-state')?.value.trim() || '';
+            const postal = document.getElementById('edit-business-postal')?.value.trim() || '';
+
+            const locality = [postal, city, state].filter(Boolean).join(' ');
+            const typedAddress = [addr, locality].filter(Boolean).join(', ');
+
+            if (!typedAddress) {
+                showToast('Please enter your Business Address, City, State, or Postal Code first.', 'error');
+                return;
+            }
+            openRiderDirection(typedAddress);
+        }
+
         // Account Settings Modal (Edits sync directly back to portal.html account record)
         function openAccountSettingsModal() {
             if (!activePortalAccount) return;
@@ -1015,6 +1158,13 @@
             document.getElementById('edit-email').value = activePortalAccount.email || '';
             document.getElementById('edit-company').value = activePortalAccount.codCompanyName || activePortalAccount.businessName || '';
             document.getElementById('edit-partner-store').value = extras.partnerStore || 'All Nearby Registered Stores';
+
+            // Populate Business Address, City, State, Postal Code
+            document.getElementById('edit-business-address').value = extras.businessAddress || activePortalAccount.businessAddress || '';
+            document.getElementById('edit-business-city').value = extras.city || activePortalAccount.city || '';
+            document.getElementById('edit-business-state').value = extras.state || activePortalAccount.state || '';
+            document.getElementById('edit-business-postal').value = extras.postalCode || activePortalAccount.postalCode || '';
+
             document.getElementById('edit-cod-rate').value = parseFloat(activePortalAccount.codRate ?? 8.00).toFixed(2);
             document.getElementById('delete-target-label').textContent = activePortalAccount.username || '@rider';
 
@@ -1039,10 +1189,18 @@
             const email = document.getElementById('edit-email').value.trim().toLowerCase();
             const company = document.getElementById('edit-company').value.trim();
             const partnerStore = document.getElementById('edit-partner-store').value;
+            const businessAddress = document.getElementById('edit-business-address').value.trim();
+            const businessCity = document.getElementById('edit-business-city').value.trim();
+            const businessState = document.getElementById('edit-business-state').value.trim();
+            const businessPostal = document.getElementById('edit-business-postal').value.trim();
             const rawCodRate = parseFloat(document.getElementById('edit-cod-rate').value);
 
             if (!cleanUsername) {
                 showToast('Please enter a valid username.', 'error');
+                return;
+            }
+            if (!businessAddress || !businessCity || !businessState || !businessPostal) {
+                showToast('Please complete Business Address, City, State, and Postal Code.', 'error');
                 return;
             }
             if (isNaN(rawCodRate) || rawCodRate < 0) {
@@ -1074,6 +1232,10 @@
             activePortalAccount.email = email;
             activePortalAccount.codCompanyName = company;
             activePortalAccount.businessName = company;
+            activePortalAccount.businessAddress = businessAddress;
+            activePortalAccount.city = businessCity;
+            activePortalAccount.state = businessState;
+            activePortalAccount.postalCode = businessPostal;
             activePortalAccount.codRate = parseFloat(rawCodRate.toFixed(2));
 
             // Migrate rider extras if username/email changed
@@ -1084,11 +1246,15 @@
             }
             const extras = getRiderExtras();
             extras.partnerStore = partnerStore;
+            extras.businessAddress = businessAddress;
+            extras.city = businessCity;
+            extras.state = businessState;
+            extras.postalCode = businessPostal;
 
             persistSharedPortalState(true);
             renderRiderDashboard();
             closeAccountSettingsModal();
-            showToast(`Profile synced with Portal! COD Rate: RM ${activePortalAccount.codRate.toFixed(2)}`, 'success');
+            showToast(`Business Address & Profile saved! COD Rate: RM ${activePortalAccount.codRate.toFixed(2)}`, 'success');
         }
 
         function revealDeleteConfirmation() {
@@ -1136,8 +1302,8 @@
             document.getElementById('setup-store-lat').value = extras.storeLat || preset.lat;
             document.getElementById('setup-store-lng').value = extras.storeLng || preset.lng;
             document.getElementById('setup-city').value = extras.city || 'Kuala Lumpur';
-            document.getElementById('setup-lat').value = extras.lat || '3.1478';
-            document.getElementById('setup-lng').value = extras.lng || '101.7113';
+            document.getElementById('setup-lat').value = extras.useGpsPin ? (extras.lat || '') : '';
+            document.getElementById('setup-lng').value = extras.useGpsPin ? (extras.lng || '') : '';
 
             const modal = document.getElementById('rider-setup-modal');
             modal.classList.remove('hidden');
@@ -1177,15 +1343,15 @@
                 showToast('Geolocation is not supported by your browser.', 'error');
                 return;
             }
-            showToast('Requesting GPS coordinates...', 'info');
+            showToast('Requesting optional GPS coordinates...', 'info');
             navigator.geolocation.getCurrentPosition(
                 (pos) => {
                     document.getElementById('setup-lat').value = pos.coords.latitude.toFixed(6);
                     document.getElementById('setup-lng').value = pos.coords.longitude.toFixed(6);
-                    showToast('GPS pin updated from your device.', 'success');
+                    showToast('Optional GPS pin updated from your device.', 'success');
                 },
                 () => {
-                    showToast('Unable to fetch GPS location. Please enter coordinates manually.', 'error');
+                    showToast('Unable to fetch GPS location. You can continue using your Business Address.', 'info');
                 }
             );
         }
@@ -1193,21 +1359,22 @@
         function syncRiderCurrentGpsPin() {
             const extras = getRiderExtras();
             if (!navigator.geolocation) {
-                showToast('Geolocation is not supported by your browser.', 'error');
+                showToast('Geolocation is not supported. Your Business Address remains active.', 'info');
                 return;
             }
 
-            showToast('Locking onto your current device GPS pin...', 'info');
+            showToast('Locking onto your optional device GPS pin...', 'info');
             navigator.geolocation.getCurrentPosition(
                 (pos) => {
+                    extras.useGpsPin = true;
                     extras.lat = pos.coords.latitude.toFixed(6);
                     extras.lng = pos.coords.longitude.toFixed(6);
                     persistSharedPortalState(false);
                     renderRiderDashboard();
-                    showToast(`Precise Rider GPS pin updated (${extras.lat}, ${extras.lng}).`, 'success');
+                    showToast(`Optional Rider GPS pin updated (${extras.lat}, ${extras.lng}).`, 'success');
                 },
                 () => {
-                    showToast('GPS access denied or unavailable. Drag the green Rider pin on the map to set your location.', 'error');
+                    showToast('GPS unavailable. Continuing with your Business Address.', 'info');
                 },
                 { enableHighAccuracy: true, timeout: 8000 }
             );
@@ -1222,13 +1389,21 @@
             extras.storeLat = document.getElementById('setup-store-lat').value.trim() || '3.1492';
             extras.storeLng = document.getElementById('setup-store-lng').value.trim() || '101.7138';
             extras.city = document.getElementById('setup-city').value.trim() || 'Kuala Lumpur';
-            extras.lat = document.getElementById('setup-lat').value.trim() || '3.1478';
-            extras.lng = document.getElementById('setup-lng').value.trim() || '101.7113';
+
+            const inputLat = document.getElementById('setup-lat').value.trim();
+            const inputLng = document.getElementById('setup-lng').value.trim();
+            if (inputLat && inputLng && !isNaN(parseFloat(inputLat)) && !isNaN(parseFloat(inputLng))) {
+                extras.useGpsPin = true;
+                extras.lat = inputLat;
+                extras.lng = inputLng;
+            } else {
+                extras.useGpsPin = false;
+            }
 
             persistSharedPortalState(false);
             renderRiderDashboard();
             closeRiderSetupModal();
-            showToast('Store Pickup Pin & Rider GPS location updated.', 'success');
+            showToast('Store Pickup & Rider location updated.', 'success');
         }
 
         // =========================================================================
@@ -1243,15 +1418,21 @@
             const lat = parseFloat(extras.lat) || 3.1478;
             const lng = parseFloat(extras.lng) || 101.7113;
             const formatted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+            const fullAddress = getFormattedRiderAddress(extras);
 
             const coordsInput = document.getElementById('es-business-coords');
             const badge = document.getElementById('es-map-coord-badge');
             const gmapsLink = document.getElementById('es-open-gmaps-link');
 
-            if (coordsInput) coordsInput.value = formatted;
-            if (badge) badge.textContent = formatted;
+            if (coordsInput) {
+                coordsInput.value = extras.useGpsPin ? formatted : fullAddress;
+            }
+            if (badge) {
+                badge.textContent = extras.useGpsPin ? formatted : `${extras.city || 'Address Mode'}`;
+            }
             if (gmapsLink) {
-                gmapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatted)}`;
+                const queryTarget = extras.useGpsPin ? formatted : fullAddress;
+                gmapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryTarget)}`;
             }
         }
 
@@ -1321,7 +1502,7 @@
                         </div>
                         <p class="text-sm font-black text-brandDark">No Registered Customers Yet</p>
                         <p class="text-xs text-gray-500 leading-relaxed">
-                            Customer delivery orders, cooking/drink prep controls, and customer destination pins will appear here automatically once registered customers place an order.
+                            Customer delivery orders, cooking/drink prep controls, and optional Get Direction routing will appear here once registered customers place an order.
                         </p>
                     </div>
                 `;
@@ -1455,6 +1636,7 @@
 
             const extras = getRiderExtras();
             const handle = activePortalAccount?.username || 'Rider';
+            const fullRiderAddress = getFormattedRiderAddress(extras);
 
             if (!riderLeafletMap) {
                 riderLeafletMap = L.map('es-location-map', { zoomControl: true }).setView([riderLat, riderLng], 15);
@@ -1481,7 +1663,7 @@
             } else {
                 riderPinMarker.setLatLng([riderLat, riderLng]);
             }
-            riderPinMarker.bindPopup(`<b>Your Rider GPS Pin</b><br>@${escapeHtml(handle)}<br>${riderLat.toFixed(5)}, ${riderLng.toFixed(5)}`);
+            riderPinMarker.bindPopup(`<b>Rider Location</b><br>@${escapeHtml(handle)}<br>${escapeHtml(fullRiderAddress)}`);
 
             if (!storeAdminMarker) {
                 storeAdminMarker = L.marker([storeLat, storeLng], {
@@ -1587,11 +1769,12 @@
 
         function updateRiderCoordsFromMap(lat, lng) {
             const extras = getRiderExtras();
+            extras.useGpsPin = true;
             extras.lat = lat.toFixed(6);
             extras.lng = lng.toFixed(6);
             persistSharedPortalState(false);
             renderRiderDashboard();
-            showToast(`Rider pin moved to ${extras.lat}, ${extras.lng}`, 'info');
+            showToast(`Optional Rider pin moved to ${extras.lat}, ${extras.lng}`, 'info');
         }
 
         function updateLiveMapAndDurations() {
@@ -1651,7 +1834,15 @@
             const val = (rawValue || '').trim();
             const match = val.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
             if (!match) {
-                showToast('Enter valid coordinates like 3.147800, 101.711300', 'error');
+                // Treat non-coordinate text as Business Address update
+                if (val) {
+                    const extras = getRiderExtras();
+                    extras.businessAddress = val;
+                    extras.useGpsPin = false;
+                    persistSharedPortalState(true);
+                    renderRiderDashboard();
+                    showToast('Rider Business Address updated (GPS pin not required).', 'success');
+                }
                 return;
             }
             const lat = parseFloat(match[1]);
