@@ -790,31 +790,35 @@
                     deleted: false
                 };
             } else {
-                // Fallback to any non-deleted COD_PARTNER / RIDER in portalState.admins
-                matched = portalState.admins.find(a => !a.deleted && isRiderRole(a)) || {
+                // Do NOT hijack an active ADMIN store session (like sweetopiashop) or inject a fake rider into portalState.admins
+                const existingRider = portalState.admins.find(a => !a.deleted && isRiderRole(a));
+                matched = existingRider || {
                     username: 'kilat_rider',
                     email: 'rider@cmpos.my',
-                    password: 'password123',
                     accessLevel: 'COD_PARTNER',
                     role: 'RIDER',
                     businessName: 'Kilat Express Rider (KL/Selangor)',
                     codCompanyName: 'Kilat Express Rider (KL/Selangor)',
                     codRate: 8.00,
                     emailVerified: true,
-                    deleted: false
+                    deleted: false,
+                    _isDemoPreview: true
                 };
             }
 
-            // Ensure matched is inside portalState.admins
-            const existingIdx = portalState.admins.findIndex(a =>
-                (a.username || '').toLowerCase() === (matched.username || '').toLowerCase() &&
-                (a.email || '').toLowerCase() === (matched.email || '').toLowerCase()
-            );
-            if (existingIdx >= 0) {
-                portalState.admins[existingIdx] = { ...portalState.admins[existingIdx], ...matched };
-                activePortalAccount = portalState.admins[existingIdx];
+            if (!matched._isDemoPreview) {
+                const existingIdx = portalState.admins.findIndex(a =>
+                    (a.username || '').toLowerCase() === (matched.username || '').toLowerCase() &&
+                    (a.email || '').toLowerCase() === (matched.email || '').toLowerCase()
+                );
+                if (existingIdx >= 0) {
+                    portalState.admins[existingIdx] = { ...portalState.admins[existingIdx], ...matched };
+                    activePortalAccount = portalState.admins[existingIdx];
+                } else {
+                    portalState.admins.push(matched);
+                    activePortalAccount = matched;
+                }
             } else {
-                portalState.admins.push(matched);
                 activePortalAccount = matched;
             }
 
@@ -890,6 +894,12 @@
 
         function persistSharedPortalState(pushToCloud = true) {
             try {
+                // Never overwrite a non-rider store session (e.g., sweetopiashop ADMIN) or persist demo preview accounts
+                if (!activePortalAccount || activePortalAccount._isDemoPreview) {
+                    localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
+                    return;
+                }
+
                 const extras = getRiderExtras();
                 if (activePortalAccount) {
                     activePortalAccount.businessAddress = extras.businessAddress || '';
@@ -899,11 +909,16 @@
                     activePortalAccount.fullBusinessAddress = getFormattedRiderAddress(extras);
                 }
 
-                portalState.currentAdmin = activePortalAccount;
+                const currentRole = String(portalState?.currentAdmin?.accessLevel || portalState?.currentAdmin?.role || '').toUpperCase();
+                const isStoreAdminLoggedIn = portalState?.currentAdmin && currentRole && currentRole !== 'COD_PARTNER' && currentRole !== 'RIDER';
+
+                if (!isStoreAdminLoggedIn) {
+                    portalState.currentAdmin = activePortalAccount;
+                }
                 localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
                 localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
 
-                if (activePortalAccount) {
+                if (!isStoreAdminLoggedIn && activePortalAccount) {
                     const companyName = activePortalAccount.codCompanyName || activePortalAccount.businessName || '';
                     localStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify({
                         username: activePortalAccount.username || '',
@@ -923,7 +938,7 @@
                 console.warn('Persist storage warning:', e);
             }
 
-            if (pushToCloud && window.riderCloud && typeof window.riderCloud.syncRiderAccount === 'function') {
+            if (pushToCloud && activePortalAccount && !activePortalAccount._isDemoPreview && window.riderCloud && typeof window.riderCloud.syncRiderAccount === 'function') {
                 window.riderCloud.syncRiderAccount(activePortalAccount, portalState.admins);
             }
         }
