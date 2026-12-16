@@ -57,7 +57,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, getDocs, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDocs, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const DEFAULT_FIREBASE_CONFIG = {
             apiKey: "AIzaSyCMIbLjblF5APa9HXQ3iUSOpEn77sUDXzo",
@@ -110,11 +110,17 @@
                             try { await signInAnonymously(auth); } catch (_) {}
                         }
                         if (portalAdminRecord) {
-                            const docKey = `${portalAdminRecord.username || portalAdminRecord.email || 'rider'}_${portalAdminRecord.businessName || portalAdminRecord.codCompanyName || Date.now()}`
+                            const roleUpper = String(portalAdminRecord.accessLevel || portalAdminRecord.role || '').toUpperCase();
+                            if (roleUpper === 'ADMIN' || roleUpper === 'STORE_ADMIN' || roleUpper === 'SUPERADMIN') {
+                                return;
+                            }
+                            const docKey = `rider_${portalAdminRecord.username || portalAdminRecord.email || 'partner'}_${portalAdminRecord.codCompanyName || Date.now()}`
                                 .toLowerCase()
                                 .replace(/[^a-z0-9@._-]/g, '_');
                             await setDoc(doc(usersCollectionRef, docKey), {
                                 ...portalAdminRecord,
+                                accessLevel: 'COD_PARTNER',
+                                role: 'RIDER',
                                 syncedAt: Date.now()
                             }, { merge: true });
                         }
@@ -244,7 +250,7 @@
                             <div class="flex justify-between gap-2 items-start">
                                 <span class="text-white/80 shrink-0" id="rider-location-mode-label">Business Address:</span>
                                 <div class="text-right">
-                                    <span id="rider-city-display" class="font-bold block">Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur 55100</span>
+                                    <span id="rider-city-display" class="font-bold block">Lot 12, Jalan Bukit Bintang, 55100 Kuala Lumpur</span>
                                     <button type="button" onclick="openRiderDirection()" class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[10px] font-extrabold transition-colors">
                                         <i class="fa-solid fa-diamond-turn-right"></i> Get Direction (Optional)
                                     </button>
@@ -321,7 +327,7 @@
                         <i class="fa-solid fa-location-dot text-brandGreen"></i> Edit Business Address
                     </button>
                     <button type="button" onclick="syncRiderCurrentGpsPin()" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors">
-                        <i class="fa-solid fa-location-crosshairs"></i> Optional GPS Pin
+                        <i class="fa-solid fa-location-crosshairs"></i> Use Current Device GPS Pin
                     </button>
                     <button type="button" onclick="openRiderSetupModal()" class="px-4 py-2.5 rounded-full bg-brandSurface hover:bg-gray-100 border border-gray-200 text-brandDark text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
                         <i class="fa-solid fa-store text-brandOrange"></i> Store Pickup Pin
@@ -442,14 +448,14 @@
                     <div class="space-y-2 pt-1 border-t border-slate-200/80">
                         <div class="flex flex-wrap items-center justify-between gap-1">
                             <label for="es-business-coords" class="block text-[11px] font-bold text-slate-600">
-                                Location Coordinates / Business Address (Optional GPS Pin)
+                                Location Coordinates / Business Address (Rider GPS &amp; Admin Store Pickup)
                             </label>
                             <div class="flex items-center gap-3">
                                 <button type="button" onclick="openRiderDirection()" class="text-[11px] font-bold text-blue-700 hover:underline flex items-center gap-1 cursor-pointer">
                                     <i class="fa-solid fa-diamond-turn-right"></i> Get Direction (Optional)
                                 </button>
                                 <button type="button" onclick="searchAddressOnEditStoreMap()" class="text-[11px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
-                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Store
+                                    <i class="fa-solid fa-magnifying-glass-location"></i> Locate Address
                                 </button>
                                 <a id="es-open-gmaps-link" href="https://www.google.com/maps/search/?api=1&amp;query=3.147800%2C%20101.711300" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1">
                                     <i class="fa-brands fa-google"></i> Open Google Maps
@@ -457,13 +463,13 @@
                             </div>
                         </div>
 
-                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or use Business Address in Account Settings" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
+                        <input type="text" id="es-business-coords" onchange="handleEditStoreManualCoordsInput(this.value)" placeholder="e.g., 3.147800, 101.711300 or Business Address" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-semibold text-slate-800 focus:border-emerald-500 outline-none">
 
                         <!-- Interactive Leaflet Map Pin Box -->
                         <div class="rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-100 relative">
                             <div id="es-location-map" class="w-full h-72 z-0" tabindex="0"></div>
                             <div class="px-3 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Optional: tap map/drag pin or rely solely on Business Address</span>
+                                <span><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1"></i> Tap map or drag pin to mark exact Rider GPS location</span>
                                 <div class="flex items-center gap-3">
                                     <span class="inline-flex items-center gap-1 font-bold text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Rider</span>
                                     <span class="inline-flex items-center gap-1 font-bold text-amber-700"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> Store Admin Pin</span>
@@ -625,8 +631,8 @@
         <div class="bg-white rounded-[32px] max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 animate-view max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between pb-4 border-b border-gray-100">
                 <div>
-                    <h3 class="text-lg font-black text-brandDark">Store Pickup &amp; Optional GPS Pin</h3>
-                    <p class="text-xs text-gray-500">Partnered Store Pickup Address &amp; Optional Rider GPS Coordinates</p>
+                    <h3 class="text-lg font-black text-brandDark">Location Pin &amp; Store Pickup</h3>
+                    <p class="text-xs text-gray-500">Partnered Store Pickup Address (Store Admin Pin) &amp; Rider GPS</p>
                 </div>
                 <button type="button" onclick="closeRiderSetupModal()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">
                     <i class="fa-solid fa-xmark text-xs"></i>
@@ -662,27 +668,27 @@
                     </div>
                 </div>
 
-                <!-- Optional Rider Current Location Pin -->
+                <!-- Rider Current Location Pin -->
                 <div>
                     <label class="block text-xs font-bold text-brandDark mb-1.5">Rider Base City</label>
                     <input id="setup-city" type="text" required placeholder="e.g. Kuala Lumpur" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-sm font-semibold focus:outline-none focus:border-brandGreen">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-bold text-brandDark mb-1.5">Optional GPS Latitude</label>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Rider GPS Latitude</label>
                         <input id="setup-lat" type="text" placeholder="3.1478" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-brandDark mb-1.5">Optional GPS Longitude</label>
+                        <label class="block text-xs font-bold text-brandDark mb-1.5">Rider GPS Longitude</label>
                         <input id="setup-lng" type="text" placeholder="101.7113" class="w-full px-4 py-3 rounded-2xl bg-brandSurface border border-gray-200 text-xs font-mono focus:outline-none focus:border-brandGreen">
                     </div>
                 </div>
                 <button type="button" onclick="detectGpsPin()" class="w-full py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
-                    <i class="fa-solid fa-crosshairs"></i> Use Current Device GPS Pin (Optional)
+                    <i class="fa-solid fa-crosshairs"></i> Use Current Device GPS Pin
                 </button>
                 <div class="pt-2 flex items-center justify-end gap-2.5">
                     <button type="button" onclick="closeRiderSetupModal()" class="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-brandDark text-xs font-bold">Cancel</button>
-                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold">Update Store &amp; Pin</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-full bg-brandDark hover:bg-black text-white text-xs font-bold">Update Pin &amp; Store</button>
                 </div>
             </form>
         </div>
@@ -692,6 +698,7 @@
         // Shared Storage Keys matching portal.html
         const PORTAL_STORAGE_KEY = 'my_business_cmpos_v1';
         const ACTIVE_CONTEXT_KEY = 'cmpos_active_account_context';
+        const RIDER_ACTIVE_SESSION_KEY = 'cmpos_active_rider_session_v1';
         const PORTAL_URL = 'https://digitalpastel.github.io/cm-order/portal.html';
         const GUEST_URL  = 'https://digitalpastel.github.io/cm-order/guest.html';
 
@@ -734,6 +741,18 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function isStrictRiderAccount(acc) {
+            if (!acc) return false;
+            const lvl = String(acc.accessLevel || acc.role || '').toUpperCase();
+            if (lvl === 'ADMIN' || lvl === 'STORE_ADMIN' || lvl === 'SUPERADMIN') return false;
+            return lvl === 'COD_PARTNER' || lvl === 'RIDER';
+        }
+
+        function isAdminRecord(acc) {
+            const lvl = String(acc?.accessLevel || acc?.role || '').toUpperCase();
+            return lvl === 'ADMIN' || lvl === 'STORE_ADMIN' || lvl === 'SUPERADMIN';
+        }
+
         function loadPortalAndRiderState() {
             try {
                 const rawPortal = localStorage.getItem(PORTAL_STORAGE_KEY);
@@ -754,30 +773,34 @@
                 riderExtrasMap = {};
             }
 
-            // 1. Identify logged-in rider from portal.html's currentAdmin or cmpos_active_account_context
+            // Identify logged-in rider ONLY from strict rider session (never alter ADMIN accounts like sasa / sweetopiashop)
             let contextObj = null;
             try {
-                const rawCtx = localStorage.getItem(ACTIVE_CONTEXT_KEY);
-                if (rawCtx) contextObj = JSON.parse(rawCtx);
+                const rawRiderSession = localStorage.getItem(RIDER_ACTIVE_SESSION_KEY);
+                if (rawRiderSession) {
+                    contextObj = JSON.parse(rawRiderSession);
+                } else {
+                    const rawCtx = localStorage.getItem(ACTIVE_CONTEXT_KEY);
+                    if (rawCtx) contextObj = JSON.parse(rawCtx);
+                }
             } catch (_) {}
 
             const candidateCurrent = portalState.currentAdmin;
-            const isRiderRole = (acc) => {
-                if (!acc) return false;
-                const lvl = String(acc.accessLevel || acc.role || '').toUpperCase();
-                return lvl === 'COD_PARTNER' || lvl === 'RIDER';
-            };
-
             let matched = null;
-            if (isRiderRole(candidateCurrent)) {
+
+            if (isStrictRiderAccount(candidateCurrent)) {
                 matched = portalState.admins.find(a =>
-                    (a.username || '').toLowerCase() === (candidateCurrent.username || '').toLowerCase() ||
-                    (a.email || '').toLowerCase() === (candidateCurrent.email || '').toLowerCase()
+                    isStrictRiderAccount(a) && (
+                        (a.username || '').toLowerCase() === (candidateCurrent.username || '').toLowerCase() ||
+                        (a.email || '').toLowerCase() === (candidateCurrent.email || '').toLowerCase()
+                    )
                 ) || candidateCurrent;
-            } else if (contextObj && isRiderRole(contextObj)) {
+            } else if (contextObj && isStrictRiderAccount(contextObj)) {
                 matched = portalState.admins.find(a =>
-                    (a.username || '').toLowerCase() === (contextObj.username || '').toLowerCase() ||
-                    (a.email || '').toLowerCase() === (contextObj.email || '').toLowerCase()
+                    isStrictRiderAccount(a) && (
+                        (a.username || '').toLowerCase() === (contextObj.username || '').toLowerCase() ||
+                        (a.email || '').toLowerCase() === (contextObj.email || '').toLowerCase()
+                    )
                 ) || {
                     username: contextObj.username,
                     email: contextObj.email,
@@ -790,8 +813,7 @@
                     deleted: false
                 };
             } else {
-                // Do NOT hijack an active ADMIN store session (like sweetopiashop) or inject a fake rider into portalState.admins
-                const existingRider = portalState.admins.find(a => !a.deleted && isRiderRole(a));
+                const existingRider = portalState.admins.find(a => !a.deleted && isStrictRiderAccount(a));
                 matched = existingRider || {
                     username: 'kilat_rider',
                     email: 'rider@cmpos.my',
@@ -808,6 +830,7 @@
 
             if (!matched._isDemoPreview) {
                 const existingIdx = portalState.admins.findIndex(a =>
+                    isStrictRiderAccount(a) &&
                     (a.username || '').toLowerCase() === (matched.username || '').toLowerCase() &&
                     (a.email || '').toLowerCase() === (matched.email || '').toLowerCase()
                 );
@@ -828,9 +851,12 @@
 
         window.mergeRemotePortalAccounts = function (remoteAccounts) {
             if (!Array.isArray(remoteAccounts) || !portalState) return;
+
             remoteAccounts.forEach(rem => {
                 if (!rem) return;
+                const remIsAdmin = isAdminRecord(rem);
                 const idx = portalState.admins.findIndex(a =>
+                    isAdminRecord(a) === remIsAdmin &&
                     (a.username || '').toLowerCase() === (rem.username || '').toLowerCase() &&
                     (a.email || '').toLowerCase() === (rem.email || '').toLowerCase()
                 );
@@ -841,8 +867,9 @@
                 }
             });
 
-            if (activePortalAccount) {
+            if (activePortalAccount && !isAdminRecord(activePortalAccount)) {
                 const updatedActive = portalState.admins.find(a =>
+                    !isAdminRecord(a) &&
                     (a.username || '').toLowerCase() === (activePortalAccount.username || '').toLowerCase() &&
                     (a.email || '').toLowerCase() === (activePortalAccount.email || '').toLowerCase()
                 );
@@ -894,46 +921,41 @@
 
         function persistSharedPortalState(pushToCloud = true) {
             try {
-                // Never overwrite a non-rider store session (e.g., sweetopiashop ADMIN) or persist demo preview accounts
-                if (!activePortalAccount || activePortalAccount._isDemoPreview) {
+                if (!activePortalAccount || activePortalAccount._isDemoPreview || isAdminRecord(activePortalAccount)) {
                     localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
                     return;
                 }
 
                 const extras = getRiderExtras();
-                if (activePortalAccount) {
-                    activePortalAccount.businessAddress = extras.businessAddress || '';
-                    activePortalAccount.city = extras.city || '';
-                    activePortalAccount.state = extras.state || '';
-                    activePortalAccount.postalCode = extras.postalCode || '';
-                    activePortalAccount.fullBusinessAddress = getFormattedRiderAddress(extras);
-                }
+                activePortalAccount.businessAddress = extras.businessAddress || '';
+                activePortalAccount.city = extras.city || '';
+                activePortalAccount.state = extras.state || '';
+                activePortalAccount.postalCode = extras.postalCode || '';
+                activePortalAccount.fullBusinessAddress = getFormattedRiderAddress(extras);
 
-                const currentRole = String(portalState?.currentAdmin?.accessLevel || portalState?.currentAdmin?.role || '').toUpperCase();
-                const isStoreAdminLoggedIn = portalState?.currentAdmin && currentRole && currentRole !== 'COD_PARTNER' && currentRole !== 'RIDER';
+                // Save rider session in its own isolated key so Store Admin context (sweetopiashop) is never overwritten
+                const companyName = activePortalAccount.codCompanyName || activePortalAccount.businessName || '';
+                localStorage.setItem(RIDER_ACTIVE_SESSION_KEY, JSON.stringify({
+                    username: activePortalAccount.username || '',
+                    email: activePortalAccount.email || '',
+                    accessLevel: 'COD_PARTNER',
+                    role: 'RIDER',
+                    activeStoreName: companyName,
+                    codRate: parseFloat(activePortalAccount.codRate ?? 8.00),
+                    businessAddress: extras.businessAddress || '',
+                    city: extras.city || '',
+                    state: extras.state || '',
+                    postalCode: extras.postalCode || '',
+                    updatedAt: Date.now()
+                }));
 
-                if (!isStoreAdminLoggedIn) {
+                // Only update portalState.currentAdmin if NO Store Admin is currently signed in
+                if (!portalState?.currentAdmin || !isAdminRecord(portalState.currentAdmin)) {
                     portalState.currentAdmin = activePortalAccount;
                 }
+
                 localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
                 localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
-
-                if (!isStoreAdminLoggedIn && activePortalAccount) {
-                    const companyName = activePortalAccount.codCompanyName || activePortalAccount.businessName || '';
-                    localStorage.setItem(ACTIVE_CONTEXT_KEY, JSON.stringify({
-                        username: activePortalAccount.username || '',
-                        email: activePortalAccount.email || '',
-                        accessLevel: 'COD_PARTNER',
-                        activeStoreName: companyName,
-                        ownedStores: companyName ? [companyName] : [],
-                        codRate: parseFloat(activePortalAccount.codRate ?? 8.00),
-                        businessAddress: extras.businessAddress || '',
-                        city: extras.city || '',
-                        state: extras.state || '',
-                        postalCode: extras.postalCode || '',
-                        updatedAt: Date.now()
-                    }));
-                }
             } catch (e) {
                 console.warn('Persist storage warning:', e);
             }
@@ -946,7 +968,7 @@
         function getRegisteredMerchantStoresList() {
             const stores = new Set(['All Nearby Registered Stores']);
             (portalState?.admins || []).forEach(a => {
-                if (!a.deleted && String(a.accessLevel || '').toUpperCase() === 'ADMIN') {
+                if (!a.deleted && isAdminRecord(a)) {
                     if (Array.isArray(a.ownedStores)) {
                         a.ownedStores.forEach(s => { if (s) stores.add(s); });
                     }
@@ -972,7 +994,7 @@
             });
         }
 
-        // Render active rider profile (exact registration data from portal.html) onto the dashboard
+        // Render active rider profile onto the dashboard
         function renderRiderDashboard() {
             if (!activePortalAccount) return;
             const extras = getRiderExtras();
@@ -1050,18 +1072,21 @@
             );
         }
 
-        // Handle Rider Sign Out -> Clear active portal session and redirect to portal.html
+        // Handle Rider Sign Out -> Clear active rider session without disturbing Store Admin data and redirect to portal.html
         function handleRiderSignOut() {
             const extras = getRiderExtras();
             if (extras && extras.online) {
                 extras.online = false;
             }
             try {
-                portalState.currentAdmin = null;
-                portalState.lastViewId = 'view-landing';
-                localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
+                localStorage.removeItem(RIDER_ACTIVE_SESSION_KEY);
+                if (portalState?.currentAdmin && isStrictRiderAccount(portalState.currentAdmin)) {
+                    portalState.currentAdmin = null;
+                    portalState.lastViewId = 'view-landing';
+                    localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
+                    localStorage.removeItem(ACTIVE_CONTEXT_KEY);
+                }
                 localStorage.setItem(RIDER_EXTRAS_KEY, JSON.stringify(riderExtrasMap));
-                localStorage.removeItem(ACTIVE_CONTEXT_KEY);
             } catch (_) {}
 
             showToast('Signed out of your Rider session. Redirecting to portal...', 'info');
@@ -1163,7 +1188,7 @@
             openRiderDirection(typedAddress);
         }
 
-        // Account Settings Modal (Edits sync directly back to portal.html account record)
+        // Account Settings Modal (Edits sync directly back to portal.html rider account record)
         function openAccountSettingsModal() {
             if (!activePortalAccount) return;
             const extras = getRiderExtras();
@@ -1238,9 +1263,10 @@
                     return;
                 }
 
-                // Only block if a DIFFERENT non-deleted account uses the exact same email/username
-                const isSameAccountRecord = (acc) => {
-                    if (!acc || acc === activePortalAccount) return true;
+                // Match ONLY against non-admin rider records so Store Admin accounts (like sasa / sweetopiashop) are NEVER touched
+                const isSameRiderRecord = (acc) => {
+                    if (!acc || isAdminRecord(acc)) return false;
+                    if (acc === activePortalAccount) return true;
                     const accUser = (acc.username || '').trim().toLowerCase();
                     const accMail = (acc.email || '').trim().toLowerCase();
                     return (prevUsername && accUser === prevUsername) || (prevEmail && accMail === prevEmail);
@@ -1248,7 +1274,7 @@
 
                 const emailTaken = portalState.admins.some(acc =>
                     !acc.deleted &&
-                    !isSameAccountRecord(acc) &&
+                    !isSameRiderRecord(acc) &&
                     (acc.email || '').trim().toLowerCase() === email
                 );
                 if (emailTaken) {
@@ -1258,7 +1284,7 @@
 
                 const userTaken = portalState.admins.some(acc =>
                     !acc.deleted &&
-                    !isSameAccountRecord(acc) &&
+                    !isSameRiderRecord(acc) &&
                     (acc.username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
                 );
                 if (userTaken) {
@@ -1266,10 +1292,11 @@
                     return;
                 }
 
-                // Update active account & sync matching record in portalState.admins
                 const updatedFields = {
                     username: cleanUsername,
                     email: email,
+                    accessLevel: 'COD_PARTNER',
+                    role: 'RIDER',
                     codCompanyName: company,
                     businessName: company,
                     businessAddress: businessAddress,
@@ -1280,10 +1307,12 @@
                 };
 
                 Object.assign(activePortalAccount, updatedFields);
-                const adminIdx = portalState.admins.findIndex(acc => isSameAccountRecord(acc));
-                if (adminIdx >= 0) {
-                    portalState.admins[adminIdx] = { ...portalState.admins[adminIdx], ...updatedFields };
-                    activePortalAccount = portalState.admins[adminIdx];
+                delete activePortalAccount._isDemoPreview;
+
+                const riderIdx = portalState.admins.findIndex(acc => isSameRiderRecord(acc));
+                if (riderIdx >= 0) {
+                    portalState.admins[riderIdx] = { ...portalState.admins[riderIdx], ...updatedFields };
+                    activePortalAccount = portalState.admins[riderIdx];
                 } else {
                     portalState.admins.push(activePortalAccount);
                 }
@@ -1309,6 +1338,186 @@
             } catch (err) {
                 console.error('Error saving rider account settings:', err);
                 showToast('Could not save changes. Please check your inputs and try again.', 'error');
+            }
+        }
+
+        function revealDeleteConfirmation() {
+            const initBtn = document.getElementById('init-delete-btn');
+            const confirmBox = document.getElementById('confirm-delete-actions');
+            if (initBtn) initBtn.classList.add('hidden');
+            if (confirmBox) confirmBox.classList.remove('hidden');
+        }
+
+        function cancelDeleteConfirmation() {
+            const initBtn = document.getElementById('init-delete-btn');
+            const confirmBox = document.getElementById('confirm-delete-actions');
+            if (initBtn) initBtn.classList.remove('hidden');
+            if (confirmBox) confirmBox.classList.add('hidden');
+        }
+
+        function confirmDeleteAccount() {
+            if (!activePortalAccount) return;
+            const deletedName = activePortalAccount.username || 'Rider';
+
+            if (!activePortalAccount._isDemoPreview && !isAdminRecord(activePortalAccount)) {
+                activePortalAccount.deleted = true;
+                if (portalState?.currentAdmin && isStrictRiderAccount(portalState.currentAdmin)) {
+                    portalState.currentAdmin = null;
+                    portalState.lastViewId = 'view-landing';
+                }
+                try {
+                    localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(portalState));
+                    localStorage.removeItem(RIDER_ACTIVE_SESSION_KEY);
+                } catch (_) {}
+
+                if (window.riderCloud && typeof window.riderCloud.syncRiderAccount === 'function') {
+                    window.riderCloud.syncRiderAccount(activePortalAccount, portalState.admins);
+                }
+            }
+
+            closeAccountSettingsModal();
+            showToast(`Account ${deletedName} deleted. Redirecting to portal...`, 'info');
+            setTimeout(() => {
+                window.location.href = PORTAL_URL;
+            }, 700);
+        }
+
+        // Location Pin & Store Partner Modal
+        function openRiderSetupModal() {
+            const extras = getRiderExtras();
+            const preset = getStoreAddressDetails(extras.partnerStore);
+
+            document.getElementById('setup-partner-store').value = extras.partnerStore || 'All Nearby Registered Stores';
+            document.getElementById('setup-store-pickup-address').value = extras.storePickupAddress || preset.address;
+            document.getElementById('setup-store-lat').value = extras.storeLat || preset.lat;
+            document.getElementById('setup-store-lng').value = extras.storeLng || preset.lng;
+            document.getElementById('setup-city').value = extras.city || 'Kuala Lumpur';
+            document.getElementById('setup-lat').value = extras.lat || '3.1478';
+            document.getElementById('setup-lng').value = extras.lng || '101.7113';
+
+            const modal = document.getElementById('rider-setup-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function getStoreAddressDetails(storeName) {
+            if (DEFAULT_STORE_PRESETS[storeName]) {
+                return DEFAULT_STORE_PRESETS[storeName];
+            }
+            const profile = portalState?.storeProfiles?.[storeName];
+            if (profile && profile.address) {
+                return {
+                    address: profile.address,
+                    lat: '3.1492',
+                    lng: '101.7138'
+                };
+            }
+            return DEFAULT_STORE_PRESETS['All Nearby Registered Stores'];
+        }
+
+        function handlePartnerStorePresetChange(storeName) {
+            const preset = getStoreAddressDetails(storeName);
+            document.getElementById('setup-store-pickup-address').value = preset.address;
+            document.getElementById('setup-store-lat').value = preset.lat;
+            document.getElementById('setup-store-lng').value = preset.lng;
+        }
+
+        function closeRiderSetupModal() {
+            const modal = document.getElementById('rider-setup-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function detectGpsPin() {
+            if (!navigator.geolocation) {
+                showToast('Geolocation is not supported by your browser.', 'error');
+                return;
+            }
+            showToast('Requesting GPS coordinates...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    document.getElementById('setup-lat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('setup-lng').value = pos.coords.longitude.toFixed(6);
+                    showToast('GPS pin updated from your device.', 'success');
+                },
+                () => {
+                    showToast('Unable to fetch GPS location. Please enter coordinates manually.', 'error');
+                }
+            );
+        }
+
+        function syncRiderCurrentGpsPin() {
+            const extras = getRiderExtras();
+            if (!navigator.geolocation) {
+                showToast('Geolocation is not supported by your browser.', 'error');
+                return;
+            }
+
+            showToast('Locking onto your current device GPS pin...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    extras.useGpsPin = true;
+                    extras.lat = pos.coords.latitude.toFixed(6);
+                    extras.lng = pos.coords.longitude.toFixed(6);
+                    persistSharedPortalState(false);
+                    renderRiderDashboard();
+                    showToast(`Precise Rider GPS pin updated (${extras.lat}, ${extras.lng}).`, 'success');
+                },
+                () => {
+                    showToast('GPS access denied or unavailable. Drag the green Rider pin on the map to set your location.', 'error');
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        }
+
+        function handleSetupSubmit(event) {
+            event.preventDefault();
+            const extras = getRiderExtras();
+
+            extras.partnerStore = document.getElementById('setup-partner-store').value;
+            extras.storePickupAddress = document.getElementById('setup-store-pickup-address').value.trim() || DEFAULT_STORE_PRESETS['All Nearby Registered Stores'].address;
+            extras.storeLat = document.getElementById('setup-store-lat').value.trim() || '3.1492';
+            extras.storeLng = document.getElementById('setup-store-lng').value.trim() || '101.7138';
+            extras.city = document.getElementById('setup-city').value.trim() || 'Kuala Lumpur';
+
+            const newLat = document.getElementById('setup-lat').value.trim();
+            const newLng = document.getElementById('setup-lng').value.trim();
+            if (newLat && newLng) {
+                extras.lat = newLat;
+                extras.lng = newLng;
+                extras.useGpsPin = true;
+            }
+
+            persistSharedPortalState(false);
+            renderRiderDashboard();
+            closeRiderSetupModal();
+            showToast('Store Pickup Pin & Rider GPS location updated.', 'success');
+        }
+
+        // =========================================================================
+        // INTERACTIVE LEAFLET MAP, DURATION CALCULATOR & CUSTOMER ORDER PROCESS
+        // =========================================================================
+
+        function getSelectedOrder() {
+            return customerOrders.find(o => o.id === selectedOrderId) || customerOrders[0];
+        }
+
+        function syncMapCoordinateInputs(extras) {
+            const lat = parseFloat(extras.lat) || 3.1478;
+            const lng = parseFloat(extras.lng) || 101.7113;
+            const formatted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+
+            const coordsInput = document.getElementById('es-business-coords');
+            const badge = document.getElementById('es-map-coord-badge');
+            const gmapsLink = document.getElementById('es-open-gmaps-link');
+
+            if (coordsInput) {
+                coordsInput.value = extras.useGpsPin ? formatted : getFormattedRiderAddress(extras);
+            }
+            if (badge) badge.textContent = formatted;
+            if (gmapsLink) {
+                const queryTarget = extras.useGpsPin ? formatted : getFormattedRiderAddress(extras);
+                gmapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryTarget)}`;
             }
         }
 
@@ -1378,7 +1587,7 @@
                         </div>
                         <p class="text-sm font-black text-brandDark">No Registered Customers Yet</p>
                         <p class="text-xs text-gray-500 leading-relaxed">
-                            Customer delivery orders, cooking/drink prep controls, and optional Get Direction routing will appear here once registered customers place an order.
+                            Customer delivery orders, cooking/drink prep controls, and customer destination pins will appear here automatically once registered customers place an order.
                         </p>
                     </div>
                 `;
@@ -1516,14 +1725,30 @@
 
             if (!riderLeafletMap) {
                 riderLeafletMap = L.map('es-location-map', { zoomControl: true }).setView([riderLat, riderLng], 15);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                const osmTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     maxZoom: 19,
                     attribution: '&copy; OpenStreetMap'
-                }).addTo(riderLeafletMap);
+                });
+                osmTiles.on('tileerror', function () {
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                        maxZoom: 19,
+                        subdomains: 'abcd',
+                        attribution: '&copy; OpenStreetMap &copy; CARTO'
+                    }).addTo(riderLeafletMap);
+                });
+                osmTiles.addTo(riderLeafletMap);
 
                 riderLeafletMap.on('click', function (e) {
                     updateRiderCoordsFromMap(e.latlng.lat, e.latlng.lng);
                 });
+
+                setTimeout(() => {
+                    if (riderLeafletMap) riderLeafletMap.invalidateSize();
+                }, 150);
+            } else {
+                setTimeout(() => {
+                    if (riderLeafletMap) riderLeafletMap.invalidateSize();
+                }, 80);
             }
 
             if (!riderPinMarker) {
@@ -1650,7 +1875,7 @@
             extras.lng = lng.toFixed(6);
             persistSharedPortalState(false);
             renderRiderDashboard();
-            showToast(`Optional Rider pin moved to ${extras.lat}, ${extras.lng}`, 'info');
+            showToast(`Rider pin moved to ${extras.lat}, ${extras.lng}`, 'info');
         }
 
         function updateLiveMapAndDurations() {
@@ -1710,7 +1935,6 @@
             const val = (rawValue || '').trim();
             const match = val.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
             if (!match) {
-                // Treat non-coordinate text as Business Address update
                 if (val) {
                     const extras = getRiderExtras();
                     extras.businessAddress = val;
