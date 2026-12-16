@@ -459,6 +459,29 @@
                                 updatedAt: Date.now()
                             }, { merge: true });
                         }
+                        if (cloudDocRef) {
+                            await setDoc(cloudDocRef, {
+                                storeProfiles: {
+                                    [cleanStore]: enriched,
+                                    [lowerKey]: enriched
+                                },
+                                storeSettings: {
+                                    [cleanStore]: {
+                                        businessName: cleanStore,
+                                        halalStatus: enriched.halalStatus ?? '',
+                                        catalogDisplayMode: enriched.catalogDisplayMode || 'BOTH',
+                                        updatedAt: Date.now()
+                                    },
+                                    [lowerKey]: {
+                                        businessName: cleanStore,
+                                        halalStatus: enriched.halalStatus ?? '',
+                                        catalogDisplayMode: enriched.catalogDisplayMode || 'BOTH',
+                                        updatedAt: Date.now()
+                                    }
+                                },
+                                updatedAt: Date.now()
+                            }, { merge: true });
+                        }
                     } catch (err) {
                         console.warn('syncStoreProfileDoc notice:', err);
                     }
@@ -3190,6 +3213,8 @@
             const storeName = getCurrentStoreName();
             const ownerKey = normalizeAccountKey(user);
             const storeProfile = getStoreMapEntry(window.state?.storeProfiles, storeName) || {};
+            const resolvedHalal = getSavedHomeStoreHalalStatus(storeName);
+            const resolvedDisplayMode = getSavedHomeCatalogDisplayMode(storeName);
             const paymentMethods = Array.isArray(storeProfile.paymentMethods) && storeProfile.paymentMethods.length
                 ? storeProfile.paymentMethods
                 : (storeProfile.paymentMethod ? [storeProfile.paymentMethod] : ['Cash (pay at counter)']);
@@ -3205,7 +3230,8 @@
                     accessLevel: String(user?.accessLevel || 'ADMIN').toUpperCase() === 'STAFF' ? 'STAFF' : 'ADMIN',
                     activeStoreName: storeName,
                     businessName: storeName,
-                    halalStatus: storeProfile.halalStatus || '',
+                    halalStatus: resolvedHalal,
+                    catalogDisplayMode: resolvedDisplayMode,
                     ssmNo: storeProfile.ssmNo || '',
                     regNo: storeProfile.regNo || '',
                     skillCertificates,
@@ -3224,6 +3250,8 @@
                     googleMapsUrl: storeProfile.googleMapsUrl || '',
                     storeProfile: {
                         ...storeProfile,
+                        halalStatus: resolvedHalal,
+                        catalogDisplayMode: resolvedDisplayMode,
                         ssmNo: storeProfile.ssmNo || '',
                         regNo: storeProfile.regNo || '',
                         skillCertificates,
@@ -3233,13 +3261,18 @@
                     updatedAt: Date.now()
                 }));
             } catch (_) {}
-            if (storeName && storeProfile && Object.keys(storeProfile).length > 0) {
+            if (storeName) {
                 writeDedicatedStoreProfileToRegistry(storeName, {
                     ...storeProfile,
+                    businessName: storeName,
+                    storeName,
+                    halalStatus: resolvedHalal,
+                    catalogDisplayMode: resolvedDisplayMode,
                     ssmNo: storeProfile.ssmNo || '',
                     regNo: storeProfile.regNo || '',
                     skillCertificates,
-                    skillCertificate: skillCertificates[0] || null
+                    skillCertificate: skillCertificates[0] || null,
+                    updatedAt: storeProfile.updatedAt || Date.now()
                 });
             }
         }
@@ -3732,7 +3765,7 @@
                 const statusLabel = validStatus === 'HALAL'
                     ? t('statusHalal', 'Halal')
                     : (validStatus === 'NON_HALAL' ? t('statusNonHalal', 'Non-Halal') : t('statusNotSelected', 'Not Selected'));
-                showToast(`Dietary / Store Status updated to "${statusLabel}"`, 'success');
+                showToast(`Dietary / Store Status saved: "${statusLabel}" (Synced to Guest & Storefront)`, 'success');
 
                 if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
                     await window.cmposCloud.syncStoreProfileDoc(storeName, nextProf);
@@ -3747,24 +3780,31 @@
         /* EDIT/ADD MENU & EDIT/ADD PRODUCT WORKSPACE                            */
         /* ===================================================================== */
         function getSavedHomeCatalogDisplayMode(storeName) {
-            const profile = getStoreMapEntry(window.state.storeProfiles, storeName) || {};
-            const settings = getStoreMapEntry(window.state.storeSettings, storeName) || {};
+            const target = storeName || getCurrentStoreName();
+            const regProfiles = readDedicatedStoreProfilesRegistry();
+            const profile = getStoreMapEntry(window.state.storeProfiles, target) || {};
+            const regProf = getStoreMapEntry(regProfiles, target) || {};
+            const settings = getStoreMapEntry(window.state.storeSettings, target) || {};
             const adminObj = (window.state.admins || []).find(a =>
-                !a.deleted && matchesStoreName(a, storeName)
+                !a.deleted && matchesStoreName(a, target)
             ) || {};
 
-            const rawMode = String(
-                profile.catalogDisplayMode ||
-                settings.catalogDisplayMode ||
-                adminObj.catalogDisplayMode ||
-                'BOTH'
-            ).toUpperCase();
+            const candidates = [
+                { val: profile.catalogDisplayMode, ts: parseTimestamp(profile.updatedAt) },
+                { val: regProf.catalogDisplayMode, ts: parseTimestamp(regProf.updatedAt) },
+                { val: settings.catalogDisplayMode, ts: parseTimestamp(settings.updatedAt) },
+                { val: adminObj.catalogDisplayMode, ts: parseTimestamp(adminObj.syncedAt || adminObj.updatedAt) }
+            ].filter(c => c.val !== undefined && c.val !== null && c.val !== '');
+
+            candidates.sort((a, b) => b.ts - a.ts);
+            const rawMode = String(candidates[0]?.val || 'BOTH').toUpperCase().trim();
 
             return ['MENU_ONLY', 'PRODUCT_ONLY', 'BOTH'].includes(rawMode) ? rawMode : 'BOTH';
         }
 
         function renderHomeCatalogDisplayModeButtons(storeName) {
-            const activeMode = getSavedHomeCatalogDisplayMode(storeName);
+            const target = storeName || getCurrentStoreName();
+            const activeMode = getSavedHomeCatalogDisplayMode(target);
             ['MENU_ONLY', 'PRODUCT_ONLY', 'BOTH'].forEach(mode => {
                 const btn = document.getElementById(`home-btn-display-mode-${mode}`);
                 const chk = document.getElementById(`home-chk-display-mode-${mode}`);
@@ -3777,6 +3817,18 @@
                     ? 'fa-solid fa-square-check text-emerald-600'
                     : 'fa-regular fa-square text-slate-400';
             });
+
+            // Apply display mode immediately to home.html tabs & workspace sections
+            const menuTabBtn = document.getElementById('home-tab-btn-MENU');
+            const prodTabBtn = document.getElementById('home-tab-btn-PRODUCT');
+            if (menuTabBtn) menuTabBtn.classList.toggle('hidden', activeMode === 'PRODUCT_ONLY');
+            if (prodTabBtn) prodTabBtn.classList.toggle('hidden', activeMode === 'MENU_ONLY');
+
+            if (activeMode === 'MENU_ONLY' && homeCatalogState.activeTab !== 'MENU') {
+                homeCatalogState.activeTab = 'MENU';
+            } else if (activeMode === 'PRODUCT_ONLY' && homeCatalogState.activeTab !== 'PRODUCT') {
+                homeCatalogState.activeTab = 'PRODUCT';
+            }
         }
 
         async function setHomeStoreCatalogDisplayMode(mode) {
@@ -3808,27 +3860,45 @@
             });
 
             (window.state.admins || []).forEach(a => {
-                if (a && !a.deleted && doesAdminRecordBelongToUser(a, currentUser) && matchesStoreName(a, storeName)) {
+                if (a && !a.deleted && (doesAdminRecordBelongToUser(a, currentUser) || matchesStoreName(a, storeName))) {
                     a.catalogDisplayMode = validMode;
+                    a.updatedAt = nowTs;
+                    if (a.storeProfile && typeof a.storeProfile === 'object') {
+                        a.storeProfile.catalogDisplayMode = validMode;
+                        a.storeProfile.updatedAt = nowTs;
+                    }
                 }
             });
 
-            renderHomeCatalogDisplayModeButtons(storeName);
-            saveState();
-
-            if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
-                await window.cmposCloud.syncStoreProfileDoc(storeName, nextProf);
+            if (validMode === 'MENU_ONLY') {
+                switchHomeCatalogEditorTab('MENU');
+            } else if (validMode === 'PRODUCT_ONLY') {
+                switchHomeCatalogEditorTab('PRODUCT');
+            } else {
+                switchHomeCatalogEditorTab(homeCatalogState.activeTab);
             }
+
+            renderHomeCatalogDisplayModeButtons(storeName);
+            syncPerAccountScopedStorage();
+            saveState();
 
             const labelMap = {
                 MENU_ONLY: 'Menu Only',
                 PRODUCT_ONLY: 'Product Only',
                 BOTH: 'Both (Menu & Product)'
             };
-            showToast(`Guest Storefront Display set to "${labelMap[validMode]}"!`, 'success');
+            showToast(`Display set to "${labelMap[validMode]}" across Home, My Store & Storefront!`, 'success');
+
+            if (window.cmposCloud && typeof window.cmposCloud.syncStoreProfileDoc === 'function') {
+                await window.cmposCloud.syncStoreProfileDoc(storeName, nextProf);
+            }
         }
 
         function switchHomeCatalogEditorTab(tab) {
+            const activeMode = getSavedHomeCatalogDisplayMode(getCurrentStoreName());
+            if (activeMode === 'MENU_ONLY') tab = 'MENU';
+            if (activeMode === 'PRODUCT_ONLY') tab = 'PRODUCT';
+
             homeCatalogState.activeTab = (tab === 'PRODUCT') ? 'PRODUCT' : 'MENU';
             const menuBtn = document.getElementById('home-tab-btn-MENU');
             const prodBtn = document.getElementById('home-tab-btn-PRODUCT');
@@ -3837,11 +3907,11 @@
 
             if (menuBtn && prodBtn) {
                 if (homeCatalogState.activeTab === 'MENU') {
-                    menuBtn.className = 'px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer';
-                    prodBtn.className = 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer';
+                    menuBtn.className = `px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer ${activeMode === 'PRODUCT_ONLY' ? 'hidden' : ''}`;
+                    prodBtn.className = `px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${activeMode === 'MENU_ONLY' ? 'hidden' : ''}`;
                 } else {
-                    prodBtn.className = 'px-3.5 sm:px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer';
-                    menuBtn.className = 'px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer';
+                    prodBtn.className = `px-3.5 sm:px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer ${activeMode === 'MENU_ONLY' ? 'hidden' : ''}`;
+                    menuBtn.className = `px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${activeMode === 'PRODUCT_ONLY' ? 'hidden' : ''}`;
                 }
             }
             if (menuSec) menuSec.classList.toggle('hidden', homeCatalogState.activeTab !== 'MENU');
@@ -6105,12 +6175,7 @@
 
             renderHomeHalalStatusButtons(storeName);
             renderHomeCatalogDisplayModeButtons(storeName);
-            if (homeCatalogState.activeTab === 'PRODUCT') {
-                populateHomeProductCategoryDropdown();
-                renderHomeProductList();
-            } else {
-                renderHomeMenuCatalogGrid();
-            }
+            switchHomeCatalogEditorTab(homeCatalogState.activeTab);
 
             renderAdminOrdersGrid();
             renderAdminShopQrCode(storeName);
