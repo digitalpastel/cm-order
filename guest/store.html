@@ -62,7 +62,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 
-    <!-- Firebase SDK v13.4.0 — Unified 5-Vault Cloud Sync with mystore.html -->
+    <!-- Firebase SDK v13.4.0 — Unified 6-Vault Cloud Sync with mystore.html (includes live store_catalog) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
         import {
@@ -94,12 +94,13 @@
         let db = null;
         let isApplyingRemote = false;
 
-        // 5-Vault Firestore References matching mystore.html
+        // 6-Vault Firestore References matching mystore.html
         let cloudDocRef = null;             // Vault 1: cmpos_cloud/global_state
         let usersCollectionRef = null;      // Vault 2: cmpos_accounts
-        let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl)
-        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, coverPosition, isStoreOpen, catalogDisplayMode, More Info)
+        let storeMediaCollectionRef = null; // Vault 3: store_media (coverPhoto, coverPosition, profilePhoto, logoUrl, catalog items)
+        let storeProfilesColRef = null;     // Vault 4: store_profiles (bio, socials, contact, branding, isStoreOpen, catalogDisplayMode, halalStatus, More Info)
         let productImagesColRef = null;     // Vault 5: product_images (item & store image mapping)
+        let storeCatalogColRef = null;      // Vault 6: store_catalog (live menuItems, skuProducts, catalogDisplayMode)
 
         let chatThreadsCollectionRef = null;
         let activeThreadUnsubscribe = null;
@@ -127,8 +128,8 @@
             if (!remoteMap || typeof remoteMap !== 'object') return out;
             Object.entries(remoteMap).forEach(([key, val]) => {
                 if (val && typeof val === 'object' && !Array.isArray(val) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
-                    const localTs = Number(out[key].statusUpdatedAt || out[key].updatedAt || 0);
-                    const remoteTs = Number(val.statusUpdatedAt || val.updatedAt || 0);
+                    const localTs = Number(out[key].statusUpdatedAt || out[key].halalUpdatedAt || out[key].updatedAt || 0);
+                    const remoteTs = Number(val.statusUpdatedAt || val.halalUpdatedAt || val.updatedAt || 0);
                     if (localTs > 0 && remoteTs > 0 && localTs > remoteTs) {
                         out[key] = { ...val, ...out[key] };
                     } else {
@@ -155,6 +156,52 @@
                 }
             });
             return Array.from(map.values());
+        }
+
+        /**
+         * Timestamp-aware catalog item merger.
+         * Compares item.updatedAt / item.lastModified timestamps so newer edits or
+         * deletions from mystore.html win cleanly over older cached items.
+         */
+        function mergeCatalogItems(localArr, remoteArr, defaultBusinessName = '') {
+            const map = new Map();
+            const getKey = (item) => {
+                if (!item || typeof item !== 'object') return '';
+                if (item.id) return `id::${String(item.id).trim()}`;
+                const b = String(item.businessName || defaultBusinessName || '').trim().toLowerCase();
+                const n = String(item.skuCode || item.name || '').trim().toLowerCase();
+                return `bn::${b}__${n}`;
+            };
+
+            (Array.isArray(localArr) ? localArr : []).forEach(item => {
+                if (!item || typeof item !== 'object') return;
+                const k = getKey(item);
+                if (k) map.set(k, item);
+            });
+
+            (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+                if (!item || typeof item !== 'object') return;
+                const normalized = {
+                    ...item,
+                    businessName: item.businessName || defaultBusinessName || ''
+                };
+                const k = getKey(normalized);
+                if (!k) return;
+                const prev = map.get(k);
+                if (!prev) {
+                    map.set(k, normalized);
+                    return;
+                }
+                const prevTs = Number(prev.updatedAt || prev.lastModified || prev.timestamp || 0);
+                const nextTs = Number(normalized.updatedAt || normalized.lastModified || normalized.timestamp || 0);
+                if (nextTs >= prevTs) {
+                    map.set(k, { ...prev, ...normalized });
+                } else {
+                    map.set(k, { ...normalized, ...prev });
+                }
+            });
+
+            return Array.from(map.values()).filter(item => item && item.deleted !== true);
         }
 
         function buildChatThreadDocId(shopName, guestId) {
@@ -251,12 +298,13 @@
                 };
                 await ensureAuthReady();
 
-                // Initialize Unified 5-Vault Firestore Paths matching mystore.html
+                // Initialize Unified 6-Vault Firestore Paths matching mystore.html
                 cloudDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 usersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_accounts');
                 storeMediaCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_media');
                 storeProfilesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_profiles');
                 productImagesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'product_images');
+                storeCatalogColRef = collection(db, 'artifacts', appId, 'public', 'data', 'store_catalog');
                 chatThreadsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'cmpos_chats_threads');
 
                 const refreshStorefrontViews = () => {
@@ -281,18 +329,10 @@
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(
-                                window.state.menuItems,
-                                data.menuItems,
-                                m => m.id || `${(m.businessName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
-                            );
+                            window.state.menuItems = mergeCatalogItems(window.state.menuItems, data.menuItems);
                         }
                         if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(
-                                window.state.skuProducts,
-                                data.skuProducts,
-                                p => p.id || `${(p.businessName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
-                            );
+                            window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, data.skuProducts);
                         }
                         if (Array.isArray(data.orders)) {
                             window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
@@ -433,19 +473,11 @@
                             }
 
                             if (Array.isArray(acc.menuItems) && acc.menuItems.length) {
-                                window.state.menuItems = mergeByKey(
-                                    window.state.menuItems,
-                                    acc.menuItems,
-                                    m => m.id || `${(m.businessName || bName).toLowerCase()}_${(m.name || '').toLowerCase()}`
-                                );
+                                window.state.menuItems = mergeCatalogItems(window.state.menuItems, acc.menuItems, bName);
                             }
 
                             if (Array.isArray(acc.skuProducts) && acc.skuProducts.length) {
-                                window.state.skuProducts = mergeByKey(
-                                    window.state.skuProducts,
-                                    acc.skuProducts,
-                                    p => p.id || `${(p.businessName || bName).toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
-                                );
+                                window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, acc.skuProducts, bName);
                             }
                         });
 
@@ -458,7 +490,7 @@
                     }
                 };
 
-                // Vault 3 Applier: store_media
+                // Vault 3 Applier: store_media (includes timestamp-aware mergeCatalogItems for embedded catalog updates)
                 const applyStoreMediaDocsPayload = (mediaDocs) => {
                     if (!Array.isArray(mediaDocs) || !mediaDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -482,6 +514,36 @@
                                     ...(window.state.storeSettings[bName] || {}),
                                     isOpen: mediaOpenVal,
                                     isStoreOpen: mediaOpenVal
+                                };
+                            }
+
+                            // Timestamp-aware halalStatus sync if carried inside store_media
+                            if (Object.prototype.hasOwnProperty.call(docData, 'halalStatus')) {
+                                const mediaHalalTs = Number(docData.halalUpdatedAt || docData.updatedAt || 0);
+                                const existingProfTs = Number(window.state.storeProfiles[bName]?.halalUpdatedAt || window.state.storeProfiles[bName]?.updatedAt || 0);
+                                if (mediaHalalTs >= existingProfTs) {
+                                    window.state.storeProfiles[bName] = {
+                                        ...(window.state.storeProfiles[bName] || {}),
+                                        halalStatus: String(docData.halalStatus || '').trim(),
+                                        halalUpdatedAt: mediaHalalTs
+                                    };
+                                }
+                            }
+
+                            // Timestamp-aware catalog merging inside store_media
+                            if (Array.isArray(docData.menuItems)) {
+                                window.state.menuItems = mergeCatalogItems(window.state.menuItems, docData.menuItems, bName);
+                            }
+                            if (Array.isArray(docData.skuProducts)) {
+                                window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, docData.skuProducts, bName);
+                            }
+                            if (Array.isArray(docData.products)) {
+                                window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, docData.products, bName);
+                            }
+                            if (docData.catalogDisplayMode) {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    catalogDisplayMode: docData.catalogDisplayMode
                                 };
                             }
 
@@ -529,7 +591,7 @@
                     }
                 };
 
-                // Vault 4 Applier: store_profiles (includes isStoreOpen, catalogDisplayMode, portfolioItems, roleFormFields, SSM, Reg No, Certificates, Hours, Location)
+                // Vault 4 Applier: store_profiles (includes isStoreOpen, catalogDisplayMode, halalStatus/halalUpdatedAt, portfolioItems, roleFormFields, SSM, Reg No, Certificates, Hours, Location)
                 const applyStoreProfilesDocsPayload = (profileDocs) => {
                     if (!Array.isArray(profileDocs) || !profileDocs.length || !window.state) return;
                     isApplyingRemote = true;
@@ -539,10 +601,19 @@
                             const bName = String(pDoc.businessName || pDoc.storeName || pDoc.shopName || pDoc.id || '').trim();
                             if (!bName) return;
 
+                            const prevProf = window.state.storeProfiles[bName] || {};
+                            const prevHalalTs = Number(prevProf.halalUpdatedAt || prevProf.updatedAt || 0);
+                            const nextHalalTs = Number(pDoc.halalUpdatedAt || pDoc.updatedAt || 0);
+
                             window.state.storeProfiles[bName] = {
-                                ...(window.state.storeProfiles[bName] || {}),
+                                ...prevProf,
                                 ...pDoc
                             };
+
+                            if (Object.prototype.hasOwnProperty.call(pDoc, 'halalStatus') && nextHalalTs >= prevHalalTs) {
+                                window.state.storeProfiles[bName].halalStatus = String(pDoc.halalStatus || '').trim();
+                                window.state.storeProfiles[bName].halalUpdatedAt = nextHalalTs;
+                            }
 
                             const profOpenVal = extractExplicitOpenStateFromObj(pDoc);
                             if (profOpenVal !== null) {
@@ -700,6 +771,65 @@
                     }
                 };
 
+                // Vault 6 Applier: store_catalog (live menuItems, skuProducts, catalogDisplayMode)
+                const applyStoreCatalogDocsPayload = (catalogDocs) => {
+                    if (!Array.isArray(catalogDocs) || !catalogDocs.length || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        catalogDocs.forEach(cDoc => {
+                            if (!cDoc || typeof cDoc !== 'object') return;
+                            const bName = String(cDoc.businessName || cDoc.storeName || cDoc.shopName || cDoc.id || '').trim();
+                            if (!bName) return;
+
+                            if (Array.isArray(cDoc.menuItems)) {
+                                window.state.menuItems = mergeCatalogItems(window.state.menuItems, cDoc.menuItems, bName);
+                            }
+                            if (Array.isArray(cDoc.skuProducts)) {
+                                window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, cDoc.skuProducts, bName);
+                            }
+                            if (Array.isArray(cDoc.products)) {
+                                window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, cDoc.products, bName);
+                            }
+                            if (Array.isArray(cDoc.items)) {
+                                const menuLike = cDoc.items.filter(it => it && String(it.sourceType || '').toUpperCase() !== 'PRODUCT');
+                                const prodLike = cDoc.items.filter(it => it && String(it.sourceType || '').toUpperCase() === 'PRODUCT');
+                                if (menuLike.length) window.state.menuItems = mergeCatalogItems(window.state.menuItems, menuLike, bName);
+                                if (prodLike.length) window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, prodLike, bName);
+                            }
+
+                            if (cDoc.catalogDisplayMode) {
+                                window.state.storeSettings[bName] = {
+                                    ...(window.state.storeSettings[bName] || {}),
+                                    catalogDisplayMode: cDoc.catalogDisplayMode
+                                };
+                                window.state.storeProfiles[bName] = {
+                                    ...(window.state.storeProfiles[bName] || {}),
+                                    catalogDisplayMode: cDoc.catalogDisplayMode
+                                };
+                            }
+
+                            if (Object.prototype.hasOwnProperty.call(cDoc, 'halalStatus')) {
+                                const cHalalTs = Number(cDoc.halalUpdatedAt || cDoc.updatedAt || 0);
+                                const prevHalalTs = Number(window.state.storeProfiles[bName]?.halalUpdatedAt || window.state.storeProfiles[bName]?.updatedAt || 0);
+                                if (cHalalTs >= prevHalalTs) {
+                                    window.state.storeProfiles[bName] = {
+                                        ...(window.state.storeProfiles[bName] || {}),
+                                        halalStatus: String(cDoc.halalStatus || '').trim(),
+                                        halalUpdatedAt: cHalalTs
+                                    };
+                                }
+                            }
+                        });
+
+                        if (typeof window.persistLocalCacheOnly === 'function') {
+                            window.persistLocalCacheOnly();
+                        }
+                        refreshStorefrontViews();
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
                 const pullCollectionVault = async (colRef, applierFn) => {
                     if (!colRef || !window.state) return;
                     try {
@@ -845,6 +975,7 @@
                         pullCollectionVault(storeMediaCollectionRef, applyStoreMediaDocsPayload),
                         pullCollectionVault(storeProfilesColRef, applyStoreProfilesDocsPayload),
                         pullCollectionVault(productImagesColRef, applyProductImagesDocsPayload),
+                        pullCollectionVault(storeCatalogColRef, applyStoreCatalogDocsPayload),
                         pullActiveChatThread()
                     ]);
 
@@ -876,6 +1007,12 @@
                         if (imgList.length > 0) applyProductImagesDocsPayload(imgList);
                     }, () => {});
 
+                    onSnapshot(storeCatalogColRef, (qs) => {
+                        const catList = [];
+                        qs.forEach(d => { if (d.exists()) catList.push({ id: d.id, ...d.data() }); });
+                        if (catList.length > 0) applyStoreCatalogDocsPayload(catList);
+                    }, () => {});
+
                     onSnapshot(chatThreadsCollectionRef, (qs) => {
                         if (!window.state) return;
                         const identity = typeof window.getOrCreatePortalGuestIdentity === 'function'
@@ -900,7 +1037,7 @@
                         }
                     }, () => {});
                 } catch (fsErr) {
-                    console.warn('Firestore initial 5-vault sync notice:', fsErr);
+                    console.warn('Firestore initial 6-vault sync notice:', fsErr);
                 }
 
                 window.cmposCloud.ready = true;
@@ -919,6 +1056,7 @@
                             pullCollectionVault(storeMediaCollectionRef, applyStoreMediaDocsPayload),
                             pullCollectionVault(storeProfilesColRef, applyStoreProfilesDocsPayload),
                             pullCollectionVault(productImagesColRef, applyProductImagesDocsPayload),
+                            pullCollectionVault(storeCatalogColRef, applyStoreCatalogDocsPayload),
                             pullActiveChatThread()
                         ]);
                     } catch (_) {}
@@ -1120,7 +1258,7 @@
                                     </div>
                                 </div>
                                 <div class="pt-11 sm:pt-13 shrink-0 flex items-center gap-1.5">
-                                    <!-- Icon-Only Share Store Profile Button (Copies & Shares Direct Store URL from home.html) -->
+                                    <!-- Icon-Only Share Store Profile Button -->
                                     <button type="button" id="btn-share-store-profile" onclick="openShareStoreProfileModal()" aria-label="Share Store Profile" title="Share Store Profile"
                                         class="w-8 h-8 rounded-full bg-slate-100 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200 hover:border-emerald-600 inline-flex items-center justify-center transition-all shadow-2xs cursor-pointer">
                                         <i class="fa-solid fa-share-nodes text-xs"></i>
@@ -1490,7 +1628,7 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- STOREFRONT JAVASCRIPT LOGIC (CONTROLLED BY mystore.html & 5 VAULTS)   -->
+    <!-- STOREFRONT JAVASCRIPT LOGIC (CONTROLLED BY mystore.html & 6 VAULTS)   -->
     <!-- ===================================================================== -->
     <script>
         const STORAGE_KEY = 'my_business_cmpos_v1';
@@ -1614,11 +1752,6 @@
 
         let currentGuestIdentity = null;
 
-        /* ===================================================================== */
-        /* ADMIN / STAFF ROLE CHECK FOR "BACK TO MYSTORE.HTML" BUTTON            */
-        /* - Appears ONLY if logged in as ADMIN or STAFF (e.g. from mystore.html) */
-        /* - Completely hidden if user continued as Guest or came from guest.html */
-        /* ===================================================================== */
         function isAuthenticatedAdminOrStaffSession() {
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.get('guest') === '1' || urlParams.get('role') === 'guest') {
@@ -1877,7 +2010,6 @@
                     }
                 }
 
-                // Hydrate from dedicated store status registry saved by mystore.html
                 try {
                     const regRaw = localStorage.getItem(STORE_STATUS_REGISTRY_KEY);
                     if (regRaw) {
@@ -1902,7 +2034,6 @@
                     }
                 } catch (_) {}
 
-                // Hydrate from mystore.html / portal active account context if available locally
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
@@ -2093,6 +2224,49 @@
             } catch (_) {}
 
             return true;
+        }
+
+        /**
+         * Timestamp-accurate dietary status resolver.
+         * Compares halalUpdatedAt / updatedAt across profile, settings, deco, and adminObj
+         * so clearing the status to "Not Selected" ('') immediately hides the badge.
+         */
+        function resolveStoreHalalStatus(storeName, profile, settings, deco, adminObj) {
+            const normalizeHalal = (raw) => {
+                const s = String(raw ?? '').trim().toUpperCase();
+                if (s === 'HALAL') return 'HALAL';
+                if (s === 'NON_HALAL' || s === 'NON-HALAL' || s === 'NONHALAL') return 'NON_HALAL';
+                if (s === '' || s === 'NONE' || s === 'NOT_SELECTED' || s === 'NOT SELECTED' || s === 'NULL' || s === 'UNSET') return '';
+                return s;
+            };
+
+            const candidates = [profile, settings, deco, adminObj]
+                .filter(src => src && typeof src === 'object' && Object.prototype.hasOwnProperty.call(src, 'halalStatus'))
+                .map(src => ({
+                    status: normalizeHalal(src.halalStatus),
+                    ts: Number(src.halalUpdatedAt || src.updatedAt || 0)
+                }));
+
+            if (candidates.length > 0) {
+                candidates.sort((a, b) => b.ts - a.ts);
+                return candidates[0].status;
+            }
+
+            try {
+                const ctxRaw = localStorage.getItem('cmpos_active_account_context');
+                if (ctxRaw) {
+                    const ctx = JSON.parse(ctxRaw);
+                    if (
+                        ctx &&
+                        String(ctx.activeStoreName || '').trim().toLowerCase() === String(storeName || '').trim().toLowerCase() &&
+                        Object.prototype.hasOwnProperty.call(ctx, 'halalStatus')
+                    ) {
+                        return normalizeHalal(ctx.halalStatus);
+                    }
+                }
+            } catch (_) {}
+
+            return '';
         }
 
         function resolveCatalogDisplayMode(storeName, settings, profile, adminObj) {
@@ -2790,6 +2964,8 @@
 
             const { coverUrl, coverPos, logoUrl } = resolveStoreCoverAndLogo(storeName, profile, deco, adminObj);
             const isOpen = resolveStoreOpenStatus(storeName, settings, profile, deco, adminObj);
+            const halalStatus = resolveStoreHalalStatus(storeName, profile, settings, deco, adminObj);
+            const catalogDisplayMode = resolveCatalogDisplayMode(storeName, settings, profile, adminObj);
             const holidayNote = String(settings.holidayNote || profile.holidayNote || adminObj.holidayNote || '').trim();
             guestState.isOpen = isOpen;
 
@@ -2838,10 +3014,9 @@
             }
             if (metaBadges) {
                 const badges = [];
-                const halalVal = profile.halalStatus || adminObj.halalStatus || '';
-                if (halalVal === 'HALAL') {
+                if (halalStatus === 'HALAL') {
                     badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>Halal</span>`);
-                } else if (halalVal === 'NON_HALAL') {
+                } else if (halalStatus === 'NON_HALAL') {
                     badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold"><i class="fa-solid fa-ban mr-1"></i>Non-Halal</span>`);
                 }
 
@@ -2868,6 +3043,26 @@
                     badges.push(`<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold"><i class="fa-solid fa-phone mr-1 text-emerald-600"></i>${escapeHtml(profile.phone)}</span>`);
                 }
                 metaBadges.innerHTML = badges.join('');
+            }
+
+            // Display Mode Filtering (MENU_ONLY, PRODUCT_ONLY, BOTH)
+            const menuTabBtn = document.getElementById('guest-tab-btn-MENU');
+            const productTabBtn = document.getElementById('guest-tab-btn-PRODUCT');
+            if (catalogDisplayMode === 'MENU_ONLY') {
+                menuTabBtn?.classList.remove('hidden');
+                productTabBtn?.classList.add('hidden');
+                if (guestState.activeSection === 'PRODUCT') {
+                    guestState.activeSection = 'MENU';
+                }
+            } else if (catalogDisplayMode === 'PRODUCT_ONLY') {
+                menuTabBtn?.classList.add('hidden');
+                productTabBtn?.classList.remove('hidden');
+                if (guestState.activeSection === 'MENU') {
+                    guestState.activeSection = 'PRODUCT';
+                }
+            } else {
+                menuTabBtn?.classList.remove('hidden');
+                productTabBtn?.classList.remove('hidden');
             }
 
             const orderCard = document.getElementById('guest-order-details-card');
@@ -2996,7 +3191,7 @@
             renderStoreCatalogItems();
             renderGuestPortfolioSection(storeName, profile);
             renderGuestRoleFormSection(storeName, profile);
-            renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen, holidayNote);
+            renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen, holidayNote, halalStatus);
             switchGuestStoreSection(guestState.activeSection || 'MENU');
             renderGuestCart();
             updateStoreScopedChatWidget();
@@ -3271,7 +3466,7 @@
             showToast(`Form submitted to ${guestState.selectedShop}!`, 'success');
         }
 
-        function renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen = true, holidayNote = '') {
+        function renderGuestMoreInfoSection(storeName, adminObj, profile, settings, deco, isOpen = true, holidayNote = '', halalStatusOverride = null) {
             const box = document.getElementById('guest-store-more-info-content');
             if (!box) return;
 
@@ -3281,7 +3476,9 @@
                 ? profile.skillCertificates
                 : (Array.isArray(adminObj.skillCertificates) ? adminObj.skillCertificates : []);
 
-            const halalStatus = profile.halalStatus || adminObj.halalStatus || '';
+            const halalStatus = halalStatusOverride !== null
+                ? halalStatusOverride
+                : resolveStoreHalalStatus(storeName, profile, settings, deco, adminObj);
             const industry = profile.industry || adminObj.industry || '';
             const industryName = profile.industryName || adminObj.industryName || '';
             const merchantTypes = Array.isArray(profile.merchantTypes) && profile.merchantTypes.length
