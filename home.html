@@ -843,7 +843,7 @@
     <div id="view-admin-dashboard" class="flex-1 flex flex-col bg-slate-100">
         <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-100">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:min-h-20 flex flex-wrap items-center justify-between gap-3">
-                
+
                 <!-- Left: Brand Identity & Store Switcher -->
                 <div class="flex items-center gap-3.5 flex-wrap">
                     <div class="flex items-center gap-3 cursor-pointer shrink-0">
@@ -2903,11 +2903,11 @@
                 if (!a || a.deleted) return;
                 const role = String(a.accessLevel || '').toUpperCase();
                 if (role !== 'COD_PARTNER' && role !== 'RIDER' && role !== 'STAFF' && role !== 'CUSTOMER') {
-                    if (Array.isArray(a.ownedStores)) a.ownedStores.forEach(s => { if (s) set.add(s); });
-                    if (a.businessName) set.add(a.businessName);
+                    if (Array.isArray(a.ownedStores)) a.ownedStores.forEach(s => { if (s && !isRiderStoreName(s)) set.add(s); });
+                    if (a.businessName && !isRiderStoreName(a.businessName)) set.add(a.businessName);
                 }
             });
-            if (window.state.activeStoreName) set.add(window.state.activeStoreName);
+            if (window.state.activeStoreName && !isRiderStoreName(window.state.activeStoreName)) set.add(window.state.activeStoreName);
             if (set.size === 0) set.add('Sweetopiashop');
             return Array.from(set);
         }
@@ -2915,10 +2915,33 @@
         /* ===================================================================== */
         /* ROLE GUARD & STRICT SINGLE-USER STORE ISOLATION (ADMIN / STAFF ONLY)  */
         /* ===================================================================== */
+        function isSasaUser(acc) {
+            if (!acc || typeof acc !== 'object') return false;
+            const email = String(acc.email || '').trim().toLowerCase();
+            const user = String(acc.username || '').trim().toLowerCase();
+            return email === 'sweetopia.lens@gmail.com' || user === 'sasa';
+        }
+
         function isRiderAccount(acc) {
             if (!acc || typeof acc !== 'object') return false;
-            const role = String(acc.accessLevel || acc.role || '').trim().toUpperCase();
-            return role === 'COD_PARTNER' || role === 'RIDER' || role === 'DELIVERY_PARTNER';
+            // sasa (sweetopia.lens@gmail.com) is NEVER a Rider — always ADMIN of Sweetopiashop
+            if (isSasaUser(acc)) return false;
+            if (acc.isRider === true) return true;
+            const role = String(acc.accessLevel || acc.role || acc.accountType || '').trim().toUpperCase();
+            return role === 'COD_PARTNER' || role === 'RIDER' || role === 'DELIVERY_PARTNER' || role === 'COD_DELIVERY_PARTNER';
+        }
+
+        function isRiderStoreName(storeName) {
+            const norm = normalizeStoreKey(storeName);
+            if (!norm) return false;
+            if (norm === 'lightning' || norm === 'rider') return true;
+            return (window.state.admins || []).some(a =>
+                a && !a.deleted && isRiderAccount(a) && (
+                    normalizeStoreKey(a.businessName) === norm ||
+                    normalizeStoreKey(a.companyName) === norm ||
+                    (Array.isArray(a.ownedStores) && a.ownedStores.some(s => normalizeStoreKey(s) === norm))
+                )
+            );
         }
 
         function redirectRiderToRiderPage() {
@@ -2949,7 +2972,7 @@
                 const byUser = eligible.find(a => String(a.username || '').trim().toLowerCase() === hUser);
                 if (byUser) return byUser;
             }
-            if (hStore) {
+            if (hStore && !isRiderStoreName(hStore)) {
                 const byStore = eligible.find(a =>
                     normalizeStoreKey(a.businessName) === hStore ||
                     (Array.isArray(a.ownedStores) && a.ownedStores.some(s => normalizeStoreKey(s) === hStore))
@@ -2963,18 +2986,23 @@
             if (!account) return 'Sweetopiashop';
             const role = String(account.accessLevel || 'ADMIN').toUpperCase();
             if (role === 'STAFF') {
-                return String(account.workAt || account.businessName || '').trim() || 'Sweetopiashop';
+                const wName = String(account.workAt || account.businessName || '').trim();
+                return (wName && !isRiderStoreName(wName)) ? wName : 'Sweetopiashop';
             }
-            const emailLower = String(account.email || '').trim().toLowerCase();
-            const userLower = String(account.username || '').trim().toLowerCase();
-            if (emailLower === 'sweetopia.lens@gmail.com' || userLower === 'sasa') {
+            if (isSasaUser(account)) {
                 const bName = String(account.businessName || '').trim();
-                if (!bName || normalizeStoreKey(bName) === 'lightning') {
+                if (!bName || isRiderStoreName(bName)) {
                     return 'Sweetopiashop';
                 }
                 return bName;
             }
-            return String(account.businessName || (Array.isArray(account.ownedStores) && account.ownedStores[0]) || 'Sweetopiashop').trim();
+            const bName = String(account.businessName || '').trim();
+            if (bName && !isRiderStoreName(bName)) return bName;
+            if (Array.isArray(account.ownedStores)) {
+                const validOwned = account.ownedStores.find(s => s && !isRiderStoreName(s));
+                if (validOwned) return String(validOwned).trim();
+            }
+            return 'Sweetopiashop';
         }
 
         window.handleFirebaseAuthUserSync = function (fbUser) {
@@ -2982,7 +3010,7 @@
             const fbEmail = String(fbUser.email || '').trim().toLowerCase();
             const fbUid = String(fbUser.uid || '').trim();
 
-            // Check if Firebase Auth user is a Rider
+            // Check if Firebase Auth user is a Rider (never redirect sasa)
             const rawMatch = (window.state.admins || []).find(a =>
                 !a.deleted &&
                 ((fbEmail && String(a.email || '').trim().toLowerCase() === fbEmail) ||
@@ -3006,7 +3034,7 @@
                 addUniqueStoreName(isolatedOwned, seen, primaryStore);
                 if (Array.isArray(matched.ownedStores)) {
                     matched.ownedStores.forEach(s => {
-                        if (normalizeStoreKey(s) !== 'lightning') addUniqueStoreName(isolatedOwned, seen, s);
+                        if (!isRiderStoreName(s)) addUniqueStoreName(isolatedOwned, seen, s);
                     });
                 }
                 window.state.currentAdmin = {
@@ -3021,7 +3049,9 @@
             } else if (fbEmail) {
                 const isSasa = fbEmail === 'sweetopia.lens@gmail.com';
                 const resolvedUser = isSasa ? 'sasa' : (fbUser.displayName || fbEmail.split('@')[0]);
-                const resolvedStore = isSasa ? 'Sweetopiashop' : (window.state.activeStoreName && normalizeStoreKey(window.state.activeStoreName) !== 'lightning' ? window.state.activeStoreName : 'Sweetopiashop');
+                const resolvedStore = isSasa
+                    ? 'Sweetopiashop'
+                    : (window.state.activeStoreName && !isRiderStoreName(window.state.activeStoreName) ? window.state.activeStoreName : 'Sweetopiashop');
                 window.state.currentAdmin = {
                     uid: fbUid,
                     username: resolvedUser,
@@ -3053,7 +3083,7 @@
                 addUniqueStoreName(isolatedOwned, seen, primaryStore);
                 if (Array.isArray(matched.ownedStores)) {
                     matched.ownedStores.forEach(s => {
-                        if (normalizeStoreKey(s) !== 'lightning') addUniqueStoreName(isolatedOwned, seen, s);
+                        if (!isRiderStoreName(s)) addUniqueStoreName(isolatedOwned, seen, s);
                     });
                 }
                 window.state.currentAdmin = {
@@ -3063,7 +3093,7 @@
                     businessName: primaryStore,
                     ownedStores: isolatedOwned
                 };
-                if (!window.state.activeStoreName || !isolatedOwned.some(s => normalizeStoreKey(s) === normalizeStoreKey(window.state.activeStoreName))) {
+                if (!window.state.activeStoreName || isRiderStoreName(window.state.activeStoreName) || !isolatedOwned.some(s => normalizeStoreKey(s) === normalizeStoreKey(window.state.activeStoreName))) {
                     window.state.activeStoreName = primaryStore;
                 }
             }
@@ -3071,7 +3101,7 @@
 
         function addUniqueStoreName(targetList, seenKeys, rawName) {
             const clean = String(rawName || '').trim();
-            if (!clean) return;
+            if (!clean || isRiderStoreName(clean)) return;
             const norm = normalizeStoreKey(clean);
             if (seenKeys.has(norm)) return;
             seenKeys.add(norm);
@@ -3098,7 +3128,7 @@
             const currentUser = window.state.currentAdmin;
             if (!currentUser) {
                 const fallback = String(window.state.activeStoreName || 'Sweetopiashop').trim();
-                return fallback ? [fallback] : ['Sweetopiashop'];
+                return (fallback && !isRiderStoreName(fallback)) ? [fallback] : ['Sweetopiashop'];
             }
 
             if (isRiderAccount(currentUser)) {
@@ -3109,7 +3139,7 @@
             const role = String(currentUser.accessLevel || 'ADMIN').toUpperCase();
             if (role === 'STAFF') {
                 const assigned = String(currentUser.workAt || currentUser.businessName || '').trim();
-                return assigned ? [assigned] : [];
+                return (assigned && !isRiderStoreName(assigned)) ? [assigned] : [];
             }
 
             const myStores = [];
@@ -3121,7 +3151,7 @@
             }
             if (Array.isArray(currentUser.ownedStores)) {
                 currentUser.ownedStores.forEach(s => {
-                    if (normalizeStoreKey(s) !== 'lightning') addUniqueStoreName(myStores, seenKeys, s);
+                    if (!isRiderStoreName(s)) addUniqueStoreName(myStores, seenKeys, s);
                 });
             }
 
@@ -3135,7 +3165,7 @@
                 }
                 if (Array.isArray(a.ownedStores)) {
                     a.ownedStores.forEach(s => {
-                        if (normalizeStoreKey(s) !== 'lightning') addUniqueStoreName(myStores, seenKeys, s);
+                        if (!isRiderStoreName(s)) addUniqueStoreName(myStores, seenKeys, s);
                     });
                 }
             });
@@ -3153,7 +3183,7 @@
                                             (uEmail && pOwnerEmail && pOwnerEmail === uEmail);
                 if (matchesProfileOwner) {
                     const pStore = prof.businessName || prof.storeName;
-                    if (normalizeStoreKey(pStore) !== 'lightning') {
+                    if (!isRiderStoreName(pStore)) {
                         addUniqueStoreName(myStores, seenKeys, pStore);
                     }
                 }
@@ -3180,7 +3210,7 @@
             const allowed = getActiveMerchantStores();
             if (!allowed || allowed.length === 0) return;
             const currentNorm = normalizeStoreKey(window.state.activeStoreName);
-            const matched = allowed.find(s => normalizeStoreKey(s) === currentNorm);
+            const matched = allowed.find(s => normalizeStoreKey(s) === currentNorm && !isRiderStoreName(s));
             window.state.activeStoreName = matched || allowed[0];
         }
         window.enforceCurrentUserStoreIsolation = enforceCurrentUserStoreIsolation;
@@ -3190,7 +3220,7 @@
             const allowed = getActiveMerchantStores();
             if (allowed.length > 0) {
                 const activeNorm = normalizeStoreKey(window.state.activeStoreName);
-                const matched = allowed.find(s => normalizeStoreKey(s) === activeNorm);
+                const matched = allowed.find(s => normalizeStoreKey(s) === activeNorm && !isRiderStoreName(s));
                 if (matched) {
                     window.state.activeStoreName = matched;
                     return matched;
@@ -3198,8 +3228,8 @@
                 window.state.activeStoreName = allowed[0];
                 return allowed[0];
             }
-            if (currentUser && currentUser.businessName) return currentUser.businessName;
-            return window.state.activeStoreName || 'Sweetopiashop';
+            if (currentUser && currentUser.businessName && !isRiderStoreName(currentUser.businessName)) return currentUser.businessName;
+            return (window.state.activeStoreName && !isRiderStoreName(window.state.activeStoreName)) ? window.state.activeStoreName : 'Sweetopiashop';
         }
 
         function normalizeAccountKey(user) {
@@ -3306,9 +3336,12 @@
                     }
                 }
 
-                // Clear any stale currentAdmin left over from a Rider session in STORAGE_KEY
+                // Clear any stale currentAdmin left over from a Rider session or Rider store in STORAGE_KEY
                 if (window.state.currentAdmin && isRiderAccount(window.state.currentAdmin)) {
                     window.state.currentAdmin = null;
+                }
+                if (isRiderStoreName(window.state.activeStoreName)) {
+                    window.state.activeStoreName = '';
                 }
 
                 migrateMisplacedCatalogRecords();
@@ -3327,8 +3360,11 @@
 
                 // Check URL parameters first (e.g., ?user=sasa or ?email=sweetopia.lens@gmail.com)
                 const urlParams = new URLSearchParams(window.location.search);
+                const paramEmail = String(urlParams.get('email') || '').trim().toLowerCase();
+                const paramUser = String(urlParams.get('user') || urlParams.get('username') || '').trim().toLowerCase();
+                const isUrlSasa = paramEmail === 'sweetopia.lens@gmail.com' || paramUser === 'sasa';
                 const paramRole = String(urlParams.get('role') || urlParams.get('accessLevel') || '').trim().toUpperCase();
-                if (paramRole === 'COD_PARTNER' || paramRole === 'RIDER') {
+                if (!isUrlSasa && (paramRole === 'COD_PARTNER' || paramRole === 'RIDER' || paramRole === 'DELIVERY_PARTNER')) {
                     redirectRiderToRiderPage();
                     return;
                 }
@@ -3336,17 +3372,22 @@
                 const ctxRaw = localStorage.getItem(ACTIVE_CONTEXT_KEY);
                 const ctx = ctxRaw ? JSON.parse(ctxRaw) : null;
 
-                // If active session explicitly belongs to a Rider (COD_PARTNER), redirect immediately to rider.html
-                if (ctx && isRiderAccount(ctx) && !urlParams.get('user') && !urlParams.get('email')) {
+                // If active session explicitly belongs to a Rider (COD_PARTNER), redirect immediately to rider.html (never redirect sasa)
+                if (ctx && isRiderAccount(ctx) && !isUrlSasa && !urlParams.get('user') && !urlParams.get('email')) {
                     redirectRiderToRiderPage();
                     return;
                 }
+
+                const rawCtxStore = String(ctx?.activeStoreName || ctx?.businessName || '').trim();
+                const safeCtxStore = isRiderStoreName(rawCtxStore) ? '' : rawCtxStore;
+                const rawParamStore = String(urlParams.get('store') || '').trim();
+                const safeParamStore = isRiderStoreName(rawParamStore) ? '' : rawParamStore;
 
                 const loginHints = {
                     uid: urlParams.get('uid') || ctx?.uid || '',
                     username: urlParams.get('user') || urlParams.get('username') || ctx?.username || '',
                     email: urlParams.get('email') || ctx?.email || '',
-                    businessName: urlParams.get('store') || ctx?.activeStoreName || ctx?.businessName || ''
+                    businessName: safeParamStore || safeCtxStore || ''
                 };
 
                 if (loginHints.uid || loginHints.username || loginHints.email) {
@@ -3372,12 +3413,12 @@
                     addUniqueStoreName(isolatedOwned, seenOwned, basePrimaryStore);
                     if (Array.isArray(found?.ownedStores)) {
                         found.ownedStores.forEach(s => {
-                            if (normalizeStoreKey(s) !== 'lightning') addUniqueStoreName(isolatedOwned, seenOwned, s);
+                            if (!isRiderStoreName(s)) addUniqueStoreName(isolatedOwned, seenOwned, s);
                         });
                     }
                     if (Array.isArray(ctx?.ownedStores)) {
                         ctx.ownedStores.forEach(s => {
-                            if (normalizeStoreKey(s) !== 'lightning') addUniqueStoreName(isolatedOwned, seenOwned, s);
+                            if (!isRiderStoreName(s)) addUniqueStoreName(isolatedOwned, seenOwned, s);
                         });
                     }
 
@@ -3386,13 +3427,13 @@
                         uid: loginHints.uid || found?.uid || found?.id || '',
                         username: isSasaAccount ? 'sasa' : (found?.username || loginHints.username || 'sasa'),
                         email: isSasaAccount ? 'sweetopia.lens@gmail.com' : (found?.email || loginHints.email || ''),
-                        accessLevel: resolvedRole,
+                        accessLevel: isSasaAccount ? 'ADMIN' : resolvedRole,
                         businessName: basePrimaryStore,
                         ownedStores: isolatedOwned
                     };
                     window.state.activeStoreName = basePrimaryStore;
 
-                    const ctxStoreName = String(ctx?.activeStoreName || '').trim();
+                    const ctxStoreName = safeCtxStore;
                     if (ctxStoreName && ctx?.storeProfile && typeof ctx.storeProfile === 'object') {
                         const prev = getStoreMapEntry(window.state.storeProfiles, ctxStoreName) || {};
                         if ((ctx.storeProfile.updatedAt || ctx.updatedAt || 0) >= (prev.updatedAt || 0)) {
