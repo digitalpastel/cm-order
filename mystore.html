@@ -2339,6 +2339,27 @@
         const ACTIVE_GUEST_WINDOW_MS = 90 * 1000;
         const WEEKDAYS_LIST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+        /* ===================================================================== */
+        /* RIDER (COD_PARTNER) EXCLUSION HELPERS                                 */
+        /* ===================================================================== */
+        function isRiderAccount(acc) {
+            if (!acc || typeof acc !== 'object') return false;
+            const access = String(acc.accessLevel || acc.role || acc.accountType || '').trim().toUpperCase();
+            return access === 'COD_PARTNER' || access === 'RIDER' || acc.isRider === true;
+        }
+
+        function isRiderStoreName(storeName) {
+            const key = String(storeName || '').trim().toLowerCase();
+            if (!key) return false;
+            return (window.state?.admins || []).some(a => {
+                if (!a || a.deleted || !isRiderAccount(a)) return false;
+                const bName = String(a.businessName || '').trim().toLowerCase();
+                const cName = String(a.codCompany || '').trim().toLowerCase();
+                const ownedMatch = Array.isArray(a.ownedStores) && a.ownedStores.some(s => String(s || '').trim().toLowerCase() === key);
+                return bName === key || cName === key || ownedMatch;
+            });
+        }
+
         const I18N_DICTIONARY = {
             en: {
                 previewingStore: 'My Store (Media Edit & Guest Preview — Order Placement Disabled)',
@@ -2432,7 +2453,7 @@
 
         function syncStoreContextToLocalStorage(storeName) {
             const cleanStore = String(storeName || guestState.selectedShop || window.state.activeStoreName || '').trim();
-            if (!cleanStore) return;
+            if (!cleanStore || isRiderStoreName(cleanStore)) return;
             const storeLower = cleanStore.toLowerCase();
             try {
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
@@ -4897,12 +4918,21 @@
                 }
             } catch (_) {}
 
+            // Safeguard 3: Redirect Rider (COD_PARTNER) accounts straight to rider.html
+            if (window.state.currentAdmin && isRiderAccount(window.state.currentAdmin)) {
+                window.location.replace('rider.html');
+                return;
+            }
+
             try {
                 const ctxRaw = localStorage.getItem('cmpos_active_account_context');
                 if (ctxRaw) {
                     const ctx = JSON.parse(ctxRaw);
-                    if (ctx && ctx.activeStoreName) {
-                        const sName = ctx.activeStoreName.trim();
+                    const ctxStoreName = String(ctx?.activeStoreName || '').trim();
+                    const ctxIsRider = isRiderAccount(ctx) || isRiderStoreName(ctxStoreName);
+
+                    if (ctx && !ctxIsRider && ctxStoreName) {
+                        const sName = ctxStoreName;
                         window.state.activeStoreName = sName;
                         const cleanLogo = resolveValidImageSrc(ctx.logoUrl || ctx.profilePhoto || ctx.profilePicture);
                         if (cleanLogo) {
@@ -4919,14 +4949,14 @@
                             };
                         }
                     }
-                    if (ctx && Array.isArray(ctx.products) && ctx.products.length) {
+                    if (ctx && !ctxIsRider && Array.isArray(ctx.products) && ctx.products.length) {
                         ctx.products.forEach(cp => {
                             const idx = window.state.skuProducts.findIndex(p => p.id === cp.id);
                             if (idx >= 0) window.state.skuProducts[idx] = { ...window.state.skuProducts[idx], ...cp };
                             else window.state.skuProducts.push(cp);
                         });
                     }
-                    if (ctx && Array.isArray(ctx.menuItems) && ctx.menuItems.length) {
+                    if (ctx && !ctxIsRider && Array.isArray(ctx.menuItems) && ctx.menuItems.length) {
                         ctx.menuItems.forEach(cm => {
                             const idx = window.state.menuItems.findIndex(m => m.id === cm.id);
                             if (idx >= 0) window.state.menuItems[idx] = { ...window.state.menuItems[idx], ...cm };
@@ -4961,11 +4991,24 @@
                 });
             } catch (_) {}
 
+            // Safeguard 2: Ignore cached context or ?shop= query that belongs to a Rider store,
+            // prioritizing the signed-in merchant's businessName (e.g. sweetopiashop for sasa)
+            const merchantBusinessName = (window.state.currentAdmin && !isRiderAccount(window.state.currentAdmin))
+                ? String(window.state.currentAdmin.businessName || '').trim()
+                : '';
             const shopParam = resolveShopNameFromQuery();
-            if (shopParam) {
-                guestState.selectedShop = shopParam;
+            const validShopParam = (shopParam && !isRiderStoreName(shopParam)) ? shopParam : '';
+            const validActiveStore = (window.state.activeStoreName && !isRiderStoreName(window.state.activeStoreName))
+                ? window.state.activeStoreName
+                : '';
+
+            if (validShopParam) {
+                guestState.selectedShop = validShopParam;
             } else {
-                guestState.selectedShop = window.state.activeStoreName || window.state.currentAdmin?.businessName || '';
+                guestState.selectedShop = merchantBusinessName || validActiveStore || '';
+            }
+            if (guestState.selectedShop && !isRiderStoreName(guestState.selectedShop)) {
+                window.state.activeStoreName = guestState.selectedShop;
             }
 
             preparePortalGuestSessionLocally();
@@ -5280,22 +5323,30 @@
             event.target.value = '';
         }
 
+        // Safeguard 1: Strictly exclude Rider (COD_PARTNER / RIDER / isRider === true) accounts
         function getAllPublicMerchantStores() {
             const set = new Set();
             (window.state.admins || []).forEach(a => {
-                if (!a.deleted && (a.accessLevel === 'ADMIN' || a.accessLevel === 'STAFF')) {
+                if (!a || a.deleted || isRiderAccount(a)) return;
+                const access = String(a.accessLevel || a.role || '').trim().toUpperCase();
+                if (access === 'ADMIN' || access === 'STAFF') {
                     if (Array.isArray(a.ownedStores) && a.ownedStores.length) {
-                        a.ownedStores.forEach(s => { if (s) set.add(s); });
+                        a.ownedStores.forEach(s => {
+                            if (s && !isRiderStoreName(s)) set.add(s);
+                        });
                     }
-                    if (a.businessName) set.add(a.businessName);
-                    if (a.workAt) set.add(a.workAt);
+                    if (a.businessName && !isRiderStoreName(a.businessName)) set.add(a.businessName);
+                    if (a.workAt && !isRiderStoreName(a.workAt)) set.add(a.workAt);
                 }
             });
-            if (guestState.selectedShop) set.add(guestState.selectedShop);
+            if (guestState.selectedShop && !isRiderStoreName(guestState.selectedShop)) {
+                set.add(guestState.selectedShop);
+            }
             return Array.from(set);
         }
 
         function selectGuestMerchant(storeName) {
+            if (isRiderStoreName(storeName)) return;
             markPortalGuestOffline();
             if (coverRepositionState.active) toggleCoverRepositionMode(false);
             pendingStoreOpenState = null;
@@ -5479,7 +5530,7 @@
             const dirGrid = document.getElementById('guest-merchant-directory-grid');
             if (dirGrid) {
                 dirGrid.innerHTML = merchants.map(mName => {
-                    const aObj = (window.state.admins || []).find(a => !a.deleted && (a.businessName || '').trim().toLowerCase() === mName.trim().toLowerCase()) || {};
+                    const aObj = (window.state.admins || []).find(a => !a.deleted && !isRiderAccount(a) && (a.businessName || '').trim().toLowerCase() === mName.trim().toLowerCase()) || {};
                     const active = mName === guestState.selectedShop;
                     return `
                         <button type="button" onclick="selectGuestMerchant('${escapeHtml(mName)}')"
@@ -5493,10 +5544,12 @@
                 }).join('');
             }
 
-            if (isAdminPreview && window.state.activeStoreName) {
+            if (isAdminPreview && window.state.activeStoreName && !isRiderStoreName(window.state.activeStoreName)) {
                 guestState.selectedShop = window.state.activeStoreName;
             }
-            const storeName = guestState.selectedShop || merchants[0] || 'My Store';
+            const storeName = (guestState.selectedShop && !isRiderStoreName(guestState.selectedShop))
+                ? guestState.selectedShop
+                : (merchants[0] || 'My Store');
             guestState.selectedShop = storeName;
             const storeKey = String(storeName || '').trim().toLowerCase();
 
@@ -5506,7 +5559,7 @@
             }
 
             const adminObj = (window.state.admins || []).find(a =>
-                !a.deleted &&
+                !a.deleted && !isRiderAccount(a) &&
                 ((a.businessName || '').trim().toLowerCase() === storeKey ||
                  (a.workAt || '').trim().toLowerCase() === storeKey ||
                  (Array.isArray(a.ownedStores) && a.ownedStores.some(s => (s || '').trim().toLowerCase() === storeKey)))
@@ -5944,6 +5997,7 @@
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedState();
+            if (window.state.currentAdmin && isRiderAccount(window.state.currentAdmin)) return;
             setupCoverDragListeners();
             setGuestLanguage(window.state.lang || 'en');
             pingPortalGuestPresence();
