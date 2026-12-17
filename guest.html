@@ -133,6 +133,8 @@
         let cloudDocRef = null;
         let imageVaultDocRef = null;
         let storeMediaDocRef = null;
+        let storeCatalogDocRef = null;
+        let storeCatalogColRef = null;
         let usersCollectionRef = null;
         let storeProfilesColRef = null;
         let currentAppId = 'cmpos-95d95';
@@ -180,6 +182,41 @@
             return Array.from(map.values());
         }
 
+        // Timestamp-aware catalog item merge so item photos and edits never overwrite newer data
+        function mergeCatalogItems(localArr, remoteArr, keyFn) {
+            const map = new Map();
+            (Array.isArray(localArr) ? localArr : []).forEach(item => {
+                if (item && !item.deleted) map.set(keyFn(item), item);
+            });
+            (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+                if (!item) return;
+                const k = keyFn(item);
+                if (item.deleted) {
+                    map.delete(k);
+                    return;
+                }
+                const prev = map.get(k);
+                if (!prev) {
+                    map.set(k, item);
+                    return;
+                }
+                const prevTs = Number(prev.updatedAt || prev.syncedAt || 0);
+                const nextTs = Number(item.updatedAt || item.syncedAt || 0);
+                const resolvedImg = extractValidUrl(
+                    nextTs >= prevTs
+                        ? (item.image || item.imageUrl || item.photo || prev.image || prev.imageUrl || prev.photo)
+                        : (prev.image || prev.imageUrl || prev.photo || item.image || item.imageUrl || item.photo)
+                );
+                const merged = nextTs >= prevTs ? { ...prev, ...item } : { ...item, ...prev };
+                if (resolvedImg) {
+                    merged.image = resolvedImg;
+                    merged.imageUrl = resolvedImg;
+                }
+                map.set(k, merged);
+            });
+            return Array.from(map.values());
+        }
+
         function mergeStoreStatusObjects(targetObj, incomingObj) {
             if (!incomingObj || typeof incomingObj !== 'object') return;
             Object.entries(incomingObj).forEach(([rawKey, rawVal]) => {
@@ -193,7 +230,11 @@
                 } else if (typeof rawVal === 'object') {
                     const prevExact = (targetObj[cleanKey] && typeof targetObj[cleanKey] === 'object') ? targetObj[cleanKey] : {};
                     const prevLower = (targetObj[lowerKey] && typeof targetObj[lowerKey] === 'object') ? targetObj[lowerKey] : {};
-                    const merged = { ...prevLower, ...prevExact, ...rawVal };
+                    const prevTs = Math.max(Number(prevExact.updatedAt || 0), Number(prevLower.updatedAt || 0));
+                    const nextTs = Number(rawVal.updatedAt || rawVal.statusUpdatedAt || 0);
+                    const merged = nextTs >= prevTs
+                        ? { ...prevLower, ...prevExact, ...rawVal }
+                        : { ...rawVal, ...prevLower, ...prevExact };
                     targetObj[cleanKey] = merged;
                     targetObj[lowerKey] = merged;
                 }
@@ -217,7 +258,19 @@
                     const existing = (targetObj[cleanKey] && typeof targetObj[cleanKey] === 'object')
                         ? targetObj[cleanKey]
                         : (targetObj[lowerKey] && typeof targetObj[lowerKey] === 'object' ? targetObj[lowerKey] : {});
-                    const merged = { ...existing, ...rawVal };
+
+                    const prevTs = Number(existing.updatedAt || existing.syncedAt || 0);
+                    const nextTs = Number(rawVal.updatedAt || rawVal.syncedAt || 0);
+                    const merged = nextTs >= prevTs
+                        ? { ...existing, ...rawVal }
+                        : { ...rawVal, ...existing };
+
+                    // Explicitly preserve empty string '' when Halal status is cleared to "Not Selected" on newer update
+                    if (nextTs >= prevTs && Object.prototype.hasOwnProperty.call(rawVal, 'halalStatus')) {
+                        merged.halalStatus = rawVal.halalStatus ?? '';
+                        merged.halalUpdatedAt = Number(rawVal.halalUpdatedAt || nextTs || Date.now());
+                    }
+
                     const resolvedPhoto = extractValidUrl(
                         rawVal.profilePhoto || rawVal.logoUrl || rawVal.logo || rawVal.image || rawVal.imageUrl || rawVal.avatar || rawVal.photo ||
                         existing.profilePhoto || existing.logoUrl || existing.logo || existing.image || existing.imageUrl
@@ -273,7 +326,9 @@
                     acc.status !== undefined ||
                     acc.holidayNote !== undefined ||
                     acc.halalStatus !== undefined ||
-                    (acc.storeProfile && acc.storeProfile.halalStatus !== undefined)
+                    acc.catalogDisplayMode !== undefined ||
+                    acc.storeDisplayMode !== undefined ||
+                    (acc.storeProfile && (acc.storeProfile.halalStatus !== undefined || acc.storeProfile.catalogDisplayMode !== undefined))
                 );
 
                 storeNames.forEach(sName => {
@@ -288,6 +343,9 @@
                         const accHalal = acc.halalStatus !== undefined
                             ? acc.halalStatus
                             : (acc.storeProfile && acc.storeProfile.halalStatus !== undefined ? acc.storeProfile.halalStatus : undefined);
+                        const accDisplayMode = acc.catalogDisplayMode || acc.storeDisplayMode || acc.displayMode ||
+                            (acc.storeProfile && (acc.storeProfile.catalogDisplayMode || acc.storeProfile.storeDisplayMode || acc.storeProfile.displayMode));
+
                         const nextProf = {
                             ...prevProf,
                             ...(logoCandidate ? { profilePhoto: logoCandidate, logoUrl: logoCandidate } : {}),
@@ -296,6 +354,7 @@
                             ...(typeof acc.isOpen === 'boolean' && prevProf.isOpen === undefined ? { isOpen: acc.isOpen } : {}),
                             ...(acc.holidayNote && !prevProf.holidayNote ? { holidayNote: acc.holidayNote } : {}),
                             ...(accHalal !== undefined && prevProf.halalStatus === undefined ? { halalStatus: accHalal } : {}),
+                            ...(accDisplayMode && !prevProf.catalogDisplayMode ? { catalogDisplayMode: accDisplayMode } : {}),
                             ...(acc.businessCity && !prevProf.businessCity ? { businessCity: acc.businessCity } : {}),
                             ...(acc.businessAddress && !prevProf.businessAddress ? { businessAddress: acc.businessAddress } : {})
                         };
@@ -410,6 +469,8 @@
                 cloudDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'global_state');
                 imageVaultDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'product_images');
                 storeMediaDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'store_media');
+                storeCatalogDocRef = doc(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_cloud', 'store_catalog');
+                storeCatalogColRef = collection(db, 'artifacts', currentAppId, 'public', 'data', 'store_catalog');
                 usersCollectionRef = collection(db, 'artifacts', currentAppId, 'public', 'data', 'cmpos_accounts');
                 storeProfilesColRef = collection(db, 'artifacts', currentAppId, 'public', 'data', 'store_profiles');
 
@@ -432,6 +493,95 @@
                     }
                 };
 
+                // Merge catalog payload from store_catalog (doc or collection) or store_media
+                const applyStoreCatalogPayload = (catData, fallbackStoreName = '') => {
+                    if (!catData || typeof catData !== 'object' || !window.state) return;
+                    isApplyingRemote = true;
+                    try {
+                        let changed = false;
+
+                        if (Array.isArray(catData.menuItems)) {
+                            const normalizedMenu = catData.menuItems.map(m => ({
+                                ...m,
+                                businessName: m.businessName || fallbackStoreName || ''
+                            }));
+                            window.state.menuItems = mergeCatalogItems(
+                                window.state.menuItems,
+                                normalizedMenu,
+                                m => m.id || `${(m.businessName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
+                            );
+                            changed = true;
+                        }
+
+                        if (Array.isArray(catData.skuProducts)) {
+                            const normalizedSkus = catData.skuProducts.map(p => ({
+                                ...p,
+                                businessName: p.businessName || fallbackStoreName || ''
+                            }));
+                            window.state.skuProducts = mergeCatalogItems(
+                                window.state.skuProducts,
+                                normalizedSkus,
+                                p => p.id || `${(p.businessName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                            );
+                            changed = true;
+                        }
+
+                        // Support nested store map format: { stores: { "Store A": { menuItems: [...], skuProducts: [...], displayMode: ... } } }
+                        if (catData.stores && typeof catData.stores === 'object') {
+                            Object.entries(catData.stores).forEach(([sKey, sEntry]) => {
+                                if (!sEntry || typeof sEntry !== 'object') return;
+                                const resolvedStoreName = sEntry.businessName || sEntry.storeName || sKey;
+                                if (Array.isArray(sEntry.menuItems)) {
+                                    const normM = sEntry.menuItems.map(m => ({ ...m, businessName: m.businessName || resolvedStoreName }));
+                                    window.state.menuItems = mergeCatalogItems(
+                                        window.state.menuItems,
+                                        normM,
+                                        m => m.id || `${(m.businessName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
+                                    );
+                                    changed = true;
+                                }
+                                if (Array.isArray(sEntry.skuProducts)) {
+                                    const normP = sEntry.skuProducts.map(p => ({ ...p, businessName: p.businessName || resolvedStoreName }));
+                                    window.state.skuProducts = mergeCatalogItems(
+                                        window.state.skuProducts,
+                                        normP,
+                                        p => p.id || `${(p.businessName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                                    );
+                                    changed = true;
+                                }
+                                if (sEntry.catalogDisplayMode || sEntry.storeDisplayMode || sEntry.displayMode) {
+                                    mergeStoreMediaObjects(window.state.storeProfiles, {
+                                        [resolvedStoreName]: {
+                                            catalogDisplayMode: sEntry.catalogDisplayMode || sEntry.storeDisplayMode || sEntry.displayMode,
+                                            updatedAt: Number(sEntry.updatedAt || Date.now())
+                                        }
+                                    });
+                                    changed = true;
+                                }
+                            });
+                        }
+
+                        if (fallbackStoreName && (catData.catalogDisplayMode || catData.storeDisplayMode || catData.displayMode)) {
+                            mergeStoreMediaObjects(window.state.storeProfiles, {
+                                [fallbackStoreName]: {
+                                    catalogDisplayMode: catData.catalogDisplayMode || catData.storeDisplayMode || catData.displayMode,
+                                    updatedAt: Number(catData.updatedAt || Date.now())
+                                }
+                            });
+                            changed = true;
+                        }
+
+                        if (changed) {
+                            if (typeof window.persistLocalCacheOnly === 'function') {
+                                window.persistLocalCacheOnly();
+                            }
+                            refreshGuestSelectionAndViews();
+                        }
+                    } finally {
+                        isApplyingRemote = false;
+                    }
+                };
+
                 const applyCloudPayload = (data) => {
                     if (!data || typeof data !== 'object' || !window.state) return;
                     isApplyingRemote = true;
@@ -444,10 +594,10 @@
                             );
                         }
                         if (Array.isArray(data.menuItems)) {
-                            window.state.menuItems = mergeByKey(window.state.menuItems, data.menuItems, m => m.id || (m.businessName + '_' + m.name));
+                            window.state.menuItems = mergeCatalogItems(window.state.menuItems, data.menuItems, m => m.id || (m.businessName + '_' + m.name));
                         }
                         if (Array.isArray(data.skuProducts)) {
-                            window.state.skuProducts = mergeByKey(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
+                            window.state.skuProducts = mergeCatalogItems(window.state.skuProducts, data.skuProducts, p => p.id || `${p.businessName}_${p.skuCode}`);
                         }
                         if (Array.isArray(data.orders)) {
                             window.state.orders = mergeByKey(window.state.orders, data.orders, o => o.orderNumber);
@@ -555,6 +705,23 @@
                             mergeStoreMediaObjects(window.state.storeProfiles, mediaData.items);
                             mergeStoreMediaObjects(window.state.storeLogos, mediaData.items);
                         }
+
+                        // Merge menuItems & skuProducts synced inside store_media so items & photos stay live
+                        if (Array.isArray(mediaData.menuItems)) {
+                            window.state.menuItems = mergeCatalogItems(
+                                window.state.menuItems,
+                                mediaData.menuItems,
+                                m => m.id || `${(m.businessName || '').toLowerCase()}_${(m.name || '').toLowerCase()}`
+                            );
+                        }
+                        if (Array.isArray(mediaData.skuProducts)) {
+                            window.state.skuProducts = mergeCatalogItems(
+                                window.state.skuProducts,
+                                mediaData.skuProducts,
+                                p => p.id || `${(p.businessName || '').toLowerCase()}_${(p.skuCode || p.name || '').toLowerCase()}`
+                            );
+                        }
+
                         hydrateLogosFromAllAccountSources();
                         if (typeof window.persistLocalCacheOnly === 'function') {
                             window.persistLocalCacheOnly();
@@ -569,14 +736,31 @@
                     if (!vaultData || typeof vaultData !== 'object' || !vaultData.items || !window.state) return;
                     let changed = false;
                     Object.entries(vaultData.items).forEach(([k, entry]) => {
+                        const imgUrl = extractValidUrl(Array.isArray(entry?.images) ? entry.images[0] : entry);
+                        if (!imgUrl) return;
                         if (k.startsWith('store:') || k.startsWith('logo:')) {
                             const sName = k.replace(/^(store|logo):/, '').trim();
-                            const imgUrl = extractValidUrl(Array.isArray(entry?.images) ? entry.images[0] : entry);
-                            if (sName && imgUrl) {
+                            if (sName) {
                                 window.state.storeLogos[sName] = imgUrl;
                                 window.state.storeLogos[sName.toLowerCase()] = imgUrl;
                                 changed = true;
                             }
+                        } else if (k.startsWith('menu:') || k.startsWith('product:') || k.startsWith('sku:')) {
+                            const itemId = k.replace(/^(menu|product|sku):/, '').trim();
+                            (window.state.menuItems || []).forEach(m => {
+                                if (m && (m.id === itemId || m.name === itemId)) {
+                                    m.image = imgUrl;
+                                    m.imageUrl = imgUrl;
+                                    changed = true;
+                                }
+                            });
+                            (window.state.skuProducts || []).forEach(p => {
+                                if (p && (p.id === itemId || p.skuCode === itemId || p.name === itemId)) {
+                                    p.image = imgUrl;
+                                    p.imageUrl = imgUrl;
+                                    changed = true;
+                                }
+                            });
                         }
                     });
                     if (changed) {
@@ -636,6 +820,22 @@
                     }
                 };
 
+                const pullAllStoreCatalogDocs = async () => {
+                    if (!storeCatalogColRef || !window.state) return;
+                    try {
+                        const snap = await getDocs(storeCatalogColRef);
+                        snap.forEach(d => {
+                            if (d.exists()) {
+                                const data = d.data();
+                                const sName = data.businessName || data.storeName || d.id;
+                                applyStoreCatalogPayload(data, sName);
+                            }
+                        });
+                    } catch (err) {
+                        console.warn('Store catalog collection sync notice:', err);
+                    }
+                };
+
                 // =================================================================
                 // FIREBASE EMAIL VERIFICATION FLOW FOR RIDER & CUSTOMER
                 // =================================================================
@@ -678,7 +878,6 @@
                         throw new Error(mapFirebaseAuthError(authErr));
                     }
 
-                    // Build unified record so Rider works seamlessly across guest.html, rider.html, AND portal.html
                     const isRider = role === 'Delivery Partner';
                     const normalizedRole = isRider ? 'Delivery Partner' : 'Customer';
                     const normalizedAccessLevel = isRider ? 'DELIVERY_PARTNER' : 'CUSTOMER';
@@ -701,7 +900,6 @@
                         updatedAt: Date.now()
                     };
 
-                    // Persist to Firestore cmpos_accounts & global_state so portal.html and guest.html share the exact account
                     if (db) {
                         try {
                             const accDocId = sanitizeAccountDocId(cleanEmail, normalizedAccessLevel);
@@ -715,7 +913,6 @@
                         }
                     }
 
-                    // Sign out unverified session until user clicks link in email and signs in
                     try {
                         await signOut(auth);
                         await signInAnonymously(auth);
@@ -753,7 +950,6 @@
                         throw new Error(mapFirebaseAuthError(authErr));
                     }
 
-                    // Enforce Email Verification before granting access
                     if (!signedInUser.emailVerified) {
                         const unverifiedErr = new Error(
                             `Email (${cleanEmail}) is not verified yet. Please click the verification link sent to your inbox, then sign in.`
@@ -763,7 +959,6 @@
                         throw unverifiedErr;
                     }
 
-                    // Resolve profile from Firestore / local state
                     const targetList = isRider
                         ? (window.state?.registeredRiders || [])
                         : (window.state?.registeredCustomers || []);
@@ -778,7 +973,6 @@
                         );
                     }
 
-                    // Prevent Customer-only account from signing in as Rider if strictly registered as Customer (and vice versa if mismatched)
                     if (matchedRecord) {
                         const recRole = String(matchedRecord.role || matchedRecord.accessLevel || '').toUpperCase();
                         if (isRider && recRole === 'CUSTOMER') {
@@ -845,16 +1039,19 @@
                 };
 
                 try {
-                    const [initialSnap, mediaSnap, vaultSnap] = await Promise.all([
+                    const [initialSnap, mediaSnap, catalogSnap, vaultSnap] = await Promise.all([
                         getDoc(cloudDocRef).catch(() => null),
                         getDoc(storeMediaDocRef).catch(() => null),
+                        getDoc(storeCatalogDocRef).catch(() => null),
                         getDoc(imageVaultDocRef).catch(() => null)
                     ]);
                     if (initialSnap && initialSnap.exists()) applyCloudPayload(initialSnap.data());
                     if (mediaSnap && mediaSnap.exists()) applyStoreMediaPayload(mediaSnap.data());
+                    if (catalogSnap && catalogSnap.exists()) applyStoreCatalogPayload(catalogSnap.data());
                     if (vaultSnap && vaultSnap.exists()) applyImageVaultPayload(vaultSnap.data());
-                    await Promise.all([pullAllAccountDocs(), pullAllStoreProfileDocs()]);
+                    await Promise.all([pullAllAccountDocs(), pullAllStoreProfileDocs(), pullAllStoreCatalogDocs()]);
 
+                    // Live onSnapshot listeners for global_state, store_media, store_catalog, store_profiles & accounts
                     onSnapshot(cloudDocRef, (snap) => {
                         if (snap.exists()) applyCloudPayload(snap.data());
                     }, (err) => console.warn('Cloud snapshot notice:', err));
@@ -862,6 +1059,20 @@
                     onSnapshot(storeMediaDocRef, (snap) => {
                         if (snap.exists()) applyStoreMediaPayload(snap.data());
                     }, (err) => console.warn('Store media snapshot notice:', err));
+
+                    onSnapshot(storeCatalogDocRef, (snap) => {
+                        if (snap.exists()) applyStoreCatalogPayload(snap.data());
+                    }, (err) => console.warn('Store catalog doc snapshot notice:', err));
+
+                    onSnapshot(storeCatalogColRef, (qs) => {
+                        qs.forEach(d => {
+                            if (d.exists()) {
+                                const data = d.data();
+                                const sName = data.businessName || data.storeName || d.id;
+                                applyStoreCatalogPayload(data, sName);
+                            }
+                        });
+                    }, (err) => console.warn('Store catalog collection snapshot notice:', err));
 
                     onSnapshot(imageVaultDocRef, (snap) => {
                         if (snap.exists()) applyImageVaultPayload(snap.data());
@@ -921,7 +1132,11 @@
                             const ms = await getDoc(storeMediaDocRef);
                             if (ms.exists()) applyStoreMediaPayload(ms.data());
                         }
-                        await Promise.all([pullAllAccountDocs(), pullAllStoreProfileDocs()]);
+                        if (storeCatalogDocRef) {
+                            const cs = await getDoc(storeCatalogDocRef);
+                            if (cs.exists()) applyStoreCatalogPayload(cs.data());
+                        }
+                        await Promise.all([pullAllAccountDocs(), pullAllStoreProfileDocs(), pullAllStoreCatalogDocs()]);
                     } catch (err) {
                         console.warn('Cloud pull notice:', err);
                     }
@@ -1427,7 +1642,7 @@
                         <div class="pt-1 flex flex-wrap items-center gap-2.5">
                             <span class="px-5 py-3.5 rounded-full bg-brandDark text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm">
                                 <i class="fa-solid fa-store text-brandYellow"></i>
-                                <span id="guest-active-merchant-badge">2 Stores Available</span>
+                                <span id="guest-active-merchant-badge">0 Stores Available</span>
                             </span>
                             
                             <button type="button" id="hero-open-hub-btn" onclick="openSignedInRoleHub()" class="hidden px-5 py-3.5 rounded-full bg-brandDark text-brandYellow font-extrabold text-xs shadow-sm hover:bg-black transition-all items-center justify-center gap-1.5">
@@ -1692,7 +1907,7 @@
             </div>
         </main>
 
-                <!-- Clean Desktop Footer -->
+        <!-- Clean Desktop Footer -->
         <footer class="bg-white border-t border-gray-100 mt-12">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-500">
                 <div class="flex items-center gap-2.5">
@@ -1795,6 +2010,10 @@
                 filterAll: 'All Stores',
                 filterOpen: 'Open Now',
                 browseMenuCta: 'Browse Menu',
+                browseProductsCta: 'Browse Products',
+                browseStoreCta: 'Browse Store',
+                menuOnlyBadge: 'Menu Only',
+                productOnlyBadge: 'Products Only',
                 storeOpen: 'OPEN',
                 storeClose: 'CLOSE',
                 storeCloseHoliday: 'CLOSE (Holiday)',
@@ -1837,6 +2056,10 @@
                 filterAll: 'Semua Kedai',
                 filterOpen: 'Buka Sekarang',
                 browseMenuCta: 'Lihat Menu',
+                browseProductsCta: 'Lihat Produk',
+                browseStoreCta: 'Lihat Kedai',
+                menuOnlyBadge: 'Menu Sahaja',
+                productOnlyBadge: 'Produk Sahaja',
                 storeOpen: 'BUKA',
                 storeClose: 'TUTUP',
                 storeCloseHoliday: 'TUTUP (Cuti)',
@@ -1879,6 +2102,10 @@
                 filterAll: '全部店铺',
                 filterOpen: '营业中',
                 browseMenuCta: '浏览菜单',
+                browseProductsCta: '浏览商品',
+                browseStoreCta: '浏览店铺',
+                menuOnlyBadge: '仅菜单',
+                productOnlyBadge: '仅商品',
                 storeOpen: '营业中',
                 storeClose: '已打烊',
                 storeCloseHoliday: '已打烊 (休假中)',
@@ -2281,7 +2508,6 @@
                 targetList.push(record);
             }
 
-            // Mirror Delivery Partner into window.state.admins so portal.html recognizes the Rider account seamlessly
             if (isRider) {
                 const adminIdx = window.state.admins.findIndex(a =>
                     a && !a.deleted &&
@@ -2359,7 +2585,6 @@
             }
         }
 
-        // STEP 1: SIGN UP -> SEND EMAIL VERIFICATION LINK -> PROMPT USER TO VERIFY & SIGN IN
         async function handleDesktopSignUp(event) {
             event.preventDefault();
             const role = document.getElementById('modal-signup-role')?.value || 'Delivery Partner';
@@ -2423,7 +2648,6 @@
             }
         }
 
-        // STEP 2: SIGN IN AFTER EMAIL VERIFICATION -> REDIRECT TO RIDER OR CUSTOMER PORTAL
         async function handleDesktopSignIn(event) {
             event.preventDefault();
             const role = document.getElementById('modal-signin-role')?.value || 'Delivery Partner';
@@ -3070,6 +3294,91 @@
         };
 
         // =====================================================================
+        // STOREFRONT DISPLAY MODE FILTERING (MENU_ONLY, PRODUCT_ONLY, BOTH)
+        // =====================================================================
+        function normalizeCatalogDisplayMode(rawVal) {
+            const cleaned = String(rawVal || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+            if (cleaned === 'MENU_ONLY' || cleaned === 'MENU' || cleaned === 'MENUS_ONLY') return 'MENU_ONLY';
+            if (cleaned === 'PRODUCT_ONLY' || cleaned === 'PRODUCTS_ONLY' || cleaned === 'PRODUCT' || cleaned === 'PRODUCTS' || cleaned === 'SKU_ONLY') return 'PRODUCT_ONLY';
+            if (cleaned === 'BOTH' || cleaned === 'ALL' || cleaned === 'MENU_AND_PRODUCT' || cleaned === 'MENU_AND_PRODUCTS') return 'BOTH';
+            return '';
+        }
+
+        function resolveStoreCatalogDisplayMode(storeName, { adminObj = {}, profile = {}, decoObj = {} } = {}) {
+            const cleanName = String(storeName || '').trim();
+            const lowerName = cleanName.toLowerCase();
+            const regProfEntry = findCaseInsensitiveEntry(getDedicatedStoreProfilesRegistry(), cleanName, lowerName) || {};
+            const settingEntry = findCaseInsensitiveEntry(window.state?.storeSettings, cleanName, lowerName) || {};
+            const statusEntry = findCaseInsensitiveEntry(window.state?.storeStatuses, cleanName, lowerName) || {};
+
+            const candidates = [
+                {
+                    val: regProfEntry.catalogDisplayMode ?? regProfEntry.storeDisplayMode ?? regProfEntry.displayMode,
+                    ts: Number(regProfEntry.displayModeUpdatedAt || regProfEntry.updatedAt || 0),
+                    prio: 50
+                },
+                {
+                    val: settingEntry.catalogDisplayMode ?? settingEntry.storeDisplayMode ?? settingEntry.displayMode,
+                    ts: Number(settingEntry.displayModeUpdatedAt || settingEntry.updatedAt || 0),
+                    prio: 45
+                },
+                {
+                    val: profile.catalogDisplayMode ?? profile.storeDisplayMode ?? profile.displayMode,
+                    ts: Number(profile.displayModeUpdatedAt || profile.updatedAt || 0),
+                    prio: 40
+                },
+                {
+                    val: statusEntry.catalogDisplayMode ?? statusEntry.storeDisplayMode ?? statusEntry.displayMode,
+                    ts: Number(statusEntry.displayModeUpdatedAt || statusEntry.updatedAt || 0),
+                    prio: 35
+                },
+                {
+                    val: decoObj.catalogDisplayMode ?? decoObj.storeDisplayMode ?? decoObj.displayMode,
+                    ts: Number(decoObj.updatedAt || 0),
+                    prio: 25
+                },
+                {
+                    val: adminObj.catalogDisplayMode ?? adminObj.storeDisplayMode ?? adminObj.displayMode ?? adminObj.storeProfile?.catalogDisplayMode,
+                    ts: Number(adminObj.syncedAt || adminObj.updatedAt || 0),
+                    prio: 15
+                }
+            ]
+                .map(c => ({ mode: normalizeCatalogDisplayMode(c.val), ts: c.ts, prio: c.prio }))
+                .filter(c => Boolean(c.mode));
+
+            if (!candidates.length) return 'BOTH';
+            candidates.sort((a, b) => {
+                if (b.ts !== a.ts) return b.ts - a.ts;
+                return b.prio - a.prio;
+            });
+            return candidates[0].mode;
+        }
+
+        function getFilteredCatalogItemsForStore(storeName) {
+            const cleanLower = String(storeName || '').trim().toLowerCase();
+            const { displayMode } = getResolvedStoreMedia(storeName);
+
+            const allowMenu = displayMode === 'BOTH' || displayMode === 'MENU_ONLY';
+            const allowProducts = displayMode === 'BOTH' || displayMode === 'PRODUCT_ONLY';
+
+            const menuItems = allowMenu
+                ? (Array.isArray(window.state.menuItems) ? window.state.menuItems : []).filter(m =>
+                    m && !m.deleted && !m.hidden &&
+                    (m.businessName || '').trim().toLowerCase() === cleanLower
+                )
+                : [];
+
+            const skuProducts = allowProducts
+                ? (Array.isArray(window.state.skuProducts) ? window.state.skuProducts : []).filter(p =>
+                    p && !p.deleted && !p.hidden &&
+                    (p.businessName || '').trim().toLowerCase() === cleanLower
+                )
+                : [];
+
+            return { menuItems, skuProducts, displayMode };
+        }
+
+        // =====================================================================
         // CUSTOMER HUB & ADMIN STORE CATEGORY SYNCED ORDER TRACKING
         // =====================================================================
         function getAdminStoreCategories(selectedStoreFilter = 'ALL') {
@@ -3078,13 +3387,23 @@
             const skus = Array.isArray(window.state.skuProducts) ? window.state.skuProducts : [];
 
             items.forEach(m => {
-                if (!m || !m.category) return;
-                if (selectedStoreFilter !== 'ALL' && (m.businessName || '').trim() !== selectedStoreFilter) return;
+                if (!m || m.deleted || !m.category) return;
+                const storeN = (m.businessName || '').trim();
+                if (selectedStoreFilter !== 'ALL' && storeN !== selectedStoreFilter) return;
+                if (storeN) {
+                    const { displayMode } = getResolvedStoreMedia(storeN);
+                    if (displayMode === 'PRODUCT_ONLY') return;
+                }
                 catSet.add(String(m.category).trim());
             });
             skus.forEach(p => {
-                if (!p || !p.category) return;
-                if (selectedStoreFilter !== 'ALL' && (p.businessName || '').trim() !== selectedStoreFilter) return;
+                if (!p || p.deleted || !p.category) return;
+                const storeN = (p.businessName || '').trim();
+                if (selectedStoreFilter !== 'ALL' && storeN !== selectedStoreFilter) return;
+                if (storeN) {
+                    const { displayMode } = getResolvedStoreMedia(storeN);
+                    if (displayMode === 'MENU_ONLY') return;
+                }
                 catSet.add(String(p.category).trim());
             });
 
@@ -3104,7 +3423,7 @@
                 status: o.status || 'On the Way',
                 etaText: o.etaText || `${o.status || 'On the Way'} • ${o.businessName || 'Merchant Hub'}`,
                 price: Number(o.total || o.price || 10.00),
-                image: (Array.isArray(o.items) && o.items[0]?.image) || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=300&q=80',
+                image: resolveCleanMediaUrl(Array.isArray(o.items) && o.items[0]?.image) || 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=300&q=80',
                 riderUsername: o.riderUsername || `@${currentUserSession.username || 'ali_rider'}`,
                 destination: o.destination || currentUserSession.address || '23th Street, Bukit Bintang, Kuala Lumpur',
                 paymentMethod: o.paymentMethod || 'COD (Cash on Delivery)'
@@ -3264,17 +3583,21 @@
             const itemSelect = document.getElementById('cod-order-item');
             if (!itemSelect) return;
 
-            const storeMenu = (window.state.menuItems || []).filter(m =>
-                !storeName || (m.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
-            );
-            const storeSkus = (window.state.skuProducts || []).filter(p =>
-                !storeName || (p.businessName || '').trim().toLowerCase() === storeName.toLowerCase()
-            );
-
-            const combined = [
-                ...storeMenu.map(m => ({ name: m.name, category: m.category || 'Menu', price: Number(m.price || 10) })),
-                ...storeSkus.map(p => ({ name: p.name, category: p.category || 'Products', price: Number(p.price || 10) }))
-            ];
+            let combined = [];
+            if (storeName) {
+                const { menuItems, skuProducts } = getFilteredCatalogItemsForStore(storeName);
+                combined = [
+                    ...menuItems.map(m => ({ name: m.name, category: m.category || 'Menu', price: Number(m.price || 10) })),
+                    ...skuProducts.map(p => ({ name: p.name, category: p.category || 'Products', price: Number(p.price || 10) }))
+                ];
+            } else {
+                const allStores = getAllPublicMerchantStores();
+                allStores.forEach(s => {
+                    const { menuItems, skuProducts } = getFilteredCatalogItemsForStore(s);
+                    menuItems.forEach(m => combined.push({ name: m.name, category: m.category || 'Menu', price: Number(m.price || 10) }));
+                    skuProducts.forEach(p => combined.push({ name: p.name, category: p.category || 'Products', price: Number(p.price || 10) }));
+                });
+            }
 
             if (!combined.length) {
                 combined.push(
@@ -3460,24 +3783,62 @@
             return { isOpen: true, holidayNote: '' };
         }
 
+        // Timestamp-accurate Halal status resolver: properly handles Not Selected (''), Halal ('HALAL'), and Non-Halal ('NON_HALAL')
         function resolveStoreHalalStatus(storeName, { adminObj = {}, profile = {} } = {}) {
             const cleanName = String(storeName || '').trim();
             const lowerName = cleanName.toLowerCase();
             const regProfEntry = findCaseInsensitiveEntry(getDedicatedStoreProfilesRegistry(), cleanName, lowerName) || {};
             const settingEntry = findCaseInsensitiveEntry(window.state?.storeSettings, cleanName, lowerName) || {};
+            const statusEntry = findCaseInsensitiveEntry(window.state?.storeStatuses, cleanName, lowerName) || {};
+
+            const normalizeDietaryVal = (val) => {
+                if (val === undefined || val === null) return null;
+                const raw = String(val).trim().toUpperCase().replace(/[\s-]+/g, '_');
+                if (raw === '' || raw === 'NOT_SELECTED' || raw === 'NONE' || raw === 'UNSET' || raw === 'CLEAR') return '';
+                if (raw === 'HALAL') return 'HALAL';
+                if (raw === 'NON_HALAL' || raw === 'NONHALAL') return 'NON_HALAL';
+                return null;
+            };
 
             const candidates = [
-                { val: regProfEntry.halalStatus, ts: Number(regProfEntry.updatedAt || 0) },
-                { val: profile.halalStatus, ts: Number(profile.updatedAt || 0) },
-                { val: settingEntry.halalStatus, ts: Number(settingEntry.updatedAt || 0) },
-                { val: adminObj.halalStatus, ts: Number(adminObj.syncedAt || adminObj.updatedAt || 0) },
-                { val: adminObj.storeProfile?.halalStatus, ts: Number(adminObj.storeProfile?.updatedAt || 0) }
-            ].filter(c => c.val !== undefined && c.val !== null);
+                {
+                    val: normalizeDietaryVal(regProfEntry.halalStatus),
+                    ts: Number(regProfEntry.halalUpdatedAt || regProfEntry.updatedAt || 0),
+                    prio: 50
+                },
+                {
+                    val: normalizeDietaryVal(profile.halalStatus),
+                    ts: Number(profile.halalUpdatedAt || profile.updatedAt || 0),
+                    prio: 45
+                },
+                {
+                    val: normalizeDietaryVal(settingEntry.halalStatus),
+                    ts: Number(settingEntry.halalUpdatedAt || settingEntry.updatedAt || 0),
+                    prio: 40
+                },
+                {
+                    val: normalizeDietaryVal(statusEntry.halalStatus),
+                    ts: Number(statusEntry.halalUpdatedAt || statusEntry.updatedAt || 0),
+                    prio: 35
+                },
+                {
+                    val: normalizeDietaryVal(adminObj.halalStatus),
+                    ts: Number(adminObj.halalUpdatedAt || adminObj.syncedAt || adminObj.updatedAt || 0),
+                    prio: 20
+                },
+                {
+                    val: normalizeDietaryVal(adminObj.storeProfile?.halalStatus),
+                    ts: Number(adminObj.storeProfile?.halalUpdatedAt || adminObj.storeProfile?.updatedAt || 0),
+                    prio: 15
+                }
+            ].filter(c => c.val !== null);
 
             if (!candidates.length) return '';
-            candidates.sort((a, b) => b.ts - a.ts);
-            const raw = String(candidates[0].val || '').trim().toUpperCase();
-            return (raw === 'HALAL' || raw === 'NON_HALAL') ? raw : '';
+            candidates.sort((a, b) => {
+                if (b.ts !== a.ts) return b.ts - a.ts;
+                return b.prio - a.prio;
+            });
+            return candidates[0].val;
         }
 
         function getResolvedStoreMedia(storeName) {
@@ -3488,10 +3849,15 @@
             const logos = window.state?.storeLogos || {};
             const decos = window.state?.storeDecorations || {};
 
-            const profObj = {
-                ...(findCaseInsensitiveEntry(profiles, cleanName, lowerName) || {}),
-                ...(findCaseInsensitiveEntry(regProfiles, cleanName, lowerName) || {})
-            };
+            const stateProf = findCaseInsensitiveEntry(profiles, cleanName, lowerName) || {};
+            const regProf = findCaseInsensitiveEntry(regProfiles, cleanName, lowerName) || {};
+            const stateProfTs = Number(stateProf.updatedAt || 0);
+            const regProfTs = Number(regProf.updatedAt || 0);
+
+            const profObj = regProfTs >= stateProfTs
+                ? { ...stateProf, ...regProf }
+                : { ...regProf, ...stateProf };
+
             const decoObj = findCaseInsensitiveEntry(decos, cleanName, lowerName) || {};
             const rawLogo = findCaseInsensitiveEntry(logos, cleanName, lowerName);
 
@@ -3522,8 +3888,9 @@
 
             const { isOpen, holidayNote } = resolveStoreOpenStatus(cleanName, { adminObj, profile: profObj, decoObj });
             const halalStatus = resolveStoreHalalStatus(cleanName, { adminObj, profile: profObj });
+            const displayMode = resolveStoreCatalogDisplayMode(cleanName, { adminObj, profile: profObj, decoObj });
 
-            return { logoUrl, adminObj, profile: profObj, isOpen, holidayNote, halalStatus };
+            return { logoUrl, adminObj, profile: profObj, isOpen, holidayNote, halalStatus, displayMode };
         }
 
         function getOrCreatePortalGuestIdentity() {
@@ -3726,6 +4093,7 @@
             window.renderGuestMerchantDirectory();
         }
 
+        // Respects each store's catalogDisplayMode (MENU_ONLY, PRODUCT_ONLY, BOTH) when building category pills
         function getSyncedStoreCategoriesFromMyStore() {
             const categoryMap = new Map();
             const addCat = (rawCat) => {
@@ -3736,21 +4104,31 @@
             };
 
             (Array.isArray(window.state.menuItems) ? window.state.menuItems : []).forEach(item => {
-                if (!item || isLegacySampleStore(item.businessName)) return;
+                if (!item || item.deleted || item.hidden || isLegacySampleStore(item.businessName)) return;
+                const storeN = String(item.businessName || '').trim();
+                if (storeN) {
+                    const { displayMode } = getResolvedStoreMedia(storeN);
+                    if (displayMode === 'PRODUCT_ONLY') return;
+                }
                 addCat(item.category || item.menuCategory);
             });
 
             (Array.isArray(window.state.skuProducts) ? window.state.skuProducts : []).forEach(prod => {
-                if (!prod || isLegacySampleStore(prod.businessName)) return;
+                if (!prod || prod.deleted || prod.hidden || isLegacySampleStore(prod.businessName)) return;
+                const storeN = String(prod.businessName || '').trim();
+                if (storeN) {
+                    const { displayMode } = getResolvedStoreMedia(storeN);
+                    if (displayMode === 'MENU_ONLY') return;
+                }
                 addCat(prod.category || prod.productCategory);
             });
 
-            Object.values(window.state.storeProfiles || {}).forEach(prof => {
+            Object.entries(window.state.storeProfiles || {}).forEach(([sKey, prof]) => {
                 if (prof && Array.isArray(prof.categories)) {
                     prof.categories.forEach(addCat);
                 }
             });
-            Object.values(window.state.storeSettings || {}).forEach(setting => {
+            Object.entries(window.state.storeSettings || {}).forEach(([sKey, setting]) => {
                 if (setting && Array.isArray(setting.categories)) {
                     setting.categories.forEach(addCat);
                 }
@@ -3759,26 +4137,34 @@
             return Array.from(categoryMap.values());
         }
 
+        // Respects store's catalogDisplayMode when checking if store belongs to a category pill
         function storeHasSyncedCategory(storeName, targetCategory) {
             const targetLower = String(targetCategory || '').trim().toLowerCase();
             if (!targetLower) return true;
             const storeLower = String(storeName || '').trim().toLowerCase();
+            const { profile, displayMode } = getResolvedStoreMedia(storeName);
 
-            const hasMenuCat = (Array.isArray(window.state.menuItems) ? window.state.menuItems : []).some(m =>
-                m &&
-                (m.businessName || '').trim().toLowerCase() === storeLower &&
-                String(m.category || m.menuCategory || '').trim().toLowerCase() === targetLower
-            );
-            if (hasMenuCat) return true;
+            const allowMenu = displayMode === 'BOTH' || displayMode === 'MENU_ONLY';
+            const allowProducts = displayMode === 'BOTH' || displayMode === 'PRODUCT_ONLY';
 
-            const hasSkuCat = (Array.isArray(window.state.skuProducts) ? window.state.skuProducts : []).some(p =>
-                p &&
-                (p.businessName || '').trim().toLowerCase() === storeLower &&
-                String(p.category || p.productCategory || '').trim().toLowerCase() === targetLower
-            );
-            if (hasSkuCat) return true;
+            if (allowMenu) {
+                const hasMenuCat = (Array.isArray(window.state.menuItems) ? window.state.menuItems : []).some(m =>
+                    m && !m.deleted && !m.hidden &&
+                    (m.businessName || '').trim().toLowerCase() === storeLower &&
+                    String(m.category || m.menuCategory || '').trim().toLowerCase() === targetLower
+                );
+                if (hasMenuCat) return true;
+            }
 
-            const { profile } = getResolvedStoreMedia(storeName);
+            if (allowProducts) {
+                const hasSkuCat = (Array.isArray(window.state.skuProducts) ? window.state.skuProducts : []).some(p =>
+                    p && !p.deleted && !p.hidden &&
+                    (p.businessName || '').trim().toLowerCase() === storeLower &&
+                    String(p.category || p.productCategory || '').trim().toLowerCase() === targetLower
+                );
+                if (hasSkuCat) return true;
+            }
+
             if (Array.isArray(profile.categories) && profile.categories.some(c => String(c || '').trim().toLowerCase() === targetLower)) {
                 return true;
             }
@@ -3838,11 +4224,13 @@
                 }
             });
             (window.state.menuItems || []).forEach(m => {
-                const clean = String(m?.businessName || '').trim();
+                if (!m || m.deleted) return;
+                const clean = String(m.businessName || '').trim();
                 if (clean && !isLegacySampleStore(clean) && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
             });
             (window.state.skuProducts || []).forEach(p => {
-                const clean = String(p?.businessName || '').trim();
+                if (!p || p.deleted) return;
+                const clean = String(p.businessName || '').trim();
                 if (clean && !isLegacySampleStore(clean) && !map.has(clean.toLowerCase())) map.set(clean.toLowerCase(), clean);
             });
             return Array.from(map.values());
@@ -3895,13 +4283,30 @@
             }
 
             grid.innerHTML = filteredMerchants.map(storeName => {
-                const { logoUrl, adminObj, profile, isOpen, holidayNote, halalStatus } = getResolvedStoreMedia(storeName);
+                const { logoUrl, adminObj, profile, isOpen, holidayNote, halalStatus, displayMode } = getResolvedStoreMedia(storeName);
+                const { menuItems, skuProducts } = getFilteredCatalogItemsForStore(storeName);
 
+                // Dietary badge strictly renders ONLY when halalStatus is 'HALAL' or 'NON_HALAL'; hidden when 'Not Selected' ('')
                 let dietaryPillHtml = '';
                 if (halalStatus === 'HALAL') {
                     dietaryPillHtml = `<span class="px-2.5 py-0.5 rounded-full bg-brandGreen text-white text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-circle-check text-[9px]"></i>${escapeHtml(dict.halalLabel || 'Halal')}</span>`;
                 } else if (halalStatus === 'NON_HALAL') {
                     dietaryPillHtml = `<span class="px-2.5 py-0.5 rounded-full bg-brandOrange text-white text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-ban text-[9px]"></i>${escapeHtml(dict.nonHalalLabel || 'Non-Halal')}</span>`;
+                }
+
+                // Storefront Display Mode badge & CTA label (MENU_ONLY, PRODUCT_ONLY, or BOTH)
+                let displayModeBadgeHtml = '';
+                let ctaLabel = dict.browseMenuCta || 'Browse Menu';
+                if (displayMode === 'MENU_ONLY') {
+                    displayModeBadgeHtml = `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-utensils text-[9px]"></i>${escapeHtml(dict.menuOnlyBadge || 'Menu Only')}${menuItems.length ? ` (${menuItems.length})` : ''}</span>`;
+                    ctaLabel = dict.browseMenuCta || 'Browse Menu';
+                } else if (displayMode === 'PRODUCT_ONLY') {
+                    displayModeBadgeHtml = `<span class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"><i class="fa-solid fa-box-open text-[9px]"></i>${escapeHtml(dict.productOnlyBadge || 'Products Only')}${skuProducts.length ? ` (${skuProducts.length})` : ''}</span>`;
+                    ctaLabel = dict.browseProductsCta || 'Browse Products';
+                } else if (menuItems.length > 0 && skuProducts.length > 0) {
+                    ctaLabel = dict.browseStoreCta || 'Browse Store';
+                } else if (skuProducts.length > 0 && menuItems.length === 0) {
+                    ctaLabel = dict.browseProductsCta || 'Browse Products';
                 }
 
                 const cityLabel = profile.businessCity || adminObj.businessCity || '';
@@ -3939,6 +4344,7 @@
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     ${statusPillHtml}
                                     ${dietaryPillHtml}
+                                    ${displayModeBadgeHtml}
                                 </div>
                                 <h3 class="font-extrabold text-base text-brandDark underline ${isOpen ? 'decoration-brandGreen' : 'decoration-brandOrange'} underline-offset-4 truncate">${escapeHtml(storeName)}</h3>
                                 <p class="text-xs text-gray-500 truncate">${escapeHtml(modes)}${cityLabel ? ' • ' + escapeHtml(cityLabel) : ''}</p>
@@ -3948,7 +4354,7 @@
 
                         <div class="pt-4 mt-4 border-t border-gray-100 flex items-center justify-end">
                             <span class="px-4 py-2 rounded-full ${isOpen ? 'bg-brandSurface group-hover:bg-brandGreen text-brandDark group-hover:text-white' : 'bg-brandSurface group-hover:bg-brandOrange text-brandDark group-hover:text-white'} font-bold text-xs inline-flex items-center gap-1.5 transition-colors">
-                                <span>${escapeHtml(dict.browseMenuCta || 'Browse Menu')}</span>
+                                <span>${escapeHtml(ctaLabel)}</span>
                                 <i class="fa-solid fa-arrow-right text-[10px]"></i>
                             </span>
                         </div>
@@ -4035,7 +4441,6 @@
             window.renderRiderHub();
             window.renderCustomerHub();
 
-            // Support deep linking directly into Sign In modal via ?auth=signin
             try {
                 const params = new URLSearchParams(window.location.search);
                 if (params.get('auth') === 'signin') {
